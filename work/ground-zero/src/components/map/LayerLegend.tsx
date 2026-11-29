@@ -55,7 +55,7 @@ export function LayerLegend() {
           disabled={!hasCompare}
           onChange={toggleCompare}
         />
-        <span>Comparison baseline ring</span>
+        <span>Saved scenario overlay (dashed)</span>
       </label>
     </div>
   );

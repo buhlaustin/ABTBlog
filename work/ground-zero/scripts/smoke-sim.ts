@@ -27,6 +27,7 @@ if (!visual.ok) fail("visual mode failed");
 
 import { parseScenarioFile } from "../src/utils/scenarioIo";
 import { encodeScenarioSharePayload, configFromSharePayload } from "../src/utils/shareUrl";
+import { exposureZoneKeys } from "../src/engine/simulation/populationExposure";
 
 const io = parseScenarioFile(
   JSON.stringify({
@@ -40,5 +41,10 @@ const encoded = encodeScenarioSharePayload({ ...base, yieldKt: 42 });
 if (!encoded) fail("share encode failed");
 const decoded = configFromSharePayload(encoded);
 if (!decoded || decoded.yieldKt !== 42) fail("share decode failed");
+
+const surfaceRun = runSimulation({ ...base, burst: "surface", yieldKt: 100 });
+if (!surfaceRun.ok) fail("surface burst failed");
+const surfaceKeys = exposureZoneKeys(surfaceRun.result, "surface");
+if (!surfaceKeys.includes("fallout")) fail("expected fallout in exposure zone keys for surface burst");
 
 console.log("ground-zero sim smoke ok");

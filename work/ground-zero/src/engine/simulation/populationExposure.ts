@@ -9,7 +9,13 @@ import { circlePolygon } from "@/engine/geography/circles";
 import { falloutEllipse } from "@/engine/geography/falloutShape";
 import { worldPopPopulationInGeoJson } from "@/services/geographic-data/worldpop";
 
-const QUERY_KEYS: EffectLayerKey[] = ["heavyBlast", "moderateBlast", "thermal"];
+export function exposureZoneKeys(result: SimulationResult, burst: "air" | "surface"): EffectLayerKey[] {
+  const keys: EffectLayerKey[] = ["heavyBlast", "moderateBlast", "thermal"];
+  if (burst !== "surface") return keys;
+  const fallout = result.zones.find((z) => z.key === "fallout");
+  if (fallout && fallout.radiusKm > 0) keys.push("fallout");
+  return keys;
+}
 
 function zoneGeojson(
   location: GeoPoint,
@@ -58,7 +64,8 @@ export async function buildLicensedPopulationExposure(
   result: SimulationResult,
   burst: "air" | "surface"
 ): Promise<LicensedPopulationExposure> {
-  const zones = await Promise.all(QUERY_KEYS.map((key) => estimateZonePopulation(result, burst, key)));
+  const keys = exposureZoneKeys(result, burst);
+  const zones = await Promise.all(keys.map((key) => estimateZonePopulation(result, burst, key)));
 
   const anyData = zones.some((z) => z.totalPopulation != null);
   return {

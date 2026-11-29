@@ -6,6 +6,11 @@ import { runSimulation } from "@/engine/simulation/runSimulation";
 import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
 import { reverseGeocode } from "@/services/geocoding/nominatim";
 import { saveScenarioConfig, loadScenarioConfig, clearScenarioStorage } from "@/services/persistence/scenarioStorage";
+import {
+  saveCompareState,
+  loadCompareState,
+  clearCompareStorage,
+} from "@/services/persistence/compareStorage";
 
 type Status = "idle" | "running" | "error";
 
@@ -34,6 +39,7 @@ interface ScenarioState {
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
   applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
   hydrateFromStorage: () => void;
+  hydrateCompareFromSession: () => void;
   reset: () => void;
   setStatus: (status: Status) => void;
   setErrors: (errors: string[]) => void;
@@ -66,6 +72,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     set((s) => {
       const config = { ...s.config, mode };
       persist(config);
+      saveCompareState({ comparisonBaseline: null, comparison: null });
       return { config, result: null, comparison: null, comparisonBaseline: null };
     }),
   setScientificModel: (scientificModelId) =>
@@ -179,8 +186,17 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       mapCenter: loaded.location ? [loaded.location.lon, loaded.location.lat] : DEFAULT_CENTER,
     });
   },
+  hydrateCompareFromSession: () => {
+    const snap = loadCompareState();
+    if (!snap) return;
+    set({
+      comparisonBaseline: snap.comparisonBaseline,
+      comparison: snap.comparison,
+    });
+  },
   reset: () => {
     clearScenarioStorage();
+    clearCompareStorage();
     set({
       config: defaultScenario(),
       result: null,
@@ -211,15 +227,22 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     const { result, comparisonBaseline } = get();
     if (!result) return;
     if (!comparisonBaseline) {
-      set({ comparisonBaseline: result, comparison: null });
+      const next = { comparisonBaseline: result, comparison: null as ScenarioComparison | null };
+      set(next);
+      saveCompareState(next);
       return;
     }
-    set({
+    const next = {
       comparison: compareResults(comparisonBaseline, result),
-      comparisonBaseline: null,
-    });
+      comparisonBaseline: null as SimulationResult | null,
+    };
+    set(next);
+    saveCompareState(next);
   },
-  clearComparison: () => set({ comparison: null, comparisonBaseline: null }),
+  clearComparison: () => {
+    saveCompareState({ comparisonBaseline: null, comparison: null });
+    set({ comparison: null, comparisonBaseline: null });
+  },
   flyToDetonation: () => {
     const loc = get().config.location;
     if (!loc) return null;

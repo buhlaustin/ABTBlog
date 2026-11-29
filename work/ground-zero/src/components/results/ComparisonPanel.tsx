@@ -26,7 +26,28 @@ export function ComparisonPanel() {
         )}
       </div>
       {baseline && !comparison && (
-        <p className="gz-muted text-xs mt-2">Baseline saved ({baseline.config.yieldKt} kt). Run a new scenario and compare.</p>
+        <p className="gz-muted text-xs mt-2">
+          Baseline saved — {baseline.config.yieldKt} kt · {baseline.config.burst} · {baseline.config.mode}
+          {baseline.location.label ? ` · ${baseline.location.label}` : ""}. Run a new scenario and compare.
+        </p>
+      )}
+      {comparison && (
+        <dl className="gz-dl gz-compare-meta text-xs mt-2">
+          <div>
+            <dt>Saved run</dt>
+            <dd>
+              {comparison.resultA.config.yieldKt} kt · {comparison.resultA.config.burst} ·{" "}
+              {comparison.resultA.config.mode}
+            </dd>
+          </div>
+          <div>
+            <dt>Current run</dt>
+            <dd>
+              {comparison.resultB.config.yieldKt} kt · {comparison.resultB.config.burst} ·{" "}
+              {comparison.resultB.config.mode}
+            </dd>
+          </div>
+        </dl>
       )}
       {comparison &&
         (comparison.resultA.location.lat !== comparison.resultB.location.lat ||

@@ -12,6 +12,7 @@ export default function App() {
   useEffect(() => {
     const store = useScenarioStore.getState();
     store.hydrateFromStorage();
+    store.hydrateCompareFromSession();
     const fromLink = readScenarioFromWindowSearch();
     if (fromLink) {
       store.applyImportedConfig(fromLink, null);

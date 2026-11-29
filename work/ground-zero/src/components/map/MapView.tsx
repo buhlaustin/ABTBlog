@@ -17,7 +17,6 @@ import Stroke from "ol/style/Stroke";
 import Text from "ol/style/Text";
 import "ol/ol.css";
 import { buildEffectGeometries } from "@/engine/geography/effectLayers";
-import { circlePolygon } from "@/engine/geography/circles";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { fetchNearbyPlaces, placesToGeoJSON } from "@/services/geographic-data/nearbyPlaces";
 import { createPopulationDensityWmsLayer } from "@/services/geographic-data/populationDensityLayer";
@@ -158,26 +157,28 @@ export function MapView() {
     const baseline = comparisonBaseline ?? comparison?.resultA;
     if (!baseline) return;
     const compareAt = baseline.location;
-    const zone = baseline.zones.find((z) => z.key === "moderateBlast");
-    if (!zone || zone.radiusKm <= 0) return;
+    const geoms = buildEffectGeometries(compareAt, baseline.zones, baseline.config.burst, config.layers);
+    if (geoms.length === 0) return;
 
     const format = new GeoJSON();
-    const fc = circlePolygon(compareAt, zone.radiusKm);
-    const feats = format.readFeatures(fc, {
-      dataProjection: "EPSG:4326",
-      featureProjection: "EPSG:3857",
-    });
-    const style = new Style({
-      fill: new Fill({ color: "rgba(148, 163, 184, 0.08)" }),
-      stroke: new Stroke({
-        color: "#94a3b8",
-        width: 2,
-        lineDash: [8, 6],
-      }),
-    });
-    feats.forEach((f) => f.setStyle(style));
-    compareSource.addFeatures(feats);
-  }, [comparisonBaseline, comparison, config.showComparisonOnMap]);
+    for (const { key, geojson } of geoms) {
+      const feats = format.readFeatures(geojson, {
+        dataProjection: "EPSG:4326",
+        featureProjection: "EPSG:3857",
+      });
+      const stroke = LAYER_COLORS[key].stroke;
+      const style = new Style({
+        fill: new Fill({ color: "rgba(148, 163, 184, 0.06)" }),
+        stroke: new Stroke({
+          color: stroke,
+          width: 2,
+          lineDash: [10, 6],
+        }),
+      });
+      feats.forEach((f) => f.setStyle(style));
+      compareSource.addFeatures(feats);
+    }
+  }, [comparisonBaseline, comparison, config.layers, config.showComparisonOnMap]);
 
   useEffect(() => {
     const contextSource = contextRef.current;
