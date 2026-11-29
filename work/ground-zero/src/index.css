@@ -1,0 +1,284 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --gz-bg: #0c1017;
+    --gz-panel: #121822;
+    --gz-border: #1e293b;
+    --gz-accent: #38bdf8;
+    --gz-danger: #f87171;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    @apply bg-[var(--gz-bg)] text-slate-100 antialiased;
+    font-family:
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}
+
+@layer components {
+  .gz-app {
+    @apply grid h-full min-h-[100dvh] w-full;
+    grid-template-columns: minmax(240px, 300px) 1fr minmax(260px, 320px);
+    grid-template-rows: 1fr;
+  }
+
+  @media (max-width: 1024px) {
+    .gz-app {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(360px, 50vh) auto auto;
+    }
+    .gz-sidebar-left {
+      order: 1;
+      max-height: 40vh;
+      overflow-y: auto;
+    }
+    .gz-center-col {
+      order: 2;
+    }
+    .gz-sidebar-right {
+      order: 3;
+      max-height: 40vh;
+      overflow-y: auto;
+    }
+  }
+
+  .gz-sidebar {
+    @apply flex flex-col gap-1 border-[var(--gz-border)] bg-[var(--gz-panel)] p-4;
+    border-width: 1px;
+  }
+
+  .gz-sidebar-left {
+    border-right-width: 1px;
+  }
+
+  .gz-sidebar-right {
+    border-left-width: 1px;
+  }
+
+  .gz-sidebar-head h1,
+  .gz-sidebar-head h2 {
+    @apply m-0 text-lg font-semibold tracking-tight text-slate-50;
+  }
+
+  .gz-muted {
+    @apply text-slate-400;
+  }
+
+  .gz-section {
+    @apply mt-3 border-t border-slate-800 pt-3;
+  }
+
+  .gz-label {
+    @apply mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500;
+  }
+
+  .gz-h3 {
+    @apply m-0 mb-1 text-sm font-semibold text-slate-200;
+  }
+
+  .gz-input {
+    @apply w-full rounded-md border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100 outline-none;
+    @apply focus:border-sky-500 focus:ring-1 focus:ring-sky-500;
+  }
+
+  .gz-search-row {
+    @apply flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900/60 px-2;
+  }
+
+  .gz-search-row .gz-input {
+    @apply border-0 bg-transparent px-1;
+  }
+
+  .gz-suggestions {
+    @apply mt-1 max-h-40 list-none overflow-y-auto rounded-md border border-slate-800 p-0;
+  }
+
+  .gz-suggestion {
+    @apply w-full px-3 py-2 text-left text-xs text-slate-300 hover:bg-slate-800;
+  }
+
+  .gz-coord-display {
+    @apply mt-2 flex items-center gap-1 text-xs text-slate-400;
+  }
+
+  .gz-segmented {
+    @apply flex gap-1 rounded-lg bg-slate-900/80 p-1;
+  }
+
+  .gz-segmented button {
+    @apply flex flex-1 items-center justify-center gap-1 rounded-md px-2 py-1.5 text-xs text-slate-400;
+  }
+
+  .gz-segmented button.active {
+    @apply bg-slate-700 text-slate-50;
+  }
+
+  .gz-preset-list {
+    @apply flex flex-col gap-1;
+  }
+
+  .gz-preset {
+    @apply rounded-md border border-slate-800 px-2 py-1.5 text-left text-xs text-slate-400 hover:border-slate-600;
+  }
+
+  .gz-preset.active {
+    @apply border-sky-700/50 bg-sky-950/30 text-slate-200;
+  }
+
+  .gz-actions {
+    @apply mt-auto flex flex-col gap-2 pt-4;
+  }
+
+  .gz-btn-primary {
+    @apply flex items-center justify-center gap-2 rounded-md bg-sky-600 px-3 py-2.5 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-50;
+  }
+
+  .gz-btn-secondary {
+    @apply flex items-center justify-center gap-2 rounded-md border border-slate-600 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800;
+  }
+
+  .gz-btn-ghost {
+    @apply flex items-center gap-1 rounded border border-slate-700 bg-slate-900/90 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40;
+  }
+
+  .gz-error {
+    @apply text-xs text-red-400;
+  }
+
+  .gz-error-box {
+    @apply rounded-md border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-300;
+  }
+
+  .gz-center-col {
+    @apply relative flex min-h-0 flex-col;
+  }
+
+  .gz-map-wrap {
+    @apply relative min-h-0 flex-1;
+  }
+
+  .gz-map {
+    @apply h-full w-full min-h-[280px] bg-slate-900;
+  }
+
+  .gz-map-hud {
+    @apply absolute left-3 top-3 flex flex-col gap-2 rounded-md border border-slate-700/80 bg-slate-950/85 p-2 text-xs text-slate-300 backdrop-blur;
+  }
+
+  .gz-map-hud p {
+    @apply m-0 flex items-center gap-1;
+  }
+
+  .gz-legend {
+    @apply absolute bottom-3 right-3 max-w-[200px] rounded-md border border-slate-700/80 bg-slate-950/90 p-3 text-xs backdrop-blur;
+  }
+
+  .gz-legend h3 {
+    @apply m-0 mb-2 text-sm font-semibold;
+  }
+
+  .gz-legend ul {
+    @apply m-0 list-none space-y-1 p-0;
+  }
+
+  .gz-layer-toggle {
+    @apply flex cursor-pointer items-center gap-2 text-slate-300;
+  }
+
+  .gz-swatch {
+    @apply inline-block h-3 w-3 shrink-0 rounded-sm border;
+  }
+
+  .gz-result-text {
+    @apply text-sm text-slate-200;
+  }
+
+  .gz-dl {
+    @apply m-0 space-y-1 text-sm;
+  }
+
+  .gz-dl dt {
+    @apply text-xs uppercase text-slate-500;
+  }
+
+  .gz-dl dd {
+    @apply m-0 text-slate-200;
+  }
+
+  .gz-zone-list {
+    @apply m-0 list-none space-y-2 p-0;
+  }
+
+  .gz-zone-list li {
+    @apply flex gap-2;
+  }
+
+  .gz-ref-list {
+    @apply m-0 list-disc space-y-1 pl-4 text-xs text-slate-400;
+  }
+
+  .gz-empty {
+    @apply mt-6 flex flex-col items-center gap-2 rounded-lg border border-dashed border-slate-700 p-6 text-center text-sm text-slate-400;
+  }
+
+  .gz-timeline {
+    @apply border-t border-slate-800 bg-[var(--gz-panel)] p-3;
+  }
+
+  .gz-timeline-head h2 {
+    @apply m-0 text-sm font-semibold;
+  }
+
+  .gz-timeline-track {
+    @apply mt-2 grid gap-2 sm:grid-cols-4;
+  }
+
+  .gz-timeline-track button {
+    @apply rounded-md border border-slate-700 bg-slate-900/50 p-2 text-left text-xs text-slate-400 hover:border-slate-600;
+  }
+
+  .gz-timeline-track button.active {
+    @apply border-sky-600/60 bg-sky-950/40 text-slate-100;
+  }
+
+  .gz-timeline-track button:disabled {
+    @apply opacity-40;
+  }
+
+  .gz-timeline-label {
+    @apply block font-medium text-slate-200;
+  }
+
+  .gz-timeline-desc {
+    @apply mt-0.5 block text-[10px] leading-snug text-slate-500;
+  }
+
+  .gz-spin {
+    animation: gz-spin 1s linear infinite;
+  }
+
+  @keyframes gz-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

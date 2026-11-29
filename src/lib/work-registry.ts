@@ -27,6 +27,17 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/eer/index.html",
   },
   {
+    slug: "ground-zero",
+    title: "Ground Zero",
+    summary:
+      "Educational nuclear effects geospatial simulator: search a real location, configure a hypothetical yield and burst, and explore illustrative blast, thermal, and fallout bands on an OpenStreetMap canvas.",
+    kind: "hosted",
+    status: "live",
+    tags: ["react", "openlayers", "simulation", "education"],
+    featured: true,
+    hostedEntry: "/play/ground-zero/index.html",
+  },
+  {
     slug: "internet-empire",
     title: "Internet Empire",
     summary:
