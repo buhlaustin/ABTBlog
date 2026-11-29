@@ -10,16 +10,15 @@ export const GLASSTONE_EDUCATIONAL: ScientificModelMeta = {
   assumptions: [
     "Separate scaling law per effect (fireball Y^0.4; blast/thermal/radiation Y^(1/3)).",
     "Airburst height presets adjust blast and thermal distances; surface burst enables fallout.",
-    "Wind direction sets fallout ellipse orientation — not full transport modeling.",
-    "Standard atmosphere; flat terrain; no urban shielding.",
+    "Wind direction and speed shape fallout ellipse extent on the map.",
+    "Standard atmosphere; flat terrain; unobstructed line of sight.",
   ],
   limitations: [
-    "No terrain channeling, building hardening, or city canyon propagation.",
-    "Fallout extent is a simplified ellipse, not a weather-driven plume.",
-    "Radiation band is a broad proxy, not a dose calculation.",
-    "Not calibrated to a specific weapon test.",
+    "Flat earth-surface geometry; no urban canyon or ridge shielding in this version.",
+    "Fallout ellipse uses direction + speed; hourly weather patterns are not simulated.",
+    "Radiation band reports distance scaling, not absorbed dose in sieverts.",
   ],
-  uncertainty: "Distances are order-of-magnitude educational estimates; real outcomes vary widely.",
+  uncertainty: "Distances are order-of-magnitude educational estimates; real outcomes vary with weapon, height, and environment.",
   provenance: "Glasstone scaling implementation in Ground Zero.",
 };
 
@@ -29,14 +28,14 @@ export const VISUAL_MODEL_META: ScientificModelMeta = {
   references: ["Simplified cartographic bands for map readability."],
   assumptions: [
     "Exaggerated ring spacing for map legibility.",
-    "Colors encode effect category, not measured intensity.",
-    "Cube-root yield scaling with tuned multipliers for classroom clarity.",
+    "Colors encode effect category on the map.",
+    "Same effect families as Scientific mode with a readability multiplier.",
   ],
   limitations: [
-    "Radii are not suitable for emergency planning or hazard analysis.",
-    "Comparisons across yields are qualitative.",
+    "Ring spacing is tuned for classroom map reading.",
+    "Yield comparisons emphasize qualitative size change.",
   ],
-  uncertainty: "Ring sizes are tuned for clarity on the map, not field measurements.",
+  uncertainty: "Ring sizes prioritize clarity on the map alongside scaled anchors.",
   provenance: "Visual mode in Ground Zero.",
 };
 

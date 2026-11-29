@@ -1,4 +1,5 @@
 import type { GeoPoint, ScenarioConfig } from "@/types";
+import { SCIENTIFIC_MODELS } from "@/engine/scientific/modelRunner";
 
 export type ValidationIssue = { field: string; message: string };
 
@@ -15,7 +16,10 @@ export function validateScenario(config: ScenarioConfig): ValidationIssue[] {
     issues.push({ field: "yieldKt", message: "Yield must be a positive number (kilotons)." });
   }
   if (config.yieldKt > 100_000) {
-    issues.push({ field: "yieldKt", message: "Yield above 100,000 kt is outside this educational tool." });
+    issues.push({ field: "yieldKt", message: "Yield must be 100,000 kt or less." });
+  }
+  if (config.mode === "scientific" && !SCIENTIFIC_MODELS[config.scientificModelId]) {
+    issues.push({ field: "scientificModelId", message: "Choose a scientific model from the list." });
   }
   if (!Number.isFinite(config.windDirectionDeg)) {
     issues.push({ field: "windDirectionDeg", message: "Wind direction must be a number." });
@@ -27,6 +31,9 @@ export function validateScenario(config: ScenarioConfig): ValidationIssue[] {
   }
   if (!["low", "optimal", "high"].includes(config.airburstHeight)) {
     issues.push({ field: "airburstHeight", message: "Airburst height must be low, optimal, or high." });
+  }
+  if (!Number.isFinite(config.windSpeedKmh) || config.windSpeedKmh < 0 || config.windSpeedKmh > 150) {
+    issues.push({ field: "windSpeedKmh", message: "Wind speed must be between 0 and 150 km/h." });
   }
   return issues;
 }

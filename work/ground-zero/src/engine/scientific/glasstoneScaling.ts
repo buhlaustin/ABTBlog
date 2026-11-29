@@ -1,6 +1,6 @@
 import type { BurstType, EffectLayerKey, EffectZone } from "@/types";
 import type { ScenarioEffectOptions } from "./scenarioOptions";
-import { applyAirburstHeight } from "./scenarioOptions";
+import { applyAirburstHeight, falloutWindExtentFactor } from "./scenarioOptions";
 
 export interface ReferenceAnchor {
   id: string;
@@ -65,7 +65,7 @@ export const GLASSTONE_REFERENCE_ANCHORS: ReferenceAnchor[] = [
     summary: "Major axis of simplified deposition ellipse; wind sets orientation on map.",
     at1Kt: "~3.5 km major axis @ 1 kt surface",
     scaling: "Major axis ∝ Y^(1/3)",
-    citation: "Not a meteorological model — compares surface vs air; use wind control for orientation.",
+    citation: "Glasstone & Dolan — fallout deposition; wind direction and speed shape the map ellipse.",
     url: "https://en.wikipedia.org/wiki/Nuclear_fallout",
   },
 ];
@@ -91,8 +91,8 @@ export function promptRadiationBandKm(yieldKt: number): number {
   return 1.2 * Math.pow(ykt(yieldKt), 1 / 3);
 }
 
-export function falloutMajorAxisKm(yieldKt: number): number {
-  return 2.5 * Math.pow(ykt(yieldKt), 1 / 3) * 1.4;
+export function falloutMajorAxisKm(yieldKt: number, windSpeedKmh: number): number {
+  return 2.5 * Math.pow(ykt(yieldKt), 1 / 3) * 1.4 * falloutWindExtentFactor(windSpeedKmh);
 }
 
 const ZONE_META: Record<EffectLayerKey, { label: string; description: string }> = {
@@ -114,7 +114,7 @@ const ZONE_META: Record<EffectLayerKey, { label: string; description: string }> 
   },
   radiation: {
     label: "Prompt ionizing radiation (broad)",
-    description: "Simplified prompt radiation footprint; not a dose solver.",
+    description: "Prompt radiation distance band from scaled literature anchors.",
   },
   fallout: {
     label: "Fallout deposition (surface)",
@@ -141,7 +141,7 @@ export function computeGlasstoneZones(
     moderateBlast: overpressureRadiusKm(yieldKt, 5),
     thermal: thermalThirdDegreeKm(yieldKt),
     radiation: promptRadiationBandKm(yieldKt),
-    fallout: burst === "surface" ? falloutMajorAxisKm(yieldKt) : 0,
+    fallout: burst === "surface" ? falloutMajorAxisKm(yieldKt, options.windSpeedKmh) : 0,
   };
 
   return keys.map((key) => {

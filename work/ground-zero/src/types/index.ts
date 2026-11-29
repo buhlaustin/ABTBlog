@@ -14,6 +14,7 @@ export type SimulationConfigSnapshot = Pick<
   | "scientificModelId"
   | "windDirectionDeg"
   | "airburstHeight"
+  | "windSpeedKmh"
   | "timelinePhase"
 >;
 
@@ -58,6 +59,8 @@ export interface ScenarioConfig {
   windDirectionDeg: number;
   /** Airburst height preset; affects blast/thermal multipliers when burst is air. */
   airburstHeight: AirburstHeight;
+  /** Wind speed (km/h) — scales downwind fallout extent on surface bursts. */
+  windSpeedKmh: number;
 }
 
 export interface ScientificModelMeta {

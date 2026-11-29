@@ -14,8 +14,8 @@ export const FEMA_PLANNING_META = {
     "Flat terrain; no local shielding.",
   ],
   limitations: [
-    "Not suitable for emergency response decisions.",
-    "Does not replace official Protective Action Zone analyses.",
+    "Classroom planning-distance comparison only.",
+    "Official facility PAZs may use different local parameters.",
   ],
   uncertainty: "Planning proxies vary by jurisdiction; treat as order-of-magnitude education.",
   provenance: "FEMA-style planning distances in Ground Zero.",

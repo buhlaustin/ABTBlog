@@ -62,6 +62,7 @@ export function buildSimulationResult(
       scientificModelId: config.scientificModelId,
       windDirectionDeg: config.windDirectionDeg,
       airburstHeight: config.airburstHeight,
+      windSpeedKmh: config.windSpeedKmh,
       timelinePhase: config.timelinePhase,
     },
     model,

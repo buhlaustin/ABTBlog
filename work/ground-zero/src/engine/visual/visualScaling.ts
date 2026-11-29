@@ -44,7 +44,7 @@ export function computeVisualZones(
     moderateBlast: overpressureRadiusKm(yieldKt, 5) * LEGIBILITY,
     thermal: thermalThirdDegreeKm(yieldKt) * LEGIBILITY,
     radiation: promptRadiationBandKm(yieldKt) * LEGIBILITY,
-    fallout: burst === "surface" ? falloutMajorAxisKm(yieldKt) * 1.08 : 0,
+    fallout: burst === "surface" ? falloutMajorAxisKm(yieldKt, options.windSpeedKmh) * 1.08 : 0,
   };
 
   return keys.map((key) => {

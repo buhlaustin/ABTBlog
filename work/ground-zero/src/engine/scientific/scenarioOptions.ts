@@ -5,9 +5,17 @@ export type { AirburstHeight };
 export interface ScenarioEffectOptions {
   airburstHeight: AirburstHeight;
   windDirectionDeg: number;
+  windSpeedKmh: number;
 }
 
 export const DEFAULT_WIND_DIRECTION_DEG = 45;
+export const DEFAULT_WIND_SPEED_KMH = 24;
+
+/** Downwind fallout extent grows with stronger wind (educational scaling). */
+export function falloutWindExtentFactor(windSpeedKmh: number): number {
+  const speed = Math.min(Math.max(windSpeedKmh, 0), 150);
+  return 0.7 + speed / 75;
+}
 
 /** Simplified height-of-burst modifiers for air bursts (flat terrain, clear air). */
 export function airburstHeightMultipliers(height: AirburstHeight): Record<EffectLayerKey, number> {

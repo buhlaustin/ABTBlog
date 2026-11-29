@@ -22,7 +22,7 @@ export function HelpPanel() {
               <strong>Scientific</strong> — separate formula per effect (see Scaling references after a run).
             </li>
             <li>
-              <strong>Wind</strong> — rotates the fallout ellipse; not full weather transport.
+              <strong>Wind</strong> — direction and speed shape the fallout ellipse on surface bursts.
             </li>
             <li>
               <strong>Airburst height</strong> — adjusts blast and thermal rings when burst is air.

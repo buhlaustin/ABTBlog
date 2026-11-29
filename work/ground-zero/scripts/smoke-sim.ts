@@ -5,7 +5,11 @@ import { defaultScenario } from "../src/engine/scenario/defaults";
 import { runSimulation } from "../src/engine/simulation/runSimulation";
 import { compareResults } from "../src/engine/simulation/compare";
 import { parseScenarioFile } from "../src/utils/scenarioIo";
-import { encodeScenarioSharePayload, configFromSharePayload } from "../src/utils/shareUrl";
+import {
+  encodeScenarioSharePayload,
+  configFromSharePayload,
+  buildScenarioShareUrl,
+} from "../src/utils/shareUrl";
 import { exposureZoneKeys } from "../src/engine/simulation/populationExposure";
 import { fireballRadiusKm, overpressureRadiusKm } from "../src/engine/scientific/glasstoneScaling";
 
@@ -45,6 +49,35 @@ if (!encoded) fail("share encode failed");
 const decoded = configFromSharePayload(encoded);
 if (!decoded || decoded.yieldKt !== 42) fail("share decode failed");
 if (decoded.windDirectionDeg !== base.windDirectionDeg) fail("share should round-trip wind");
+if (decoded.windSpeedKmh !== base.windSpeedKmh) fail("share should round-trip wind speed");
+
+const badLocB64 = btoa(
+  JSON.stringify({
+    v: 1,
+    mode: "visual",
+    yieldKt: 15,
+    burst: "air",
+    scientificModelId: "glasstone-educational-v1",
+    location: { lat: 95, lon: 0 },
+    layers: base.layers,
+    windDirectionDeg: 45,
+    airburstHeight: "optimal",
+    windSpeedKmh: 24,
+  })
+).replace(/\+/g, "-").replace(/\//g, "_");
+if (configFromSharePayload(badLocB64)) fail("share should reject invalid lat");
+
+const invalidPayload = configFromSharePayload("!!!");
+if (invalidPayload) fail("share should reject garbage payload");
+
+const huge = "a".repeat(15_000);
+if (configFromSharePayload(huge)) fail("share should reject oversized payload");
+
+const autoRunUrl = buildScenarioShareUrl(
+  { ...base, yieldKt: 20 },
+  { autoRun: true, origin: "https://austinbuhltech.com/play/ground-zero/" }
+);
+if (!autoRunUrl?.includes("run=1")) fail("share url should include run=1 when requested");
 
 const surfaceRun = runSimulation({
   ...base,

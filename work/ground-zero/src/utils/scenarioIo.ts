@@ -36,6 +36,7 @@ export function parseScenarioFile(text: string): {
         windDirectionDeg:
           typeof ui.windDirectionDeg === "number" ? ui.windDirectionDeg : base.windDirectionDeg,
         airburstHeight: ui.airburstHeight ?? base.airburstHeight,
+        windSpeedKmh: typeof ui.windSpeedKmh === "number" ? ui.windSpeedKmh : base.windSpeedKmh,
       };
       errors.push(...validateScenario(config).map((e) => e.message));
       return { config, result: maybe as SimulationResult, errors };

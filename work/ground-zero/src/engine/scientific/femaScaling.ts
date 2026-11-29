@@ -1,6 +1,6 @@
 import type { BurstType, EffectLayerKey, EffectZone } from "@/types";
 import type { ScenarioEffectOptions } from "./scenarioOptions";
-import { applyAirburstHeight } from "./scenarioOptions";
+import { applyAirburstHeight, falloutWindExtentFactor } from "./scenarioOptions";
 
 export interface FemaReferenceAnchor {
   id: string;
@@ -80,7 +80,9 @@ export function computeFemaPlanningZones(
     return { key, label: copy.label, radiusKm, description: copy.description, illustrative: false };
   });
   const falloutKm =
-    burst === "surface" ? applyAirburstHeight(2.1 * s * 1.6, "fallout", burst, options.airburstHeight) : 0;
+    burst === "surface"
+      ? applyAirburstHeight(2.1 * s * 1.6 * falloutWindExtentFactor(options.windSpeedKmh), "fallout", burst, options.airburstHeight)
+      : 0;
   zones.push({
     key: "fallout",
     label: LABELS.fallout.label,

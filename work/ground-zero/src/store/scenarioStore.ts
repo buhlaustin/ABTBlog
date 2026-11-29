@@ -36,6 +36,7 @@ interface ScenarioState {
   togglePopulationDensity: () => void;
   toggleComparisonOnMap: () => void;
   setWindDirectionDeg: (deg: number) => void;
+  setWindSpeedKmh: (kmh: number) => void;
   setAirburstHeight: (height: AirburstHeight) => void;
   setTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
@@ -159,6 +160,12 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   setWindDirectionDeg: (windDirectionDeg) =>
     set((s) => {
       const config = { ...s.config, windDirectionDeg };
+      persist(config);
+      return { config, result: null };
+    }),
+  setWindSpeedKmh: (windSpeedKmh) =>
+    set((s) => {
+      const config = { ...s.config, windSpeedKmh };
       persist(config);
       return { config, result: null };
     }),

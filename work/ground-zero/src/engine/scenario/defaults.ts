@@ -4,7 +4,12 @@ import { DEFAULT_WIND_DIRECTION_DEG } from "@/engine/scientific/scenarioOptions"
 
 export const YIELD_OPTIONS_KT = [1, 5, 10, 20, 50, 100, 150, 250, 500, 1000, 5000, 15000];
 
-export const HYPOTHETICAL_PRESETS: ScenarioPreset[] = [
+export const EXAMPLE_PRESETS: ScenarioPreset[] = [];
+
+/** @deprecated Use EXAMPLE_PRESETS */
+export const HYPOTHETICAL_PRESETS = EXAMPLE_PRESETS;
+
+EXAMPLE_PRESETS.push(
   {
     id: "demo-1kt",
     label: "1 kt · local scale",
@@ -32,8 +37,8 @@ export const HYPOTHETICAL_PRESETS: ScenarioPreset[] = [
     yieldKt: 15,
     burst: "air",
     note: "Common reference yield; pick any location on the map.",
-  },
-];
+  }
+);
 
 export function defaultScenario(): ScenarioConfig {
   return {
@@ -56,5 +61,6 @@ export function defaultScenario(): ScenarioConfig {
     showComparisonOnMap: true,
     windDirectionDeg: DEFAULT_WIND_DIRECTION_DEG,
     airburstHeight: "optimal",
+    windSpeedKmh: 24,
   };
 }

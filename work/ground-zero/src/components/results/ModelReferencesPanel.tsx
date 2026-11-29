@@ -10,7 +10,7 @@ export function ModelReferencesPanel() {
   return (
     <section className="gz-section">
       <h3 className="gz-h3">Scaling references</h3>
-      <p className="gz-muted text-xs">Separate formula per effect; see Results → Model assumptions for limits.</p>
+      <p className="gz-muted text-xs">Separate formula per effect at 1 kt anchors, scaled by yield.</p>
       <ul className="gz-ref-anchors">
         {anchors.map((a) => (
           <li key={a.effect}>

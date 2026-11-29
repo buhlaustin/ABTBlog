@@ -27,10 +27,12 @@ export function listScientificModels(): ScientificModelMeta[] {
 export function effectOptionsFromConfig(config: {
   windDirectionDeg: number;
   airburstHeight: import("@/types").AirburstHeight;
+  windSpeedKmh: number;
 }): ScenarioEffectOptions {
   return {
     windDirectionDeg: config.windDirectionDeg,
     airburstHeight: config.airburstHeight,
+    windSpeedKmh: config.windSpeedKmh,
   };
 }
 

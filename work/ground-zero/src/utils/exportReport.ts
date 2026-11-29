@@ -112,6 +112,7 @@ export function downloadReportJson(result: SimulationResult, ui?: ScenarioConfig
           presetId: ui.presetId,
           windDirectionDeg: ui.windDirectionDeg,
           airburstHeight: ui.airburstHeight,
+          windSpeedKmh: ui.windSpeedKmh,
         }
       : {}),
   };
