@@ -244,6 +244,32 @@ export function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+/**
+ * Normalize narrator/API output to plain display text (handles stray JSON objects).
+ * @param {unknown} raw
+ * @returns {string}
+ */
+export function coerceNarrativeText(raw) {
+  if (raw == null) return '';
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (t.startsWith('{') && t.endsWith('}')) {
+      try {
+        return coerceNarrativeText(JSON.parse(t));
+      } catch {
+        return t;
+      }
+    }
+    return t;
+  }
+  if (typeof raw === 'object') {
+    const obj = /** @type {Record<string, unknown>} */ (raw);
+    const pick = obj.text ?? obj.feed ?? obj.line ?? obj.reply ?? obj.message;
+    if (pick != null) return coerceNarrativeText(pick);
+  }
+  return String(raw).trim();
+}
+
 /** Escape HTML entities for safe insertion into innerHTML. */
 export function escapeHtml(str) {
   return String(str)

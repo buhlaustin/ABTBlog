@@ -10,6 +10,7 @@ import {
   pickConfessionalLine,
   recordConfessional
 } from '../work/hos/modules/confessionals.js';
+import { coerceNarrativeText } from '../work/hos/modules/utils.js';
 
 function fail(msg) {
   console.error(`FAIL: ${msg}`);
@@ -86,6 +87,16 @@ if (!intel.items.some((i) => i.detail?.includes('narrated'))) {
 const extras = buildReplacementConfessionalExtras(state, strategist);
 if (extras.length < 1 || extras[0].eventKey !== 'replacement_nom') {
   fail(`replacement extras: ${JSON.stringify(extras)}`);
+}
+
+const jsonLine = '{"feed":"I am here for loyalty."}';
+if (coerceNarrativeText(jsonLine) !== 'I am here for loyalty.') {
+  fail(`coerce json: ${coerceNarrativeText(jsonLine)}`);
+}
+recordConfessional(state, player, jsonLine, 'premiere', 'api');
+const jsonBanner = getConfessionalFeedBanner(state);
+if (jsonBanner.includes('{') || !jsonBanner.includes('loyalty')) {
+  fail(`json banner: ${jsonBanner}`);
 }
 
 console.log('OK: hos confessionals smoke');
