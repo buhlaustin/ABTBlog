@@ -30,7 +30,7 @@ export const workItems: WorkItem[] = [
     slug: "ground-zero",
     title: "Ground Zero",
     summary:
-      "Educational nuclear effects geospatial simulator: search a real location, configure a hypothetical yield and burst, and explore illustrative blast, thermal, and fallout bands on an OpenStreetMap canvas.",
+      "Explore nuclear effect distances on a real map: pick a place, set yield and burst type, and compare blast, thermal, and fallout rings in Visual or Scientific mode.",
     kind: "hosted",
     status: "live",
     tags: ["react", "openlayers", "simulation", "education"],

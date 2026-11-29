@@ -9,5 +9,5 @@ export const LAYER_COLORS: Record<
   moderateBlast: { fill: "rgba(249, 115, 22, 0.3)", stroke: "#f97316", label: "Moderate blast" },
   thermal: { fill: "rgba(234, 179, 8, 0.22)", stroke: "#eab308", label: "Thermal" },
   radiation: { fill: "rgba(168, 85, 247, 0.18)", stroke: "#a855f7", label: "Radiation (broad)" },
-  fallout: { fill: "rgba(34, 197, 94, 0.2)", stroke: "#22c55e", label: "Fallout (illustrative)" },
+  fallout: { fill: "rgba(34, 197, 94, 0.2)", stroke: "#22c55e", label: "Fallout" },
 };

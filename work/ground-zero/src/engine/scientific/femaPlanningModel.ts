@@ -56,5 +56,5 @@ export const FEMA_PLANNING_META = {
     "Does not replace official Protective Action Zone analyses.",
   ],
   uncertainty: "Planning proxies vary by jurisdiction and facility; treat as order-of-magnitude education.",
-  provenance: "Ground Zero educational implementation; verify against primary FEMA documents before any real use.",
+  provenance: "FEMA-style planning distances in Ground Zero.",
 };

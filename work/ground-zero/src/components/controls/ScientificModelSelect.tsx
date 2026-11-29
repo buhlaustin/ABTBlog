@@ -26,7 +26,6 @@ export function ScientificModelSelect() {
           </option>
         ))}
       </select>
-      <p className="gz-muted text-xs mt-1">Modular registry — additional validated models can be added in-repo.</p>
     </section>
   );
 }

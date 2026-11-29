@@ -19,13 +19,13 @@ export const GLASSTONE_EDUCATIONAL: ScientificModelMeta = {
     "Not calibrated to any specific device or test.",
   ],
   uncertainty: "Distances are order-of-magnitude educational estimates; real outcomes vary widely.",
-  provenance: "Implemented as open formulas in-repo; not a government operational model.",
+  provenance: "Glasstone scaling implementation in Ground Zero.",
 };
 
 export const VISUAL_MODEL_META: ScientificModelMeta = {
   id: "visual-illustrative-v1",
-  name: "Visual mode — simplified illustrative bands",
-  references: ["Cartographic teaching visualization (ABT Lab; not validated science)."],
+  name: "Visual mode — simplified bands",
+  references: ["Simplified cartographic bands for map readability."],
   assumptions: [
     "Exaggerated ring spacing for map legibility.",
     "Colors encode effect category, not measured intensity.",
@@ -35,8 +35,8 @@ export const VISUAL_MODEL_META: ScientificModelMeta = {
     "Radii are not suitable for emergency planning or hazard analysis.",
     "Comparisons across yields are qualitative.",
   ],
-  uncertainty: "Illustrative only — do not cite these distances as measured effects.",
-  provenance: "Visual pathway in Ground Zero sim engine.",
+  uncertainty: "Ring sizes are tuned for clarity on the map, not field measurements.",
+  provenance: "Visual mode in Ground Zero.",
 };
 
 export function modelForMode(mode: "visual" | "scientific"): ScientificModelMeta {

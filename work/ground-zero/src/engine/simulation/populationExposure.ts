@@ -60,12 +60,8 @@ export async function buildLicensedPopulationExposure(
 
   const anyData = zones.some((z) => z.totalPopulation != null);
   return {
-    summary: "WorldPop 100 m grid (2025 epoch), summed inside each illustrated effect boundary.",
-    attributionLine:
-      "WorldPop © University of Southampton (CC BY 4.0). Density map: CIESIN GPWv4 / GHSL GHS-POP (CC BY 4.0).",
+    attributionLine: "Population: WorldPop. Density map: GPW / GHSL.",
     zones,
-    unavailableReason: anyData
-      ? undefined
-      : "Population service did not return data for this location.",
+    unavailableReason: anyData ? undefined : "Population data is not available for this location.",
   };
 }

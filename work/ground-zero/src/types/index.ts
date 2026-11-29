@@ -70,8 +70,6 @@ export interface ZonePopulationEstimate {
 }
 
 export interface LicensedPopulationExposure {
-  /** Short user-facing description (not internal dev notes). */
-  summary: string;
   attributionLine: string;
   zones: ZonePopulationEstimate[];
   unavailableReason?: string;
@@ -99,6 +97,7 @@ export interface PopulationContext {
 export interface TimelinePhase {
   id: string;
   label: string;
+  shortLabel: string;
   description: string;
   scale: number;
 }

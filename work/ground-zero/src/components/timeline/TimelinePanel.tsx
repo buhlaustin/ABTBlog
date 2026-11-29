@@ -7,13 +7,8 @@ export function TimelinePanel() {
   const hasResult = useScenarioStore((s) => Boolean(s.result));
 
   return (
-    <footer className="gz-timeline" aria-label="Illustrative simulation timeline">
-      <div className="gz-timeline-head">
-        <h2>Timeline</h2>
-        <p className="gz-muted text-xs">
-          Illustrative intervals for visualization only — not precise physical timing.
-        </p>
-      </div>
+    <footer className="gz-timeline" aria-label="Timeline">
+      <p className="gz-timeline-title">Timeline</p>
       <div className="gz-timeline-track" role="tablist">
         {TIMELINE_PHASES.map((p, idx) => (
           <button
@@ -26,8 +21,7 @@ export function TimelinePanel() {
             onClick={() => setPhase(idx)}
             title={p.description}
           >
-            <span className="gz-timeline-label">{p.label}</span>
-            <span className="gz-timeline-desc">{p.description}</span>
+            <span className="gz-timeline-label">{p.shortLabel}</span>
           </button>
         ))}
       </div>

@@ -10,7 +10,7 @@ export function ScenarioImport() {
 
   return (
     <section className="gz-section">
-      <span className="gz-label">Import hypothetical scenario</span>
+      <span className="gz-label">Import scenario</span>
       <input
         ref={inputRef}
         type="file"

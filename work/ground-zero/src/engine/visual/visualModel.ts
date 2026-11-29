@@ -10,12 +10,12 @@ const VISUAL_BASE_KM: Record<EffectLayerKey, number> = {
 };
 
 const ZONE_COPY: Record<EffectLayerKey, { label: string; description: string }> = {
-  fireball: { label: "Fireball (teaching)", description: "Central high-energy region — illustrative." },
-  heavyBlast: { label: "Severe blast band", description: "Inner blast damage band for map reading." },
-  moderateBlast: { label: "Moderate blast band", description: "Middle blast band — not a calibrated psi contour." },
-  thermal: { label: "Thermal exposure band", description: "Outer thermal visualization — exaggerated for visibility." },
-  radiation: { label: "Radiation awareness band", description: "Wide illustrative prompt-radiation context." },
-  fallout: { label: "Fallout awareness", description: "Surface burst: illustrative deposition extent." },
+  fireball: { label: "Fireball", description: "Central high-energy region on the map." },
+  heavyBlast: { label: "Severe blast band", description: "Inner blast damage band." },
+  moderateBlast: { label: "Moderate blast band", description: "Middle blast band." },
+  thermal: { label: "Thermal exposure band", description: "Thermal reach for map viewing." },
+  radiation: { label: "Radiation band", description: "Broad prompt-radiation context on the map." },
+  fallout: { label: "Fallout", description: "Surface burst: deposition extent when enabled." },
 };
 
 export function computeVisualZones(yieldKt: number, burst: BurstType): EffectZone[] {

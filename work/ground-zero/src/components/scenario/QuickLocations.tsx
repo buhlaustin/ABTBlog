@@ -8,7 +8,7 @@ export function QuickLocations() {
 
   return (
     <section className="gz-section">
-      <span className="gz-label">Quick locations (real geography, hypothetical scenarios)</span>
+      <span className="gz-label">Quick locations</span>
       <div className="gz-preset-list">
         {QUICK_LOCATIONS.map((loc) => (
           <button

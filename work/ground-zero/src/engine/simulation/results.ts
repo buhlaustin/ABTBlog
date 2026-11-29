@@ -13,25 +13,29 @@ import { ringAreaKm2 } from "@/engine/geography/circles";
 export const TIMELINE_PHASES: TimelinePhase[] = [
   {
     id: "t0",
-    label: "T+0 (illustrative)",
+    label: "T+0",
+    shortLabel: "T+0",
     description: "Detonation instant — flash, fireball growth.",
     scale: 0.35,
   },
   {
     id: "t1m",
-    label: "T+1 minute (illustrative)",
+    label: "T+1 minute",
+    shortLabel: "T+1 min",
     description: "Blast wave propagation across mapped bands.",
     scale: 0.65,
   },
   {
     id: "t1h",
-    label: "T+1 hour (illustrative)",
+    label: "T+1 hour",
+    shortLabel: "T+1 hr",
     description: "Thermal and radiation contexts stabilize on map.",
     scale: 1,
   },
   {
     id: "t1d",
-    label: "T+1 day (illustrative)",
+    label: "T+1 day",
+    shortLabel: "T+1 day",
     description: "Fallout and environmental layers emphasized for surface bursts.",
     scale: 1.1,
   },

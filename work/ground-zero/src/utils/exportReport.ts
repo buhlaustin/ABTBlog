@@ -36,7 +36,6 @@ export function buildReportMarkdown(result: SimulationResult): string {
   if (result.licensedExposure) {
     lines.push("");
     lines.push("## Population in modeled zones");
-    lines.push(result.licensedExposure.summary);
     lines.push(result.licensedExposure.attributionLine);
     for (const z of result.licensedExposure.zones) {
       if (z.totalPopulation == null) continue;

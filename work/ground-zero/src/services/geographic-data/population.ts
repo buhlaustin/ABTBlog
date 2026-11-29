@@ -60,15 +60,14 @@ export async function buildPopulationContext(
     if (!place) {
       return {
         available: false,
-        headline: "No OSM population tag nearby",
-        detail:
-          "OpenStreetMap has no population-tagged place within ~30 km of this point. Ground Zero does not estimate resident counts without a sourced tag.",
+        headline: "No tagged places nearby",
+        detail: "No OpenStreetMap population tags within about 30 km of this point.",
       };
     }
     return {
       available: true,
       headline: `${place.name}: ${place.population.toLocaleString()} (OSM tag)`,
-      detail: `The nearest OSM feature with a population=* tag is "${place.name}" (${place.population.toLocaleString()} people, ${place.osmType}/${place.osmId}). The illustrative moderate-damage footprint is ~${moderateAreaKm2.toFixed(0)} km². OSM population is community-maintained and is not an exposure estimate for this scenario.`,
+      detail: `"${place.name}" is tagged with about ${place.population.toLocaleString()} people in OpenStreetMap. Mapped moderate blast area is about ${moderateAreaKm2.toFixed(0)} km².`,
       source: "OpenStreetMap (Overpass API)",
     };
   } catch {

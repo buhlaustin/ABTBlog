@@ -18,7 +18,7 @@ function scaleYield(yieldKt: number): number {
 
 const ZONE_LABELS: Record<EffectLayerKey, { label: string; description: string }> = {
   fireball: {
-    label: "Fireball (illustrative)",
+    label: "Fireball",
     description: "Approximate luminous fireball radius; materials inside are severely affected.",
   },
   heavyBlast: {
@@ -38,8 +38,8 @@ const ZONE_LABELS: Record<EffectLayerKey, { label: string; description: string }
     description: "Broad prompt radiation footprint; highly simplified.",
   },
   fallout: {
-    label: "Illustrative fallout deposition",
-    description: "Surface bursts: broad downwind-style ellipse substituted with circle for map UX.",
+    label: "Fallout deposition (surface)",
+    description: "Surface bursts: simplified extent on the map (not weather-driven).",
   },
 };
 

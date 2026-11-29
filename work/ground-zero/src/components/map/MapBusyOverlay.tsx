@@ -10,7 +10,7 @@ export function MapBusyOverlay() {
   return (
     <div className="gz-map-busy" role="status" aria-live="polite">
       <Loader2 className="gz-spin" size={28} aria-hidden />
-      <p>Running educational simulation…</p>
+      <p>Running simulation…</p>
     </div>
   );
 }

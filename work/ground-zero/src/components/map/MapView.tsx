@@ -231,7 +231,7 @@ export function MapView() {
       <MapBusyOverlay />
       <div className="gz-map-hud">
         <p>
-          <Crosshair size={14} /> Click map to place hypothetical detonation
+          <Crosshair size={14} /> Click map to set detonation point
         </p>
         <button type="button" className="gz-btn-ghost" onClick={recenter} disabled={!location}>
           <LocateFixed size={14} /> Center on detonation

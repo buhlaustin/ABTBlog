@@ -27,7 +27,6 @@ export function ScenarioSidebar() {
     <aside className="gz-sidebar gz-sidebar-left" aria-label="Scenario configuration">
       <header className="gz-sidebar-head">
         <h1>Ground Zero</h1>
-        <p className="gz-muted">Hypothetical educational simulator — not a forecast.</p>
       </header>
       <LocationSearch />
       <QuickLocations />
@@ -58,7 +57,7 @@ export function ScenarioSidebar() {
       <ScientificModelSelect />
       <section className="gz-section">
         <label className="gz-label" htmlFor="gz-yield">
-          Hypothetical yield (kilotons TNT equivalent)
+          Yield (kilotons TNT equivalent)
         </label>
         <select
           id="gz-yield"
@@ -93,7 +92,7 @@ export function ScenarioSidebar() {
         </div>
       </section>
       <section className="gz-section">
-        <span className="gz-label">Example presets (hypothetical)</span>
+        <span className="gz-label">Example presets</span>
         <div className="gz-preset-list">
           {HYPOTHETICAL_PRESETS.map((p) => (
             <button

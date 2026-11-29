@@ -3,8 +3,7 @@ import type { LicensedPopulationExposure } from "@/types";
 export function PopulationExposurePanel({ exposure }: { exposure: LicensedPopulationExposure }) {
   return (
     <section className="gz-section">
-      <h3 className="gz-h3">Population in modeled zones</h3>
-      <p className="gz-muted text-xs">{exposure.summary}</p>
+      <h3 className="gz-h3">Population in effect zones</h3>
       {exposure.unavailableReason && (
         <p className="gz-error text-xs mt-1">{exposure.unavailableReason}</p>
       )}
@@ -12,8 +11,8 @@ export function PopulationExposurePanel({ exposure }: { exposure: LicensedPopula
         <thead>
           <tr>
             <th>Zone</th>
-            <th>People (est.)</th>
-            <th>Area km²</th>
+            <th>People</th>
+            <th>Area (km²)</th>
           </tr>
         </thead>
         <tbody>
@@ -28,13 +27,7 @@ export function PopulationExposurePanel({ exposure }: { exposure: LicensedPopula
           ))}
         </tbody>
       </table>
-      <p className="gz-muted text-xs mt-2">
-        Gridded population totals inside <strong>illustrative</strong> effect boundaries — not casualty or injury
-        estimates.
-      </p>
-      <p className="gz-muted text-xs">
-        {exposure.attributionLine}
-      </p>
+      <p className="gz-muted text-xs mt-2">{exposure.attributionLine}</p>
     </section>
   );
 }

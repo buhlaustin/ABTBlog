@@ -15,7 +15,6 @@ export function ResultsPanel() {
     <aside className="gz-sidebar gz-sidebar-right" aria-label="Simulation results">
       <header className="gz-sidebar-head">
         <h2>Results</h2>
-        <p className="gz-muted">Modeled estimates — not real-world predictions.</p>
       </header>
       {!result ? (
         <EmptyState />
@@ -37,7 +36,7 @@ export function ResultsPanel() {
               </div>
               <div>
                 <dt>Yield</dt>
-                <dd>{result.config.yieldKt} kt (hypothetical)</dd>
+                <dd>{result.config.yieldKt} kt</dd>
               </div>
               <div>
                 <dt>Burst</dt>
@@ -78,7 +77,6 @@ export function ResultsPanel() {
                       <strong>{z.label}</strong>
                       <p className="gz-muted text-xs">
                         ~{z.radiusKm.toFixed(2)} km · {result.areaKm2[z.key].toFixed(0)} km²
-                        {z.illustrative ? " · illustrative" : ""}
                       </p>
                     </div>
                   </li>
@@ -103,7 +101,7 @@ export function ResultsPanel() {
                 )}
               </>
             ) : (
-              <p className="gz-muted text-sm">Run simulation to load population context when OSM tags exist.</p>
+              <p className="gz-muted text-sm">Run the simulation to see nearby place data.</p>
             )}
           </section>
           <AssumptionsPanel result={result} />
@@ -122,10 +120,10 @@ export function ResultsPanel() {
               <FileJson size={16} /> Export scenario config
             </button>
             <button type="button" className="gz-btn-primary w-full" onClick={() => downloadReport(result)}>
-              <FileDown size={16} /> Export markdown report
+              <FileDown size={16} /> Export report (Markdown)
             </button>
             <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportHtml(result)}>
-              <FileDown size={16} /> Export HTML report
+              <FileDown size={16} /> Export report (HTML)
             </button>
             <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportJson(result)}>
               <FileJson size={16} /> Export scenario JSON
