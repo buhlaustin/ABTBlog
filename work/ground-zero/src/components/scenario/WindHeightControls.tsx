@@ -1,0 +1,69 @@
+import type { AirburstHeight } from "@/types";
+import { useScenarioStore } from "@/store/scenarioStore";
+
+const HEIGHT_OPTIONS: { id: AirburstHeight; label: string }[] = [
+  { id: "low", label: "Low air" },
+  { id: "optimal", label: "Mid air" },
+  { id: "high", label: "High air" },
+];
+
+export function WindHeightControls() {
+  const config = useScenarioStore((s) => s.config);
+  const setWind = useScenarioStore((s) => s.setWindDirectionDeg);
+  const setWindSpeed = useScenarioStore((s) => s.setWindSpeedKmh);
+  const setHeight = useScenarioStore((s) => s.setAirburstHeight);
+
+  return (
+    <>
+      <section className="gz-section">
+        <label className="gz-label" htmlFor="gz-wind">
+          Wind from (degrees)
+        </label>
+        <p className="gz-muted text-xs">Sets fallout ellipse direction on the map.</p>
+        <input
+          id="gz-wind"
+          type="range"
+          min={0}
+          max={360}
+          value={config.windDirectionDeg}
+          className="gz-range"
+          onChange={(e) => setWind(Number(e.target.value))}
+        />
+        <p className="gz-muted text-xs text-center">{Math.round(config.windDirectionDeg)}° from north</p>
+      </section>
+      <section className="gz-section">
+        <label className="gz-label" htmlFor="gz-wind-speed">
+          Wind speed (km/h)
+        </label>
+        <p className="gz-muted text-xs">Stronger wind lengthens downwind fallout on surface bursts.</p>
+        <input
+          id="gz-wind-speed"
+          type="range"
+          min={0}
+          max={150}
+          value={config.windSpeedKmh}
+          className="gz-range"
+          onChange={(e) => setWindSpeed(Number(e.target.value))}
+        />
+        <p className="gz-muted text-xs text-center">{Math.round(config.windSpeedKmh)} km/h</p>
+      </section>
+      <section className="gz-section">
+        <span className="gz-label">Airburst height</span>
+        <p className="gz-muted text-xs">Applies when burst type is air.</p>
+        <div className="gz-segmented" role="radiogroup" aria-label="Airburst height">
+          {HEIGHT_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              className={config.airburstHeight === o.id ? "active" : ""}
+              disabled={config.burst === "surface"}
+              onClick={() => setHeight(o.id)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}

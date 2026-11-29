@@ -25,6 +25,7 @@ const projects = [
   { slug: "white-house-2028", dir: "white-house-2028" },
   { slug: "greenhouse-tick", dir: "greenhouse-tick" },
   { slug: "internet-empire", dir: "internet-empire", distOnly: true },
+  { slug: "ground-zero", dir: "ground-zero", distOnly: true },
 ];
 
 function resolveBuildId() {

@@ -1,0 +1,269 @@
+import { create } from "zustand";
+import type { AirburstHeight, BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
+import type { ScenarioConfig } from "@/types";
+import { defaultScenario } from "@/engine/scenario/defaults";
+import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
+import { reverseGeocode } from "@/services/geocoding/nominatim";
+import { saveScenarioConfig, loadScenarioConfig, clearScenarioStorage } from "@/services/persistence/scenarioStorage";
+import {
+  saveCompareState,
+  loadCompareState,
+  clearCompareStorage,
+} from "@/services/persistence/compareStorage";
+import { patchSimulationResultConfig } from "@/services/persistence/resultConfigPatch";
+
+type Status = "idle" | "running" | "error";
+
+interface ScenarioState {
+  config: ReturnType<typeof defaultScenario>;
+  result: SimulationResult | null;
+  comparison: ScenarioComparison | null;
+  comparisonBaseline: SimulationResult | null;
+  status: Status;
+  populationLoading: boolean;
+  errors: string[];
+  mapCenter: [number, number];
+  setMode: (mode: SimulationMode) => void;
+  setScientificModel: (id: string) => void;
+  setYield: (yieldKt: number) => void;
+  setBurst: (burst: BurstType) => void;
+  setLocation: (loc: GeoPoint | null) => void;
+  setLocationFromMap: (loc: GeoPoint) => void;
+  nudgeLocation: (dLat: number, dLon: number) => void;
+  toggleLayer: (key: EffectLayerKey) => void;
+  setAllLayers: (on: boolean) => void;
+  toggleOsmContext: () => void;
+  togglePopulationDensity: () => void;
+  toggleComparisonOnMap: () => void;
+  setWindDirectionDeg: (deg: number) => void;
+  setWindSpeedKmh: (kmh: number) => void;
+  setAirburstHeight: (height: AirburstHeight) => void;
+  setTimelinePhase: (phase: number) => void;
+  applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
+  applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
+  hydrateFromStorage: () => void;
+  hydrateCompareFromSession: () => void;
+  reset: () => void;
+  setStatus: (status: Status) => void;
+  setErrors: (errors: string[]) => void;
+  clearErrors: () => void;
+  setResult: (result: SimulationResult | null) => void;
+  setPopulationLoading: (v: boolean) => void;
+  setMapCenter: (center: [number, number]) => void;
+  saveForComparison: () => void;
+  clearComparison: () => void;
+  flyToDetonation: () => [number, number] | null;
+}
+
+const DEFAULT_CENTER: [number, number] = [-98.5795, 39.8283];
+
+function persist(config: ScenarioConfig) {
+  saveScenarioConfig(config);
+}
+
+export const useScenarioStore = create<ScenarioState>((set, get) => ({
+  config: defaultScenario(),
+  result: null,
+  comparison: null,
+  comparisonBaseline: null,
+  status: "idle",
+  populationLoading: false,
+  errors: [],
+  mapCenter: DEFAULT_CENTER,
+  setMode: (mode) =>
+    set((s) => {
+      const config = { ...s.config, mode };
+      persist(config);
+      saveCompareState({ comparisonBaseline: null, comparison: null });
+      return { config, result: null, comparison: null, comparisonBaseline: null };
+    }),
+  setScientificModel: (scientificModelId) =>
+    set((s) => {
+      const config = { ...s.config, scientificModelId };
+      persist(config);
+      return { config, result: null };
+    }),
+  setYield: (yieldKt) =>
+    set((s) => {
+      const config = { ...s.config, yieldKt };
+      persist(config);
+      return { config, result: null };
+    }),
+  setBurst: (burst) =>
+    set((s) => {
+      const config = { ...s.config, burst };
+      persist(config);
+      return { config, result: null };
+    }),
+  setLocation: (location) =>
+    set((s) => {
+      const config = { ...s.config, location };
+      persist(config);
+      return {
+        config,
+        result: null,
+        mapCenter: location ? [location.lon, location.lat] : s.mapCenter,
+      };
+    }),
+  setLocationFromMap: (location) => {
+    get().setLocation(location);
+    reverseGeocode(location.lat, location.lon).then((name) => {
+      if (!name) return;
+      const current = get().config.location;
+      if (!current || current.lat !== location.lat || current.lon !== location.lon) return;
+      const config = { ...get().config, location: { ...current, label: name } };
+      persist(config);
+      set({ config });
+    });
+  },
+  nudgeLocation: (dLat, dLon) => {
+    const loc = get().config.location;
+    if (!loc) return;
+    get().setLocationFromMap({ ...loc, lat: loc.lat + dLat, lon: loc.lon + dLon });
+  },
+  toggleLayer: (key) =>
+    set((s) => {
+      const config = {
+        ...s.config,
+        layers: { ...s.config.layers, [key]: !s.config.layers[key] },
+      };
+      persist(config);
+      return { config };
+    }),
+  setAllLayers: (on) =>
+    set((s) => {
+      const config = {
+        ...s.config,
+        layers: Object.fromEntries(Object.keys(s.config.layers).map((k) => [k, on])) as typeof s.config.layers,
+      };
+      persist(config);
+      return { config };
+    }),
+  toggleOsmContext: () =>
+    set((s) => {
+      const config = { ...s.config, showOsmContext: !s.config.showOsmContext };
+      persist(config);
+      return { config };
+    }),
+  togglePopulationDensity: () =>
+    set((s) => {
+      const config = { ...s.config, showPopulationDensity: !s.config.showPopulationDensity };
+      persist(config);
+      return { config };
+    }),
+  toggleComparisonOnMap: () =>
+    set((s) => {
+      const config = { ...s.config, showComparisonOnMap: !s.config.showComparisonOnMap };
+      persist(config);
+      return { config };
+    }),
+  setWindDirectionDeg: (windDirectionDeg) =>
+    set((s) => {
+      const config = { ...s.config, windDirectionDeg };
+      persist(config);
+      return { config, result: null };
+    }),
+  setWindSpeedKmh: (windSpeedKmh) =>
+    set((s) => {
+      const config = { ...s.config, windSpeedKmh };
+      persist(config);
+      return { config, result: null };
+    }),
+  setAirburstHeight: (airburstHeight) =>
+    set((s) => {
+      const config = { ...s.config, airburstHeight };
+      persist(config);
+      return { config, result: null };
+    }),
+  setTimelinePhase: (phase) => {
+    set((s) => {
+      const config = { ...s.config, timelinePhase: phase };
+      persist(config);
+      return { config };
+    });
+  },
+  applyPreset: (yieldKt, burst, presetId) =>
+    set((s) => {
+      const config = { ...s.config, yieldKt, burst, presetId };
+      persist(config);
+      return { config, result: null };
+    }),
+  applyImportedConfig: (config, result) => {
+    persist(config);
+    set({
+      config,
+      result,
+      mapCenter: config.location ? [config.location.lon, config.location.lat] : get().mapCenter,
+      errors: [],
+      status: "idle",
+    });
+  },
+  hydrateFromStorage: () => {
+    const loaded = loadScenarioConfig();
+    if (!loaded) return;
+    set({
+      config: loaded,
+      mapCenter: loaded.location ? [loaded.location.lon, loaded.location.lat] : DEFAULT_CENTER,
+    });
+  },
+  hydrateCompareFromSession: () => {
+    const snap = loadCompareState();
+    if (!snap) return;
+    const comparisonBaseline = snap.comparisonBaseline
+      ? patchSimulationResultConfig(snap.comparisonBaseline)
+      : null;
+    const comparison = snap.comparison
+      ? {
+          ...snap.comparison,
+          resultA: patchSimulationResultConfig(snap.comparison.resultA),
+          resultB: patchSimulationResultConfig(snap.comparison.resultB),
+        }
+      : null;
+    set({ comparisonBaseline, comparison });
+  },
+  reset: () => {
+    clearScenarioStorage();
+    clearCompareStorage();
+    set({
+      config: defaultScenario(),
+      result: null,
+      comparison: null,
+      comparisonBaseline: null,
+      status: "idle",
+      populationLoading: false,
+      errors: [],
+      mapCenter: DEFAULT_CENTER,
+    });
+  },
+  setStatus: (status) => set({ status }),
+  setErrors: (errors) => set({ errors }),
+  clearErrors: () => set({ errors: [] }),
+  setResult: (result) => set({ result }),
+  setPopulationLoading: (populationLoading) => set({ populationLoading }),
+  setMapCenter: (mapCenter) => set({ mapCenter }),
+  saveForComparison: () => {
+    const { result, comparisonBaseline } = get();
+    if (!result) return;
+    if (!comparisonBaseline) {
+      const next = { comparisonBaseline: result, comparison: null as ScenarioComparison | null };
+      set(next);
+      saveCompareState(next);
+      return;
+    }
+    const next = {
+      comparison: compareResults(comparisonBaseline, result),
+      comparisonBaseline: null as SimulationResult | null,
+    };
+    set(next);
+    saveCompareState(next);
+  },
+  clearComparison: () => {
+    saveCompareState({ comparisonBaseline: null, comparison: null });
+    set({ comparison: null, comparisonBaseline: null });
+  },
+  flyToDetonation: () => {
+    const loc = get().config.location;
+    if (!loc) return null;
+    return [loc.lon, loc.lat];
+  },
+}));

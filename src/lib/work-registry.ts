@@ -27,6 +27,17 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/eer/index.html",
   },
   {
+    slug: "ground-zero",
+    title: "Ground Zero",
+    summary:
+      "Explore nuclear effect distances on a real map: pick a place, set yield and burst type, and compare blast, thermal, and fallout rings in Visual or Scientific mode.",
+    kind: "hosted",
+    status: "live",
+    tags: ["react", "openlayers", "simulation", "education"],
+    featured: true,
+    hostedEntry: "/play/ground-zero/index.html",
+  },
+  {
     slug: "internet-empire",
     title: "Internet Empire",
     summary:
