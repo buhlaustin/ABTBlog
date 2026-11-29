@@ -4,7 +4,7 @@ export type CircleGeoJSON = {
   type: "FeatureCollection";
   features: {
     type: "Feature";
-    properties: { radiusKm: number };
+    properties: { radiusKm: number; shape?: string };
     geometry: { type: "Polygon"; coordinates: number[][][] };
   }[];
 };

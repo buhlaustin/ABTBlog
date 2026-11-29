@@ -1,11 +1,14 @@
-import { FileDown, Info } from "lucide-react";
+import { FileDown, FileJson, Info, Loader2 } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
-import { downloadReport } from "@/utils/exportReport";
+import { downloadReportHtml, downloadReportJson, downloadReport } from "@/utils/exportReport";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
+import { ComparisonPanel } from "./ComparisonPanel";
+import { AssumptionsPanel } from "./AssumptionsPanel";
 
 export function ResultsPanel() {
   const result = useScenarioStore((s) => s.result);
   const config = useScenarioStore((s) => s.config);
+  const populationLoading = useScenarioStore((s) => s.populationLoading);
 
   return (
     <aside className="gz-sidebar gz-sidebar-right" aria-label="Simulation results">
@@ -39,7 +42,22 @@ export function ResultsPanel() {
                 <dt>Burst</dt>
                 <dd>{result.config.burst}</dd>
               </div>
+              {result.config.mode === "scientific" && (
+                <div>
+                  <dt>Model</dt>
+                  <dd className="text-xs">{result.model.name}</dd>
+                </div>
+              )}
             </dl>
+          </section>
+          <section className="gz-section">
+            <h3 className="gz-h3">Active map layers</h3>
+            <p className="gz-muted text-xs">
+              {(Object.entries(config.layers) as [keyof typeof config.layers, boolean][])
+                .filter(([, on]) => on)
+                .map(([k]) => LAYER_COLORS[k].label)
+                .join(" · ") || "None visible"}
+            </p>
           </section>
           <section className="gz-section">
             <h3 className="gz-h3">Geographic coverage</h3>
@@ -59,39 +77,55 @@ export function ResultsPanel() {
                       <strong>{z.label}</strong>
                       <p className="gz-muted text-xs">
                         ~{z.radiusKm.toFixed(2)} km · {result.areaKm2[z.key].toFixed(0)} km²
+                        {z.illustrative ? " · illustrative" : ""}
                       </p>
                     </div>
                   </li>
                 ))}
             </ul>
           </section>
-          {result.populationContext && (
-            <section className="gz-section">
-              <h3 className="gz-h3">Population context</h3>
-              <p className="gz-result-text text-sm">{result.populationContext.detail}</p>
-            </section>
-          )}
           <section className="gz-section">
-            <h3 className="gz-h3">Model</h3>
-            <p className="gz-result-text font-medium">{result.model.name}</p>
-            <ul className="gz-ref-list">
-              {result.model.references.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-            <p className="gz-muted text-xs mt-2">{result.model.uncertainty}</p>
+            <h3 className="gz-h3">Population context</h3>
+            {populationLoading ? (
+              <p className="gz-muted text-sm flex items-center gap-2">
+                <Loader2 size={14} className="gz-spin" /> Querying OpenStreetMap…
+              </p>
+            ) : result.populationContext ? (
+              <>
+                {result.populationContext.headline && (
+                  <p className="gz-result-text text-sm font-medium">{result.populationContext.headline}</p>
+                )}
+                <p className="gz-result-text text-sm">{result.populationContext.detail}</p>
+                {result.populationContext.source && (
+                  <p className="gz-muted text-xs">Source: {result.populationContext.source}</p>
+                )}
+              </>
+            ) : (
+              <p className="gz-muted text-sm">Run simulation to load population context when OSM tags exist.</p>
+            )}
           </section>
+          <AssumptionsPanel result={result} />
           <section className="gz-section">
-            <h3 className="gz-h3">Limitations</h3>
+            <h3 className="gz-h3">Uncertainty</h3>
+            <p className="gz-result-text text-sm">{result.model.uncertainty}</p>
             <ul className="gz-ref-list">
               {result.model.limitations.map((l) => (
                 <li key={l}>{l}</li>
               ))}
             </ul>
           </section>
-          <button type="button" className="gz-btn-primary w-full" onClick={() => downloadReport(result)}>
-            <FileDown size={16} /> Export hypothetical report
-          </button>
+          <ComparisonPanel />
+          <div className="gz-export-stack">
+            <button type="button" className="gz-btn-primary w-full" onClick={() => downloadReport(result)}>
+              <FileDown size={16} /> Export markdown report
+            </button>
+            <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportHtml(result)}>
+              <FileDown size={16} /> Export HTML report
+            </button>
+            <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportJson(result)}>
+              <FileJson size={16} /> Export scenario JSON
+            </button>
+          </div>
         </>
       )}
     </aside>

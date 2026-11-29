@@ -1,18 +1,24 @@
-import { Play, RotateCcw, FlaskConical, Eye } from "lucide-react";
+import { Loader2, Play, RotateCcw, FlaskConical, Eye } from "lucide-react";
 import { HYPOTHETICAL_PRESETS, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useSimulation } from "@/hooks/useSimulation";
+import { ScientificModelSelect } from "@/components/controls/ScientificModelSelect";
+import { PlacementNudge } from "@/components/controls/PlacementNudge";
 import { LocationSearch } from "./LocationSearch";
 
 export function ScenarioSidebar() {
   const config = useScenarioStore((s) => s.config);
   const errors = useScenarioStore((s) => s.errors);
   const status = useScenarioStore((s) => s.status);
+  const populationLoading = useScenarioStore((s) => s.populationLoading);
   const setMode = useScenarioStore((s) => s.setMode);
   const setYield = useScenarioStore((s) => s.setYield);
   const setBurst = useScenarioStore((s) => s.setBurst);
   const applyPreset = useScenarioStore((s) => s.applyPreset);
-  const simulate = useScenarioStore((s) => s.simulate);
   const reset = useScenarioStore((s) => s.reset);
+  const { runWithPopulation } = useSimulation();
+
+  const busy = status === "running" || populationLoading;
 
   return (
     <aside className="gz-sidebar gz-sidebar-left" aria-label="Scenario configuration">
@@ -22,8 +28,11 @@ export function ScenarioSidebar() {
       </header>
       <LocationSearch />
       <section className="gz-section">
+        <PlacementNudge />
+      </section>
+      <section className="gz-section">
         <span className="gz-label">Simulation mode</span>
-        <div className="gz-segmented" role="radiogroup">
+        <div className="gz-segmented" role="radiogroup" aria-label="Simulation mode">
           <button
             type="button"
             className={config.mode === "visual" ? "active" : ""}
@@ -40,6 +49,7 @@ export function ScenarioSidebar() {
           </button>
         </div>
       </section>
+      <ScientificModelSelect />
       <section className="gz-section">
         <label className="gz-label" htmlFor="gz-yield">
           Hypothetical yield (kilotons TNT equivalent)
@@ -59,7 +69,7 @@ export function ScenarioSidebar() {
       </section>
       <section className="gz-section">
         <span className="gz-label">Burst type</span>
-        <div className="gz-segmented">
+        <div className="gz-segmented" role="radiogroup" aria-label="Burst type">
           <button
             type="button"
             className={config.burst === "air" ? "active" : ""}
@@ -100,12 +110,14 @@ export function ScenarioSidebar() {
         </div>
       )}
       <div className="gz-actions">
-        <button type="button" className="gz-btn-primary" disabled={status === "running"} onClick={simulate}>
-          <Play size={16} /> Run simulation
+        <button type="button" className="gz-btn-primary" disabled={busy} onClick={() => void runWithPopulation()}>
+          {busy ? <Loader2 size={16} className="gz-spin" /> : <Play size={16} />}
+          {populationLoading ? "Loading population…" : "Run simulation"}
         </button>
         <button type="button" className="gz-btn-secondary" onClick={reset}>
           <RotateCcw size={16} /> Reset scenario
         </button>
+        <p className="gz-muted text-xs">Shortcuts: Ctrl/Cmd+Enter run · R recenter · Esc reset</p>
       </div>
     </aside>
   );

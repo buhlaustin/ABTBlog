@@ -14,21 +14,11 @@ import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
 import "ol/ol.css";
-import { circlePolygon } from "@/engine/geography/circles";
+import { buildEffectGeometries } from "@/engine/geography/effectLayers";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { useScenarioStore } from "@/store/scenarioStore";
-import type { EffectLayerKey } from "@/types";
 import { LayerLegend } from "./LayerLegend";
 import { Crosshair, LocateFixed } from "lucide-react";
-
-const LAYER_ORDER: EffectLayerKey[] = [
-  "fallout",
-  "radiation",
-  "thermal",
-  "moderateBlast",
-  "heavyBlast",
-  "fireball",
-];
 
 export function MapView() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -40,6 +30,7 @@ export function MapView() {
   const location = useScenarioStore((s) => s.config.location);
   const result = useScenarioStore((s) => s.result);
   const layers = useScenarioStore((s) => s.config.layers);
+  const burst = useScenarioStore((s) => s.config.burst);
   const flyToDetonation = useScenarioStore((s) => s.flyToDetonation);
 
   useEffect(() => {
@@ -78,7 +69,7 @@ export function MapView() {
 
     map.on("click", (evt) => {
       const [lon, lat] = toLonLat(evt.coordinate);
-      useScenarioStore.getState().setLocation({
+      useScenarioStore.getState().setLocationFromMap({
         lat,
         lon,
         label: `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
@@ -115,12 +106,9 @@ export function MapView() {
     if (!result || !location) return;
 
     const format = new GeoJSON();
-    for (const key of LAYER_ORDER) {
-      if (!layers[key]) continue;
-      const zone = result.zones.find((z) => z.key === key);
-      if (!zone || zone.radiusKm <= 0) continue;
-      const fc = circlePolygon(location, zone.radiusKm);
-      const feats = format.readFeatures(fc, {
+    const geoms = buildEffectGeometries(location, result.zones, burst, layers);
+    for (const { key, geojson } of geoms) {
+      const feats = format.readFeatures(geojson, {
         dataProjection: "EPSG:4326",
         featureProjection: "EPSG:3857",
       });
@@ -134,7 +122,7 @@ export function MapView() {
       });
       vectorSource.addFeatures(feats);
     }
-  }, [result, location, layers]);
+  }, [result, location, layers, burst]);
 
   const recenter = () => {
     const target = flyToDetonation();

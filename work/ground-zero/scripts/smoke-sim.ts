@@ -1,0 +1,28 @@
+import { defaultScenario } from "../src/engine/scenario/defaults";
+import { runSimulation } from "../src/engine/simulation/runSimulation";
+import { compareResults } from "../src/engine/simulation/compare";
+
+function fail(msg: string): never {
+  console.error(`ground-zero sim smoke: ${msg}`);
+  process.exit(1);
+}
+
+const base = defaultScenario();
+base.location = { lat: 40.7128, lon: -74.006, label: "NYC (test)" };
+
+const a = runSimulation({ ...base, yieldKt: 15, mode: "scientific" });
+if (!a.ok) fail(a.errors.join("; "));
+const b = runSimulation({ ...base, yieldKt: 100, mode: "scientific" });
+if (!b.ok) fail(b.errors.join("; "));
+
+const moderateA = a.result.zones.find((z) => z.key === "moderateBlast")!;
+const moderateB = b.result.zones.find((z) => z.key === "moderateBlast")!;
+if (moderateB.radiusKm <= moderateA.radiusKm) fail("expected larger yield → larger moderate blast radius");
+
+const cmp = compareResults(a.result, b.result);
+if (cmp.layerDeltas.length < 3) fail("expected layer deltas");
+
+const visual = runSimulation({ ...base, mode: "visual" });
+if (!visual.ok) fail("visual mode failed");
+
+console.log("ground-zero sim smoke ok");

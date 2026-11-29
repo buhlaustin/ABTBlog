@@ -1,4 +1,5 @@
 import type { ScenarioConfig, ScenarioPreset } from "@/types";
+import { DEFAULT_SCIENTIFIC_MODEL_ID } from "@/engine/scientific/modelRunner";
 
 export const YIELD_OPTIONS_KT = [1, 5, 10, 20, 50, 100, 150, 250, 500, 1000, 5000, 15000];
 
@@ -38,6 +39,7 @@ export function defaultScenario(): ScenarioConfig {
     mode: "visual",
     yieldKt: 15,
     burst: "air",
+    scientificModelId: DEFAULT_SCIENTIFIC_MODEL_ID,
     location: null,
     layers: {
       fireball: true,

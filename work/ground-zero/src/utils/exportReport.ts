@@ -11,6 +11,9 @@ export function buildReportMarkdown(result: SimulationResult): string {
   lines.push(`Mode: ${result.config.mode}`);
   lines.push(`Hypothetical yield: ${result.config.yieldKt} kt`);
   lines.push(`Burst type: ${result.config.burst}`);
+  if (result.config.mode === "scientific") {
+    lines.push(`Scientific model: ${result.model.name} (${result.config.scientificModelId})`);
+  }
   lines.push("");
   lines.push("## Modeled zones (educational)");
   for (const z of result.zones) {
@@ -33,7 +36,9 @@ export function buildReportMarkdown(result: SimulationResult): string {
   if (result.populationContext) {
     lines.push("");
     lines.push("## Population context");
+    if (result.populationContext.headline) lines.push(result.populationContext.headline);
     lines.push(result.populationContext.detail);
+    if (result.populationContext.source) lines.push(`Source: ${result.populationContext.source}`);
   }
   lines.push("");
   lines.push("---");
@@ -41,13 +46,43 @@ export function buildReportMarkdown(result: SimulationResult): string {
   return lines.join("\n");
 }
 
-export function downloadReport(result: SimulationResult): void {
-  const md = buildReportMarkdown(result);
-  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `ground-zero-hypothetical-report-${Date.now()}.md`;
+  a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function downloadReport(result: SimulationResult): void {
+  downloadBlob(`ground-zero-hypothetical-report-${Date.now()}.md`, new Blob([buildReportMarkdown(result)], { type: "text/markdown;charset=utf-8" }));
+}
+
+export function buildReportHtml(result: SimulationResult): string {
+  const md = buildReportMarkdown(result)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const body = md
+    .split("\n")
+    .map((line) => (line.startsWith("# ") ? `<h1>${line.slice(2)}</h1>` : line.startsWith("## ") ? `<h2>${line.slice(3)}</h2>` : `<p>${line}</p>`))
+    .join("\n");
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Ground Zero — Hypothetical Report</title>
+<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem;background:#0f1419;color:#e2e8f0}h1{color:#38bdf8}h2{color:#94a3b8;font-size:1.1rem}</style></head><body>
+<p><strong>Hypothetical educational simulation — not a forecast.</strong></p>
+${body}
+</body></html>`;
+}
+
+export function downloadReportHtml(result: SimulationResult): void {
+  downloadBlob(`ground-zero-hypothetical-report-${Date.now()}.html`, new Blob([buildReportHtml(result)], { type: "text/html;charset=utf-8" }));
+}
+
+export function downloadReportJson(result: SimulationResult): void {
+  const payload = {
+    disclaimer: "Hypothetical educational simulation — not operational forecasting.",
+    ...result,
+  };
+  downloadBlob(`ground-zero-scenario-${Date.now()}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
 }

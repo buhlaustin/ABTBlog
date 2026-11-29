@@ -29,6 +29,7 @@ export interface ScenarioConfig {
   yieldKt: number;
   burst: BurstType;
   presetId?: string;
+  scientificModelId: string;
   location: GeoPoint | null;
   layers: Record<EffectLayerKey, boolean>;
   timelinePhase: number;
@@ -55,7 +56,7 @@ export interface EffectZone {
 export interface SimulationResult {
   runAt: string;
   location: GeoPoint;
-  config: Pick<ScenarioConfig, "mode" | "yieldKt" | "burst">;
+  config: Pick<ScenarioConfig, "mode" | "yieldKt" | "burst" | "scientificModelId">;
   model: ScientificModelMeta;
   zones: EffectZone[];
   areaKm2: Record<EffectLayerKey, number>;

@@ -1,3 +1,4 @@
+import { LayerToolbar } from "@/components/controls/LayerToolbar";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import type { EffectLayerKey } from "@/types";
 import { useScenarioStore } from "@/store/scenarioStore";
@@ -19,6 +20,7 @@ export function LayerLegend() {
   return (
     <div className="gz-legend" aria-label="Map legend and layers">
       <h3>Layers</h3>
+      <LayerToolbar />
       {!hasResult && <p className="gz-muted text-xs">Run a simulation to draw overlays.</p>}
       <ul>
         {ORDER.map((key) => {
