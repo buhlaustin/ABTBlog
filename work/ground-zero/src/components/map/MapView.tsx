@@ -20,6 +20,9 @@ import { buildEffectGeometries } from "@/engine/geography/effectLayers";
 import { circlePolygon } from "@/engine/geography/circles";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { fetchNearbyPlaces, placesToGeoJSON } from "@/services/geographic-data/nearbyPlaces";
+import { createPopulationDensityWmsLayer } from "@/services/geographic-data/populationDensityLayer";
+import type { default as OlTileLayer } from "ol/layer/Tile";
+import type TileWMS from "ol/source/TileWMS";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { LayerLegend } from "./LayerLegend";
 import { MapBusyOverlay } from "./MapBusyOverlay";
@@ -32,6 +35,7 @@ export function MapView() {
   const compareRef = useRef<VectorSource | null>(null);
   const contextRef = useRef<VectorSource | null>(null);
   const markerRef = useRef<VectorSource | null>(null);
+  const densityLayerRef = useRef<OlTileLayer<TileWMS> | null>(null);
 
   const mapCenter = useScenarioStore((s) => s.mapCenter);
   const location = useScenarioStore((s) => s.config.location);
@@ -52,6 +56,10 @@ export function MapView() {
     contextRef.current = contextSource;
     markerRef.current = markerSource;
 
+    const densityLayer = createPopulationDensityWmsLayer();
+    densityLayer.setVisible(false);
+    densityLayerRef.current = densityLayer;
+
     const map = new Map({
       target: hostRef.current,
       controls: defaultControls({ attribution: false }).extend([
@@ -59,6 +67,7 @@ export function MapView() {
       ]),
       layers: [
         new TileLayer({ source: new OSM() }),
+        densityLayer,
         new VectorLayer({ source: contextSource, properties: { name: "context" } }),
         new VectorLayer({ source: compareSource, properties: { name: "compare" } }),
         new VectorLayer({ source: effectsSource, properties: { name: "effects" } }),
@@ -101,6 +110,10 @@ export function MapView() {
   useEffect(() => {
     mapRef.current?.getView().animate({ center: fromLonLat(mapCenter), duration: 400 });
   }, [mapCenter]);
+
+  useEffect(() => {
+    densityLayerRef.current?.setVisible(config.showPopulationDensity);
+  }, [config.showPopulationDensity]);
 
   useEffect(() => {
     const markerSource = markerRef.current;

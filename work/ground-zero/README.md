@@ -31,7 +31,9 @@ Production hosting path: `/play/ground-zero/` (see root `scripts/copy-work-asset
 
 - **Map tiles & attribution:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
 - **Geocoding:** [Nominatim](https://nominatim.org/) (usage policy applies)
-- **Population / places:** Overpass API reading OSM tags only when present — never invented
+- **Gridded population (CC BY 4.0):** [WorldPop](https://www.worldpop.org/) API v3 — counts inside user-drawn effect polygons
+- **Density context (CC):** CIESIN GPWv4 1 km WMS — related to GHSL/GHS-POP dasymetric methods ([GHSL](https://ghsl.jrc.ec.europa.eu/))
+- **OSM place tags:** Overpass supplementary context only; never invented when absent
 
 ## Scientific models (in-repo)
 

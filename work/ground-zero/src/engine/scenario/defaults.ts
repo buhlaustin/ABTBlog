@@ -51,6 +51,7 @@ export function defaultScenario(): ScenarioConfig {
     },
     timelinePhase: 0,
     showOsmContext: false,
+    showPopulationDensity: false,
     showComparisonOnMap: true,
   };
 }

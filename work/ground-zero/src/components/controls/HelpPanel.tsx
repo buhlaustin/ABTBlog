@@ -24,7 +24,11 @@ export function HelpPanel() {
             <li>
               <strong>Scientific mode</strong> — published scaling references with stated limits.
             </li>
-            <li>Population figures appear only when OpenStreetMap carries a <code>population</code> tag nearby.</li>
+            <li>
+              <strong>WorldPop</strong> (CC BY 4.0) sums gridded population inside illustrative effect polygons;
+              optional <strong>GPWv4 density</strong> map layer shares GHSL population lineage (CC).
+            </li>
+            <li>OSM <code>population=*</code> tags are supplementary community data, not exposure modeling.</li>
             <li>Map data © OpenStreetMap contributors.</li>
           </ul>
         </div>

@@ -35,6 +35,8 @@ export interface ScenarioConfig {
   timelinePhase: number;
   /** Show nearby OSM place markers (context only — not density raster). */
   showOsmContext: boolean;
+  /** GPWv4 / GHSL-lineage 1 km density WMS under map effects. */
+  showPopulationDensity: boolean;
   /** Dashed rings for saved comparison baseline on map. */
   showComparisonOnMap: boolean;
 }
@@ -57,6 +59,24 @@ export interface EffectZone {
   illustrative: boolean;
 }
 
+export interface ZonePopulationEstimate {
+  key: EffectLayerKey;
+  label: string;
+  totalPopulation: number | null;
+  areaKm2: number | null;
+  densityPerKm2: number | null;
+  dataSource: string | null;
+  dataYear: number | null;
+}
+
+export interface LicensedPopulationExposure {
+  methodology: string;
+  licenses: string[];
+  attributions: string[];
+  zones: ZonePopulationEstimate[];
+  unavailableReason?: string;
+}
+
 export interface SimulationResult {
   runAt: string;
   location: GeoPoint;
@@ -65,6 +85,7 @@ export interface SimulationResult {
   zones: EffectZone[];
   areaKm2: Record<EffectLayerKey, number>;
   populationContext: PopulationContext | null;
+  licensedExposure: LicensedPopulationExposure | null;
   timelinePhases: TimelinePhase[];
 }
 

@@ -28,6 +28,7 @@ interface ScenarioState {
   toggleLayer: (key: EffectLayerKey) => void;
   setAllLayers: (on: boolean) => void;
   toggleOsmContext: () => void;
+  togglePopulationDensity: () => void;
   toggleComparisonOnMap: () => void;
   setTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
@@ -132,6 +133,12 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   toggleOsmContext: () =>
     set((s) => {
       const config = { ...s.config, showOsmContext: !s.config.showOsmContext };
+      persist(config);
+      return { config };
+    }),
+  togglePopulationDensity: () =>
+    set((s) => {
+      const config = { ...s.config, showPopulationDensity: !s.config.showPopulationDensity };
       persist(config);
       return { config };
     }),

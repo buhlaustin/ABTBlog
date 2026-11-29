@@ -33,9 +33,21 @@ export function buildReportMarkdown(result: SimulationResult): string {
   result.model.limitations.forEach((l) => lines.push(`- ${l}`));
   lines.push("");
   lines.push(`**Uncertainty:** ${result.model.uncertainty}`);
+  if (result.licensedExposure) {
+    lines.push("");
+    lines.push("## Licensed population estimates (WorldPop / GHSL lineage)");
+    lines.push(result.licensedExposure.methodology);
+    for (const z of result.licensedExposure.zones) {
+      if (z.totalPopulation == null) continue;
+      lines.push(
+        `- ${z.label}: ~${Math.round(z.totalPopulation).toLocaleString()} people in illustrative polygon (${z.dataSource})`
+      );
+    }
+    result.licensedExposure.licenses.forEach((l) => lines.push(`- License: ${l}`));
+  }
   if (result.populationContext) {
     lines.push("");
-    lines.push("## Population context");
+    lines.push("## OSM place context");
     if (result.populationContext.headline) lines.push(result.populationContext.headline);
     lines.push(result.populationContext.detail);
     if (result.populationContext.source) lines.push(`Source: ${result.populationContext.source}`);

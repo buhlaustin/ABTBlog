@@ -1,6 +1,7 @@
 import type {
   EffectLayerKey,
   EffectZone,
+  LicensedPopulationExposure,
   PopulationContext,
   ScenarioConfig,
   ScientificModelMeta,
@@ -40,7 +41,8 @@ export function buildSimulationResult(
   config: ScenarioConfig,
   zones: EffectZone[],
   model: ScientificModelMeta,
-  populationContext: PopulationContext | null = null
+  populationContext: PopulationContext | null = null,
+  licensedExposure: LicensedPopulationExposure | null = null
 ): SimulationResult {
   const areaKm2 = {} as Record<EffectLayerKey, number>;
   for (const z of zones) {
@@ -59,6 +61,7 @@ export function buildSimulationResult(
     zones,
     areaKm2,
     populationContext,
+    licensedExposure,
     timelinePhases: TIMELINE_PHASES,
   };
 }

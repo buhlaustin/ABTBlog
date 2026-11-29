@@ -1,4 +1,5 @@
 import { ContextLayerToggle } from "@/components/controls/ContextLayerToggle";
+import { DensityLayerToggle } from "@/components/controls/DensityLayerToggle";
 import { LayerToolbar } from "@/components/controls/LayerToolbar";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import type { EffectLayerKey } from "@/types";
@@ -46,6 +47,7 @@ export function LayerLegend() {
         })}
       </ul>
       <ContextLayerToggle />
+      <DensityLayerToggle />
       <label className="gz-layer-toggle mt-2">
         <input
           type="checkbox"

@@ -1,12 +1,11 @@
 import { useCallback } from "react";
 import { runSimulation } from "@/engine/simulation/runSimulation";
+import { buildLicensedPopulationExposure } from "@/engine/simulation/populationExposure";
 import { buildPopulationContext } from "@/services/geographic-data/population";
 import { ringAreaKm2 } from "@/engine/geography/circles";
 import { useScenarioStore } from "@/store/scenarioStore";
 
 export function useSimulation() {
-  const config = useScenarioStore((s) => s.config);
-
   const runWithPopulation = useCallback(async () => {
     const store = useScenarioStore.getState();
     store.setStatus("running");
@@ -18,21 +17,28 @@ export function useSimulation() {
       store.setResult(null);
       return;
     }
-    let result = out.result;
-    const moderate = result.zones.find((z) => z.key === "moderateBlast");
-    if (moderate && result.location) {
-      store.setPopulationLoading(true);
-      const pop = await buildPopulationContext(
-        result.location.lat,
-        result.location.lon,
-        ringAreaKm2(moderate.radiusKm)
-      );
+    let result = { ...out.result, licensedExposure: null as typeof out.result.licensedExposure };
+    store.setPopulationLoading(true);
+    try {
+      const [pop, licensed] = await Promise.all([
+        (async () => {
+          const moderate = result.zones.find((z) => z.key === "moderateBlast");
+          if (!moderate) return null;
+          return buildPopulationContext(
+            result.location.lat,
+            result.location.lon,
+            ringAreaKm2(moderate.radiusKm)
+          );
+        })(),
+        buildLicensedPopulationExposure(result, store.config.burst),
+      ]);
+      result = { ...result, populationContext: pop, licensedExposure: licensed };
+    } finally {
       store.setPopulationLoading(false);
-      result = { ...result, populationContext: pop };
     }
     store.setResult(result);
     store.setStatus("idle");
-  }, [config]);
+  }, []);
 
   return { runWithPopulation };
 }

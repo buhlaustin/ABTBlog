@@ -4,6 +4,7 @@ import { downloadReportHtml, downloadReportJson, downloadReport, downloadScenari
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { AssumptionsPanel } from "./AssumptionsPanel";
+import { PopulationExposurePanel } from "./PopulationExposurePanel";
 
 export function ResultsPanel() {
   const result = useScenarioStore((s) => s.result);
@@ -84,8 +85,9 @@ export function ResultsPanel() {
                 ))}
             </ul>
           </section>
+          {result.licensedExposure && <PopulationExposurePanel exposure={result.licensedExposure} />}
           <section className="gz-section">
-            <h3 className="gz-h3">Population context</h3>
+            <h3 className="gz-h3">OSM place tags</h3>
             {populationLoading ? (
               <p className="gz-muted text-sm flex items-center gap-2">
                 <Loader2 size={14} className="gz-spin" /> Querying OpenStreetMap…
