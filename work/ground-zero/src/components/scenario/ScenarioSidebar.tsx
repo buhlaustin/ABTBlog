@@ -10,6 +10,7 @@ import { QuickLocations } from "./QuickLocations";
 import { ScenarioImport } from "./ScenarioImport";
 import { ShareScenarioLink } from "./ShareScenarioLink";
 import { WindHeightControls } from "./WindHeightControls";
+import { SegmentedOption } from "@/components/controls/SegmentedOption";
 
 export function ScenarioSidebar() {
   const config = useScenarioStore((s) => s.config);
@@ -24,6 +25,7 @@ export function ScenarioSidebar() {
   const { runWithPopulation } = useSimulation();
 
   const busy = status === "running" || populationLoading;
+  const canRun = Boolean(config.location);
 
   return (
     <aside className="gz-sidebar gz-sidebar-left" aria-label="Scenario configuration">
@@ -40,20 +42,22 @@ export function ScenarioSidebar() {
       <section className="gz-section">
         <span className="gz-label">Simulation mode</span>
         <div className="gz-segmented" role="radiogroup" aria-label="Simulation mode">
-          <button
-            type="button"
-            className={config.mode === "visual" ? "active" : ""}
-            onClick={() => setMode("visual")}
+          <SegmentedOption
+            name="gz-mode"
+            label="Visual"
+            selected={config.mode === "visual"}
+            onSelect={() => setMode("visual")}
           >
-            <Eye size={14} /> Visual
-          </button>
-          <button
-            type="button"
-            className={config.mode === "scientific" ? "active" : ""}
-            onClick={() => setMode("scientific")}
+            <Eye size={14} aria-hidden />
+          </SegmentedOption>
+          <SegmentedOption
+            name="gz-mode"
+            label="Scientific"
+            selected={config.mode === "scientific"}
+            onSelect={() => setMode("scientific")}
           >
-            <FlaskConical size={14} /> Scientific
-          </button>
+            <FlaskConical size={14} aria-hidden />
+          </SegmentedOption>
         </div>
       </section>
       <ScientificModelSelect />
@@ -77,20 +81,18 @@ export function ScenarioSidebar() {
       <section className="gz-section">
         <span className="gz-label">Burst type</span>
         <div className="gz-segmented" role="radiogroup" aria-label="Burst type">
-          <button
-            type="button"
-            className={config.burst === "air" ? "active" : ""}
-            onClick={() => setBurst("air")}
-          >
-            Air
-          </button>
-          <button
-            type="button"
-            className={config.burst === "surface" ? "active" : ""}
-            onClick={() => setBurst("surface")}
-          >
-            Surface
-          </button>
+          <SegmentedOption
+            name="gz-burst"
+            label="Air"
+            selected={config.burst === "air"}
+            onSelect={() => setBurst("air")}
+          />
+          <SegmentedOption
+            name="gz-burst"
+            label="Surface"
+            selected={config.burst === "surface"}
+            onSelect={() => setBurst("surface")}
+          />
         </div>
       </section>
       <WindHeightControls />
@@ -119,10 +121,19 @@ export function ScenarioSidebar() {
         </div>
       )}
       <div className="gz-actions">
-        <button type="button" className="gz-btn-primary" disabled={busy} onClick={() => void runWithPopulation()}>
+        <button
+          type="button"
+          className="gz-btn-primary"
+          disabled={busy || !canRun}
+          aria-disabled={busy || !canRun}
+          onClick={() => void runWithPopulation()}
+        >
           {busy ? <Loader2 size={16} className="gz-spin" /> : <Play size={16} />}
           {populationLoading ? "Loading population…" : "Run simulation"}
         </button>
+        {!canRun && (
+          <p className="gz-muted text-xs">Set a detonation point on the map, search, or coordinates to run.</p>
+        )}
         <button type="button" className="gz-btn-secondary" onClick={reset}>
           <RotateCcw size={16} /> Reset scenario
         </button>

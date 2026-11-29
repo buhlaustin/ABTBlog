@@ -96,6 +96,16 @@ export function ResultsPanel() {
                 ))}
             </ul>
           </section>
+          {result.enrichmentNotices && result.enrichmentNotices.length > 0 && (
+            <section className="gz-section">
+              <h3 className="gz-h3">Data services</h3>
+              <ul className="gz-ref-list">
+                {result.enrichmentNotices.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            </section>
+          )}
           {result.licensedExposure && <PopulationExposurePanel exposure={result.licensedExposure} />}
           <section className="gz-section">
             <h3 className="gz-h3">Nearby places (OpenStreetMap)</h3>
@@ -113,8 +123,10 @@ export function ResultsPanel() {
                   <p className="gz-muted text-xs">Source: {result.populationContext.source}</p>
                 )}
               </>
+            ) : config.showOsmContext ? (
+              <p className="gz-muted text-sm">No nearby place summary for this point.</p>
             ) : (
-              <p className="gz-muted text-sm">Run the simulation to see nearby place data.</p>
+              <p className="gz-muted text-sm">Turn on Nearby places in the map layers panel to load OpenStreetMap context.</p>
             )}
           </section>
           <ModelReferencesPanel />

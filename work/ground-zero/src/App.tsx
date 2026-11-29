@@ -7,6 +7,7 @@ import { readScenarioFromWindowSearch, shouldAutoRunFromWindowSearch } from "@/u
 
 export default function App() {
   const { runWithPopulation } = useSimulation();
+  const errors = useScenarioStore((s) => s.errors);
   useGroundZeroShortcuts(() => void runWithPopulation());
 
   useEffect(() => {
@@ -25,5 +26,12 @@ export default function App() {
     }
   }, [runWithPopulation]);
 
-  return <AppShell />;
+  return (
+    <>
+      <div className="sr-only" aria-live="assertive">
+        {errors.join(" ")}
+      </div>
+      <AppShell />
+    </>
+  );
 }

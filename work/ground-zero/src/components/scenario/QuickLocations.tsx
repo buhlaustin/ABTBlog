@@ -17,7 +17,9 @@ export function QuickLocations() {
             className={`gz-preset ${
               current?.lat === loc.lat && current?.lon === loc.lon ? "active" : ""
             }`}
-            onClick={() => setLocationFromMap({ lat: loc.lat, lon: loc.lon, label: loc.label })}
+            onClick={() =>
+              setLocationFromMap({ lat: loc.lat, lon: loc.lon, label: loc.label }, { flyZoom: 10 })
+            }
           >
             <MapPinned size={12} className="inline mr-1" aria-hidden />
             {loc.label}
