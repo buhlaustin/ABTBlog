@@ -15,11 +15,7 @@ export function useSimulation() {
       store.setResult(null);
       return;
     }
-    const needsPopulationFetch =
-      store.config.showOsmContext || store.config.showPopulationDensity;
-    if (needsPopulationFetch) {
-      store.setPopulationLoading(true);
-    }
+    store.setPopulationLoading(true);
     try {
       const result = await enrichSimulationResult(out.result, store.config);
       store.setResult(result);
@@ -29,6 +25,7 @@ export function useSimulation() {
         ...out.result,
         populationContext: null,
         licensedExposure: null,
+        casualtyEstimate: null,
         enrichmentNotices: ["Optional place and population data could not be loaded. Effects on the map still ran."],
       });
       store.setStatus("idle");

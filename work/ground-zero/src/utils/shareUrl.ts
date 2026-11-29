@@ -1,5 +1,6 @@
 import type { ScenarioConfig } from "@/types";
 import { defaultScenario } from "@/engine/scenario/defaults";
+import { findWeaponPreset, weaponScenarioDefaults } from "@/engine/scenario/realWeapons";
 import { validateScenario } from "@/engine/scenario/validation";
 import { normalizeWindDirection } from "@/engine/scientific/scenarioOptions";
 import {
@@ -102,6 +103,12 @@ export function configFromSharePayload(encoded: string): ScenarioConfig | null {
         raw.airburstHeight === "low" || raw.airburstHeight === "high" ? raw.airburstHeight : "optimal",
       windSpeedKmh: Math.min(150, Math.max(0, Number(raw.windSpeedKmh ?? base.windSpeedKmh))),
     };
+    const presetId = merged.presetId;
+    const weapon = findWeaponPreset(presetId);
+    if (weapon) {
+      const d = weaponScenarioDefaults(weapon);
+      Object.assign(merged, d, { presetId, mode: "scientific" as const });
+    }
     if (validateScenario(merged).length) return null;
     return merged;
   } catch {

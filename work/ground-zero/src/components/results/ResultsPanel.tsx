@@ -1,5 +1,6 @@
 import { FileDown, FileJson, Info, Loader2 } from "lucide-react";
 import { formatYield } from "@/engine/scenario/yieldFormat";
+import { findWeaponPreset, weaponYieldLabel } from "@/engine/scenario/realWeapons";
 import { TIMELINE_PHASES } from "@/engine/simulation/results";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { downloadReportHtml, downloadReportJson, downloadReport, downloadScenarioConfig } from "@/utils/exportReport";
@@ -7,12 +8,14 @@ import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { PopulationExposurePanel } from "./PopulationExposurePanel";
+import { CasualtyImpactPanel } from "./CasualtyImpactPanel";
 import { ModelReferencesPanel } from "./ModelReferencesPanel";
 
 export function ResultsPanel() {
   const result = useScenarioStore((s) => s.result);
   const config = useScenarioStore((s) => s.config);
   const populationLoading = useScenarioStore((s) => s.populationLoading);
+  const weapon = findWeaponPreset(config.presetId);
 
   return (
     <aside className="gz-sidebar gz-sidebar-right" aria-label="Simulation results">
@@ -37,9 +40,23 @@ export function ResultsPanel() {
                 <dt>Mode</dt>
                 <dd>{result.config.mode}</dd>
               </div>
+              {weapon && (
+                <div>
+                  <dt>Weapon</dt>
+                  <dd>
+                    {weapon.label}
+                    <span className="gz-muted"> · {weapon.nation}</span>
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt>Yield</dt>
-                <dd>{formatYield(result.config.yieldKt)}</dd>
+                <dd>
+                  {formatYield(result.config.yieldKt)}
+                  {weapon?.yieldRangeKt && (
+                    <span className="gz-muted text-xs block">{weaponYieldLabel(weapon)}</span>
+                  )}
+                </dd>
               </div>
               <div>
                 <dt>Burst</dt>
@@ -113,6 +130,7 @@ export function ResultsPanel() {
             </section>
           )}
           {result.licensedExposure && <PopulationExposurePanel exposure={result.licensedExposure} />}
+          {result.casualtyEstimate && <CasualtyImpactPanel estimate={result.casualtyEstimate} />}
           <section className="gz-section">
             <h3 className="gz-h3">Nearby places (OpenStreetMap)</h3>
             {populationLoading ? (

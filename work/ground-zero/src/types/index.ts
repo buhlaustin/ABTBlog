@@ -16,6 +16,7 @@ export type SimulationConfigSnapshot = Pick<
   | "airburstHeight"
   | "windSpeedKmh"
   | "timelinePhase"
+  | "presetId"
 >;
 
 export type EffectLayerKey =
@@ -98,6 +99,22 @@ export interface LicensedPopulationExposure {
   unavailableReason?: string;
 }
 
+export interface CasualtyBandEstimate {
+  low: number;
+  mid: number;
+  high: number;
+}
+
+export interface CasualtyEstimate {
+  methodologyNote: string;
+  assumptions: string[];
+  unavailableReason?: string;
+  immediateFatalities: CasualtyBandEstimate | null;
+  injuriesRequiringCare: CasualtyBandEstimate | null;
+  delayedFatalities: CasualtyBandEstimate | null;
+  populationInFallout: number | null;
+}
+
 export interface SimulationResult {
   runAt: string;
   location: GeoPoint;
@@ -107,6 +124,7 @@ export interface SimulationResult {
   areaKm2: Record<EffectLayerKey, number>;
   populationContext: PopulationContext | null;
   licensedExposure: LicensedPopulationExposure | null;
+  casualtyEstimate: CasualtyEstimate | null;
   timelinePhases: TimelinePhase[];
   /** Short user-visible notes when optional data services fail or are skipped. */
   enrichmentNotices?: string[];

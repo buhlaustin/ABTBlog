@@ -1,6 +1,9 @@
 import { Loader2, Play, RotateCcw, FlaskConical, Eye } from "lucide-react";
 import { HYPOTHETICAL_PRESETS, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
+import { findWeaponPreset } from "@/engine/scenario/realWeapons";
 import { formatYield } from "@/engine/scenario/yieldFormat";
+import { WeaponLibrary } from "./WeaponLibrary";
+import { WeaponReferencesCollapsible } from "./WeaponDetailPanel";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useSimulation } from "@/hooks/useSimulation";
 import { ScientificModelSelect } from "@/components/controls/ScientificModelSelect";
@@ -27,6 +30,8 @@ export function ScenarioSidebar() {
 
   const busy = status === "running" || populationLoading;
   const canRun = Boolean(config.location);
+  const activeWeapon = findWeaponPreset(config.presetId);
+  const yieldInMenu = YIELD_OPTIONS_KT.includes(config.yieldKt);
 
   return (
     <aside className="gz-sidebar gz-sidebar-left" aria-label="Scenario configuration">
@@ -62,9 +67,11 @@ export function ScenarioSidebar() {
         </div>
       </section>
       <ScientificModelSelect />
+      <WeaponLibrary />
+      <WeaponReferencesCollapsible />
       <section className="gz-section">
         <label className="gz-label" htmlFor="gz-yield">
-          Yield (stored as kilotons TNT)
+          Custom yield (kt TNT equivalent)
         </label>
         <select
           id="gz-yield"
@@ -72,6 +79,12 @@ export function ScenarioSidebar() {
           value={String(config.yieldKt)}
           onChange={(e) => setYield(Number(e.target.value))}
         >
+          {!yieldInMenu && (
+            <option value={String(config.yieldKt)}>
+              {formatYield(config.yieldKt)}
+              {activeWeapon ? ` · ${activeWeapon.label}` : ""}
+            </option>
+          )}
           {YIELD_OPTIONS_KT.map((kt) => (
             <option key={kt} value={String(kt)}>
               {formatYield(kt)}
@@ -79,7 +92,16 @@ export function ScenarioSidebar() {
           ))}
         </select>
         <p className="gz-muted text-xs mt-1">
-          Selected: {formatYield(config.yieldKt)} ({config.yieldKt.toLocaleString()} kt)
+          {activeWeapon ? (
+            <>
+              Weapon: <strong className="text-slate-300">{activeWeapon.label}</strong> at{" "}
+              {formatYield(config.yieldKt)}. Change yield to leave preset.
+            </>
+          ) : (
+            <>
+              Selected: {formatYield(config.yieldKt)} ({config.yieldKt.toLocaleString()} kt)
+            </>
+          )}
         </p>
       </section>
       <section className="gz-section">
@@ -101,7 +123,7 @@ export function ScenarioSidebar() {
       </section>
       <WindHeightControls />
       <section className="gz-section">
-        <span className="gz-label">Example presets</span>
+        <span className="gz-label">Generic scenarios</span>
         <div className="gz-preset-list">
           {HYPOTHETICAL_PRESETS.map((p) => (
             <button

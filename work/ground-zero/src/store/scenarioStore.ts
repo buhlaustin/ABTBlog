@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AirburstHeight, BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
 import type { ScenarioConfig } from "@/types";
 import { defaultScenario, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
+import { REAL_WEAPON_BY_ID, weaponScenarioDefaults } from "@/engine/scenario/realWeapons";
 import { isAllowedYieldKt } from "@/engine/scenario/yieldFormat";
 import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
 import { reverseGeocode } from "@/services/geocoding/nominatim";
@@ -44,6 +45,7 @@ interface ScenarioState {
   setAirburstHeight: (height: AirburstHeight) => void;
   setTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
+  applyWeaponPreset: (presetId: string) => void;
   applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
   hydrateFromStorage: () => void;
   hydrateCompareFromSession: () => void;
@@ -200,6 +202,21 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       persist(config);
       return { config, result: null };
     }),
+  applyWeaponPreset: (presetId) => {
+    const weapon = REAL_WEAPON_BY_ID.get(presetId);
+    if (!weapon) return;
+    const defaults = weaponScenarioDefaults(weapon);
+    set((s) => {
+      const config = {
+        ...s.config,
+        ...defaults,
+        presetId,
+        mode: "scientific" as const,
+      };
+      persist(config);
+      return { config, result: null };
+    });
+  },
   applyImportedConfig: (config, result) => {
     persist(config);
     set({

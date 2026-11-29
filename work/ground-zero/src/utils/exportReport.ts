@@ -1,5 +1,6 @@
 import type { ScenarioConfig, SimulationResult } from "@/types";
 import { formatYield } from "@/engine/scenario/yieldFormat";
+import { findWeaponPreset, weaponYieldLabel } from "@/engine/scenario/realWeapons";
 
 export const EXPORT_FORMAT_VERSION = 1;
 
@@ -12,6 +13,11 @@ export function buildReportMarkdown(result: SimulationResult): string {
   lines.push(`Generated: ${result.runAt}`);
   lines.push(`Location: ${result.location.label ?? ""} (${result.location.lat.toFixed(5)}, ${result.location.lon.toFixed(5)})`);
   lines.push(`Mode: ${result.config.mode}`);
+  const weapon = findWeaponPreset(result.config.presetId);
+  if (weapon) {
+    lines.push(`Weapon: ${weapon.label} (${weapon.designator}, ${weapon.nation})`);
+    lines.push(`Yield basis: ${weapon.yieldSource} — ${weaponYieldLabel(weapon)}`);
+  }
   lines.push(`Yield: ${formatYield(result.config.yieldKt)}`);
   lines.push(`Burst type: ${result.config.burst}`);
   lines.push(`Wind: ${Math.round(result.config.windDirectionDeg)}° · ${Math.round(result.config.windSpeedKmh)} km/h`);
@@ -40,6 +46,21 @@ export function buildReportMarkdown(result: SimulationResult): string {
   result.model.limitations.forEach((l) => lines.push(`- ${l}`));
   lines.push("");
   lines.push(`**Uncertainty:** ${result.model.uncertainty}`);
+  if (result.casualtyEstimate?.immediateFatalities) {
+    const f = result.casualtyEstimate.immediateFatalities;
+    const i = result.casualtyEstimate.injuriesRequiringCare;
+    const d = result.casualtyEstimate.delayedFatalities;
+    lines.push("");
+    lines.push("## Casualty estimates (WorldPop + planning fractions)");
+    lines.push(`- Immediate fatalities (mid): ${f.mid.toLocaleString()} (range ${f.low.toLocaleString()}–${f.high.toLocaleString()})`);
+    if (i) {
+      lines.push(`- Injuries requiring care (mid): ${i.mid.toLocaleString()} (range ${i.low.toLocaleString()}–${i.high.toLocaleString()})`);
+    }
+    if (d && d.mid > 0) {
+      lines.push(`- Delayed fallout fatalities (mid): ${d.mid.toLocaleString()}`);
+    }
+    lines.push(result.casualtyEstimate.methodologyNote);
+  }
   if (result.licensedExposure) {
     lines.push("");
     lines.push("## Population in modeled zones");

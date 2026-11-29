@@ -57,5 +57,5 @@ export const TIMELINE_CURVE_NOTES: Record<number, string> = {
   0: "Early: fireball and inner blast bands only; fallout hidden until material rises (surface burst).",
   1: "Blast fronts expand; thermal and radiation bands partial; trace fallout on surface scenarios.",
   2: "Near-steady prompt-effect footprints; fallout still building downwind on surface bursts.",
-  3: "Surface bursts: fallout ellipse reaches full simplified extent; blast/thermal stable.",
+  3: "Surface bursts: fallout downwind plume reaches full simplified extent; blast/thermal stable.",
 };

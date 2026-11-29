@@ -13,7 +13,10 @@ export function HelpPanel() {
       </button>
       {open && (
         <div className="gz-help-body">
-          <p>Pick a real place, set yield and burst, then run to see modeled distances on the map.</p>
+          <p>
+            Choose a <strong>real-world weapon</strong> for documented yields and defaults, or set a custom yield.
+            Pick a location, then run to see modeled distances.
+          </p>
           <ul>
             <li>
               <strong>Visual</strong> — readability spacing on top of the same effect families.

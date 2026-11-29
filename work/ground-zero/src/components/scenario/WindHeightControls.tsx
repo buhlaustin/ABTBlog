@@ -20,7 +20,9 @@ export function WindHeightControls() {
         <label className="gz-label" htmlFor="gz-wind">
           Wind from (degrees)
         </label>
-        <p className="gz-muted text-xs">Sets fallout ellipse direction on the map.</p>
+        <p className="gz-muted text-xs">
+          Fallout plume extends <strong>downwind</strong> (opposite the wind-from direction) on surface bursts.
+        </p>
         <input
           id="gz-wind"
           type="range"

@@ -20,6 +20,7 @@ export function patchSimulationResultConfig(result: SimulationResult): Simulatio
         (c as { airburstHeight?: typeof base.airburstHeight }).airburstHeight ?? base.airburstHeight,
       timelinePhase: (c as { timelinePhase?: number }).timelinePhase ?? base.timelinePhase,
       windSpeedKmh: (c as { windSpeedKmh?: number }).windSpeedKmh ?? base.windSpeedKmh,
+      presetId: (c as { presetId?: string }).presetId ?? base.presetId,
     },
   };
 }

@@ -21,7 +21,7 @@ const LABELS: Record<EffectLayerKey, { label: string; description: string }> = {
   moderateBlast: { label: "Moderate blast band", description: "Middle blast band; readability factor applied." },
   thermal: { label: "Thermal exposure band", description: "Thermal reach with slight exaggeration." },
   radiation: { label: "Radiation band", description: "Broad prompt-radiation context on the map." },
-  fallout: { label: "Fallout", description: "Surface burst: deposition ellipse at wind direction." },
+  fallout: { label: "Fallout", description: "Surface burst: downwind deposition plume (wind from → blows downwind)." },
 };
 
 export function computeVisualZones(

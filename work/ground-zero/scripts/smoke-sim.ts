@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { defaultScenario } from "../src/engine/scenario/defaults";
+import { REAL_WEAPON_PRESETS, weaponScenarioDefaults } from "../src/engine/scenario/realWeapons";
 import { normalizeScenarioConfig } from "../src/engine/scenario/normalize";
 import { runSimulation } from "../src/engine/simulation/runSimulation";
 import { compareResults } from "../src/engine/simulation/compare";
@@ -12,6 +13,7 @@ import {
   buildScenarioShareUrl,
 } from "../src/utils/shareUrl";
 import { exposureZoneKeys } from "../src/engine/simulation/populationExposure";
+import { falloutPlume, downwindBearingDeg } from "../src/engine/geography/falloutShape";
 import { fireballRadiusKm, overpressureRadiusKm } from "../src/engine/scientific/glasstoneScaling";
 
 function fail(msg: string): never {
@@ -145,6 +147,31 @@ const mod15 = mega.result.zones.find((z) => z.key === "moderateBlast");
 const mod15kt = a.ok ? a.result.zones.find((z) => z.key === "moderateBlast") : null;
 if (!mod15 || !mod15kt || mod15.radiusKm <= mod15kt.radiusKm * 5) {
   fail(`15 Mt should dwarf 15 kt moderate blast: got ${mod15?.radiusKm} vs ${mod15kt?.radiusKm}`);
+}
+
+for (const w of REAL_WEAPON_PRESETS) {
+  const d = weaponScenarioDefaults(w);
+  const out = runSimulation({
+    ...base,
+    mode: "scientific",
+    yieldKt: d.yieldKt,
+    burst: d.burst,
+    airburstHeight: d.airburstHeight,
+    timelinePhase: 2,
+  });
+  if (!out.ok) fail(`weapon ${w.id}: ${out.errors.join("; ")}`);
+  if (out.result.config.yieldKt !== w.yieldKt) fail(`weapon ${w.id} yield mismatch`);
+}
+
+const plume = falloutPlume({ lat: 40, lon: -74 }, 40, 0);
+const ring = plume.features[0]?.geometry.coordinates[0] ?? [];
+const lats = ring.map((c) => c[1]);
+const south = Math.min(...lats);
+const north = Math.max(...lats);
+const down = downwindBearingDeg(0);
+if (down !== 180) fail(`wind from north should blow south, got bearing ${down}`);
+if (!(south < 40 - 0.25 && north < 40 + 0.05)) {
+  fail(`fallout plume should extend south of GZ when wind from north: lats ${south.toFixed(2)}..${north.toFixed(2)}`);
 }
 
 console.log("ground-zero sim smoke ok");
