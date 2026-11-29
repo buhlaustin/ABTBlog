@@ -26,6 +26,7 @@ const visual = runSimulation({ ...base, mode: "visual" });
 if (!visual.ok) fail("visual mode failed");
 
 import { parseScenarioFile } from "../src/utils/scenarioIo";
+import { encodeScenarioSharePayload, configFromSharePayload } from "../src/utils/shareUrl";
 
 const io = parseScenarioFile(
   JSON.stringify({
@@ -34,5 +35,10 @@ const io = parseScenarioFile(
   })
 );
 if (!io.config || io.errors.length) fail("scenario io import failed");
+
+const encoded = encodeScenarioSharePayload({ ...base, yieldKt: 42 });
+if (!encoded) fail("share encode failed");
+const decoded = configFromSharePayload(encoded);
+if (!decoded || decoded.yieldKt !== 42) fail("share decode failed");
 
 console.log("ground-zero sim smoke ok");

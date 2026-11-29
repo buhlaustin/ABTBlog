@@ -1,10 +1,12 @@
 import { TIMELINE_PHASES } from "@/engine/simulation/results";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { useSimulation } from "@/hooks/useSimulation";
 
 export function TimelinePanel() {
   const phase = useScenarioStore((s) => s.config.timelinePhase);
   const setPhase = useScenarioStore((s) => s.setTimelinePhase);
   const hasResult = useScenarioStore((s) => Boolean(s.result));
+  const { runWithPopulation } = useSimulation();
 
   return (
     <footer className="gz-timeline" aria-label="Timeline">
@@ -18,7 +20,10 @@ export function TimelinePanel() {
             aria-selected={phase === idx}
             className={phase === idx ? "active" : ""}
             disabled={!hasResult}
-            onClick={() => setPhase(idx)}
+            onClick={() => {
+              setPhase(idx);
+              void runWithPopulation();
+            }}
             title={p.description}
           >
             <span className="gz-timeline-label">{p.shortLabel}</span>

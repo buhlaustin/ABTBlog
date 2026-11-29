@@ -28,6 +28,13 @@ export function ComparisonPanel() {
       {baseline && !comparison && (
         <p className="gz-muted text-xs mt-2">Baseline saved ({baseline.config.yieldKt} kt). Run a new scenario and compare.</p>
       )}
+      {comparison &&
+        (comparison.resultA.location.lat !== comparison.resultB.location.lat ||
+          comparison.resultA.location.lon !== comparison.resultB.location.lon) && (
+          <p className="gz-muted text-xs text-amber-200/90 mt-2">
+            Baseline and current runs use different map points. Dashed ring follows the saved baseline location.
+          </p>
+        )}
       {comparison && (
         <ul className="gz-compare-list">
           {comparison.layerDeltas.map((d) => (

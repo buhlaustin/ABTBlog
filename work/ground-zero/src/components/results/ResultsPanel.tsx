@@ -125,7 +125,7 @@ export function ResultsPanel() {
             <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportHtml(result)}>
               <FileDown size={16} /> Export report (HTML)
             </button>
-            <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportJson(result)}>
+            <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadReportJson(result, config)}>
               <FileJson size={16} /> Export scenario JSON
             </button>
           </div>

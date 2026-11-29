@@ -151,17 +151,18 @@ export function MapView() {
 
   useEffect(() => {
     const compareSource = compareRef.current;
-    if (!compareSource || !location) return;
+    if (!compareSource) return;
     compareSource.clear();
     if (!config.showComparisonOnMap) return;
 
     const baseline = comparisonBaseline ?? comparison?.resultA;
     if (!baseline) return;
+    const compareAt = baseline.location;
     const zone = baseline.zones.find((z) => z.key === "moderateBlast");
     if (!zone || zone.radiusKm <= 0) return;
 
     const format = new GeoJSON();
-    const fc = circlePolygon(location, zone.radiusKm);
+    const fc = circlePolygon(compareAt, zone.radiusKm);
     const feats = format.readFeatures(fc, {
       dataProjection: "EPSG:4326",
       featureProjection: "EPSG:3857",
@@ -176,7 +177,7 @@ export function MapView() {
     });
     feats.forEach((f) => f.setStyle(style));
     compareSource.addFeatures(feats);
-  }, [comparisonBaseline, comparison, location, config.showComparisonOnMap]);
+  }, [comparisonBaseline, comparison, config.showComparisonOnMap]);
 
   useEffect(() => {
     const contextSource = contextRef.current;

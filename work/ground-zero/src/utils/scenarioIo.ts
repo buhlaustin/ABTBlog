@@ -18,6 +18,7 @@ export function parseScenarioFile(text: string): {
     }
     const base = defaultScenario();
     const maybe = data as Partial<SimulationResult>;
+    const ui = data as Partial<ScenarioConfig>;
     if (maybe.location && maybe.config) {
       const config: ScenarioConfig = {
         ...base,
@@ -26,8 +27,12 @@ export function parseScenarioFile(text: string): {
         burst: maybe.config.burst ?? base.burst,
         scientificModelId: maybe.config.scientificModelId ?? base.scientificModelId,
         location: maybe.location,
-        layers: base.layers,
-        timelinePhase: 0,
+        layers: ui.layers ? { ...base.layers, ...ui.layers } : base.layers,
+        timelinePhase: typeof ui.timelinePhase === "number" ? ui.timelinePhase : base.timelinePhase,
+        showOsmContext: ui.showOsmContext ?? base.showOsmContext,
+        showPopulationDensity: ui.showPopulationDensity ?? base.showPopulationDensity,
+        showComparisonOnMap: ui.showComparisonOnMap ?? base.showComparisonOnMap,
+        presetId: ui.presetId,
       };
       errors.push(...validateScenario(config).map((e) => e.message));
       return { config, result: maybe as SimulationResult, errors };

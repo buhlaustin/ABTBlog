@@ -152,12 +152,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     set((s) => {
       const config = { ...s.config, timelinePhase: phase };
       persist(config);
-      const out = runSimulation(config);
-      return {
-        config,
-        result: out.ok ? out.result : s.result,
-        errors: out.ok ? [] : out.errors,
-      };
+      return { config };
     });
   },
   applyPreset: (yieldKt, burst, presetId) =>

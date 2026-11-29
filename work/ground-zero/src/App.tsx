@@ -3,13 +3,19 @@ import { AppShell } from "@/components/layout/AppShell";
 import { useSimulation } from "@/hooks/useSimulation";
 import { useGroundZeroShortcuts } from "@/hooks/useGroundZeroShortcuts";
 import { useScenarioStore } from "@/store/scenarioStore";
+import { readScenarioFromWindowSearch } from "@/utils/shareUrl";
 
 export default function App() {
   const { runWithPopulation } = useSimulation();
   useGroundZeroShortcuts(() => void runWithPopulation());
 
   useEffect(() => {
-    useScenarioStore.getState().hydrateFromStorage();
+    const store = useScenarioStore.getState();
+    store.hydrateFromStorage();
+    const fromLink = readScenarioFromWindowSearch();
+    if (fromLink) {
+      store.applyImportedConfig(fromLink, null);
+    }
   }, []);
 
   return <AppShell />;

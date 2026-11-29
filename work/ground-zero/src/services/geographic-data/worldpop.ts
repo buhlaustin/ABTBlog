@@ -34,6 +34,7 @@ export async function worldPopPopulationInGeoJson(
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(28_000),
   });
 
   if (res.status === 429) return null;

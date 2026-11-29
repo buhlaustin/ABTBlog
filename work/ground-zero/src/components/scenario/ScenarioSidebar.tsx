@@ -8,6 +8,7 @@ import { HelpPanel } from "@/components/controls/HelpPanel";
 import { LocationSearch } from "./LocationSearch";
 import { QuickLocations } from "./QuickLocations";
 import { ScenarioImport } from "./ScenarioImport";
+import { ShareScenarioLink } from "./ShareScenarioLink";
 
 export function ScenarioSidebar() {
   const config = useScenarioStore((s) => s.config);
@@ -107,6 +108,7 @@ export function ScenarioSidebar() {
           ))}
         </div>
       </section>
+      <ShareScenarioLink />
       {errors.length > 0 && (
         <div className="gz-error-box" role="alert">
           {errors.map((e) => (

@@ -98,10 +98,20 @@ export function downloadScenarioConfig(config: ScenarioConfig): void {
   downloadBlob(`ground-zero-config-${Date.now()}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
 }
 
-export function downloadReportJson(result: SimulationResult): void {
+export function downloadReportJson(result: SimulationResult, ui?: ScenarioConfig): void {
   const payload = {
     disclaimer: "Hypothetical educational simulation — not operational forecasting.",
     ...result,
+    ...(ui
+      ? {
+          layers: ui.layers,
+          timelinePhase: ui.timelinePhase,
+          showOsmContext: ui.showOsmContext,
+          showPopulationDensity: ui.showPopulationDensity,
+          showComparisonOnMap: ui.showComparisonOnMap,
+          presetId: ui.presetId,
+        }
+      : {}),
   };
   downloadBlob(`ground-zero-scenario-${Date.now()}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
 }
