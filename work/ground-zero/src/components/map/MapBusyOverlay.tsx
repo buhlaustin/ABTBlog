@@ -2,8 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
 
 export function MapBusyOverlay() {
-  const busy =
-    useScenarioStore((s) => s.status === "running") || useScenarioStore((s) => s.populationLoading);
+  const busy = useScenarioStore((s) => s.status === "running" || s.populationLoading);
 
   if (!busy) return null;
 
