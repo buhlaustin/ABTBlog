@@ -4,29 +4,31 @@ import { effectOptionsFromConfig, runScientificModel } from "@/engine/scientific
 import { computeVisualZones } from "@/engine/visual/visualModel";
 import { buildSimulationResult, TIMELINE_PHASES } from "@/engine/simulation/results";
 import { VISUAL_MODEL_META } from "@/engine/scientific/registry";
-import { timelineMultiplier } from "@/engine/simulation/timelineCurves";
+import type { BaseZonesBundle } from "@/engine/simulation/timelineApply";
+import { scaleZonesForTimeline } from "@/engine/simulation/timelineApply";
 
-export function runSimulation(config: ScenarioConfig): { ok: true; result: SimulationResult } | { ok: false; errors: string[] } {
+export function computeBaseZones(config: ScenarioConfig): BaseZonesBundle | { error: string[] } {
   const issues = validateScenario(config);
   if (issues.length) {
-    return { ok: false, errors: issues.map((i) => i.message) };
+    return { error: issues.map((i) => i.message) };
   }
-  const phase = Math.min(Math.max(config.timelinePhase, 0), TIMELINE_PHASES.length - 1);
   const options = effectOptionsFromConfig(config);
-  let zones;
-  let modelMeta;
   if (config.mode === "scientific") {
     const run = runScientificModel(config.scientificModelId, config.yieldKt, config.burst, options);
-    zones = run.zones;
-    modelMeta = run.meta;
-  } else {
-    zones = computeVisualZones(config.yieldKt, config.burst, options);
-    modelMeta = VISUAL_MODEL_META;
+    return { zones: run.zones, modelMeta: run.meta };
   }
-  const scaledZones = zones.map((z) => ({
-    ...z,
-    radiusKm: z.radiusKm * timelineMultiplier(phase, z.key, config.burst),
-  }));
-  const result = buildSimulationResult(config, scaledZones, modelMeta);
-  return { ok: true, result };
+  return { zones: computeVisualZones(config.yieldKt, config.burst, options), modelMeta: VISUAL_MODEL_META };
+}
+
+export function runSimulation(
+  config: ScenarioConfig
+): { ok: true; result: SimulationResult; baseZones: SimulationResult["zones"] } | { ok: false; errors: string[] } {
+  const base = computeBaseZones(config);
+  if ("error" in base) {
+    return { ok: false, errors: base.error };
+  }
+  const phase = Math.min(Math.max(config.timelinePhase, 0), TIMELINE_PHASES.length - 1);
+  const scaledZones = scaleZonesForTimeline(base.zones, phase, config.burst);
+  const result = buildSimulationResult(config, scaledZones, base.modelMeta);
+  return { ok: true, result, baseZones: base.zones };
 }
