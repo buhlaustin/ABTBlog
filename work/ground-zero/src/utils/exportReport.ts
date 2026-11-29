@@ -1,21 +1,27 @@
 import type { ScenarioConfig, SimulationResult } from "@/types";
 
+export const EXPORT_FORMAT_VERSION = 1;
+
 export function buildReportMarkdown(result: SimulationResult): string {
   const lines: string[] = [];
-  lines.push("# Ground Zero — Hypothetical Educational Simulation Report");
-  lines.push("");
-  lines.push("**This document is not a forecast.** It describes an illustrative, user-configured scenario.");
+  const title =
+    result.location.label?.trim() || `${result.location.lat.toFixed(3)}, ${result.location.lon.toFixed(3)}`;
+  lines.push(`# Ground Zero scenario report — ${title}`);
   lines.push("");
   lines.push(`Generated: ${result.runAt}`);
   lines.push(`Location: ${result.location.label ?? ""} (${result.location.lat.toFixed(5)}, ${result.location.lon.toFixed(5)})`);
   lines.push(`Mode: ${result.config.mode}`);
-  lines.push(`Hypothetical yield: ${result.config.yieldKt} kt`);
+  lines.push(`Yield: ${result.config.yieldKt} kt`);
   lines.push(`Burst type: ${result.config.burst}`);
+  lines.push(`Wind: ${Math.round(result.config.windDirectionDeg)}° · ${Math.round(result.config.windSpeedKmh)} km/h`);
+  if (result.config.burst === "air") {
+    lines.push(`Airburst height: ${result.config.airburstHeight}`);
+  }
   if (result.config.mode === "scientific") {
     lines.push(`Scientific model: ${result.model.name} (${result.config.scientificModelId})`);
   }
   lines.push("");
-  lines.push("## Modeled zones (educational)");
+  lines.push("## Modeled zones");
   for (const z of result.zones) {
     if (z.radiusKm <= 0) continue;
     lines.push(`- **${z.label}**: ~${z.radiusKm.toFixed(2)} km radius — ${z.description}`);
@@ -29,7 +35,7 @@ export function buildReportMarkdown(result: SimulationResult): string {
   lines.push("### Assumptions");
   result.model.assumptions.forEach((a) => lines.push(`- ${a}`));
   lines.push("");
-  lines.push("### Limitations");
+  lines.push("### Notes");
   result.model.limitations.forEach((l) => lines.push(`- ${l}`));
   lines.push("");
   lines.push(`**Uncertainty:** ${result.model.uncertainty}`);
@@ -40,7 +46,7 @@ export function buildReportMarkdown(result: SimulationResult): string {
     for (const z of result.licensedExposure.zones) {
       if (z.totalPopulation == null) continue;
       lines.push(
-        `- ${z.label}: ~${Math.round(z.totalPopulation).toLocaleString()} people in illustrative polygon (${z.dataSource})`
+        `- ${z.label}: ~${Math.round(z.totalPopulation).toLocaleString()} people in modeled polygon (${z.dataSource})`
       );
     }
   }
@@ -53,7 +59,7 @@ export function buildReportMarkdown(result: SimulationResult): string {
   }
   lines.push("");
   lines.push("---");
-  lines.push("Ground Zero — Austin Buhl Tech Lab. For humanitarian awareness and geography education only.");
+  lines.push("Ground Zero — Austin Buhl Tech Lab · austinbuhltech.com");
   return lines.join("\n");
 }
 
@@ -67,7 +73,7 @@ function downloadBlob(filename: string, blob: Blob): void {
 }
 
 export function downloadReport(result: SimulationResult): void {
-  downloadBlob(`ground-zero-hypothetical-report-${Date.now()}.md`, new Blob([buildReportMarkdown(result)], { type: "text/markdown;charset=utf-8" }));
+  downloadBlob(`ground-zero-report-${Date.now()}.md`, new Blob([buildReportMarkdown(result)], { type: "text/markdown;charset=utf-8" }));
 }
 
 export function buildReportHtml(result: SimulationResult): string {
@@ -77,22 +83,35 @@ export function buildReportHtml(result: SimulationResult): string {
     .replace(/>/g, "&gt;");
   const body = md
     .split("\n")
-    .map((line) => (line.startsWith("# ") ? `<h1>${line.slice(2)}</h1>` : line.startsWith("## ") ? `<h2>${line.slice(3)}</h2>` : `<p>${line}</p>`))
+    .map((line) =>
+      line.startsWith("# ")
+        ? `<h1>${line.slice(2)}</h1>`
+        : line.startsWith("## ")
+          ? `<h2>${line.slice(3)}</h2>`
+          : line.startsWith("### ")
+            ? `<h3>${line.slice(4)}</h3>`
+            : line.trim() === ""
+              ? ""
+              : `<p>${line}</p>`
+    )
+    .filter(Boolean)
     .join("\n");
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Ground Zero — Hypothetical Report</title>
-<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem;background:#0f1419;color:#e2e8f0}h1{color:#38bdf8}h2{color:#94a3b8;font-size:1.1rem}</style></head><body>
-<p><strong>Hypothetical educational simulation — not a forecast.</strong></p>
+  const title =
+    result.location.label?.trim() || `${result.location.lat.toFixed(3)}, ${result.location.lon.toFixed(3)}`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>Ground Zero — ${title}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;padding:0 1rem;background:#0f1419;color:#e2e8f0}h1{color:#38bdf8}h2,h3{color:#94a3b8;font-size:1.1rem}</style></head><body>
 ${body}
 </body></html>`;
 }
 
 export function downloadReportHtml(result: SimulationResult): void {
-  downloadBlob(`ground-zero-hypothetical-report-${Date.now()}.html`, new Blob([buildReportHtml(result)], { type: "text/html;charset=utf-8" }));
+  downloadBlob(`ground-zero-report-${Date.now()}.html`, new Blob([buildReportHtml(result)], { type: "text/html;charset=utf-8" }));
 }
 
 export function downloadScenarioConfig(config: ScenarioConfig): void {
   const payload = {
-    disclaimer: "Hypothetical educational scenario configuration.",
+    formatVersion: EXPORT_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
     config,
   };
   downloadBlob(`ground-zero-config-${Date.now()}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
@@ -100,7 +119,8 @@ export function downloadScenarioConfig(config: ScenarioConfig): void {
 
 export function downloadReportJson(result: SimulationResult, ui?: ScenarioConfig): void {
   const payload = {
-    disclaimer: "Hypothetical educational simulation — not operational forecasting.",
+    formatVersion: EXPORT_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
     ...result,
     ...(ui
       ? {

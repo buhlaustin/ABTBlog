@@ -1,5 +1,5 @@
 import type { ScenarioConfig } from "@/types";
-import { defaultScenario } from "@/engine/scenario/defaults";
+import { normalizeScenarioConfig } from "@/engine/scenario/normalize";
 
 const KEY = "ground-zero-scenario-v1";
 
@@ -16,13 +16,8 @@ export function loadScenarioConfig(): ScenarioConfig | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as ScenarioConfig;
-    const base = defaultScenario();
-    return {
-      ...base,
-      ...parsed,
-      layers: { ...base.layers, ...parsed.layers },
-    };
+    const parsed = JSON.parse(raw) as Partial<ScenarioConfig>;
+    return normalizeScenarioConfig(parsed);
   } catch {
     return null;
   }

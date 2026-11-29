@@ -1,6 +1,6 @@
 import type { GeoPoint } from "@/types";
 
-/** Named coordinates for quick education — always hypothetical when paired with any yield. */
+/** Named coordinates for quick setup on the map. */
 export const QUICK_LOCATIONS: (GeoPoint & { id: string })[] = [
   {
     id: "nyc",

@@ -1,7 +1,7 @@
 export function AppFooter() {
   return (
     <p className="gz-app-footer">
-      For geography and humanitarian education. Not for emergency planning or forecasting.
+      Ground Zero · Austin Buhl Tech Lab — nuclear effects on the map for learning and awareness.
     </p>
   );
 }

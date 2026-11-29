@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { defaultScenario } from "../src/engine/scenario/defaults";
+import { normalizeScenarioConfig } from "../src/engine/scenario/normalize";
 import { runSimulation } from "../src/engine/simulation/runSimulation";
 import { compareResults } from "../src/engine/simulation/compare";
 import { parseScenarioFile } from "../src/utils/scenarioIo";
@@ -78,6 +79,16 @@ const autoRunUrl = buildScenarioShareUrl(
   { autoRun: true, origin: "https://austinbuhltech.com/play/ground-zero/" }
 );
 if (!autoRunUrl?.includes("run=1")) fail("share url should include run=1 when requested");
+
+const legacyStored = normalizeScenarioConfig({
+  yieldKt: 50,
+  burst: "surface",
+  location: { lat: 40, lon: -74 },
+  windDirectionDeg: 90,
+});
+if (legacyStored.windSpeedKmh !== defaultScenario().windSpeedKmh) {
+  fail("normalize should default wind speed for legacy saves");
+}
 
 const surfaceRun = runSimulation({
   ...base,

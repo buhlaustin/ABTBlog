@@ -11,7 +11,7 @@ function toDeg(rad: number): number {
   return (rad * 180) / Math.PI;
 }
 
-/** Elliptical fallout proxy (surface burst) — illustrative, not meteorological. */
+/** Elliptical fallout footprint for surface bursts (wind direction + speed). */
 export function falloutEllipse(
   center: GeoPoint,
   majorKm: number,

@@ -20,7 +20,9 @@ export type ShareLinkFailure =
   | "payload_too_large"
   | "clipboard_blocked";
 
-export type CopyShareLinkResult = { ok: true } | { ok: false; reason: ShareLinkFailure };
+export type CopyShareLinkResult =
+  | { ok: true }
+  | { ok: false; reason: ShareLinkFailure; manualUrl?: string };
 
 function toBase64Url(json: string): string {
   const b64 = btoa(unescape(encodeURIComponent(json)));
@@ -141,6 +143,6 @@ export async function copyScenarioShareLink(config: ScenarioConfig): Promise<Cop
     await navigator.clipboard.writeText(url);
     return { ok: true };
   } catch {
-    return { ok: false, reason: "clipboard_blocked" };
+    return { ok: false, reason: "clipboard_blocked", manualUrl: url };
   }
 }

@@ -43,6 +43,18 @@ export function ResultsPanel() {
                 <dt>Burst</dt>
                 <dd>{result.config.burst}</dd>
               </div>
+              <div>
+                <dt>Wind</dt>
+                <dd>
+                  {Math.round(result.config.windDirectionDeg)}° · {Math.round(result.config.windSpeedKmh)} km/h
+                </dd>
+              </div>
+              {result.config.burst === "air" && (
+                <div>
+                  <dt>Airburst height</dt>
+                  <dd>{result.config.airburstHeight}</dd>
+                </div>
+              )}
               {result.config.mode === "scientific" && (
                 <div>
                   <dt>Model</dt>
@@ -110,6 +122,7 @@ export function ResultsPanel() {
           <section className="gz-section">
             <h3 className="gz-h3">Uncertainty</h3>
             <p className="gz-result-text text-sm">{result.model.uncertainty}</p>
+            <p className="gz-muted text-xs mt-1">Model notes</p>
             <ul className="gz-ref-list">
               {result.model.limitations.map((l) => (
                 <li key={l}>{l}</li>

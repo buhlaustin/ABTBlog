@@ -13,8 +13,11 @@ export default function App() {
     const store = useScenarioStore.getState();
     store.hydrateFromStorage();
     store.hydrateCompareFromSession();
+    const params = new URLSearchParams(window.location.search);
     const fromLink = readScenarioFromWindowSearch();
-    if (fromLink) {
+    if (params.has("s") && !fromLink) {
+      store.setErrors(["This shared link could not be loaded. Check the URL or recreate the scenario."]);
+    } else if (fromLink) {
       store.applyImportedConfig(fromLink, null);
       if (shouldAutoRunFromWindowSearch()) {
         void runWithPopulation();
