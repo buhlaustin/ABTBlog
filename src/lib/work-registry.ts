@@ -82,6 +82,17 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/circuit-lap/index.html",
   },
   {
+    slug: "american-pong",
+    title: "American Pong",
+    summary:
+      "Patriotic canvas Pong for America’s 250th — my first shipped game, now playable in the browser. First to 7 against the CPU.",
+    kind: "hosted",
+    status: "live",
+    tags: ["game", "javascript", "arcade"],
+    repoUrl: "https://github.com/buhlaustin/AmericanPong",
+    hostedEntry: "/play/american-pong/index.html",
+  },
+  {
     slug: "greenhouse-tick",
     title: "Neighborhood Greenhouse",
     summary:
