@@ -11,6 +11,7 @@ export const GLASSTONE_EDUCATIONAL: ScientificModelMeta = {
     "Separate scaling law per effect (fireball Y^0.4; blast/thermal/radiation Y^(1/3)).",
     "Airburst height presets adjust blast and thermal distances; surface burst enables fallout.",
     "Wind direction and speed shape fallout ellipse extent on the map.",
+    "Real-world weapon presets set nominal unclassified yields; radii are not warhead-specific hydro models.",
     "Standard atmosphere; flat terrain; unobstructed line of sight.",
   ],
   limitations: [

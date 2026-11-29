@@ -176,6 +176,46 @@
     @apply flex flex-col gap-1;
   }
 
+  .gz-weapon-library {
+    @apply max-h-[min(42vh,28rem)] overflow-y-auto;
+  }
+
+  .gz-weapon-group {
+    @apply mb-3;
+  }
+
+  .gz-weapon-group-title {
+    @apply mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500;
+  }
+
+  .gz-weapon-preset {
+    @apply flex flex-col items-start gap-0.5 text-left;
+  }
+
+  .gz-weapon-preset-name {
+    @apply font-medium text-slate-200;
+  }
+
+  .gz-weapon-preset-meta {
+    @apply text-[10px] text-slate-500;
+  }
+
+  .gz-weapon-detail {
+    @apply mt-2 rounded-md border border-slate-800 bg-slate-950/50 p-2;
+  }
+
+  .gz-weapon-detail-title {
+    @apply m-0 text-sm font-medium text-slate-100;
+  }
+
+  .gz-dl-compact {
+    @apply mt-2 gap-1;
+  }
+
+  .gz-weapon-refs {
+    @apply mb-2;
+  }
+
   .gz-preset {
     @apply rounded-md border border-slate-800 px-2 py-1.5 text-left text-xs text-slate-400 hover:border-slate-600;
   }

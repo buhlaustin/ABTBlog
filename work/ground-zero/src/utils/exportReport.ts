@@ -1,5 +1,6 @@
 import type { ScenarioConfig, SimulationResult } from "@/types";
 import { formatYield } from "@/engine/scenario/yieldFormat";
+import { findWeaponPreset, weaponYieldLabel } from "@/engine/scenario/realWeapons";
 
 export const EXPORT_FORMAT_VERSION = 1;
 
@@ -12,6 +13,11 @@ export function buildReportMarkdown(result: SimulationResult): string {
   lines.push(`Generated: ${result.runAt}`);
   lines.push(`Location: ${result.location.label ?? ""} (${result.location.lat.toFixed(5)}, ${result.location.lon.toFixed(5)})`);
   lines.push(`Mode: ${result.config.mode}`);
+  const weapon = findWeaponPreset(result.config.presetId);
+  if (weapon) {
+    lines.push(`Weapon: ${weapon.label} (${weapon.designator}, ${weapon.nation})`);
+    lines.push(`Yield basis: ${weapon.yieldSource} — ${weaponYieldLabel(weapon)}`);
+  }
   lines.push(`Yield: ${formatYield(result.config.yieldKt)}`);
   lines.push(`Burst type: ${result.config.burst}`);
   lines.push(`Wind: ${Math.round(result.config.windDirectionDeg)}° · ${Math.round(result.config.windSpeedKmh)} km/h`);

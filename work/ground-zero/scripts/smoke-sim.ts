@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { defaultScenario } from "../src/engine/scenario/defaults";
+import { REAL_WEAPON_PRESETS, weaponScenarioDefaults } from "../src/engine/scenario/realWeapons";
 import { normalizeScenarioConfig } from "../src/engine/scenario/normalize";
 import { runSimulation } from "../src/engine/simulation/runSimulation";
 import { compareResults } from "../src/engine/simulation/compare";
@@ -145,6 +146,20 @@ const mod15 = mega.result.zones.find((z) => z.key === "moderateBlast");
 const mod15kt = a.ok ? a.result.zones.find((z) => z.key === "moderateBlast") : null;
 if (!mod15 || !mod15kt || mod15.radiusKm <= mod15kt.radiusKm * 5) {
   fail(`15 Mt should dwarf 15 kt moderate blast: got ${mod15?.radiusKm} vs ${mod15kt?.radiusKm}`);
+}
+
+for (const w of REAL_WEAPON_PRESETS) {
+  const d = weaponScenarioDefaults(w);
+  const out = runSimulation({
+    ...base,
+    mode: "scientific",
+    yieldKt: d.yieldKt,
+    burst: d.burst,
+    airburstHeight: d.airburstHeight,
+    timelinePhase: 2,
+  });
+  if (!out.ok) fail(`weapon ${w.id}: ${out.errors.join("; ")}`);
+  if (out.result.config.yieldKt !== w.yieldKt) fail(`weapon ${w.id} yield mismatch`);
 }
 
 console.log("ground-zero sim smoke ok");

@@ -1,4 +1,5 @@
 import { YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
+import { ALL_WEAPON_YIELD_KT } from "@/engine/scenario/realWeapons";
 
 /** Human-readable yield; internal storage is always kilotons TNT. */
 export function formatYield(kt: number): string {
@@ -11,7 +12,7 @@ export function formatYield(kt: number): string {
 }
 
 export function isAllowedYieldKt(kt: number): boolean {
-  return YIELD_OPTIONS_KT.includes(kt);
+  return YIELD_OPTIONS_KT.includes(kt) || ALL_WEAPON_YIELD_KT.includes(kt);
 }
 
 /**

@@ -16,6 +16,7 @@ export type SimulationConfigSnapshot = Pick<
   | "airburstHeight"
   | "windSpeedKmh"
   | "timelinePhase"
+  | "presetId"
 >;
 
 export type EffectLayerKey =

@@ -64,6 +64,7 @@ export function buildSimulationResult(
       airburstHeight: config.airburstHeight,
       windSpeedKmh: config.windSpeedKmh,
       timelinePhase: config.timelinePhase,
+      presetId: config.presetId,
     },
     model,
     zones,
