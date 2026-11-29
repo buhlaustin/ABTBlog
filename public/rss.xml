@@ -6,11 +6,27 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>My First Game Was American Pong</title>
+      <link>https://austinbuhltech.com/blog/my-first-game-american-pong/</link>
+      <guid>https://austinbuhltech.com/blog/my-first-game-american-pong/</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>The first game I ever built was a patriotic Pong for America’s 250th—a single Google Apps Script file. It’s back, hosted here in the browser.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>How to Build a Simulation Game in 2026</title>
       <link>https://austinbuhltech.com/blog/how-to-build-a-simulation-game-in-2026/</link>
       <guid>https://austinbuhltech.com/blog/how-to-build-a-simulation-game-in-2026/</guid>
       <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
       <description>A from-scratch walkthrough of a browser tick sim—state, resolution, RNG, and UI—ending with a playable twelve-week greenhouse you can run without installing anything.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Internet Empire — build the web from a garage in 1995</title>
+      <link>https://austinbuhltech.com/blog/internet-empire/</link>
+      <guid>https://austinbuhltech.com/blog/internet-empire/</guid>
+      <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
+      <description>A new Lab game — monthly startup tycoon from dial-up to the AI era, with UI that evolves from Windows 95 to a modern dashboard.</description>
       <author>Austin Buhl</author>
     </item>
     <item>
