@@ -1,4 +1,5 @@
 import type { ScenarioConfig, SimulationResult } from "@/types";
+import { formatYield } from "@/engine/scenario/yieldFormat";
 
 export const EXPORT_FORMAT_VERSION = 1;
 
@@ -11,7 +12,7 @@ export function buildReportMarkdown(result: SimulationResult): string {
   lines.push(`Generated: ${result.runAt}`);
   lines.push(`Location: ${result.location.label ?? ""} (${result.location.lat.toFixed(5)}, ${result.location.lon.toFixed(5)})`);
   lines.push(`Mode: ${result.config.mode}`);
-  lines.push(`Yield: ${result.config.yieldKt} kt`);
+  lines.push(`Yield: ${formatYield(result.config.yieldKt)}`);
   lines.push(`Burst type: ${result.config.burst}`);
   lines.push(`Wind: ${Math.round(result.config.windDirectionDeg)}° · ${Math.round(result.config.windSpeedKmh)} km/h`);
   if (result.config.burst === "air") {

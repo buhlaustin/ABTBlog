@@ -1,4 +1,6 @@
 import { FileDown, FileJson, Info, Loader2 } from "lucide-react";
+import { formatYield } from "@/engine/scenario/yieldFormat";
+import { TIMELINE_PHASES } from "@/engine/simulation/results";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { downloadReportHtml, downloadReportJson, downloadReport, downloadScenarioConfig } from "@/utils/exportReport";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
@@ -37,7 +39,7 @@ export function ResultsPanel() {
               </div>
               <div>
                 <dt>Yield</dt>
-                <dd>{result.config.yieldKt} kt</dd>
+                <dd>{formatYield(result.config.yieldKt)}</dd>
               </div>
               <div>
                 <dt>Burst</dt>
@@ -74,6 +76,10 @@ export function ResultsPanel() {
           </section>
           <section className="gz-section">
             <h3 className="gz-h3">Geographic coverage</h3>
+            <p className="gz-muted text-xs mb-2">
+              Ring sizes at {TIMELINE_PHASES[result.config.timelinePhase]?.label ?? "T+0"}. Earlier timeline
+              steps show smaller footprints; use T+1 hour or T+1 day for full prompt-effect extent.
+            </p>
             <ul className="gz-zone-list">
               {result.zones
                 .filter((z) => z.radiusKm > 0 && config.layers[z.key])

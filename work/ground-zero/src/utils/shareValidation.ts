@@ -1,5 +1,6 @@
 import type { EffectLayerKey, GeoPoint, ScenarioConfig, SimulationMode } from "@/types";
 import { DEFAULT_SCIENTIFIC_MODEL_ID, SCIENTIFIC_MODELS } from "@/engine/scientific/modelRunner";
+import { parseYieldKt } from "@/engine/scenario/yieldFormat";
 
 const EFFECT_KEYS: EffectLayerKey[] = [
   "fireball",
@@ -47,7 +48,6 @@ export function parseScientificModelId(raw: unknown, mode: SimulationMode): stri
 }
 
 export function clampYieldKt(raw: unknown, fallback: number): number {
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return fallback;
-  return Math.min(n, 100_000);
+  const record = raw && typeof raw === "object" ? (raw as { yieldKt?: unknown; yieldMt?: unknown }) : { yieldKt: raw };
+  return parseYieldKt(record, fallback);
 }

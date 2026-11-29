@@ -84,7 +84,10 @@ export function configFromSharePayload(encoded: string): ScenarioConfig | null {
     const merged: ScenarioConfig = {
       ...base,
       mode,
-      yieldKt: clampYieldKt(raw.yieldKt, base.yieldKt),
+      yieldKt: clampYieldKt(
+        { yieldKt: raw.yieldKt, yieldMt: (raw as { yieldMt?: unknown }).yieldMt },
+        base.yieldKt
+      ),
       burst: raw.burst === "surface" ? "surface" : "air",
       scientificModelId: parseScientificModelId(raw.scientificModelId, mode),
       location,

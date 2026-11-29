@@ -23,6 +23,7 @@ const base = defaultScenario();
 base.location = { lat: 40.7128, lon: -74.006, label: "NYC (test)" };
 
 const a = runSimulation({ ...base, yieldKt: 15, mode: "scientific", timelinePhase: 2 });
+if (!a.ok) fail(`15 kt scientific: ${a.errors.join("; ")}`);
 if (!a.ok) fail(a.errors.join("; "));
 const b = runSimulation({ ...base, yieldKt: 100, mode: "scientific", timelinePhase: 2 });
 if (!b.ok) fail(b.errors.join("; "));
@@ -136,6 +137,14 @@ for (const c of golden.cases) {
       fail(`golden ${c.modelId} ${c.yieldKt}kt ${key}: got ${z.radiusKm.toFixed(3)} want ${expected}`);
     }
   }
+}
+
+const mega = runSimulation({ ...base, yieldKt: 15_000, mode: "visual", timelinePhase: 2 });
+if (!mega.ok) fail("15 Mt run failed");
+const mod15 = mega.result.zones.find((z) => z.key === "moderateBlast");
+const mod15kt = a.ok ? a.result.zones.find((z) => z.key === "moderateBlast") : null;
+if (!mod15 || !mod15kt || mod15.radiusKm <= mod15kt.radiusKm * 5) {
+  fail(`15 Mt should dwarf 15 kt moderate blast: got ${mod15?.radiusKm} vs ${mod15kt?.radiusKm}`);
 }
 
 console.log("ground-zero sim smoke ok");

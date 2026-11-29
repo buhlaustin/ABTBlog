@@ -55,7 +55,8 @@ export function defaultScenario(): ScenarioConfig {
       radiation: true,
       fallout: true,
     },
-    timelinePhase: 0,
+    /** T+1 hour — prompt-effect footprints at full scaled extent (not early fireball-only). */
+    timelinePhase: 2,
     showOsmContext: false,
     showPopulationDensity: false,
     showComparisonOnMap: true,

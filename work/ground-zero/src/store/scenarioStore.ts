@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import type { AirburstHeight, BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
 import type { ScenarioConfig } from "@/types";
-import { defaultScenario } from "@/engine/scenario/defaults";
+import { defaultScenario, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
+import { isAllowedYieldKt } from "@/engine/scenario/yieldFormat";
 import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
 import { reverseGeocode } from "@/services/geocoding/nominatim";
 import { saveScenarioConfig, loadScenarioConfig, clearScenarioStorage } from "@/services/persistence/scenarioStorage";
@@ -89,7 +90,10 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     }),
   setYield: (yieldKt) =>
     set((s) => {
-      const config = { ...s.config, yieldKt };
+      const kt = isAllowedYieldKt(yieldKt) ? yieldKt : YIELD_OPTIONS_KT.reduce((best, opt) =>
+        Math.abs(opt - yieldKt) < Math.abs(best - yieldKt) ? opt : best
+      );
+      const config = { ...s.config, yieldKt: kt, presetId: undefined };
       persist(config);
       return { config, result: null };
     }),

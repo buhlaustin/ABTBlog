@@ -1,5 +1,6 @@
 import type { BurstType, EffectLayerKey, GeoPoint, ScenarioConfig, SimulationMode } from "@/types";
 import { defaultScenario } from "@/engine/scenario/defaults";
+import { parseYieldKt } from "@/engine/scenario/yieldFormat";
 import { DEFAULT_SCIENTIFIC_MODEL_ID, SCIENTIFIC_MODELS } from "@/engine/scientific/modelRunner";
 import { normalizeWindDirection } from "@/engine/scientific/scenarioOptions";
 
@@ -53,9 +54,10 @@ export function normalizeScenarioConfig(raw: Partial<ScenarioConfig>): ScenarioC
   const base = defaultScenario();
   const mode = parseMode(raw.mode, base.mode);
   const burst = parseBurst(raw.burst, base.burst);
-  let yieldKt = Number(raw.yieldKt);
-  if (!Number.isFinite(yieldKt) || yieldKt <= 0) yieldKt = base.yieldKt;
-  yieldKt = Math.min(yieldKt, 100_000);
+  const yieldKt = parseYieldKt(
+    { yieldKt: raw.yieldKt, yieldMt: (raw as { yieldMt?: unknown }).yieldMt },
+    base.yieldKt
+  );
 
   const timelinePhase = Math.min(3, Math.max(0, Math.floor(Number(raw.timelinePhase ?? base.timelinePhase))));
   const windSpeedKmh = Math.min(150, Math.max(0, Number(raw.windSpeedKmh ?? base.windSpeedKmh)));

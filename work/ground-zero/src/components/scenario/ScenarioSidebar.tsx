@@ -1,5 +1,6 @@
 import { Loader2, Play, RotateCcw, FlaskConical, Eye } from "lucide-react";
 import { HYPOTHETICAL_PRESETS, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
+import { formatYield } from "@/engine/scenario/yieldFormat";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useSimulation } from "@/hooks/useSimulation";
 import { ScientificModelSelect } from "@/components/controls/ScientificModelSelect";
@@ -63,20 +64,23 @@ export function ScenarioSidebar() {
       <ScientificModelSelect />
       <section className="gz-section">
         <label className="gz-label" htmlFor="gz-yield">
-          Yield (kilotons TNT equivalent)
+          Yield (stored as kilotons TNT)
         </label>
         <select
           id="gz-yield"
           className="gz-input"
-          value={config.yieldKt}
+          value={String(config.yieldKt)}
           onChange={(e) => setYield(Number(e.target.value))}
         >
           {YIELD_OPTIONS_KT.map((kt) => (
-            <option key={kt} value={kt}>
-              {kt >= 1000 ? `${kt / 1000} Mt` : `${kt} kt`}
+            <option key={kt} value={String(kt)}>
+              {formatYield(kt)}
             </option>
           ))}
         </select>
+        <p className="gz-muted text-xs mt-1">
+          Selected: {formatYield(config.yieldKt)} ({config.yieldKt.toLocaleString()} kt)
+        </p>
       </section>
       <section className="gz-section">
         <span className="gz-label">Burst type</span>
