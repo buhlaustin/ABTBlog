@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import type { BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
+import type { ScenarioConfig } from "@/types";
 import { defaultScenario } from "@/engine/scenario/defaults";
 import { runSimulation } from "@/engine/simulation/runSimulation";
 import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
 import { reverseGeocode } from "@/services/geocoding/nominatim";
+import { saveScenarioConfig, loadScenarioConfig, clearScenarioStorage } from "@/services/persistence/scenarioStorage";
 
 type Status = "idle" | "running" | "error";
 
@@ -25,8 +27,12 @@ interface ScenarioState {
   nudgeLocation: (dLat: number, dLon: number) => void;
   toggleLayer: (key: EffectLayerKey) => void;
   setAllLayers: (on: boolean) => void;
+  toggleOsmContext: () => void;
+  toggleComparisonOnMap: () => void;
   setTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
+  applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
+  hydrateFromStorage: () => void;
   reset: () => void;
   setStatus: (status: Status) => void;
   setErrors: (errors: string[]) => void;
@@ -42,6 +48,10 @@ interface ScenarioState {
 
 const DEFAULT_CENTER: [number, number] = [-98.5795, 39.8283];
 
+function persist(config: ScenarioConfig) {
+  saveScenarioConfig(config);
+}
+
 export const useScenarioStore = create<ScenarioState>((set, get) => ({
   config: defaultScenario(),
   result: null,
@@ -52,56 +62,89 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   errors: [],
   mapCenter: DEFAULT_CENTER,
   setMode: (mode) =>
-    set((s) => ({ config: { ...s.config, mode }, result: null, comparison: null, comparisonBaseline: null })),
+    set((s) => {
+      const config = { ...s.config, mode };
+      persist(config);
+      return { config, result: null, comparison: null, comparisonBaseline: null };
+    }),
   setScientificModel: (scientificModelId) =>
-    set((s) => ({ config: { ...s.config, scientificModelId }, result: null })),
-  setYield: (yieldKt) => set((s) => ({ config: { ...s.config, yieldKt }, result: null })),
-  setBurst: (burst) => set((s) => ({ config: { ...s.config, burst }, result: null })),
+    set((s) => {
+      const config = { ...s.config, scientificModelId };
+      persist(config);
+      return { config, result: null };
+    }),
+  setYield: (yieldKt) =>
+    set((s) => {
+      const config = { ...s.config, yieldKt };
+      persist(config);
+      return { config, result: null };
+    }),
+  setBurst: (burst) =>
+    set((s) => {
+      const config = { ...s.config, burst };
+      persist(config);
+      return { config, result: null };
+    }),
   setLocation: (location) =>
-    set((s) => ({
-      config: { ...s.config, location },
-      result: null,
-      mapCenter: location ? [location.lon, location.lat] : s.mapCenter,
-    })),
+    set((s) => {
+      const config = { ...s.config, location };
+      persist(config);
+      return {
+        config,
+        result: null,
+        mapCenter: location ? [location.lon, location.lat] : s.mapCenter,
+      };
+    }),
   setLocationFromMap: (location) => {
     get().setLocation(location);
     reverseGeocode(location.lat, location.lon).then((name) => {
       if (!name) return;
       const current = get().config.location;
       if (!current || current.lat !== location.lat || current.lon !== location.lon) return;
-      set((s) => ({
-        config: {
-          ...s.config,
-          location: { ...current, label: name },
-        },
-      }));
+      const config = { ...get().config, location: { ...current, label: name } };
+      persist(config);
+      set({ config });
     });
   },
   nudgeLocation: (dLat, dLon) => {
     const loc = get().config.location;
     if (!loc) return;
-    const next = { ...loc, lat: loc.lat + dLat, lon: loc.lon + dLon };
-    get().setLocationFromMap(next);
+    get().setLocationFromMap({ ...loc, lat: loc.lat + dLat, lon: loc.lon + dLon });
   },
   toggleLayer: (key) =>
-    set((s) => ({
-      config: {
+    set((s) => {
+      const config = {
         ...s.config,
         layers: { ...s.config.layers, [key]: !s.config.layers[key] },
-      },
-    })),
+      };
+      persist(config);
+      return { config };
+    }),
   setAllLayers: (on) =>
-    set((s) => ({
-      config: {
+    set((s) => {
+      const config = {
         ...s.config,
-        layers: Object.fromEntries(
-          Object.keys(s.config.layers).map((k) => [k, on])
-        ) as typeof s.config.layers,
-      },
-    })),
+        layers: Object.fromEntries(Object.keys(s.config.layers).map((k) => [k, on])) as typeof s.config.layers,
+      };
+      persist(config);
+      return { config };
+    }),
+  toggleOsmContext: () =>
+    set((s) => {
+      const config = { ...s.config, showOsmContext: !s.config.showOsmContext };
+      persist(config);
+      return { config };
+    }),
+  toggleComparisonOnMap: () =>
+    set((s) => {
+      const config = { ...s.config, showComparisonOnMap: !s.config.showComparisonOnMap };
+      persist(config);
+      return { config };
+    }),
   setTimelinePhase: (phase) => {
     set((s) => {
       const config = { ...s.config, timelinePhase: phase };
+      persist(config);
       const out = runSimulation(config);
       return {
         config,
@@ -111,11 +154,31 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     });
   },
   applyPreset: (yieldKt, burst, presetId) =>
-    set((s) => ({
-      config: { ...s.config, yieldKt, burst, presetId },
-      result: null,
-    })),
-  reset: () =>
+    set((s) => {
+      const config = { ...s.config, yieldKt, burst, presetId };
+      persist(config);
+      return { config, result: null };
+    }),
+  applyImportedConfig: (config, result) => {
+    persist(config);
+    set({
+      config,
+      result,
+      mapCenter: config.location ? [config.location.lon, config.location.lat] : get().mapCenter,
+      errors: [],
+      status: "idle",
+    });
+  },
+  hydrateFromStorage: () => {
+    const loaded = loadScenarioConfig();
+    if (!loaded) return;
+    set({
+      config: loaded,
+      mapCenter: loaded.location ? [loaded.location.lon, loaded.location.lat] : DEFAULT_CENTER,
+    });
+  },
+  reset: () => {
+    clearScenarioStorage();
     set({
       config: defaultScenario(),
       result: null,
@@ -125,7 +188,8 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       populationLoading: false,
       errors: [],
       mapCenter: DEFAULT_CENTER,
-    }),
+    });
+  },
   setStatus: (status) => set({ status }),
   setErrors: (errors) => set({ errors }),
   clearErrors: () => set({ errors: [] }),

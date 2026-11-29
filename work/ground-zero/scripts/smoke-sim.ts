@@ -25,4 +25,14 @@ if (cmp.layerDeltas.length < 3) fail("expected layer deltas");
 const visual = runSimulation({ ...base, mode: "visual" });
 if (!visual.ok) fail("visual mode failed");
 
+import { parseScenarioFile } from "../src/utils/scenarioIo";
+
+const io = parseScenarioFile(
+  JSON.stringify({
+    disclaimer: "test",
+    config: { ...base, yieldKt: 20 },
+  })
+);
+if (!io.config || io.errors.length) fail("scenario io import failed");
+
 console.log("ground-zero sim smoke ok");

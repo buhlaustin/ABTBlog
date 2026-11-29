@@ -6,6 +6,7 @@ import VectorLayer from "ol/layer/Vector";
 import VectorSource from "ol/source/Vector";
 import OSM from "ol/source/OSM";
 import GeoJSON from "ol/format/GeoJSON";
+import { defaults as defaultControls, Attribution } from "ol/control";
 import { fromLonLat, toLonLat } from "ol/proj";
 import Feature from "ol/Feature";
 import Point from "ol/geom/Point";
@@ -13,41 +14,54 @@ import Style from "ol/style/Style";
 import CircleStyle from "ol/style/Circle";
 import Fill from "ol/style/Fill";
 import Stroke from "ol/style/Stroke";
+import Text from "ol/style/Text";
 import "ol/ol.css";
 import { buildEffectGeometries } from "@/engine/geography/effectLayers";
+import { circlePolygon } from "@/engine/geography/circles";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
+import { fetchNearbyPlaces, placesToGeoJSON } from "@/services/geographic-data/nearbyPlaces";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { LayerLegend } from "./LayerLegend";
+import { MapBusyOverlay } from "./MapBusyOverlay";
 import { Crosshair, LocateFixed } from "lucide-react";
 
 export function MapView() {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
-  const vectorRef = useRef<VectorSource | null>(null);
+  const effectsRef = useRef<VectorSource | null>(null);
+  const compareRef = useRef<VectorSource | null>(null);
+  const contextRef = useRef<VectorSource | null>(null);
   const markerRef = useRef<VectorSource | null>(null);
 
   const mapCenter = useScenarioStore((s) => s.mapCenter);
   const location = useScenarioStore((s) => s.config.location);
+  const config = useScenarioStore((s) => s.config);
   const result = useScenarioStore((s) => s.result);
-  const layers = useScenarioStore((s) => s.config.layers);
-  const burst = useScenarioStore((s) => s.config.burst);
+  const comparisonBaseline = useScenarioStore((s) => s.comparisonBaseline);
+  const comparison = useScenarioStore((s) => s.comparison);
   const flyToDetonation = useScenarioStore((s) => s.flyToDetonation);
 
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
+    const effectsSource = new VectorSource();
+    const compareSource = new VectorSource();
+    const contextSource = new VectorSource();
     const markerSource = new VectorSource();
-    const vectorSource = new VectorSource();
+    effectsRef.current = effectsSource;
+    compareRef.current = compareSource;
+    contextRef.current = contextSource;
     markerRef.current = markerSource;
-    vectorRef.current = vectorSource;
 
     const map = new Map({
       target: hostRef.current,
+      controls: defaultControls({ attribution: false }).extend([
+        new Attribution({ collapsible: true }),
+      ]),
       layers: [
         new TileLayer({ source: new OSM() }),
-        new VectorLayer({
-          source: vectorSource,
-          properties: { name: "effects" },
-        }),
+        new VectorLayer({ source: contextSource, properties: { name: "context" } }),
+        new VectorLayer({ source: compareSource, properties: { name: "compare" } }),
+        new VectorLayer({ source: effectsSource, properties: { name: "effects" } }),
         new VectorLayer({
           source: markerSource,
           properties: { name: "marker" },
@@ -85,9 +99,7 @@ export function MapView() {
   }, []);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    map.getView().animate({ center: fromLonLat(mapCenter), duration: 400 });
+    mapRef.current?.getView().animate({ center: fromLonLat(mapCenter), duration: 400 });
   }, [mapCenter]);
 
   useEffect(() => {
@@ -100,13 +112,13 @@ export function MapView() {
   }, [location]);
 
   useEffect(() => {
-    const vectorSource = vectorRef.current;
+    const vectorSource = effectsRef.current;
     if (!vectorSource) return;
     vectorSource.clear();
     if (!result || !location) return;
 
     const format = new GeoJSON();
-    const geoms = buildEffectGeometries(location, result.zones, burst, layers);
+    const geoms = buildEffectGeometries(location, result.zones, config.burst, config.layers);
     for (const { key, geojson } of geoms) {
       const feats = format.readFeatures(geojson, {
         dataProjection: "EPSG:4326",
@@ -122,7 +134,76 @@ export function MapView() {
       });
       vectorSource.addFeatures(feats);
     }
-  }, [result, location, layers, burst]);
+  }, [result, location, config.layers, config.burst]);
+
+  useEffect(() => {
+    const compareSource = compareRef.current;
+    if (!compareSource || !location) return;
+    compareSource.clear();
+    if (!config.showComparisonOnMap) return;
+
+    const baseline = comparisonBaseline ?? comparison?.resultA;
+    if (!baseline) return;
+    const zone = baseline.zones.find((z) => z.key === "moderateBlast");
+    if (!zone || zone.radiusKm <= 0) return;
+
+    const format = new GeoJSON();
+    const fc = circlePolygon(location, zone.radiusKm);
+    const feats = format.readFeatures(fc, {
+      dataProjection: "EPSG:4326",
+      featureProjection: "EPSG:3857",
+    });
+    const style = new Style({
+      fill: new Fill({ color: "rgba(148, 163, 184, 0.08)" }),
+      stroke: new Stroke({
+        color: "#94a3b8",
+        width: 2,
+        lineDash: [8, 6],
+      }),
+    });
+    feats.forEach((f) => f.setStyle(style));
+    compareSource.addFeatures(feats);
+  }, [comparisonBaseline, comparison, location, config.showComparisonOnMap]);
+
+  useEffect(() => {
+    const contextSource = contextRef.current;
+    if (!contextSource || !location) return;
+    contextSource.clear();
+    if (!config.showOsmContext) return;
+
+    let cancelled = false;
+    fetchNearbyPlaces(location.lat, location.lon).then((places) => {
+      if (cancelled || places.length === 0) return;
+      const format = new GeoJSON();
+      const feats = format.readFeatures(placesToGeoJSON(places), {
+        dataProjection: "EPSG:4326",
+        featureProjection: "EPSG:3857",
+      });
+      feats.forEach((f) => {
+        const name = String(f.get("name") ?? "");
+        f.setStyle(
+          new Style({
+            image: new CircleStyle({
+              radius: 4,
+              fill: new Fill({ color: "rgba(56, 189, 248, 0.7)" }),
+              stroke: new Stroke({ color: "#0ea5e9", width: 1 }),
+            }),
+            text: new Text({
+              text: name,
+              offsetY: -12,
+              font: "10px system-ui,sans-serif",
+              fill: new Fill({ color: "#e2e8f0" }),
+              stroke: new Stroke({ color: "#0f172a", width: 2 }),
+            }),
+          })
+        );
+      });
+      contextSource.addFeatures(feats);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [location, config.showOsmContext]);
 
   const recenter = () => {
     const target = flyToDetonation();
@@ -134,6 +215,7 @@ export function MapView() {
   return (
     <main className="gz-map-wrap">
       <div ref={hostRef} className="gz-map" role="application" aria-label="Interactive map — click to place detonation" />
+      <MapBusyOverlay />
       <div className="gz-map-hud">
         <p>
           <Crosshair size={14} /> Click map to place hypothetical detonation

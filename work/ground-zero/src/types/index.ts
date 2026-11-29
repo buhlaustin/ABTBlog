@@ -33,6 +33,10 @@ export interface ScenarioConfig {
   location: GeoPoint | null;
   layers: Record<EffectLayerKey, boolean>;
   timelinePhase: number;
+  /** Show nearby OSM place markers (context only — not density raster). */
+  showOsmContext: boolean;
+  /** Dashed rings for saved comparison baseline on map. */
+  showComparisonOnMap: boolean;
 }
 
 export interface ScientificModelMeta {

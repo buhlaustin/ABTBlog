@@ -1,6 +1,6 @@
 import { FileDown, FileJson, Info, Loader2 } from "lucide-react";
 import { useScenarioStore } from "@/store/scenarioStore";
-import { downloadReportHtml, downloadReportJson, downloadReport } from "@/utils/exportReport";
+import { downloadReportHtml, downloadReportJson, downloadReport, downloadScenarioConfig } from "@/utils/exportReport";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { AssumptionsPanel } from "./AssumptionsPanel";
@@ -116,6 +116,9 @@ export function ResultsPanel() {
           </section>
           <ComparisonPanel />
           <div className="gz-export-stack">
+            <button type="button" className="gz-btn-secondary w-full" onClick={() => downloadScenarioConfig(config)}>
+              <FileJson size={16} /> Export scenario config
+            </button>
             <button type="button" className="gz-btn-primary w-full" onClick={() => downloadReport(result)}>
               <FileDown size={16} /> Export markdown report
             </button>

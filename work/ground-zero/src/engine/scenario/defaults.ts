@@ -50,5 +50,7 @@ export function defaultScenario(): ScenarioConfig {
       fallout: true,
     },
     timelinePhase: 0,
+    showOsmContext: false,
+    showComparisonOnMap: true,
   };
 }

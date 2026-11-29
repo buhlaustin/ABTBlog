@@ -1,4 +1,4 @@
-import type { SimulationResult } from "@/types";
+import type { ScenarioConfig, SimulationResult } from "@/types";
 
 export function buildReportMarkdown(result: SimulationResult): string {
   const lines: string[] = [];
@@ -77,6 +77,14 @@ ${body}
 
 export function downloadReportHtml(result: SimulationResult): void {
   downloadBlob(`ground-zero-hypothetical-report-${Date.now()}.html`, new Blob([buildReportHtml(result)], { type: "text/html;charset=utf-8" }));
+}
+
+export function downloadScenarioConfig(config: ScenarioConfig): void {
+  const payload = {
+    disclaimer: "Hypothetical educational scenario configuration.",
+    config,
+  };
+  downloadBlob(`ground-zero-config-${Date.now()}.json`, new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }));
 }
 
 export function downloadReportJson(result: SimulationResult): void {

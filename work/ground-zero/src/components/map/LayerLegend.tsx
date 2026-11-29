@@ -1,3 +1,4 @@
+import { ContextLayerToggle } from "@/components/controls/ContextLayerToggle";
 import { LayerToolbar } from "@/components/controls/LayerToolbar";
 import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import type { EffectLayerKey } from "@/types";
@@ -16,6 +17,9 @@ export function LayerLegend() {
   const layers = useScenarioStore((s) => s.config.layers);
   const toggle = useScenarioStore((s) => s.toggleLayer);
   const hasResult = useScenarioStore((s) => Boolean(s.result));
+  const showCompare = useScenarioStore((s) => s.config.showComparisonOnMap);
+  const toggleCompare = useScenarioStore((s) => s.toggleComparisonOnMap);
+  const hasCompare = useScenarioStore((s) => Boolean(s.comparisonBaseline || s.comparison));
 
   return (
     <div className="gz-legend" aria-label="Map legend and layers">
@@ -41,6 +45,16 @@ export function LayerLegend() {
           );
         })}
       </ul>
+      <ContextLayerToggle />
+      <label className="gz-layer-toggle mt-2">
+        <input
+          type="checkbox"
+          checked={showCompare}
+          disabled={!hasCompare}
+          onChange={toggleCompare}
+        />
+        <span>Comparison baseline ring</span>
+      </label>
     </div>
   );
 }

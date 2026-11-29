@@ -4,7 +4,10 @@ import { useScenarioStore } from "@/store/scenarioStore";
 import { useSimulation } from "@/hooks/useSimulation";
 import { ScientificModelSelect } from "@/components/controls/ScientificModelSelect";
 import { PlacementNudge } from "@/components/controls/PlacementNudge";
+import { HelpPanel } from "@/components/controls/HelpPanel";
 import { LocationSearch } from "./LocationSearch";
+import { QuickLocations } from "./QuickLocations";
+import { ScenarioImport } from "./ScenarioImport";
 
 export function ScenarioSidebar() {
   const config = useScenarioStore((s) => s.config);
@@ -27,6 +30,9 @@ export function ScenarioSidebar() {
         <p className="gz-muted">Hypothetical educational simulator — not a forecast.</p>
       </header>
       <LocationSearch />
+      <QuickLocations />
+      <ScenarioImport />
+      <HelpPanel />
       <section className="gz-section">
         <PlacementNudge />
       </section>
