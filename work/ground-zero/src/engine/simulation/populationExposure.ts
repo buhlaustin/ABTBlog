@@ -7,12 +7,7 @@ import type {
 } from "@/types";
 import { circlePolygon } from "@/engine/geography/circles";
 import { falloutEllipse } from "@/engine/geography/falloutShape";
-import {
-  WORLDPOP_ATTRIBUTION,
-  WORLDPOP_LICENSE,
-  worldPopPopulationInGeoJson,
-} from "@/services/geographic-data/worldpop";
-import { GHSL_ATTRIBUTION, GHSL_LICENSE } from "@/services/geographic-data/ghsl";
+import { worldPopPopulationInGeoJson } from "@/services/geographic-data/worldpop";
 
 const QUERY_KEYS: EffectLayerKey[] = ["heavyBlast", "moderateBlast", "thermal"];
 
@@ -32,8 +27,6 @@ export async function buildLicensedPopulationExposure(
   result: SimulationResult,
   burst: "air" | "surface"
 ): Promise<LicensedPopulationExposure> {
-  const licenses = [WORLDPOP_LICENSE, GHSL_LICENSE];
-  const attributions = [WORLDPOP_ATTRIBUTION, GHSL_ATTRIBUTION];
   const zones: ZonePopulationEstimate[] = [];
 
   for (const key of QUERY_KEYS) {
@@ -67,13 +60,12 @@ export async function buildLicensedPopulationExposure(
 
   const anyData = zones.some((z) => z.totalPopulation != null);
   return {
-    methodology:
-      "WorldPop Global2 gridded counts summed inside each illustrative effect polygon. GHSL GHS-POP uses related dasymetric methods; density map uses GPWv4 1 km SEDAC WMS when enabled.",
-    licenses,
-    attributions,
+    summary: "WorldPop 100 m grid (2025 epoch), summed inside each illustrated effect boundary.",
+    attributionLine:
+      "WorldPop © University of Southampton (CC BY 4.0). Density map: CIESIN GPWv4 / GHSL GHS-POP (CC BY 4.0).",
     zones,
     unavailableReason: anyData
       ? undefined
-      : "WorldPop API unavailable or area outside coverage (latitudes −60° to 84°).",
+      : "Population service did not return data for this location.",
   };
 }

@@ -87,7 +87,7 @@ export function ResultsPanel() {
           </section>
           {result.licensedExposure && <PopulationExposurePanel exposure={result.licensedExposure} />}
           <section className="gz-section">
-            <h3 className="gz-h3">OSM place tags</h3>
+            <h3 className="gz-h3">Nearby places (OpenStreetMap)</h3>
             {populationLoading ? (
               <p className="gz-muted text-sm flex items-center gap-2">
                 <Loader2 size={14} className="gz-spin" /> Querying OpenStreetMap…

@@ -70,9 +70,9 @@ export interface ZonePopulationEstimate {
 }
 
 export interface LicensedPopulationExposure {
-  methodology: string;
-  licenses: string[];
-  attributions: string[];
+  /** Short user-facing description (not internal dev notes). */
+  summary: string;
+  attributionLine: string;
   zones: ZonePopulationEstimate[];
   unavailableReason?: string;
 }

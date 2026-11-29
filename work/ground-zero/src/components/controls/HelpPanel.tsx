@@ -25,10 +25,9 @@ export function HelpPanel() {
               <strong>Scientific mode</strong> — published scaling references with stated limits.
             </li>
             <li>
-              <strong>WorldPop</strong> (CC BY 4.0) sums gridded population inside illustrative effect polygons;
-              optional <strong>GPWv4 density</strong> map layer shares GHSL population lineage (CC).
+              Population counts use <strong>WorldPop</strong> gridded data; optional density shading uses{" "}
+              <strong>GHSL / GPW</strong> products (Creative Commons attribution in map and results).
             </li>
-            <li>OSM <code>population=*</code> tags are supplementary community data, not exposure modeling.</li>
             <li>Map data © OpenStreetMap contributors.</li>
           </ul>
         </div>

@@ -7,7 +7,7 @@ export function DensityLayerToggle() {
   return (
     <label className="gz-layer-toggle mt-2">
       <input type="checkbox" checked={show} onChange={toggle} />
-      <span>Population density (GPWv4 / GHSL lineage, CC)</span>
+      <span>Population density (1 km grid)</span>
     </label>
   );
 }

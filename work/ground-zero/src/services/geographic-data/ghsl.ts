@@ -6,8 +6,7 @@
  */
 
 export const GHSL_LICENSE = "CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/";
-export const GHSL_ATTRIBUTION =
-  "GHSL / GHS-POP — Global Human Settlement Layer (JRC). Density WMS when enabled.";
+export const GHSL_ATTRIBUTION = "GHSL GHS-POP © European Commission JRC (CC BY 4.0).";
 
 /** CIESIN GPWv4 1 km density — input lineage shared with GHSL population workflows. */
 export const GPW_DENSITY_WMS = {
