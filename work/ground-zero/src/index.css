@@ -320,6 +320,63 @@
     @apply mb-2 text-xs leading-snug text-slate-400;
   }
 
+  .gz-timeline-track-wrap {
+    @apply relative;
+  }
+
+  .gz-timeline-progress {
+    @apply pointer-events-none absolute bottom-0 left-0 top-0 rounded-md bg-sky-600/15 transition-[width] duration-150 ease-out;
+    max-width: 100%;
+  }
+
+  .gz-fallout-timeline {
+    @apply mt-3 rounded-lg border border-slate-800 bg-slate-950/40 p-2;
+  }
+
+  .gz-fallout-timeline-head {
+    @apply mb-2 flex flex-wrap items-center gap-2;
+  }
+
+  .gz-fallout-timeline-title {
+    @apply m-0 text-xs font-semibold uppercase tracking-wide text-slate-300;
+  }
+
+  .gz-fallout-scrub {
+    @apply min-w-[8rem] flex-1;
+  }
+
+  .gz-fallout-timeline-actions {
+    @apply shrink-0;
+  }
+
+  .gz-btn-sm {
+    @apply px-2 py-1 text-xs;
+  }
+
+  .gz-fallout-chart-wrap {
+    @apply relative;
+  }
+
+  .gz-fallout-chart {
+    @apply block h-14 w-full;
+  }
+
+  .gz-fallout-chart-labels {
+    @apply relative mt-1 h-4 text-[10px] text-slate-500;
+  }
+
+  .gz-fallout-chart-labels span {
+    @apply absolute -translate-x-1/2 whitespace-nowrap;
+  }
+
+  .gz-fallout-caption {
+    @apply m-0 mt-2;
+  }
+
+  .gz-fallout-live-badge {
+    @apply absolute right-1 top-1 rounded bg-sky-950/80 px-1.5 py-0.5 text-[10px] font-medium text-sky-200;
+  }
+
   .gz-range {
     @apply mt-1 w-full accent-sky-500;
   }

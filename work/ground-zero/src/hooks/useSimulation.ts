@@ -12,7 +12,7 @@ export function useSimulation() {
     if (!out.ok) {
       store.setStatus("error");
       store.setErrors(out.errors);
-      store.setResult(null);
+      store.setResult(null, null);
       return;
     }
     const needsPopulationFetch =
@@ -22,15 +22,20 @@ export function useSimulation() {
     }
     try {
       const result = await enrichSimulationResult(out.result, store.config);
-      store.setResult(result);
+      store.setResult(result, out.baseZones);
       store.setStatus("idle");
     } catch {
-      store.setResult({
-        ...out.result,
-        populationContext: null,
-        licensedExposure: null,
-        enrichmentNotices: ["Optional place and population data could not be loaded. Effects on the map still ran."],
-      });
+      store.setResult(
+        {
+          ...out.result,
+          populationContext: null,
+          licensedExposure: null,
+          enrichmentNotices: [
+            "Optional place and population data could not be loaded. Effects on the map still ran.",
+          ],
+        },
+        out.baseZones
+      );
       store.setStatus("idle");
     } finally {
       store.setPopulationLoading(false);
