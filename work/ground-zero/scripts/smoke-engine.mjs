@@ -1,8 +1,14 @@
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+if (!existsSync(join(root, "node_modules"))) {
+  const ci = spawnSync("npm", ["ci"], { cwd: root, stdio: "inherit" });
+  if (ci.status !== 0) process.exit(ci.status ?? 1);
+}
 
 const tsc = spawnSync("npm", ["run", "typecheck"], { cwd: root, encoding: "utf8" });
 if (tsc.status !== 0) {
