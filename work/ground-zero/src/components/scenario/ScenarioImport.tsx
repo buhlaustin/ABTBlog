@@ -33,7 +33,9 @@ export function ScenarioImport() {
       <button type="button" className="gz-btn-secondary w-full text-xs" onClick={() => inputRef.current?.click()}>
         <Upload size={14} /> Load JSON scenario
       </button>
-      {message && <p className="gz-muted text-xs mt-1">{message}</p>}
+      <div aria-live="polite" className="min-h-[1rem]">
+        {message && <p className="gz-muted text-xs mt-1">{message}</p>}
+      </div>
     </section>
   );
 }

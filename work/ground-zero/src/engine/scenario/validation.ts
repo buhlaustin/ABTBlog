@@ -23,8 +23,8 @@ export function validateScenario(config: ScenarioConfig): ValidationIssue[] {
   }
   if (!Number.isFinite(config.windDirectionDeg)) {
     issues.push({ field: "windDirectionDeg", message: "Wind direction must be a number." });
-  } else if (config.windDirectionDeg < 0 || config.windDirectionDeg > 360) {
-    issues.push({ field: "windDirectionDeg", message: "Wind direction must be between 0° and 360°." });
+  } else if (config.windDirectionDeg < 0 || config.windDirectionDeg > 359) {
+    issues.push({ field: "windDirectionDeg", message: "Wind direction must be between 0° and 359°." });
   }
   if (config.timelinePhase < 0 || config.timelinePhase > 3 || !Number.isFinite(config.timelinePhase)) {
     issues.push({ field: "timelinePhase", message: "Timeline phase must be between T+0 and T+1 day." });
@@ -38,12 +38,48 @@ export function validateScenario(config: ScenarioConfig): ValidationIssue[] {
   return issues;
 }
 
-export function parseCoordinates(raw: string): GeoPoint | null {
-  const parts = raw.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
-  if (parts.length < 2) return null;
+/** OpenLayers Web Mercator usable latitude span (EPSG:3857). */
+export const WEB_MERCATOR_LAT_LIMIT = 85.05;
+
+export type ParseCoordinatesResult =
+  | { ok: true; point: GeoPoint; adjusted?: boolean }
+  | { ok: false; reason: "empty" | "format" | "range" };
+
+export function parseCoordinatesDetailed(raw: string): ParseCoordinatesResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, reason: "empty" };
+
+  let parts: string[];
+  if (trimmed.includes(",")) {
+    parts = trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+  } else if (trimmed.includes(";")) {
+    parts = trimmed.split(";").map((s) => s.trim()).filter(Boolean);
+  } else {
+    parts = trimmed.split(/\s+/).filter(Boolean);
+  }
+
+  if (parts.length !== 2) return { ok: false, reason: "format" };
+
   const lat = Number(parts[0]);
   const lon = Number(parts[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-  return { lat, lon, label: `${lat.toFixed(4)}, ${lon.toFixed(4)}` };
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { ok: false, reason: "format" };
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return { ok: false, reason: "range" };
+
+  const clampedLat = Math.max(-WEB_MERCATOR_LAT_LIMIT, Math.min(WEB_MERCATOR_LAT_LIMIT, lat));
+  const clampedLon = Math.max(-180, Math.min(180, lon));
+  const adjusted = clampedLat !== lat;
+  const label = adjusted
+    ? `${clampedLat.toFixed(4)}, ${clampedLon.toFixed(4)} (latitude adjusted to fit the map)`
+    : `${clampedLat.toFixed(4)}, ${clampedLon.toFixed(4)}`;
+
+  return {
+    ok: true,
+    point: { lat: clampedLat, lon: clampedLon, label },
+    adjusted,
+  };
+}
+
+export function parseCoordinates(raw: string): GeoPoint | null {
+  const out = parseCoordinatesDetailed(raw);
+  return out.ok ? out.point : null;
 }

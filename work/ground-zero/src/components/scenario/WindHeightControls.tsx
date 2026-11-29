@@ -1,4 +1,5 @@
 import type { AirburstHeight } from "@/types";
+import { SegmentedOption } from "@/components/controls/SegmentedOption";
 import { useScenarioStore } from "@/store/scenarioStore";
 
 const HEIGHT_OPTIONS: { id: AirburstHeight; label: string }[] = [
@@ -24,7 +25,7 @@ export function WindHeightControls() {
           id="gz-wind"
           type="range"
           min={0}
-          max={360}
+          max={359}
           value={config.windDirectionDeg}
           className="gz-range"
           onChange={(e) => setWind(Number(e.target.value))}
@@ -52,15 +53,14 @@ export function WindHeightControls() {
         <p className="gz-muted text-xs">Applies when burst type is air.</p>
         <div className="gz-segmented" role="radiogroup" aria-label="Airburst height">
           {HEIGHT_OPTIONS.map((o) => (
-            <button
+            <SegmentedOption
               key={o.id}
-              type="button"
-              className={config.airburstHeight === o.id ? "active" : ""}
+              name="gz-airburst-height"
+              label={o.label}
+              selected={config.airburstHeight === o.id}
               disabled={config.burst === "surface"}
-              onClick={() => setHeight(o.id)}
-            >
-              {o.label}
-            </button>
+              onSelect={() => setHeight(o.id)}
+            />
           ))}
         </div>
       </section>

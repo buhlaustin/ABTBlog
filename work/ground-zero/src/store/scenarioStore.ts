@@ -23,12 +23,15 @@ interface ScenarioState {
   populationLoading: boolean;
   errors: string[];
   mapCenter: [number, number];
+  /** When set, MapView animates to this zoom once after centering. */
+  pendingMapFlyZoom: number | null;
   setMode: (mode: SimulationMode) => void;
   setScientificModel: (id: string) => void;
   setYield: (yieldKt: number) => void;
   setBurst: (burst: BurstType) => void;
   setLocation: (loc: GeoPoint | null) => void;
-  setLocationFromMap: (loc: GeoPoint) => void;
+  setLocationFromMap: (loc: GeoPoint, options?: { flyZoom?: number }) => void;
+  clearPendingMapFlyZoom: () => void;
   nudgeLocation: (dLat: number, dLon: number) => void;
   toggleLayer: (key: EffectLayerKey) => void;
   setAllLayers: (on: boolean) => void;
@@ -70,6 +73,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   populationLoading: false,
   errors: [],
   mapCenter: DEFAULT_CENTER,
+  pendingMapFlyZoom: null,
   setMode: (mode) =>
     set((s) => {
       const config = { ...s.config, mode };
@@ -105,8 +109,11 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
         mapCenter: location ? [location.lon, location.lat] : s.mapCenter,
       };
     }),
-  setLocationFromMap: (location) => {
+  setLocationFromMap: (location, options) => {
     get().setLocation(location);
+    if (options?.flyZoom != null) {
+      set({ pendingMapFlyZoom: options.flyZoom });
+    }
     reverseGeocode(location.lat, location.lon).then((name) => {
       if (!name) return;
       const current = get().config.location;
@@ -159,7 +166,8 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     }),
   setWindDirectionDeg: (windDirectionDeg) =>
     set((s) => {
-      const config = { ...s.config, windDirectionDeg };
+      const deg = ((Math.round(windDirectionDeg) % 360) + 360) % 360;
+      const config = { ...s.config, windDirectionDeg: deg };
       persist(config);
       return { config, result: null };
     }),
@@ -233,6 +241,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       populationLoading: false,
       errors: [],
       mapCenter: DEFAULT_CENTER,
+      pendingMapFlyZoom: null,
     });
   },
   setStatus: (status) => set({ status }),
@@ -241,6 +250,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   setResult: (result) => set({ result }),
   setPopulationLoading: (populationLoading) => set({ populationLoading }),
   setMapCenter: (mapCenter) => set({ mapCenter }),
+  clearPendingMapFlyZoom: () => set({ pendingMapFlyZoom: null }),
   saveForComparison: () => {
     const { result, comparisonBaseline } = get();
     if (!result) return;

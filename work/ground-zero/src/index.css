@@ -36,7 +36,7 @@
 
 @layer components {
   .gz-app {
-    @apply grid h-full min-h-[100dvh] w-full;
+    @apply grid h-full min-h-0 w-full;
     grid-template-columns: minmax(240px, 300px) 1fr minmax(260px, 320px);
     grid-template-rows: 1fr;
   }
@@ -44,20 +44,60 @@
   @media (max-width: 1024px) {
     .gz-app {
       grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(360px, 50vh) auto auto;
+      grid-template-rows: auto minmax(44vh, 1fr) auto;
     }
     .gz-sidebar-left {
       order: 1;
-      max-height: 40vh;
-      overflow-y: auto;
+      max-height: none;
+      width: 100%;
+      overflow-y: visible;
+      border-right-width: 0;
+      border-bottom: 1px solid var(--gz-border);
     }
     .gz-center-col {
       order: 2;
+      min-height: 44vh;
     }
     .gz-sidebar-right {
       order: 3;
-      max-height: 40vh;
-      overflow-y: auto;
+      max-height: none;
+      width: 100%;
+      overflow-y: visible;
+      border-left-width: 0;
+      border-top: 1px solid var(--gz-border);
+    }
+  }
+
+  @media (max-width: 640px) {
+    .gz-app {
+      grid-template-rows: auto minmax(52vh, 1fr) auto;
+    }
+    .gz-sidebar {
+      @apply p-3;
+    }
+    .gz-legend {
+      @apply left-2 right-2 bottom-2 max-w-none text-[11px];
+    }
+    .gz-legend--collapsed {
+      @apply py-2;
+    }
+    .gz-legend-toggle {
+      @apply flex w-full items-center justify-between gap-2 border-0 bg-transparent p-0 text-sm font-semibold text-slate-100;
+    }
+    .gz-timeline {
+      @apply p-2;
+    }
+    .gz-timeline-track {
+      @apply grid-cols-2 gap-1;
+    }
+    .gz-timeline-track button {
+      @apply p-1.5 text-[11px];
+    }
+    .gz-map-hud {
+      @apply left-2 top-2 max-w-[calc(100%-5rem)] p-1.5 text-[11px];
+    }
+    .gz-map {
+      @apply min-h-[220px];
     }
   }
 
@@ -166,6 +206,10 @@
 
   .gz-error-box {
     @apply rounded-md border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-300;
+  }
+
+  .gz-status-ok {
+    @apply text-emerald-400;
   }
 
   .gz-center-col {

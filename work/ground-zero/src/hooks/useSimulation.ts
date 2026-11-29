@@ -15,13 +15,22 @@ export function useSimulation() {
       store.setResult(null);
       return;
     }
-    store.setPopulationLoading(true);
+    const needsPopulationFetch =
+      store.config.showOsmContext || store.config.showPopulationDensity;
+    if (needsPopulationFetch) {
+      store.setPopulationLoading(true);
+    }
     try {
-      const result = await enrichSimulationResult(out.result);
+      const result = await enrichSimulationResult(out.result, store.config);
       store.setResult(result);
       store.setStatus("idle");
     } catch {
-      store.setResult({ ...out.result, populationContext: null, licensedExposure: null });
+      store.setResult({
+        ...out.result,
+        populationContext: null,
+        licensedExposure: null,
+        enrichmentNotices: ["Optional place and population data could not be loaded. Effects on the map still ran."],
+      });
       store.setStatus("idle");
     } finally {
       store.setPopulationLoading(false);

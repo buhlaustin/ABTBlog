@@ -1,20 +1,50 @@
-import type { SimulationResult } from "@/types";
+import type { ScenarioConfig, SimulationResult } from "@/types";
 import { buildLicensedPopulationExposure } from "@/engine/simulation/populationExposure";
 import { buildPopulationContext } from "@/services/geographic-data/population";
 import { zoneAreaKm2 } from "@/engine/geography/zoneGeometry";
 
-/** Attach OSM place context and WorldPop zone counts to a fresh simulation result. */
-export async function enrichSimulationResult(result: SimulationResult): Promise<SimulationResult> {
+/** Attach optional OSM context and WorldPop counts — only when the matching map layers are enabled. */
+export async function enrichSimulationResult(
+  result: SimulationResult,
+  ui: ScenarioConfig
+): Promise<SimulationResult> {
+  const notices: string[] = [];
   const moderate = result.zones.find((z) => z.key === "moderateBlast");
-  const [populationContext, licensedExposure] = await Promise.all([
-    moderate
-      ? buildPopulationContext(
-          result.location.lat,
-          result.location.lon,
-          zoneAreaKm2("moderateBlast", moderate.radiusKm, result.config.burst)
-        )
-      : Promise.resolve(null),
-    buildLicensedPopulationExposure(result),
-  ]);
-  return { ...result, populationContext, licensedExposure };
+
+  let populationContext = result.populationContext;
+  if (ui.showOsmContext && moderate) {
+    try {
+      populationContext = await buildPopulationContext(
+        result.location.lat,
+        result.location.lon,
+        zoneAreaKm2("moderateBlast", moderate.radiusKm, result.config.burst)
+      );
+      if (!populationContext?.available) {
+        notices.push("Nearby places could not be loaded from OpenStreetMap.");
+      }
+    } catch {
+      populationContext = null;
+      notices.push("Nearby places could not be loaded from OpenStreetMap.");
+    }
+  }
+
+  let licensedExposure = result.licensedExposure;
+  if (ui.showPopulationDensity) {
+    try {
+      licensedExposure = await buildLicensedPopulationExposure(result, ui.layers);
+      if (licensedExposure.unavailableReason) {
+        notices.push(licensedExposure.unavailableReason);
+      }
+    } catch {
+      licensedExposure = null;
+      notices.push("Population estimates could not be loaded from WorldPop.");
+    }
+  }
+
+  return {
+    ...result,
+    populationContext: ui.showOsmContext ? populationContext : null,
+    licensedExposure: ui.showPopulationDensity ? licensedExposure : null,
+    enrichmentNotices: notices.length > 0 ? notices : undefined,
+  };
 }

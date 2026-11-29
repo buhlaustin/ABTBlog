@@ -35,11 +35,15 @@ export function ShareScenarioLink() {
         }}
       >
         {copied ? <Check size={16} /> : <Link2 size={16} />}
-        {copied ? "Link copied — opens and runs when shared" : "Copy link to this scenario"}
+        Copy link to this scenario
       </button>
+      <button type="button" tabIndex={-1} className="sr-only" aria-live="assertive">
+        {copied ? "Link copied to clipboard." : ""}
+      </button>
+      {copied && <p className="gz-status-ok text-xs mt-2">Link copied. Shared links open and run when opened.</p>}
       {error && (
         <p className="gz-error text-xs mt-2 flex items-start gap-1" role="alert">
-          <AlertCircle size={14} className="shrink-0 mt-0.5" />
+          <AlertCircle size={14} className="shrink-0 mt-0.5" aria-hidden />
           {error}
         </p>
       )}

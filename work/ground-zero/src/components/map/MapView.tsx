@@ -43,6 +43,8 @@ export function MapView() {
   const comparisonBaseline = useScenarioStore((s) => s.comparisonBaseline);
   const comparison = useScenarioStore((s) => s.comparison);
   const flyToDetonation = useScenarioStore((s) => s.flyToDetonation);
+  const pendingMapFlyZoom = useScenarioStore((s) => s.pendingMapFlyZoom);
+  const clearPendingMapFlyZoom = useScenarioStore((s) => s.clearPendingMapFlyZoom);
 
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
@@ -107,8 +109,16 @@ export function MapView() {
   }, []);
 
   useEffect(() => {
-    mapRef.current?.getView().animate({ center: fromLonLat(mapCenter), duration: 400 });
-  }, [mapCenter]);
+    const map = mapRef.current;
+    if (!map) return;
+    const zoom = pendingMapFlyZoom ?? undefined;
+    map.getView().animate({
+      center: fromLonLat(mapCenter),
+      ...(zoom != null ? { zoom } : {}),
+      duration: zoom != null ? 500 : 400,
+    });
+    if (zoom != null) clearPendingMapFlyZoom();
+  }, [mapCenter, pendingMapFlyZoom, clearPendingMapFlyZoom]);
 
   useEffect(() => {
     densityLayerRef.current?.setVisible(config.showPopulationDensity);
@@ -194,7 +204,8 @@ export function MapView() {
     if (!config.showOsmContext) return;
 
     let cancelled = false;
-    fetchNearbyPlaces(location.lat, location.lon).then((places) => {
+    fetchNearbyPlaces(location.lat, location.lon)
+      .then((places) => {
       if (cancelled || places.length === 0) return;
       const format = new GeoJSON();
       const feats = format.readFeatures(placesToGeoJSON(places), {
@@ -221,7 +232,10 @@ export function MapView() {
         );
       });
       contextSource.addFeatures(feats);
-    });
+    })
+      .catch(() => {
+        /* OSM context is optional; errors are ignored on the map. */
+      });
     return () => {
       cancelled = true;
     };

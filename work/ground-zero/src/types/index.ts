@@ -108,6 +108,8 @@ export interface SimulationResult {
   populationContext: PopulationContext | null;
   licensedExposure: LicensedPopulationExposure | null;
   timelinePhases: TimelinePhase[];
+  /** Short user-visible notes when optional data services fail or are skipped. */
+  enrichmentNotices?: string[];
 }
 
 export interface PopulationContext {

@@ -1,6 +1,7 @@
 import type {
   EffectLayerKey,
   LicensedPopulationExposure,
+  ScenarioConfig,
   SimulationResult,
   ZonePopulationEstimate,
 } from "@/types";
@@ -19,8 +20,12 @@ const EXPOSURE_ORDER: EffectLayerKey[] = [
 export const POPULATION_METHODOLOGY_NOTE =
   "Each row counts people inside the full shaded shape for that layer (disk or ellipse), not the ring between two layers.";
 
-export function exposureZoneKeys(result: SimulationResult): EffectLayerKey[] {
+export function exposureZoneKeys(
+  result: SimulationResult,
+  visibleLayers?: ScenarioConfig["layers"]
+): EffectLayerKey[] {
   return EXPOSURE_ORDER.filter((key) => {
+    if (visibleLayers && !visibleLayers[key]) return false;
     const zone = result.zones.find((z) => z.key === key);
     return Boolean(zone && zone.radiusKm > 0);
   });
@@ -62,8 +67,11 @@ async function estimateZonePopulation(result: SimulationResult, key: EffectLayer
   };
 }
 
-export async function buildLicensedPopulationExposure(result: SimulationResult): Promise<LicensedPopulationExposure> {
-  const keys = exposureZoneKeys(result);
+export async function buildLicensedPopulationExposure(
+  result: SimulationResult,
+  visibleLayers?: ScenarioConfig["layers"]
+): Promise<LicensedPopulationExposure> {
+  const keys = exposureZoneKeys(result, visibleLayers);
   const zones = await Promise.all(keys.map((key) => estimateZonePopulation(result, key)));
 
   const anyData = zones.some((z) => z.totalPopulation != null);
