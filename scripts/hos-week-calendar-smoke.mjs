@@ -68,8 +68,9 @@ const intel = buildWeekCalendarIntelSection(liveState);
 if (!intel?.items?.some((i) => i.key === 'cal-next')) fail('intel next');
 
 const html = renderWeekCalendarHtml(liveState);
-if (!html.includes('cal-now') || !html.includes('week-calendar-footer')) {
-  fail('html now/footer');
+if (!html.includes('cal-now')) fail('html missing cal-now');
+if (html.includes('week-calendar-footer')) {
+  fail('duplicate live footer should be omitted when strip shows Live now');
 }
 
 const deState = {

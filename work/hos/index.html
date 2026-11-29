@@ -108,21 +108,23 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     </div>
 
     <!-- Main game screen -->
-    <div id="game-screen" class="screen">
+    <div id="game-screen" class="screen play-shell">
       <header class="game-header game-header-bar card">
         <div class="header-left">
-          <div class="brand-lockup">
-            <span class="brand-eyebrow">Live season</span>
-            <h1>House of Strategy</h1>
-          </div>
           <div class="week-indicator">
             <div class="week-indicator-row">
               <span id="week-day">Week 1 — Tuesday</span>
               <span id="phase-label" class="phase-badge">Social Phase</span>
             </div>
             <div id="week-calendar" class="week-calendar-host" aria-label="Week schedule"></div>
-            <p id="twist-banner" class="twist-banner hidden" aria-live="polite"></p>
-            <div id="run-stats-chip" class="run-stats-chip hidden" aria-live="polite"></div>
+            <div class="hos-status-rail" aria-live="polite">
+              <p id="twist-banner" class="twist-banner hos-status-primary hidden"></p>
+              <details id="hos-intel-more" class="hos-intel-more hidden">
+                <summary>More house intel</summary>
+                <ul id="hos-intel-more-list" class="hos-intel-more-list"></ul>
+              </details>
+              <div id="run-stats-chip" class="run-stats-chip hidden"></div>
+            </div>
           </div>
         </div>
         <div class="header-right">
@@ -131,7 +133,16 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         </div>
       </header>
 
-      <main class="game-layout">
+      <section class="action-bar play-dock card" aria-label="Your actions">
+        <header class="panel-head panel-head-actions">
+          <h2 id="action-prompt">What will you do?</h2>
+          <span class="panel-sub">Actions</span>
+        </header>
+        <div id="action-buttons" class="action-buttons"></div>
+        <div id="action-detail" class="action-detail hidden"></div>
+      </section>
+
+      <main class="game-layout play-context">
         <!-- Left: story log -->
         <section class="story-panel card">
           <header class="panel-head panel-head-feed">
@@ -165,14 +176,14 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             <ul id="houseguest-list" class="houseguest-list"></ul>
           </section>
 
-          <section class="alliance-panel card">
-            <header class="panel-head">
-              <h2>Alliance map</h2>
+          <details class="alliance-panel card sidebar-fold">
+            <summary class="panel-head panel-head-fold">
+              <span class="panel-fold-title">Alliance map</span>
               <span class="panel-sub">Deals</span>
-            </header>
+            </summary>
             <p class="alliance-panel-hint">Known deals, exposed pairs, and your memberships.</p>
             <div id="alliance-overview"></div>
-          </section>
+          </details>
 
           <section id="intel-panel" class="intel-panel card hidden" aria-labelledby="intel-panel-heading">
             <header class="panel-head">
@@ -193,16 +204,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           </section>
         </aside>
       </main>
-
-      <!-- Action area -->
-      <footer class="action-bar card">
-        <header class="panel-head panel-head-actions">
-          <h2 id="action-prompt">What will you do?</h2>
-          <span class="panel-sub">Actions</span>
-        </header>
-        <div id="action-buttons" class="action-buttons"></div>
-        <div id="action-detail" class="action-detail hidden"></div>
-      </footer>
     </div>
 
     <!-- End game screen -->

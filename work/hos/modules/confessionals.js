@@ -1,4 +1,4 @@
-import { escapeHtml, pickRandom } from './utils.js';
+import { coerceNarrativeText, escapeHtml, pickRandom } from './utils.js';
 
 /**
  * @typedef {'hoh_win' | 'hoh_nominated' | 'on_block' | 'veto_saved' | 'veto_unused' | 'veto_won' | 'veto_spared' | 'evicted' | 'survived_vote' | 'double_eviction' | 'jury_seat' | 'betrayal' | 'betrayed_by' | 'alliance_formed' | 'alliance_exposed' | 'new_promise' | 'campaign' | 'backdoor' | 'lay_low' | 'replacement_nom' | 'replacement_pick' | 'premiere' | 'veteran_return' | 'rookie_pressure' | 'crowded_house' | 'brains_season'} ConfessionalEvent
@@ -620,8 +620,9 @@ export function getConfessionalFeedBanner(state) {
   const last = state.confessionalLog?.[state.confessionalLog.length - 1];
   if (!last) return '';
   const label = CONFESSIONAL_EVENT_LABELS[last.eventKey] || 'Diary';
-  const snippet =
-    last.line.length > 42 ? `${last.line.slice(0, 40)}…` : last.line;
+  const line = coerceNarrativeText(last.line);
+  if (!line) return '';
+  const snippet = line.length > 42 ? `${line.slice(0, 40)}…` : line;
   const weekCount = countConfessionalsThisWeek(state);
   const prefix =
     weekCount > 1
@@ -667,11 +668,12 @@ export function buildConfessionalEntry(speaker, line, eventKey = null) {
   const who = arch && !speaker.isPlayer
     ? `${speaker.name} (${arch})`
     : speaker.name;
+  const text = coerceNarrativeText(line);
   return {
     type: 'confessional',
     confessionalSpeakerId: speaker.id,
     confessionalEvent: eventKey,
-    text: `Confessional — <strong>${escapeHtml(who)}</strong>: “${escapeHtml(line)}”`
+    text: `Confessional — <strong>${escapeHtml(who)}</strong>: “${escapeHtml(text)}”`
   };
 }
 
@@ -716,7 +718,7 @@ export function buildConfessionalIntelSection(state) {
           return {
             key: `conf-${row.week}-${row.day}-${row.speakerId}-${row.eventKey || 'x'}`,
             name: `${row.speakerName}${arch}`,
-            detail: `${tag}${src} · “${row.line}”`
+            detail: `${tag}${src} · “${coerceNarrativeText(row.line)}”`
           };
         })
     ].slice(0, 8)
@@ -729,6 +731,8 @@ export function buildConfessionalIntelSection(state) {
  * @param {string} line
  */
 export function recordConfessional(state, speaker, line, eventKey = null, source = 'local') {
+  const normalizedLine = coerceNarrativeText(line);
+  if (!normalizedLine) return;
   if (speaker.isPlayer) {
     if (!state.playerStatCounters) state.playerStatCounters = { confessionals: 0, layLowDr: 0 };
     state.playerStatCounters.confessionals += 1;
@@ -743,7 +747,7 @@ export function recordConfessional(state, speaker, line, eventKey = null, source
     eventKey,
     source,
     archetype: speaker.personality?.name || null,
-    line
+    line: normalizedLine
   });
   if (state.confessionalLog.length > 20) {
     state.confessionalLog = state.confessionalLog.slice(-20);

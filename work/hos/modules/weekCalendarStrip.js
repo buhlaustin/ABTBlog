@@ -264,7 +264,14 @@ function renderCellHtml(c) {
 export function renderWeekCalendarHtml(state) {
   const cells = buildWeekCalendarCells(state);
   const week = state.week ?? 1;
-  const footer = getWeekCalendarFooter(state);
+  let footer = getWeekCalendarFooter(state);
+  const liveToday =
+    state.isScheduledHouseEventDay?.()
+    && !state.houseEventComplete
+    && state.weekdayIndex != null;
+  if (liveToday && footer.includes('Live now')) {
+    footer = '';
+  }
 
   if (cells.length === 1 && cells[0].index === -1) {
     const c = cells[0];

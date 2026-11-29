@@ -27,13 +27,11 @@ import {
 } from './modules/NarrativeApi.js';
 import {
   getHostBeatKindForPhase,
-  getHostScheduleBanner,
   getLocalHostPhaseBeat,
   recordHostBeat
 } from './modules/hostPhaseBeats.js';
 import {
   buildConfessionalEntry,
-  getConfessionalFeedBanner,
   markConfessionalPlayed,
   pickConfessionalLine,
   recordConfessional,
@@ -43,35 +41,28 @@ import {
 import {
   buildWeekRecapFeedEntries,
   compileWeekRecap,
-  getLocalWeekRecapVoiceover,
-  getWeekRecapBanner
+  getLocalWeekRecapVoiceover
 } from './modules/weekEndRecap.js';
-import {
-  buildScheduleRepairFeedEntries,
-  getScheduleRepairBanner
-} from './modules/scheduleRepair.js';
+import { buildScheduleRepairFeedEntries } from './modules/scheduleRepair.js';
 import { buildDealIntel } from './modules/dealIntel.js';
 import { getEvictionVoteDealWarning } from './modules/voteConsequences.js';
-import { buildThreatBandOutlook, getThreatNominationAlert } from './modules/threatBands.js';
-import { getLayLowBanner } from './modules/layLowFeedback.js';
-import { countCastFloaters, getPawnShieldWatchBanner } from './modules/floaterShields.js';
+import { buildThreatBandOutlook } from './modules/threatBands.js';
+import { countCastFloaters } from './modules/floaterShields.js';
 import {
   getBackdoorNomLens,
   getBackdoorPlanBanner,
   getBackdoorVetoCeremonyHint,
-  getThrowCompBanner,
   validateBackdoorNominations
 } from './modules/strategicVerbs.js';
 import {
-  buildVetoBlockBanner,
   buildVetoBlockOutlook,
   describePendingVetoReplacement
 } from './modules/vetoCeremonySummary.js';
+import { buildHouseIntelRail } from './modules/houseIntelRail.js';
 import { buildJuryOutlook } from './modules/juryOutlook.js';
 import {
   computeBattleBackScores,
   finalizeMvpRace,
-  getTwistRulesBanner,
   getTwistWeekAnnouncements,
   prepareBattleBack,
   resolveBattleBack,
@@ -81,7 +72,6 @@ import {
 import {
   buildPlayerHohLens,
   formatHohNomIntelLine,
-  getHohWatchBanner,
   getNomTargetLensLabel,
   getPlayerHohPickerIntro
 } from './modules/hohNomPersonas.js';
@@ -94,7 +84,6 @@ import {
 } from './modules/utils.js';
 import {
   buildCastPresetPremiereLines,
-  getCastPresetBanner,
   getCastPresetBlurb,
   getCastPresetCheatRows,
   getCastPresetTwistDefaults,
@@ -398,36 +387,11 @@ class Game {
     const { state, ui } = this;
     ui.updateWeekDay(state.week, state.weekdayIndex, state.phase, state.getPhaseDisplayLabel());
     ui.renderWeekCalendar(state);
-    const twistParts = [getTwistRulesBanner(state)];
-    const castBanner = getCastPresetBanner(state);
-    if (castBanner) twistParts.push(castBanner);
     const liveRun = compileLiveRunStats(state);
     const runBanner = liveRun && !state.gameOver ? getRunStatsBanner(liveRun) : '';
     ui.updateRunStatsChip(runBanner);
     const previewLeans = (hoh, limit) => this.ai.previewNominationLeans(hoh, limit);
-    const hohWatch = getHohWatchBanner(state, previewLeans);
-    if (hohWatch) twistParts.push(hohWatch);
-    const pawnWatch = getPawnShieldWatchBanner(state, previewLeans);
-    if (pawnWatch) twistParts.push(pawnWatch);
-    const backdoorBanner = getBackdoorPlanBanner(state);
-    if (backdoorBanner) twistParts.push(backdoorBanner);
-    const throwBanner = getThrowCompBanner(state);
-    if (throwBanner) twistParts.push(throwBanner);
-    const layLowBanner = getLayLowBanner(state);
-    if (layLowBanner) twistParts.push(layLowBanner);
-    const hostScheduleBanner = getHostScheduleBanner(state);
-    if (hostScheduleBanner) twistParts.push(hostScheduleBanner);
-    const confessionalBanner = getConfessionalFeedBanner(state);
-    if (confessionalBanner) twistParts.push(confessionalBanner);
-    const weekRecapBanner = getWeekRecapBanner(state);
-    if (weekRecapBanner) twistParts.push(weekRecapBanner);
-    const scheduleRepairBanner = getScheduleRepairBanner(state);
-    if (scheduleRepairBanner) twistParts.push(scheduleRepairBanner);
-    const vetoBlockBanner = buildVetoBlockBanner(state);
-    if (vetoBlockBanner) twistParts.push(vetoBlockBanner);
-    const threatAlert = getThreatNominationAlert(state, previewLeans);
-    if (threatAlert) twistParts.push(threatAlert);
-    ui.updateTwistBanner(twistParts.join(' · '));
+    ui.updateHouseIntelRail(buildHouseIntelRail(state, previewLeans));
     ui.renderStoryLog(state.storyLog);
     state.updateThreatLevels();
     ui.renderPlayer(state.getPlayer());

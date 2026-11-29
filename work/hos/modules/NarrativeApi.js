@@ -1,5 +1,6 @@
 import { HOS_NARRATIVE_API_URL } from './hos-config.js';
 import { PHASE_LABELS } from './GameState.js';
+import { coerceNarrativeText } from './utils.js';
 
 /** Resolved at runtime from inline script, module, or narrative-api.json. */
 let resolvedUrl = null;
@@ -154,7 +155,9 @@ async function fetchNarrativeBeatDirect(kind, state, apiUrl) {
     if (!res.ok) return null;
     const data = await res.json();
     if (!data?.text) return null;
-    return { text: data.text, type: data.type || 'narrative' };
+    const text = coerceNarrativeText(data.text);
+    if (!text) return null;
+    return { text, type: data.type || 'narrative' };
   } catch {
     return null;
   }
@@ -210,7 +213,10 @@ export async function fetchNarrativeBeat(kind, state) {
 
   for (const apiUrl of unique) {
     const data = await postNarrative(apiUrl, body);
-    if (data?.text) return { text: data.text, type: data.type || 'narrative' };
+    if (data?.text) {
+      const text = coerceNarrativeText(data.text);
+      if (text) return { text, type: data.type || 'narrative' };
+    }
   }
   return null;
 }

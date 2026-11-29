@@ -8,11 +8,23 @@ import {
   renderAllianceMapHtml
 } from './allianceMap.js';
 import { getHohNomPersonaTooltip } from './hohNomPersonas.js';
-import { relationshipClass, formatRelationship, escapeHtml } from './utils.js';
+import { coerceNarrativeText, relationshipClass, formatRelationship, escapeHtml } from './utils.js';
 import { renderWeekCalendarHtml } from './weekCalendarStrip.js';
 import { formatHouseguestDisplayName, getHouseguestCastMarks } from './castPresets.js';
 
+const PRIMARY_ACTION_IDS = new Set([
+  'begin_house_event',
+  'end_day',
+  'finale_continue',
+  'vote',
+  'nominate',
+  'veto',
+  'comp',
+  'throw_comp'
+]);
+
 const ACTION_TONES = {
+  begin_house_event: 'live',
   talk: 'social',
   befriend: 'social',
   alliance: 'social',
@@ -33,9 +45,7 @@ const ACTION_TONES = {
 function storyEntryBody(entry) {
   const raw = entry?.text;
   if (raw == null) return '';
-  if (typeof raw === 'string') return raw;
-  if (typeof raw === 'object' && typeof raw.text === 'string') return raw.text;
-  return escapeHtml(String(raw));
+  return escapeHtml(coerceNarrativeText(raw));
 }
 
 function guestInitials(contestant) {
@@ -79,6 +89,8 @@ export class UIManager {
       battleBackToggle: document.getElementById('twist-battle-back'),
       mvpTwistToggle: document.getElementById('twist-mvp'),
       twistBanner: document.getElementById('twist-banner'),
+      intelMore: document.getElementById('hos-intel-more'),
+      intelMoreList: document.getElementById('hos-intel-more-list'),
       runStatsChip: document.getElementById('run-stats-chip'),
       btnStoryJump: document.getElementById('btn-story-jump'),
       btnNewGame: document.getElementById('btn-new-game'),
@@ -188,16 +200,41 @@ export class UIManager {
   }
 
   updateTwistBanner(text) {
-    const el = this.elements.twistBanner;
-    if (!el) return;
-    const trimmed = (text || '').trim();
-    if (!trimmed) {
-      el.textContent = '';
-      el.classList.add('hidden');
-      return;
+    this.updateHouseIntelRail({ primary: text, more: [] });
+  }
+
+  /**
+   * @param {{ primary?: string, more?: string[] }} rail
+   */
+  updateHouseIntelRail(rail = {}) {
+    const primaryEl = this.elements.twistBanner;
+    const details = this.elements.intelMore;
+    const list = this.elements.intelMoreList;
+    const primary = (rail.primary || '').trim();
+    const more = (rail.more || []).map((s) => String(s).trim()).filter(Boolean);
+
+    if (primaryEl) {
+      if (!primary) {
+        primaryEl.textContent = '';
+        primaryEl.classList.add('hidden');
+      } else {
+        primaryEl.textContent = primary;
+        primaryEl.classList.remove('hidden');
+      }
     }
-    el.textContent = trimmed;
-    el.classList.remove('hidden');
+
+    if (details && list) {
+      if (!more.length) {
+        list.innerHTML = '';
+        details.classList.add('hidden');
+        details.open = false;
+      } else {
+        list.innerHTML = more
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
+          .join('');
+        details.classList.remove('hidden');
+      }
+    }
   }
 
   updateRunStatsChip(text) {
@@ -587,7 +624,8 @@ export class UIManager {
     for (const action of actions) {
       const btn = document.createElement('button');
       const tone = ACTION_TONES[action.id] || 'default';
-      btn.className = `btn btn-action btn-action-tone-${tone}`;
+      const primary = PRIMARY_ACTION_IDS.has(action.id);
+      btn.className = `btn btn-action btn-action-tone-${tone}${primary ? ' btn-action-primary' : ''}`;
       btn.title = action.description || '';
       if (action.description) {
         btn.innerHTML = `<span class="btn-action-label">${escapeHtml(action.label)}</span><span class="btn-action-desc">${escapeHtml(action.description)}</span>`;

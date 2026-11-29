@@ -198,6 +198,10 @@ body {
   z-index: 1;
   padding: var(--space-3) var(--space-4);
   margin-bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
 }
 
 .game-header-bar .brand-lockup h1 {
@@ -370,16 +374,16 @@ body {
   background: linear-gradient(135deg, rgba(244, 162, 97, 0.12), rgba(0, 0, 0, 0.2));
 }
 
-/* Action bar */
+/* Action bar — primary play surface (above feed/sidebar) */
 .action-bar {
   position: relative;
   bottom: auto;
   flex-shrink: 0;
   z-index: 1;
-  max-height: min(34vh, 300px);
+  max-height: min(46vh, 440px);
+  min-height: 9.5rem;
   display: flex;
   flex-direction: column;
-  min-height: 0;
   border: 1px solid var(--border-strong);
   background: linear-gradient(180deg, rgba(30, 40, 56, 0.97), rgba(18, 24, 34, 0.98));
 }
@@ -396,11 +400,28 @@ body {
 }
 
 .action-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
   gap: var(--space-2);
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
+  align-content: start;
+}
+
+.btn-action-primary {
+  border-color: rgba(230, 57, 70, 0.7);
+  background: linear-gradient(165deg, rgba(230, 57, 70, 0.38), rgba(180, 40, 55, 0.22));
+  box-shadow: 0 6px 22px rgba(230, 57, 70, 0.28);
+  min-height: 3.35rem;
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 720px) {
+  .btn-action-primary {
+    grid-column: span 2;
+  }
 }
 
 .action-detail:not(.hidden) {
@@ -1384,6 +1405,98 @@ body {
   margin-bottom: var(--space-1);
   background: rgba(0, 0, 0, 0.15);
 }
+
+/* —— Playability layout —— */
+
+.play-shell.active {
+  gap: var(--space-3);
+}
+
+.play-dock {
+  box-shadow: var(--shadow-md);
+}
+
+.play-context {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.hos-status-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  width: 100%;
+}
+
+.hos-status-primary {
+  margin: 0;
+  flex: 1 1 14rem;
+  max-width: 100%;
+}
+
+.hos-intel-more {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.hos-intel-more.hidden {
+  display: none;
+}
+
+.hos-intel-more summary {
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+
+.hos-intel-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.hos-intel-more-list {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  max-height: 5.5rem;
+  overflow-y: auto;
+}
+
+.sidebar-fold {
+  padding: var(--space-3) var(--space-4);
+}
+
+.sidebar-fold summary.panel-head-fold {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.sidebar-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.panel-fold-title {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 
 .competition-choice {
   border-radius: var(--radius-sm) !important;
