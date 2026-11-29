@@ -1,8 +1,7 @@
 import { create } from "zustand";
-import type { BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
+import type { AirburstHeight, BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
 import type { ScenarioConfig } from "@/types";
 import { defaultScenario } from "@/engine/scenario/defaults";
-import { runSimulation } from "@/engine/simulation/runSimulation";
 import { compareResults, type ScenarioComparison } from "@/engine/simulation/compare";
 import { reverseGeocode } from "@/services/geocoding/nominatim";
 import { saveScenarioConfig, loadScenarioConfig, clearScenarioStorage } from "@/services/persistence/scenarioStorage";
@@ -11,6 +10,7 @@ import {
   loadCompareState,
   clearCompareStorage,
 } from "@/services/persistence/compareStorage";
+import { patchSimulationResultConfig } from "@/services/persistence/resultConfigPatch";
 
 type Status = "idle" | "running" | "error";
 
@@ -35,6 +35,8 @@ interface ScenarioState {
   toggleOsmContext: () => void;
   togglePopulationDensity: () => void;
   toggleComparisonOnMap: () => void;
+  setWindDirectionDeg: (deg: number) => void;
+  setAirburstHeight: (height: AirburstHeight) => void;
   setTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
   applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
@@ -47,7 +49,6 @@ interface ScenarioState {
   setResult: (result: SimulationResult | null) => void;
   setPopulationLoading: (v: boolean) => void;
   setMapCenter: (center: [number, number]) => void;
-  simulateSync: () => void;
   saveForComparison: () => void;
   clearComparison: () => void;
   flyToDetonation: () => [number, number] | null;
@@ -155,6 +156,18 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       persist(config);
       return { config };
     }),
+  setWindDirectionDeg: (windDirectionDeg) =>
+    set((s) => {
+      const config = { ...s.config, windDirectionDeg };
+      persist(config);
+      return { config, result: null };
+    }),
+  setAirburstHeight: (airburstHeight) =>
+    set((s) => {
+      const config = { ...s.config, airburstHeight };
+      persist(config);
+      return { config, result: null };
+    }),
   setTimelinePhase: (phase) => {
     set((s) => {
       const config = { ...s.config, timelinePhase: phase };
@@ -189,10 +202,17 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   hydrateCompareFromSession: () => {
     const snap = loadCompareState();
     if (!snap) return;
-    set({
-      comparisonBaseline: snap.comparisonBaseline,
-      comparison: snap.comparison,
-    });
+    const comparisonBaseline = snap.comparisonBaseline
+      ? patchSimulationResultConfig(snap.comparisonBaseline)
+      : null;
+    const comparison = snap.comparison
+      ? {
+          ...snap.comparison,
+          resultA: patchSimulationResultConfig(snap.comparison.resultA),
+          resultB: patchSimulationResultConfig(snap.comparison.resultB),
+        }
+      : null;
+    set({ comparisonBaseline, comparison });
   },
   reset: () => {
     clearScenarioStorage();
@@ -214,15 +234,6 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   setResult: (result) => set({ result }),
   setPopulationLoading: (populationLoading) => set({ populationLoading }),
   setMapCenter: (mapCenter) => set({ mapCenter }),
-  simulateSync: () => {
-    const { config } = get();
-    const out = runSimulation(config);
-    if (!out.ok) {
-      set({ status: "error", errors: out.errors, result: null });
-      return;
-    }
-    set({ status: "idle", result: out.result, errors: [] });
-  },
   saveForComparison: () => {
     const { result, comparisonBaseline } = get();
     if (!result) return;

@@ -130,7 +130,13 @@ export function MapView() {
     if (!result || !location) return;
 
     const format = new GeoJSON();
-    const geoms = buildEffectGeometries(location, result.zones, config.burst, config.layers);
+    const geoms = buildEffectGeometries(
+      location,
+      result.zones,
+      config.burst,
+      config.layers,
+      config.windDirectionDeg
+    );
     for (const { key, geojson } of geoms) {
       const feats = format.readFeatures(geojson, {
         dataProjection: "EPSG:4326",
@@ -146,7 +152,7 @@ export function MapView() {
       });
       vectorSource.addFeatures(feats);
     }
-  }, [result, location, config.layers, config.burst]);
+  }, [result, location, config.layers, config.burst, config.windDirectionDeg]);
 
   useEffect(() => {
     const compareSource = compareRef.current;
@@ -157,7 +163,8 @@ export function MapView() {
     const baseline = comparisonBaseline ?? comparison?.resultA;
     if (!baseline) return;
     const compareAt = baseline.location;
-    const geoms = buildEffectGeometries(compareAt, baseline.zones, baseline.config.burst, config.layers);
+    const wind = baseline.config.windDirectionDeg ?? config.windDirectionDeg;
+    const geoms = buildEffectGeometries(compareAt, baseline.zones, baseline.config.burst, config.layers, wind);
     if (geoms.length === 0) return;
 
     const format = new GeoJSON();

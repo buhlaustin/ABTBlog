@@ -33,6 +33,9 @@ export function parseScenarioFile(text: string): {
         showPopulationDensity: ui.showPopulationDensity ?? base.showPopulationDensity,
         showComparisonOnMap: ui.showComparisonOnMap ?? base.showComparisonOnMap,
         presetId: ui.presetId,
+        windDirectionDeg:
+          typeof ui.windDirectionDeg === "number" ? ui.windDirectionDeg : base.windDirectionDeg,
+        airburstHeight: ui.airburstHeight ?? base.airburstHeight,
       };
       errors.push(...validateScenario(config).map((e) => e.message));
       return { config, result: maybe as SimulationResult, errors };

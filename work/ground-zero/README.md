@@ -1,43 +1,42 @@
 # Ground Zero
 
-Educational geospatial simulator for **hypothetical** nuclear effects — Austin Buhl Tech Lab.
+Map-based nuclear effects simulator — Austin Buhl Tech Lab.
 
 ## Not operational software
 
-This app does **not** predict real-world outcomes, target weapons, or replace emergency planning. All scenarios are user-configured thought experiments.
+This app does not predict real-world outcomes or replace emergency planning. It uses published **scaling relationships** and **planning proxies** for education.
 
 ## Development
 
 ```bash
 npm install
-npm run dev      # Vite dev server
-npm run build    # production bundle → dist/
+npm run dev
+npm run build
 npm run smoke:sim
 ```
 
-Production hosting path: `/play/ground-zero/` (see root `scripts/copy-work-assets.mjs`).
+Hosted at `/play/ground-zero/` (root `scripts/copy-work-assets.mjs`).
 
-## Architecture
+## Models
 
-| Area | Role |
-|------|------|
-| `src/engine/` | Scenario validation, visual & scientific models, GeoJSON geometry |
-| `src/services/geocoding/` | Nominatim (swappable provider config) |
-| `src/services/geographic-data/` | Layer styles, OSM population & place context |
-| `src/store/` | Zustand scenario + results state |
-| `src/components/map/` | OpenLayers map, overlays, legend |
+| Mode | Implementation |
+|------|----------------|
+| **Scientific → Glasstone** | Per-effect formulas in `engine/scientific/glasstoneScaling.ts` (fireball Y^0.4; blast/thermal/radiation Y^(1/3); surface fallout major axis) |
+| **Scientific → FEMA** | Planning-style anchors in `engine/scientific/femaScaling.ts` |
+| **Visual** | Glasstone anchors + legibility factor in `engine/visual/visualScaling.ts` |
+
+Timeline phase applies **per-effect multipliers** (`engine/simulation/timelineCurves.ts`). Wind (degrees) rotates fallout ellipses. Airburst height presets adjust blast/thermal for air bursts.
+
+## Population
+
+WorldPop counts use the **same polygons** as the map (`engine/geography/zoneGeometry.ts`). Rows cover every active zone with radius &gt; 0 (including radiation and surface fallout).
+
+## Regression
+
+`scripts/golden-radii.json` is checked by `npm run smoke:sim` (tolerance ±30 m on key radii).
 
 ## Data sources
 
-- **Map tiles & attribution:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors
-- **Geocoding:** [Nominatim](https://nominatim.org/) (usage policy applies)
-- **Gridded population (CC BY 4.0):** [WorldPop](https://www.worldpop.org/) API v3 — counts inside user-drawn effect polygons
-- **Density context (CC):** CIESIN GPWv4 1 km WMS — related to GHSL/GHS-POP dasymetric methods ([GHSL](https://ghsl.jrc.ec.europa.eu/))
-- **OSM place tags:** Overpass supplementary context only; never invented when absent
-
-## Scientific models (in-repo)
-
-1. **Glasstone educational** — cube-root yield scaling from published reference distances  
-2. **FEMA planning proxy** — emergency-planning distance framework (educational)
-
-Additional models implement `EffectModel` in `engine/scientific/modelRunner.ts`.
+- OpenStreetMap (tiles, Nominatim, Overpass context)
+- WorldPop API v3 (CC BY 4.0)
+- CIESIN GPWv4 1 km WMS (CC BY 4.0)

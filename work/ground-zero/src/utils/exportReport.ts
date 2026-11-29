@@ -110,6 +110,8 @@ export function downloadReportJson(result: SimulationResult, ui?: ScenarioConfig
           showPopulationDensity: ui.showPopulationDensity,
           showComparisonOnMap: ui.showComparisonOnMap,
           presetId: ui.presetId,
+          windDirectionDeg: ui.windDirectionDeg,
+          airburstHeight: ui.airburstHeight,
         }
       : {}),
   };

@@ -1,0 +1,50 @@
+{
+  "description": "Expected zone radii (km) at timeline phase 2, optimal airburst, wind 45°, scientific Glasstone model.",
+  "toleranceKm": 0.03,
+  "cases": [
+    {
+      "modelId": "glasstone-educational-v1",
+      "yieldKt": 1,
+      "burst": "air",
+      "timelinePhase": 2,
+      "zones": {
+        "fireball": 0.05,
+        "moderateBlast": 0.35,
+        "heavyBlast": 0.18,
+        "thermal": 0.65,
+        "radiation": 1.26
+      }
+    },
+    {
+      "modelId": "glasstone-educational-v1",
+      "yieldKt": 15,
+      "burst": "air",
+      "timelinePhase": 2,
+      "zones": {
+        "fireball": 0.148,
+        "moderateBlast": 0.863,
+        "radiation": 3.109
+      }
+    },
+    {
+      "modelId": "glasstone-educational-v1",
+      "yieldKt": 100,
+      "burst": "surface",
+      "timelinePhase": 3,
+      "zones": {
+        "moderateBlast": 1.624,
+        "fallout": 18.195
+      }
+    },
+    {
+      "modelId": "fema-planning-v1",
+      "yieldKt": 15,
+      "burst": "air",
+      "timelinePhase": 2,
+      "zones": {
+        "moderateBlast": 0.764,
+        "heavyBlast": 0.395
+      }
+    }
+  ]
+}

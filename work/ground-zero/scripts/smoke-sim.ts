@@ -1,6 +1,13 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { defaultScenario } from "../src/engine/scenario/defaults";
 import { runSimulation } from "../src/engine/simulation/runSimulation";
 import { compareResults } from "../src/engine/simulation/compare";
+import { parseScenarioFile } from "../src/utils/scenarioIo";
+import { encodeScenarioSharePayload, configFromSharePayload } from "../src/utils/shareUrl";
+import { exposureZoneKeys } from "../src/engine/simulation/populationExposure";
+import { fireballRadiusKm, overpressureRadiusKm } from "../src/engine/scientific/glasstoneScaling";
 
 function fail(msg: string): never {
   console.error(`ground-zero sim smoke: ${msg}`);
@@ -10,9 +17,9 @@ function fail(msg: string): never {
 const base = defaultScenario();
 base.location = { lat: 40.7128, lon: -74.006, label: "NYC (test)" };
 
-const a = runSimulation({ ...base, yieldKt: 15, mode: "scientific" });
+const a = runSimulation({ ...base, yieldKt: 15, mode: "scientific", timelinePhase: 2 });
 if (!a.ok) fail(a.errors.join("; "));
-const b = runSimulation({ ...base, yieldKt: 100, mode: "scientific" });
+const b = runSimulation({ ...base, yieldKt: 100, mode: "scientific", timelinePhase: 2 });
 if (!b.ok) fail(b.errors.join("; "));
 
 const moderateA = a.result.zones.find((z) => z.key === "moderateBlast")!;
@@ -22,12 +29,8 @@ if (moderateB.radiusKm <= moderateA.radiusKm) fail("expected larger yield → la
 const cmp = compareResults(a.result, b.result);
 if (cmp.layerDeltas.length < 3) fail("expected layer deltas");
 
-const visual = runSimulation({ ...base, mode: "visual" });
+const visual = runSimulation({ ...base, mode: "visual", timelinePhase: 2 });
 if (!visual.ok) fail("visual mode failed");
-
-import { parseScenarioFile } from "../src/utils/scenarioIo";
-import { encodeScenarioSharePayload, configFromSharePayload } from "../src/utils/shareUrl";
-import { exposureZoneKeys } from "../src/engine/simulation/populationExposure";
 
 const io = parseScenarioFile(
   JSON.stringify({
@@ -41,10 +44,54 @@ const encoded = encodeScenarioSharePayload({ ...base, yieldKt: 42 });
 if (!encoded) fail("share encode failed");
 const decoded = configFromSharePayload(encoded);
 if (!decoded || decoded.yieldKt !== 42) fail("share decode failed");
+if (decoded.windDirectionDeg !== base.windDirectionDeg) fail("share should round-trip wind");
 
-const surfaceRun = runSimulation({ ...base, burst: "surface", yieldKt: 100 });
+const surfaceRun = runSimulation({
+  ...base,
+  burst: "surface",
+  yieldKt: 100,
+  timelinePhase: 3,
+});
 if (!surfaceRun.ok) fail("surface burst failed");
-const surfaceKeys = exposureZoneKeys(surfaceRun.result, "surface");
-if (!surfaceKeys.includes("fallout")) fail("expected fallout in exposure zone keys for surface burst");
+if (!exposureZoneKeys(surfaceRun.result).includes("fallout")) {
+  fail("expected fallout in exposure zone keys for surface burst");
+}
+if (!exposureZoneKeys(surfaceRun.result).includes("radiation")) {
+  fail("expected radiation in exposure zone keys");
+}
+
+if (Math.abs(fireballRadiusKm(15) - 0.148) > 0.01) fail("fireball formula drift");
+if (Math.abs(overpressureRadiusKm(15, 5) - 0.863) > 0.02) fail("5 psi formula drift");
+
+const goldenPath = join(dirname(fileURLToPath(import.meta.url)), "golden-radii.json");
+const golden = JSON.parse(readFileSync(goldenPath, "utf-8")) as {
+  toleranceKm: number;
+  cases: Array<{
+    modelId: string;
+    yieldKt: number;
+    burst: "air" | "surface";
+    timelinePhase: number;
+    zones: Record<string, number>;
+  }>;
+};
+
+for (const c of golden.cases) {
+  const out = runSimulation({
+    ...base,
+    mode: "scientific",
+    scientificModelId: c.modelId,
+    yieldKt: c.yieldKt,
+    burst: c.burst,
+    timelinePhase: c.timelinePhase,
+  });
+  if (!out.ok) fail(`golden case yield ${c.yieldKt}: ${out.errors.join("; ")}`);
+  for (const [key, expected] of Object.entries(c.zones)) {
+    const z = out.result.zones.find((zz) => zz.key === key);
+    if (!z) fail(`golden missing zone ${key}`);
+    if (Math.abs(z.radiusKm - expected) > golden.toleranceKm) {
+      fail(`golden ${c.modelId} ${c.yieldKt}kt ${key}: got ${z.radiusKm.toFixed(3)} want ${expected}`);
+    }
+  }
+}
 
 console.log("ground-zero sim smoke ok");

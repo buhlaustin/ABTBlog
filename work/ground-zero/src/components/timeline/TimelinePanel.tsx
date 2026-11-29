@@ -1,4 +1,5 @@
 import { TIMELINE_PHASES } from "@/engine/simulation/results";
+import { TIMELINE_CURVE_NOTES } from "@/engine/simulation/timelineCurves";
 import { useScenarioStore } from "@/store/scenarioStore";
 import { useSimulation } from "@/hooks/useSimulation";
 
@@ -11,6 +12,7 @@ export function TimelinePanel() {
   return (
     <footer className="gz-timeline" aria-label="Timeline">
       <p className="gz-timeline-title">Timeline</p>
+      <p className="gz-muted text-xs gz-timeline-desc">{TIMELINE_CURVE_NOTES[phase]}</p>
       <div className="gz-timeline-track" role="tablist">
         {TIMELINE_PHASES.map((p, idx) => (
           <button

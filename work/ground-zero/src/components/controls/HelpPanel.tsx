@@ -13,13 +13,19 @@ export function HelpPanel() {
       </button>
       {open && (
         <div className="gz-help-body">
-          <p>Pick a real place, set a scenario, and run the simulation to explore modeled distances on the map.</p>
+          <p>Pick a real place, set yield and burst, then run to see modeled distances on the map.</p>
           <ul>
             <li>
-              <strong>Visual</strong> — simplified rings for clarity on the map.
+              <strong>Visual</strong> — readability spacing on top of the same effect families.
             </li>
             <li>
-              <strong>Scientific</strong> — published scaling relationships with documented limits.
+              <strong>Scientific</strong> — separate formula per effect (see Scaling references after a run).
+            </li>
+            <li>
+              <strong>Wind</strong> — rotates the fallout ellipse; not full weather transport.
+            </li>
+            <li>
+              <strong>Airburst height</strong> — adjusts blast and thermal rings when burst is air.
             </li>
           </ul>
         </div>

@@ -17,6 +17,17 @@ export function validateScenario(config: ScenarioConfig): ValidationIssue[] {
   if (config.yieldKt > 100_000) {
     issues.push({ field: "yieldKt", message: "Yield above 100,000 kt is outside this educational tool." });
   }
+  if (!Number.isFinite(config.windDirectionDeg)) {
+    issues.push({ field: "windDirectionDeg", message: "Wind direction must be a number." });
+  } else if (config.windDirectionDeg < 0 || config.windDirectionDeg > 360) {
+    issues.push({ field: "windDirectionDeg", message: "Wind direction must be between 0° and 360°." });
+  }
+  if (config.timelinePhase < 0 || config.timelinePhase > 3 || !Number.isFinite(config.timelinePhase)) {
+    issues.push({ field: "timelinePhase", message: "Timeline phase must be between T+0 and T+1 day." });
+  }
+  if (!["low", "optimal", "high"].includes(config.airburstHeight)) {
+    issues.push({ field: "airburstHeight", message: "Airburst height must be low, optimal, or high." });
+  }
   return issues;
 }
 

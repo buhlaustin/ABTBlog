@@ -5,6 +5,7 @@ import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { PopulationExposurePanel } from "./PopulationExposurePanel";
+import { ModelReferencesPanel } from "./ModelReferencesPanel";
 
 export function ResultsPanel() {
   const result = useScenarioStore((s) => s.result);
@@ -104,6 +105,7 @@ export function ResultsPanel() {
               <p className="gz-muted text-sm">Run the simulation to see nearby place data.</p>
             )}
           </section>
+          <ModelReferencesPanel />
           <AssumptionsPanel result={result} />
           <section className="gz-section">
             <h3 className="gz-h3">Uncertainty</h3>

@@ -273,7 +273,23 @@
   }
 
   .gz-timeline-desc {
-    @apply mt-0.5 block text-[10px] leading-snug text-slate-500;
+    @apply mb-2 text-xs leading-snug text-slate-400;
+  }
+
+  .gz-range {
+    @apply mt-1 w-full accent-sky-500;
+  }
+
+  .gz-ref-anchors {
+    @apply mt-2 space-y-3;
+  }
+
+  .gz-ref-anchors li {
+    @apply rounded-md border border-slate-800 bg-slate-900/40 p-2;
+  }
+
+  .gz-link {
+    @apply text-sky-400 underline-offset-2 hover:underline;
   }
 
   .gz-spin {

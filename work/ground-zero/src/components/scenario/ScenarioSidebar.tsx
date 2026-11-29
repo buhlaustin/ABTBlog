@@ -9,6 +9,7 @@ import { LocationSearch } from "./LocationSearch";
 import { QuickLocations } from "./QuickLocations";
 import { ScenarioImport } from "./ScenarioImport";
 import { ShareScenarioLink } from "./ShareScenarioLink";
+import { WindHeightControls } from "./WindHeightControls";
 
 export function ScenarioSidebar() {
   const config = useScenarioStore((s) => s.config);
@@ -92,6 +93,7 @@ export function ScenarioSidebar() {
           </button>
         </div>
       </section>
+      <WindHeightControls />
       <section className="gz-section">
         <span className="gz-label">Example presets</span>
         <div className="gz-preset-list">

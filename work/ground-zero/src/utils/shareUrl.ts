@@ -1,9 +1,11 @@
 import type { ScenarioConfig } from "@/types";
 import { defaultScenario } from "@/engine/scenario/defaults";
 import { validateScenario } from "@/engine/scenario/validation";
+import { normalizeWindDirection } from "@/engine/scientific/scenarioOptions";
 
 const PARAM = "s";
 const MAX_ENCODED_LEN = 8000;
+const MAX_DECODE_LEN = 12_000;
 
 function toBase64Url(json: string): string {
   const b64 = btoa(unescape(encodeURIComponent(json)));
@@ -31,6 +33,8 @@ export function encodeScenarioSharePayload(config: ScenarioConfig): string | nul
     showPopulationDensity: config.showPopulationDensity,
     showComparisonOnMap: config.showComparisonOnMap,
     presetId: config.presetId,
+    windDirectionDeg: config.windDirectionDeg,
+    airburstHeight: config.airburstHeight,
   };
   const encoded = toBase64Url(JSON.stringify(payload));
   if (encoded.length > MAX_ENCODED_LEN) return null;
@@ -39,6 +43,7 @@ export function encodeScenarioSharePayload(config: ScenarioConfig): string | nul
 
 export function configFromSharePayload(encoded: string): ScenarioConfig | null {
   try {
+    if (encoded.length > MAX_DECODE_LEN) return null;
     const raw = JSON.parse(fromBase64Url(encoded)) as Record<string, unknown>;
     if (raw.v !== 1) return null;
     const base = defaultScenario();
@@ -50,11 +55,16 @@ export function configFromSharePayload(encoded: string): ScenarioConfig | null {
       scientificModelId: String(raw.scientificModelId ?? base.scientificModelId),
       location: raw.location as ScenarioConfig["location"],
       layers: { ...base.layers, ...(raw.layers as ScenarioConfig["layers"]) },
-      timelinePhase: Number(raw.timelinePhase) || 0,
+      timelinePhase: Math.min(3, Math.max(0, Number(raw.timelinePhase) || 0)),
       showOsmContext: Boolean(raw.showOsmContext),
       showPopulationDensity: Boolean(raw.showPopulationDensity),
       showComparisonOnMap: raw.showComparisonOnMap !== false,
       presetId: typeof raw.presetId === "string" ? raw.presetId : undefined,
+      windDirectionDeg: normalizeWindDirection(Number(raw.windDirectionDeg ?? base.windDirectionDeg)),
+      airburstHeight:
+        raw.airburstHeight === "low" || raw.airburstHeight === "high"
+          ? raw.airburstHeight
+          : "optimal",
     };
     if (validateScenario(merged).length) return null;
     return merged;

@@ -27,7 +27,8 @@ export function PopulationExposurePanel({ exposure }: { exposure: LicensedPopula
           ))}
         </tbody>
       </table>
-      <p className="gz-muted text-xs mt-2">{exposure.attributionLine}</p>
+      <p className="gz-muted text-xs mt-2">{exposure.methodologyNote}</p>
+      <p className="gz-muted text-xs">{exposure.attributionLine}</p>
     </section>
   );
 }

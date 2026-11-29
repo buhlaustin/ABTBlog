@@ -2,6 +2,21 @@ export type SimulationMode = "visual" | "scientific";
 
 export type BurstType = "air" | "surface";
 
+/** Simplified airburst height-of-burst preset (surface burst ignores). */
+export type AirburstHeight = "low" | "optimal" | "high";
+
+/** Fields stored on each run for compare/export continuity. */
+export type SimulationConfigSnapshot = Pick<
+  ScenarioConfig,
+  | "mode"
+  | "yieldKt"
+  | "burst"
+  | "scientificModelId"
+  | "windDirectionDeg"
+  | "airburstHeight"
+  | "timelinePhase"
+>;
+
 export type EffectLayerKey =
   | "fireball"
   | "heavyBlast"
@@ -39,6 +54,10 @@ export interface ScenarioConfig {
   showPopulationDensity: boolean;
   /** Dashed rings for saved comparison baseline on map. */
   showComparisonOnMap: boolean;
+  /** Wind direction (degrees from north, clockwise) — rotates fallout ellipse on map. */
+  windDirectionDeg: number;
+  /** Airburst height preset; affects blast/thermal multipliers when burst is air. */
+  airburstHeight: AirburstHeight;
 }
 
 export interface ScientificModelMeta {
@@ -71,6 +90,7 @@ export interface ZonePopulationEstimate {
 
 export interface LicensedPopulationExposure {
   attributionLine: string;
+  methodologyNote: string;
   zones: ZonePopulationEstimate[];
   unavailableReason?: string;
 }
@@ -78,7 +98,7 @@ export interface LicensedPopulationExposure {
 export interface SimulationResult {
   runAt: string;
   location: GeoPoint;
-  config: Pick<ScenarioConfig, "mode" | "yieldKt" | "burst" | "scientificModelId">;
+  config: SimulationConfigSnapshot;
   model: ScientificModelMeta;
   zones: EffectZone[];
   areaKm2: Record<EffectLayerKey, number>;

@@ -17,7 +17,7 @@ export function useSimulation() {
     }
     store.setPopulationLoading(true);
     try {
-      const result = await enrichSimulationResult(out.result, store.config.burst);
+      const result = await enrichSimulationResult(out.result);
       store.setResult(result);
       store.setStatus("idle");
     } catch {
