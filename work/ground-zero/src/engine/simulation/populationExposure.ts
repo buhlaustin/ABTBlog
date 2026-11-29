@@ -18,7 +18,7 @@ const EXPOSURE_ORDER: EffectLayerKey[] = [
 ];
 
 export const POPULATION_METHODOLOGY_NOTE =
-  "Each row counts people inside the full shaded shape for that layer (disk or ellipse), not the ring between two layers.";
+  "Each row counts people inside the full shaded shape for that layer (disks for blast/thermal; downwind fallout plume for surface bursts). Casualty estimates subtract inner zones from outer blast rings.";
 
 export function exposureZoneKeys(
   result: SimulationResult,

@@ -46,6 +46,21 @@ export function buildReportMarkdown(result: SimulationResult): string {
   result.model.limitations.forEach((l) => lines.push(`- ${l}`));
   lines.push("");
   lines.push(`**Uncertainty:** ${result.model.uncertainty}`);
+  if (result.casualtyEstimate?.immediateFatalities) {
+    const f = result.casualtyEstimate.immediateFatalities;
+    const i = result.casualtyEstimate.injuriesRequiringCare;
+    const d = result.casualtyEstimate.delayedFatalities;
+    lines.push("");
+    lines.push("## Casualty estimates (WorldPop + planning fractions)");
+    lines.push(`- Immediate fatalities (mid): ${f.mid.toLocaleString()} (range ${f.low.toLocaleString()}–${f.high.toLocaleString()})`);
+    if (i) {
+      lines.push(`- Injuries requiring care (mid): ${i.mid.toLocaleString()} (range ${i.low.toLocaleString()}–${i.high.toLocaleString()})`);
+    }
+    if (d && d.mid > 0) {
+      lines.push(`- Delayed fallout fatalities (mid): ${d.mid.toLocaleString()}`);
+    }
+    lines.push(result.casualtyEstimate.methodologyNote);
+  }
   if (result.licensedExposure) {
     lines.push("");
     lines.push("## Population in modeled zones");

@@ -46,7 +46,8 @@ export function buildSimulationResult(
   zones: EffectZone[],
   model: ScientificModelMeta,
   populationContext: PopulationContext | null = null,
-  licensedExposure: LicensedPopulationExposure | null = null
+  licensedExposure: LicensedPopulationExposure | null = null,
+  casualtyEstimate: SimulationResult["casualtyEstimate"] = null
 ): SimulationResult {
   const areaKm2 = {} as Record<EffectLayerKey, number>;
   for (const z of zones) {
@@ -71,6 +72,7 @@ export function buildSimulationResult(
     areaKm2,
     populationContext,
     licensedExposure,
+    casualtyEstimate,
     timelinePhases: TIMELINE_PHASES,
   };
 }

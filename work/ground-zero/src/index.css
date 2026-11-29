@@ -360,6 +360,14 @@
     @apply mb-2 text-xs leading-snug text-slate-400;
   }
 
+  .gz-casualty-dl .gz-casualty-row {
+    @apply grid grid-cols-[1fr_auto] gap-x-2 text-sm;
+  }
+
+  .gz-casualty-dl dd {
+    @apply text-right text-slate-200;
+  }
+
   .gz-range {
     @apply mt-1 w-full accent-sky-500;
   }

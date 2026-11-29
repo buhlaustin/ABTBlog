@@ -1,9 +1,10 @@
 import type { ScenarioConfig, SimulationResult } from "@/types";
 import { buildLicensedPopulationExposure } from "@/engine/simulation/populationExposure";
+import { buildCasualtyEstimate } from "@/engine/simulation/casualtyEstimate";
 import { buildPopulationContext } from "@/services/geographic-data/population";
 import { zoneAreaKm2 } from "@/engine/geography/zoneGeometry";
 
-/** Attach optional OSM context and WorldPop counts — only when the matching map layers are enabled. */
+/** Attach OSM context, WorldPop counts, and casualty estimates after each run. */
 export async function enrichSimulationResult(
   result: SimulationResult,
   ui: ScenarioConfig
@@ -29,22 +30,24 @@ export async function enrichSimulationResult(
   }
 
   let licensedExposure = result.licensedExposure;
-  if (ui.showPopulationDensity) {
-    try {
-      licensedExposure = await buildLicensedPopulationExposure(result, ui.layers);
-      if (licensedExposure.unavailableReason) {
-        notices.push(licensedExposure.unavailableReason);
-      }
-    } catch {
-      licensedExposure = null;
-      notices.push("Population estimates could not be loaded from WorldPop.");
+  let casualtyEstimate: SimulationResult["casualtyEstimate"] = null;
+  try {
+    licensedExposure = await buildLicensedPopulationExposure(result, ui.layers);
+    casualtyEstimate = buildCasualtyEstimate(result, licensedExposure);
+    if (licensedExposure.unavailableReason) {
+      notices.push(licensedExposure.unavailableReason);
     }
+  } catch {
+    licensedExposure = null;
+    casualtyEstimate = null;
+    notices.push("Population estimates could not be loaded from WorldPop.");
   }
 
   return {
     ...result,
     populationContext: ui.showOsmContext ? populationContext : null,
-    licensedExposure: ui.showPopulationDensity ? licensedExposure : null,
+    licensedExposure,
+    casualtyEstimate,
     enrichmentNotices: notices.length > 0 ? notices : undefined,
   };
 }

@@ -8,6 +8,7 @@ import { LAYER_COLORS } from "@/services/geographic-data/layerStyles";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { PopulationExposurePanel } from "./PopulationExposurePanel";
+import { CasualtyImpactPanel } from "./CasualtyImpactPanel";
 import { ModelReferencesPanel } from "./ModelReferencesPanel";
 
 export function ResultsPanel() {
@@ -129,6 +130,7 @@ export function ResultsPanel() {
             </section>
           )}
           {result.licensedExposure && <PopulationExposurePanel exposure={result.licensedExposure} />}
+          {result.casualtyEstimate && <CasualtyImpactPanel estimate={result.casualtyEstimate} />}
           <section className="gz-section">
             <h3 className="gz-h3">Nearby places (OpenStreetMap)</h3>
             {populationLoading ? (

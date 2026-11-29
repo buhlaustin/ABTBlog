@@ -24,7 +24,7 @@ export function defaultScenario(): ScenarioConfig {
     /** T+1 hour — prompt-effect footprints at full scaled extent (not early fireball-only). */
     timelinePhase: 2,
     showOsmContext: false,
-    showPopulationDensity: false,
+    showPopulationDensity: true,
     showComparisonOnMap: true,
     windDirectionDeg: DEFAULT_WIND_DIRECTION_DEG,
     airburstHeight: "optimal",

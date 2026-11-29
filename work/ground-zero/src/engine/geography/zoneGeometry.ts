@@ -1,8 +1,9 @@
 import type { CircleGeoJSON } from "./circles";
 import { circlePolygon } from "./circles";
-import { falloutEllipse } from "./falloutShape";
+import { falloutPlume, falloutPlumeAreaKm2 } from "./falloutShape";
 import type { BurstType, EffectLayerKey, GeoPoint } from "@/types";
 
+/** Legacy ellipse minor/major ratio (tests / docs). */
 export const FALLOUT_MINOR_AXIS_RATIO = 0.45;
 
 export function zoneAreaKm2(
@@ -12,8 +13,7 @@ export function zoneAreaKm2(
 ): number {
   if (radiusKm <= 0) return 0;
   if (key === "fallout" && burst === "surface") {
-    const minor = radiusKm * FALLOUT_MINOR_AXIS_RATIO;
-    return Math.PI * radiusKm * minor;
+    return falloutPlumeAreaKm2(radiusKm);
   }
   return Math.PI * radiusKm * radiusKm;
 }
@@ -28,8 +28,7 @@ export function geometryForEffectZone(
 ): CircleGeoJSON | null {
   if (radiusKm <= 0) return null;
   if (key === "fallout" && burst === "surface") {
-    const minor = radiusKm * FALLOUT_MINOR_AXIS_RATIO;
-    return falloutEllipse(location, radiusKm, minor, windDirectionDeg);
+    return falloutPlume(location, radiusKm, windDirectionDeg);
   }
   return circlePolygon(location, radiusKm);
 }

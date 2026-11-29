@@ -10,13 +10,13 @@ export const GLASSTONE_EDUCATIONAL: ScientificModelMeta = {
   assumptions: [
     "Separate scaling law per effect (fireball Y^0.4; blast/thermal/radiation Y^(1/3)).",
     "Airburst height presets adjust blast and thermal distances; surface burst enables fallout.",
-    "Wind direction and speed shape fallout ellipse extent on the map.",
+    "Wind from (degrees) sets downwind fallout plume direction; wind speed lengthens the plume.",
     "Real-world weapon presets set nominal unclassified yields; radii are not warhead-specific hydro models.",
     "Standard atmosphere; flat terrain; unobstructed line of sight.",
   ],
   limitations: [
     "Flat earth-surface geometry; no urban canyon or ridge shielding in this version.",
-    "Fallout ellipse uses direction + speed; hourly weather patterns are not simulated.",
+    "Fallout plume is a simplified downwind cone, not a full transport model; hourly weather is not simulated.",
     "Radiation band reports distance scaling, not absorbed dose in sieverts.",
   ],
   uncertainty: "Distances are order-of-magnitude educational estimates; real outcomes vary with weapon, height, and environment.",
