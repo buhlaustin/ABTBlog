@@ -23,6 +23,7 @@ import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePh
 export type HudListener = (snap: HudSnapshot) => void;
 
 const COUNTDOWN_SEC = 3;
+const MIN_LAP_MS = 3500;
 
 function setCastShadow(root: THREE.Object3D, on: boolean): void {
   root.traverse((obj) => {
@@ -263,17 +264,19 @@ export class RaceRuntime {
     this.countdownLeft = COUNTDOWN_SEC;
     this.player.lap = 0;
     this.player.finished = false;
-    this.player.lastT = 0;
+    this.player.lapTimingArmed = false;
     for (const r of this.rivals) {
       r.lap = 0;
       r.finished = false;
-      r.lastT = 0;
+      r.lapTimingArmed = false;
       r.trackProgress = 0;
-      const near = nearestTrackParam(r.x, r.z, this.track.samples);
+      const near = nearestTrackParam(r.x, r.z, this.track.samples, this.track.tangents);
       r.trackProgress = near.t;
+      r.lastT = near.t;
     }
-    const pNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples);
+    const pNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples, this.track.tangents);
     this.player.trackProgress = pNear.t;
+    this.player.lastT = pNear.t;
     this.raceTimeMs = 0;
     this.lapTimeMs = 0;
     this.lastLapMs = null;
@@ -335,7 +338,11 @@ export class RaceRuntime {
       v.speed = 0;
       v.steer = 0;
       v.trackProgress = 0;
+      v.lapTimingArmed = false;
       syncMesh(v, gy);
+      const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
+      v.lastT = near.t;
+      v.trackProgress = near.t;
     });
     if (this.physics.isReady()) {
       this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
@@ -464,18 +471,31 @@ export class RaceRuntime {
   private updateLap(v: VehicleBody, t: number) {
     const crossed = v.lastT > 0.82 && t < 0.18 && v.speed > 4;
     if (crossed) {
-      if (v === this.player && this.phase === "racing") {
+      if (!v.lapTimingArmed) {
+        v.lapTimingArmed = true;
+        if (v === this.player && this.phase === "racing") {
+          this.lapStartMs = performance.now();
+        }
+      } else if (v === this.player && this.phase === "racing") {
         const now = performance.now();
         const lapMs = now - this.lapStartMs;
-        this.lastLapMs = lapMs;
-        if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
-        this.lapStartMs = now;
-      }
-      v.lap += 1;
-      if (v.lap >= TOTAL_LAPS) {
-        v.finished = true;
-        v.speed *= 0.4;
-        if (v === this.player) this.phase = "finished";
+        if (lapMs >= MIN_LAP_MS) {
+          this.lastLapMs = lapMs;
+          if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
+          this.lapStartMs = now;
+          v.lap += 1;
+          if (v.lap >= TOTAL_LAPS) {
+            v.finished = true;
+            v.speed *= 0.4;
+            this.phase = "finished";
+          }
+        }
+      } else {
+        v.lap += 1;
+        if (v.lap >= TOTAL_LAPS) {
+          v.finished = true;
+          v.speed *= 0.4;
+        }
       }
     }
     v.lastT = t;

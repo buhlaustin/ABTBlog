@@ -26,6 +26,8 @@ export interface VehicleBody {
   lap: number;
   finished: boolean;
   lastT: number;
+  /** False until the first start-line pass (grid is behind SF on a closed loop). */
+  lapTimingArmed: boolean;
   offTrack: boolean;
 }
 
@@ -56,6 +58,7 @@ export function spawnVehicle(
     lap: 0,
     finished: false,
     lastT: 0,
+    lapTimingArmed: false,
     offTrack: false,
   };
   syncMesh(v, 0);
