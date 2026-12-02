@@ -18,12 +18,12 @@ import {
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
+import { resetLapState, updateVehicleLap } from "./lapTiming";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
 
 const COUNTDOWN_SEC = 3;
-const MIN_LAP_MS = 3500;
 
 function setCastShadow(root: THREE.Object3D, on: boolean): void {
   root.traverse((obj) => {
@@ -262,21 +262,14 @@ export class RaceRuntime {
     this.resetPositions();
     this.phase = "countdown";
     this.countdownLeft = COUNTDOWN_SEC;
-    this.player.lap = 0;
-    this.player.finished = false;
-    this.player.lapTimingArmed = false;
-    for (const r of this.rivals) {
-      r.lap = 0;
-      r.finished = false;
-      r.lapTimingArmed = false;
-      r.trackProgress = 0;
-      const near = nearestTrackParam(r.x, r.z, this.track.samples, this.track.tangents);
-      r.trackProgress = near.t;
-      r.lastT = near.t;
-    }
     const pNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples, this.track.tangents);
+    resetLapState(this.player, pNear.t);
     this.player.trackProgress = pNear.t;
-    this.player.lastT = pNear.t;
+    for (const r of this.rivals) {
+      const near = nearestTrackParam(r.x, r.z, this.track.samples, this.track.tangents);
+      resetLapState(r, near.t);
+      r.trackProgress = near.t;
+    }
     this.raceTimeMs = 0;
     this.lapTimeMs = 0;
     this.lastLapMs = null;
@@ -338,10 +331,9 @@ export class RaceRuntime {
       v.speed = 0;
       v.steer = 0;
       v.trackProgress = 0;
-      v.lapTimingArmed = false;
       syncMesh(v, gy);
       const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
-      v.lastT = near.t;
+      resetLapState(v, near.t);
       v.trackProgress = near.t;
     });
     if (this.physics.isReady()) {
@@ -390,9 +382,13 @@ export class RaceRuntime {
 
     const inp = this.phase === "racing" ? this.readKeyboard() : { throttle: 0, brake: 0, steer: 0 };
 
-    const playerNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples);
+    const playerNear = nearestTrackParam(
+      this.player.x,
+      this.player.z,
+      this.track.samples,
+      this.track.tangents
+    );
     const offPlayer = Math.abs(playerNear.lateral) > this.trackHalf || playerNear.dist > this.trackHalf + 2;
-    this.updateLap(this.player, playerNear.t);
 
     if (this.phase === "racing" && !this.player.finished) {
       const usePhysics = this.physics.isReady();
@@ -429,6 +425,30 @@ export class RaceRuntime {
       if (drift) {
         this.tireSmoke.emitDrift(this.player.x, py, this.player.z, this.player.heading, inp.steer, Math.abs(this.player.speed));
       }
+
+      const pNear2 = nearestTrackParam(
+        this.player.x,
+        this.player.z,
+        this.track.samples,
+        this.track.tangents
+      );
+      updateVehicleLap(this.player, this.track, pNear2.t, pNear2.index, dt, true, {
+        isPlayer: true,
+        callbacks: {
+          getLapStartMs: () => this.lapStartMs,
+          setLapStartMs: (ms) => {
+            this.lapStartMs = ms;
+          },
+          onCompleteLap: (lapMs) => {
+            this.lastLapMs = lapMs;
+            if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
+            this.lapStartMs = performance.now();
+          },
+          onRaceFinished: () => {
+            this.phase = "finished";
+          },
+        },
+      });
     }
 
     this.dust.update(dt);
@@ -436,10 +456,10 @@ export class RaceRuntime {
 
     for (const ai of this.rivals) {
       if (this.phase !== "racing" || ai.finished) continue;
-      const near = nearestTrackParam(ai.x, ai.z, this.track.samples);
-      this.updateLap(ai, near.t);
       stepAiOnTrack(ai, this.track, dt, true);
       this.alignVehicle(ai, dt);
+      const near = nearestTrackParam(ai.x, ai.z, this.track.samples, this.track.tangents);
+      updateVehicleLap(ai, this.track, near.t, near.index, dt, true);
       if (Math.abs(ai.speed) > 12) {
         const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
         this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
@@ -458,6 +478,14 @@ export class RaceRuntime {
       this.phase === "countdown" ? this.countdownLeft : null,
       this.phase
     );
+    if (this.phase === "countdown") {
+      for (const v of [this.player, ...this.rivals]) {
+        const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
+        v.lastT = near.t;
+        v.curveT = near.t;
+      }
+    }
+
     if (this.phase === "racing" || this.phase === "countdown" || this.phase === "finished") {
       this.emitHud();
     }
@@ -466,40 +494,6 @@ export class RaceRuntime {
   private alignVehicle(v: VehicleBody, dt: number) {
     const y = groundHeightAt(v.x, v.z, this.track.samples);
     syncMesh(v, y, dt);
-  }
-
-  private updateLap(v: VehicleBody, t: number) {
-    const crossed = v.lastT > 0.82 && t < 0.18 && v.speed > 4;
-    if (crossed) {
-      if (!v.lapTimingArmed) {
-        v.lapTimingArmed = true;
-        if (v === this.player && this.phase === "racing") {
-          this.lapStartMs = performance.now();
-        }
-      } else if (v === this.player && this.phase === "racing") {
-        const now = performance.now();
-        const lapMs = now - this.lapStartMs;
-        if (lapMs >= MIN_LAP_MS) {
-          this.lastLapMs = lapMs;
-          if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
-          this.lapStartMs = now;
-          v.lap += 1;
-          if (v.lap >= TOTAL_LAPS) {
-            v.finished = true;
-            v.speed *= 0.4;
-            this.phase = "finished";
-          }
-        }
-      } else {
-        v.lap += 1;
-        if (v.lap >= TOTAL_LAPS) {
-          v.finished = true;
-          v.speed *= 0.4;
-        }
-      }
-    }
-    v.lastT = t;
-    v.curveT = t;
   }
 
   private updateCamera(dt: number) {
