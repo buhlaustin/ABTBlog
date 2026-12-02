@@ -28,6 +28,10 @@ export interface VehicleBody {
   lastT: number;
   /** False until the first start-line pass (grid is behind SF on a closed loop). */
   lapTimingArmed: boolean;
+  /** Blocks repeat SF triggers until the car is mid-track. */
+  lapSfLocked: boolean;
+  /** Forward meters since last valid SF event (this lap attempt). */
+  lapMeters: number;
   offTrack: boolean;
 }
 
@@ -59,6 +63,8 @@ export function spawnVehicle(
     finished: false,
     lastT: 0,
     lapTimingArmed: false,
+    lapSfLocked: false,
+    lapMeters: 0,
     offTrack: false,
   };
   syncMesh(v, 0);
