@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "npm run copy-work && next dev",
-    "prebuild": "node scripts/inject-hos-config.mjs && node scripts/validate-startup-sim-assets.mjs && node work/startup-sim/scripts/audit-task-catalog.mjs && node work/startup-sim/scripts/audit-growth-campaigns.mjs && node scripts/startup-sim-smoke.mjs && node scripts/greenhouse-tick-smoke.mjs && node scripts/internet-empire-smoke.mjs && npm run build:internet-empire && npm run build:ground-zero && node scripts/ground-zero-smoke.mjs && node scripts/copy-work-assets.mjs && node scripts/generate-rss.mjs && node scripts/seo-audit.mjs && node scripts/placeholder-audit.mjs",
+    "prebuild": "node scripts/inject-hos-config.mjs && node scripts/validate-startup-sim-assets.mjs && node work/startup-sim/scripts/audit-task-catalog.mjs && node work/startup-sim/scripts/audit-growth-campaigns.mjs && node scripts/startup-sim-smoke.mjs && node scripts/greenhouse-tick-smoke.mjs && node scripts/internet-empire-smoke.mjs && npm run build:internet-empire && npm run build:circuit-lap && node scripts/circuit-lap-smoke.mjs && npm run build:ground-zero && node scripts/ground-zero-smoke.mjs && node scripts/copy-work-assets.mjs && node scripts/generate-rss.mjs && node scripts/seo-audit.mjs && node scripts/placeholder-audit.mjs",
     "audit:seo": "node scripts/seo-audit.mjs",
     "build": "next build --webpack",
     "start": "next start",
@@ -14,6 +14,8 @@
     "smoke:white-house-2028": "node scripts/white-house-2028-smoke.mjs",
     "smoke:greenhouse-tick": "node scripts/greenhouse-tick-smoke.mjs",
     "build:internet-empire": "npm ci --prefix work/internet-empire && npm run build --prefix work/internet-empire",
+    "build:circuit-lap": "npm ci --prefix work/circuit-lap && npm run build --prefix work/circuit-lap",
+    "smoke:circuit-lap": "node scripts/circuit-lap-smoke.mjs",
     "build:ground-zero": "npm ci --prefix work/ground-zero && npm run build --prefix work/ground-zero",
     "smoke:internet-empire": "node scripts/internet-empire-smoke.mjs",
     "smoke:ground-zero": "node scripts/ground-zero-smoke.mjs",
