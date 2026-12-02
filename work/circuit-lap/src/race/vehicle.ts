@@ -51,28 +51,46 @@ export function createVehicleMesh(config: VehicleConfig): THREE.Group {
     opacity: 0.88,
   });
 
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 3.85), paint);
-  lower.position.set(0, 0.48, 0.05);
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.34, 4.05), paint);
+  lower.position.set(0, 0.46, -0.12);
   lower.castShadow = true;
   g.add(lower);
 
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.42, 1.05), glass);
-  cabin.position.set(0, 0.88, -0.35);
+  const haunchL = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), paint);
+  haunchL.scale.set(0.95, 0.55, 1.15);
+  haunchL.position.set(-0.78, 0.48, -0.95);
+  const haunchR = haunchL.clone();
+  haunchR.position.x = 0.78;
+  g.add(haunchL, haunchR);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.38, 0.92), glass);
+  cabin.position.set(0, 0.86, -1.05);
   cabin.castShadow = true;
   g.add(cabin);
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.85), paint);
-  roof.position.set(0, 1.12, -0.38);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 0.78), paint);
+  roof.position.set(0, 1.1, -1.08);
   g.add(roof);
 
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.28, 0.95), paint);
-  nose.position.set(0, 0.45, 1.85);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.24, 1.35), paint);
+  nose.position.set(0, 0.42, 1.72);
   nose.castShadow = true;
   g.add(nose);
 
-  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.35), dark);
-  splitter.position.set(0, 0.32, 2.15);
+  const brow = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.1, 0.55), paint);
+  brow.position.set(0, 0.58, 1.95);
+  g.add(brow);
+
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.06, 0.38), dark);
+  splitter.position.set(0, 0.3, 2.28);
   g.add(splitter);
+
+  const exhaustL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 8), dark);
+  exhaustL.rotation.x = Math.PI / 2;
+  exhaustL.position.set(-0.38, 0.4, -1.95);
+  const exhaustR = exhaustL.clone();
+  exhaustR.position.x = 0.38;
+  g.add(exhaustL, exhaustR);
 
   const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 2.6), dark);
   skirtL.position.set(-0.86, 0.38, 0.1);
@@ -105,9 +123,9 @@ export function createVehicleMesh(config: VehicleConfig): THREE.Group {
     emissive: 0xfff0cc,
     emissiveIntensity: 0.85,
   });
-  for (const sx of [-0.62, 0.62] as const) {
-    const lp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.1), lamp);
-    lp.position.set(sx, 0.5, 2.05);
+  for (const sx of [-0.58, 0.58] as const) {
+    const lp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.08), lamp);
+    lp.position.set(sx, 0.48, 2.18);
     g.add(lp);
   }
 

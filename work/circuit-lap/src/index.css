@@ -98,7 +98,24 @@ body,
 }
 
 .cl-hud {
-  @apply pointer-events-none absolute left-0 right-0 top-0 z-20 p-3 sm:p-4;
+  @apply pointer-events-none absolute inset-0 z-20;
+}
+
+.cl-hud-top {
+  @apply absolute left-3 right-3 top-3 flex flex-col gap-2 sm:left-4 sm:right-4 sm:top-4;
+}
+
+.cl-hud-pill {
+  @apply w-fit;
+}
+
+.cl-speed-gauge-wrap {
+  @apply absolute bottom-[5.5rem] left-3 sm:bottom-[5.75rem] sm:left-4;
+}
+
+.cl-speed-gauge {
+  @apply rounded-full shadow-lg shadow-sky-950/40;
+  filter: drop-shadow(0 0 12px rgba(80, 200, 255, 0.15));
 }
 
 .cl-minimap-wrap {

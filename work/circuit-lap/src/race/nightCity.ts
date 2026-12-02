@@ -206,6 +206,45 @@ export function scatterPalms(
   }
 }
 
+/** Shallow mirror patches beside the track — cheap wet reflection reads. */
+export function scatterWetPuddles(
+  scene: THREE.Scene,
+  samples: THREE.Vector3[],
+  tangents: THREE.Vector3[],
+  count = 36
+): void {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x1a2028,
+    roughness: 0.06,
+    metalness: 0.95,
+    transparent: true,
+    opacity: 0.42,
+    envMapIntensity: 2.8,
+    depthWrite: false,
+  });
+  let placed = 0;
+  for (let i = 0; i < samples.length && placed < count; i += 4) {
+    const p = samples[i]!;
+    const tan = tangents[i]!;
+    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    const side = hash(i * 1.3) > 0.5 ? 1 : -1;
+    const lateral = TRACK_WIDTH * 0.45 + 1.2 + hash(i) * 3.8;
+    const patch = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.6 + hash(i * 2) * 2.8, 2.2 + hash(i * 3) * 3.5),
+      mat
+    );
+    patch.rotation.x = -Math.PI / 2;
+    patch.rotation.z = Math.atan2(tan.x, tan.z) + (hash(i) - 0.5) * 0.35;
+    patch.position.set(
+      p.x + right.x * side * lateral,
+      p.y + 0.028,
+      p.z + right.z * side * lateral
+    );
+    scene.add(patch);
+    placed++;
+  }
+}
+
 export function setupNightLighting(scene: THREE.Scene): void {
   const ambient = new THREE.AmbientLight(0x1a2233, 0.42);
   const moon = new THREE.DirectionalLight(0x6a7aa8, 0.28);

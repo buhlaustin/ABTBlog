@@ -1,4 +1,5 @@
 import { Minimap } from "@/components/Minimap";
+import { SpeedGauge } from "@/components/SpeedGauge";
 import { useRaceStore, formatMs } from "@/store/raceStore";
 
 export function Hud() {
@@ -14,21 +15,26 @@ export function Hud() {
           {hud.countdown > 0 ? hud.countdown : "Go!"}
         </div>
       )}
-      <div className="cl-hud-row">
-        <span>
-          Lap {hud.lap}/{hud.totalLaps}
-        </span>
-        <span>{hud.speedKmh} km/h</span>
-        <span>
-          P{hud.position}/{hud.racerCount}
-        </span>
+
+      <div className="cl-hud-top">
+        <div className="cl-hud-row cl-hud-pill">
+          <span>
+            Lap {hud.lap}/{hud.totalLaps}
+          </span>
+          <span>
+            P{hud.position}/{hud.racerCount}
+          </span>
+        </div>
+        <div className="cl-hud-row cl-hud-times">
+          <span>Lap {formatMs(hud.lapTimeMs)}</span>
+          <span>Race {formatMs(hud.raceTimeMs)}</span>
+          {hud.bestLapMs !== null && <span>Best {formatMs(hud.bestLapMs)}</span>}
+          {savedBest !== null && <span>Record {formatMs(savedBest)}</span>}
+        </div>
       </div>
-      <div className="cl-hud-row cl-hud-times">
-        <span>Lap {formatMs(hud.lapTimeMs)}</span>
-        <span>Race {formatMs(hud.raceTimeMs)}</span>
-        {hud.bestLapMs !== null && <span>Best lap {formatMs(hud.bestLapMs)}</span>}
-        {savedBest !== null && <span>Record {formatMs(savedBest)}</span>}
-      </div>
+
+      <SpeedGauge speedKmh={hud.speedKmh} throttle={hud.throttle} braking={hud.braking} />
+
       {hud.phase === "finished" && (
         <p className="cl-finish-banner">Finish — nice run.</p>
       )}

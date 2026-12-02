@@ -13,6 +13,7 @@ import {
   addNightSky,
   configureNightFog,
   scatterPalms,
+  scatterWetPuddles,
   setupNightLighting,
 } from "./nightCity";
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
@@ -98,6 +99,7 @@ export class RaceRuntime {
 
     this.track = createTrack(this.scene, this.renderer);
     buildNeonCity(this.scene, this.track.samples, this.track.tangents);
+    scatterWetPuddles(this.scene, this.track.samples, this.track.tangents);
     scatterPalms(this.scene, this.track.samples);
 
     const startPos = this.track.curve.getPointAt(0);
@@ -473,6 +475,8 @@ export class RaceRuntime {
       position: this.phase === "menu" ? 1 : this.racePosition(),
       racerCount: 1 + this.rivals.length,
       speedKmh: Math.round(Math.abs(this.player.speed) * 6.5),
+      throttle: this.phase === "racing" ? this.input.throttle : 0,
+      braking: this.phase === "racing" && this.input.brake > 0.1,
       minimap:
         this.phase === "menu"
           ? null
