@@ -133,15 +133,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         </div>
       </header>
 
-      <section class="action-bar play-dock card" aria-label="Your actions">
-        <header class="panel-head panel-head-actions">
-          <h2 id="action-prompt">What will you do?</h2>
-          <span class="panel-sub">Actions</span>
-        </header>
-        <div id="action-buttons" class="action-buttons"></div>
-        <div id="action-detail" class="action-detail hidden"></div>
-      </section>
-
       <main class="game-layout play-context">
         <!-- Left: story log -->
         <section class="story-panel card">
@@ -153,6 +144,15 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             <button type="button" id="btn-story-jump" class="btn btn-small btn-ghost story-jump hidden" aria-label="Jump to latest feed entries">Latest ↓</button>
           </header>
           <div id="story-log" class="story-log" aria-live="polite"></div>
+        </section>
+
+        <section class="action-bar play-dock card" aria-label="Your actions">
+          <header class="panel-head panel-head-actions">
+            <h2 id="action-prompt">What will you do?</h2>
+            <span class="panel-sub">Actions</span>
+          </header>
+          <div id="action-buttons" class="action-buttons"></div>
+          <div id="action-detail" class="action-detail hidden"></div>
         </section>
 
         <!-- Right: stats & houseguests -->

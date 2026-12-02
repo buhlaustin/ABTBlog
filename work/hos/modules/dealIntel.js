@@ -247,7 +247,7 @@ export function renderDealIntelHtml(outlook) {
     html += `<h3 class="intel-section-title">${escapeHtml(section.title)}</h3>`;
     html += '<ul class="intel-list">';
     for (const item of section.items) {
-      html += `<li class="intel-item" data-intel-key="${escapeHtml(item.key)}">`;
+      html += `<li class="intel-item" data-intel-key="${escapeHtml(item.key)}" title="${escapeHtml(`${item.name} — ${item.detail}`)}">`;
       html += `<span class="intel-name">${escapeHtml(item.name)}</span>`;
       html += `<span class="intel-detail">${escapeHtml(item.detail)}</span>`;
       html += '</li>';
