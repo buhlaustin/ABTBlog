@@ -58,7 +58,7 @@ function paintMat(config: CarMeshConfig): THREE.MeshPhysicalMaterial {
   });
 }
 
-function loftBody(sections: Section[], radialSeg = 20): THREE.BufferGeometry {
+function loftBody(sections: Section[], radialSeg = 12): THREE.BufferGeometry {
   const rings = sections.length;
   const positions: number[] = [];
   const indices: number[] = [];

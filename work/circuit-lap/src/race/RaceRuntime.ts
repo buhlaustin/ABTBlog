@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WEB_BUDGET } from "@/lib/webBudget";
 import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
 import { RacePhysics } from "./physics";
 import { stepAiOnTrack } from "./ai";
@@ -7,29 +8,27 @@ import { createTrack, groundHeightAt, nearestTrackParam, type TrackData } from "
 import { StartLightGantry } from "./startLights";
 import { TireSmoke } from "./smoke";
 import { DustParticles } from "./dust";
-import { RaceComposer } from "./postfx";
 import {
   buildNeonCity,
   addNightSky,
   configureNightFog,
   scatterPalms,
-  scatterWetPuddles,
   setupNightLighting,
 } from "./nightCity";
-import { addTrackReflection } from "./trackReflection";
-import { mountHeroGlbOnVehicle } from "./heroCar";
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
-import {
-  type GraphicsQuality,
-  profileFor,
-} from "@/lib/graphicsQuality";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
 
 const COUNTDOWN_SEC = 3;
+
+function setCastShadow(root: THREE.Object3D, on: boolean): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) obj.castShadow = on;
+  });
+}
 
 export class RaceRuntime {
   private renderer: THREE.WebGLRenderer;
@@ -55,68 +54,60 @@ export class RaceRuntime {
   private resizeObs: ResizeObserver;
   private physics = new RacePhysics();
   private minimapOutline: MinimapPoint[] = [];
-  private composer: RaceComposer;
-  private pmrem: THREE.PMREMGenerator;
+  private disposed = false;
+  private sceneryScheduled = false;
   private dust: DustParticles;
   private tireSmoke: TireSmoke;
   private startLights: StartLightGantry;
   private engine = new EngineAudio();
   private baseFov = 52;
-  static async create(el: HTMLElement, quality: GraphicsQuality): Promise<RaceRuntime> {
-    const rt = new RaceRuntime(el, quality);
+
+  static async create(el: HTMLElement): Promise<RaceRuntime> {
+    const rt = new RaceRuntime(el);
     await rt.initPhysics();
-    await rt.initHeroCar();
     return rt;
   }
 
-  constructor(el: HTMLElement, quality: GraphicsQuality) {
-    const profile = profileFor(quality);
+  constructor(el: HTMLElement) {
     const w = el.clientWidth || 640;
     const h = el.clientHeight || 480;
-    this.renderer = new THREE.WebGLRenderer({ antialias: quality !== "mobile" });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: "high-performance",
+      alpha: false,
+      stencil: false,
+      depth: true,
+    });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, profile.pixelRatioCap)
-    );
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, WEB_BUDGET.pixelRatioCap));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     configureRenderer(this.renderer);
     el.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     configureNightFog(this.scene);
     addNightSky(this.scene);
-    const ibl = setupImageBasedLighting(this.renderer, this.scene);
-    this.pmrem = ibl.pmrem;
     setupNightLighting(this.scene);
 
     this.camera = new THREE.PerspectiveCamera(this.baseFov, w / h, 0.5, 400);
     this.camera.position.set(0, 7, 13);
 
-    const moon = new THREE.DirectionalLight(0xaabbdd, 0.35);
+    const moon = new THREE.DirectionalLight(0xaabbdd, 0.32);
     moon.position.set(55, 95, 40);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
-    moon.shadow.bias = -0.0004;
-    moon.shadow.normalBias = 0.025;
-    moon.shadow.camera.left = -90;
-    moon.shadow.camera.right = 90;
-    moon.shadow.camera.top = 90;
-    moon.shadow.camera.bottom = -90;
-    moon.shadow.camera.near = 10;
-    moon.shadow.camera.far = 220;
+    moon.shadow.mapSize.set(WEB_BUDGET.shadowMapSize, WEB_BUDGET.shadowMapSize);
+    moon.shadow.bias = -0.0005;
+    moon.shadow.normalBias = 0.02;
+    moon.shadow.camera.left = -70;
+    moon.shadow.camera.right = 70;
+    moon.shadow.camera.top = 70;
+    moon.shadow.camera.bottom = -70;
+    moon.shadow.camera.near = 12;
+    moon.shadow.camera.far = 180;
     this.scene.add(moon);
 
     this.track = createTrack(this.scene, this.renderer);
-    buildNeonCity(this.scene, this.track.samples, this.track.tangents, profile);
-    scatterWetPuddles(
-      this.scene,
-      this.track.samples,
-      this.track.tangents,
-      profile.puddleCount
-    );
-    scatterPalms(this.scene, this.track.samples, profile.palmCount);
-    const reflection = addTrackReflection(this.track, profile);
 
     const startPos = this.track.curve.getPointAt(0);
     const startTan = this.track.curve.getTangentAt(0).normalize();
@@ -128,11 +119,6 @@ export class RaceRuntime {
     this.tireSmoke = new TireSmoke();
     this.scene.add(this.tireSmoke.object);
 
-    this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h, {
-      profile,
-      groundReflector: reflection.ssrGround,
-    });
-
     const yaw = Math.atan2(startTan.x, startTan.z);
     const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
     const gy0 = startPos.y;
@@ -143,7 +129,7 @@ export class RaceRuntime {
         maxSpeed: 42,
         accel: 28,
         blueprint: "gt_coupe",
-        useHeroGlb: true,
+        useHeroGlb: false,
       },
       startPos.x + startTan.x * -2,
       startPos.z + startTan.z * -2,
@@ -152,6 +138,7 @@ export class RaceRuntime {
     );
     this.scene.add(this.player.group);
     syncMesh(this.player, gy0);
+    setCastShadow(this.player.group, true);
 
     this.rivals = [
       spawnVehicle(
@@ -197,6 +184,7 @@ export class RaceRuntime {
     for (const r of this.rivals) {
       this.scene.add(r.group);
       syncMesh(r, gy0);
+      setCastShadow(r.group, false);
     }
 
     window.addEventListener("keydown", this.onKeyDown);
@@ -206,34 +194,50 @@ export class RaceRuntime {
     this.resizeObs.observe(el);
 
     this.lastFrame = performance.now();
+    const frameMs = 1000 / WEB_BUDGET.targetFps;
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
-      this.lastFrame = now;
+      const elapsed = now - this.lastFrame;
+      if (elapsed < frameMs) return;
+      const dt = Math.min(0.05, elapsed / 1000);
+      this.lastFrame = now - (elapsed % frameMs);
       this.tick(dt);
       this.render();
     };
     this.raf = requestAnimationFrame(loop);
+
     this.minimapOutline = subsampleOutline(
       this.track.samples.map((p) => ({ x: p.x, z: p.z })),
       6
     );
     this.emitHud();
+    this.deferSceneryAndIbl();
+  }
+
+  /** After the first paint, add city + IBL so the menu stays responsive. */
+  private deferSceneryAndIbl(): void {
+    if (this.sceneryScheduled) return;
+    this.sceneryScheduled = true;
+    const load = () => {
+      if (this.disposed) return;
+      const ibl = setupImageBasedLighting(this.renderer, this.scene);
+      ibl.pmrem.dispose();
+      buildNeonCity(this.scene, this.track.samples, this.track.tangents);
+      scatterPalms(this.scene, this.track.samples, WEB_BUDGET.palmCount);
+    };
+    const ric = (globalThis as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number })
+      .requestIdleCallback;
+    if (ric) {
+      ric(load, { timeout: 1500 });
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(load));
+    }
   }
 
   private async initPhysics(): Promise<void> {
     await this.physics.init();
     this.physics.buildBarrierWalls(this.track.samples, this.track.tangents);
     this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
-  }
-
-  private async initHeroCar(): Promise<void> {
-    if (!this.player.config.useHeroGlb) return;
-    const ok = await mountHeroGlbOnVehicle(this.player);
-    if (ok) {
-      const gy = groundHeightAt(this.player.x, this.player.z, this.track.samples);
-      syncMesh(this.player, gy);
-    }
   }
 
   setHudListener(fn: HudListener | null) {
@@ -292,14 +296,13 @@ export class RaceRuntime {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     this.resizeObs.disconnect();
     this.physics.dispose();
-    this.composer.dispose();
-    this.pmrem.dispose();
     this.scene.environment?.dispose();
     this.engine.dispose();
     this.renderer.dispose();
@@ -500,11 +503,10 @@ export class RaceRuntime {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
   }
 
   private render() {
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   }
 
   private racePosition(): number {

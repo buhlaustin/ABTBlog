@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { addUrbanFloor, makeWetAsphaltTexture } from "./nightCity";
-import { addGrandstands, addLaneMarkings, addTrackLights, makeCheckerTexture } from "./visuals";
+import { addLaneMarkings, addTrackLights, makeCheckerTexture } from "./visuals";
 import { TRACK_SAMPLES, TRACK_WIDTH } from "./types";
 
 const CONTROL_POINTS = [
@@ -119,8 +119,8 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
     roughness: 0.18,
     metalness: 0.55,
     clearcoat: 1,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 2.1,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 1.15,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
@@ -183,8 +183,7 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   group.add(barriers);
 
   addLaneMarkings(curve, group, TRACK_SAMPLES);
-  addTrackLights(samples, tangents, group);
-  addGrandstands(curve, group);
+  addTrackLights(samples, tangents, group, 56);
 
   const startTan = curve.getTangentAt(0).normalize();
   const startPos = curve.getPointAt(0);

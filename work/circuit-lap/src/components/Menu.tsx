@@ -1,5 +1,4 @@
 import { useRaceStore, formatMs } from "@/store/raceStore";
-import { QUALITY_PROFILES, type GraphicsQuality } from "@/lib/graphicsQuality";
 
 interface Props {
   onStart: () => void;
@@ -8,10 +7,6 @@ interface Props {
 export function Menu({ onStart }: Props) {
   const hud = useRaceStore((s) => s.hud);
   const savedBest = useRaceStore((s) => s.savedBestMs);
-  const graphicsQuality = useRaceStore((s) => s.graphicsQuality);
-  const setGraphicsQuality = useRaceStore((s) => s.setGraphicsQuality);
-
-  const qualityOptions: GraphicsQuality[] = ["high", "balanced", "mobile"];
 
   if (hud.phase !== "menu") return null;
 
@@ -27,22 +22,6 @@ export function Menu({ onStart }: Props) {
           Your best full race: <strong>{formatMs(savedBest)}</strong>
         </p>
       )}
-      <div className="cl-quality" role="group" aria-label="Graphics quality">
-        <span className="cl-quality-label">Graphics</span>
-        <div className="cl-quality-row">
-          {qualityOptions.map((q) => (
-            <button
-              key={q}
-              type="button"
-              className={graphicsQuality === q ? "cl-quality-btn cl-quality-btn-active" : "cl-quality-btn"}
-              onClick={() => setGraphicsQuality(q)}
-            >
-              {QUALITY_PROFILES[q].label}
-            </button>
-          ))}
-        </div>
-        <p className="cl-quality-hint">Quality applies when the scene reloads.</p>
-      </div>
       <button type="button" className="cl-btn cl-btn-primary" onClick={onStart}>
         Start race
       </button>
