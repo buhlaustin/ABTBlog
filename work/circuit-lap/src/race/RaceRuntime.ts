@@ -18,6 +18,7 @@ import {
 } from "./nightCity";
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
+import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -474,7 +475,7 @@ export class RaceRuntime {
       bestLapMs: this.bestLapMs,
       position: this.phase === "menu" ? 1 : this.racePosition(),
       racerCount: 1 + this.rivals.length,
-      speedKmh: Math.round(Math.abs(this.player.speed) * 6.5),
+      speedMph: Math.round(Math.abs(this.player.speed) * SPEED_UNIT_TO_MPH),
       throttle: this.phase === "racing" ? this.input.throttle : 0,
       braking: this.phase === "racing" && this.input.brake > 0.1,
       minimap:

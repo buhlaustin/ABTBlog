@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import { arcadeGear, fakeRpm, SPEED_MAX_KMH } from "@/lib/arcadeDash";
+import { arcadeGear, fakeRpm, SPEED_MAX_MPH } from "@/lib/arcadeDash";
 
 interface Props {
-  speedKmh: number;
+  speedMph: number;
   throttle: number;
   braking: boolean;
 }
@@ -10,10 +10,10 @@ interface Props {
 const SIZE = 152;
 const R = 62;
 
-export function SpeedGauge({ speedKmh, throttle, braking }: Props) {
+export function SpeedGauge({ speedMph, throttle, braking }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const gear = arcadeGear(speedKmh);
-  const rpm = fakeRpm(speedKmh, gear);
+  const gear = arcadeGear(speedMph);
+  const rpm = fakeRpm(speedMph, gear);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -25,7 +25,7 @@ export function SpeedGauge({ speedKmh, throttle, braking }: Props) {
     const cy = SIZE / 2 + 4;
     const start = Math.PI * 0.78;
     const end = Math.PI * 2.22;
-    const ratio = Math.min(1, speedKmh / SPEED_MAX_KMH);
+    const ratio = Math.min(1, speedMph / SPEED_MAX_MPH);
     const needle = start + (end - start) * ratio;
     const rpmRatio = Math.min(1, (rpm - 800) / (6400 - 800));
     const rpmNeedle = start + (end - start) * rpmRatio;
@@ -77,10 +77,10 @@ export function SpeedGauge({ speedKmh, throttle, braking }: Props) {
     ctx.fillStyle = "rgba(255,255,255,0.95)";
     ctx.textAlign = "center";
     ctx.font = "bold 26px system-ui, sans-serif";
-    ctx.fillText(String(speedKmh), cx, cy + 2);
+    ctx.fillText(String(speedMph), cx, cy + 2);
     ctx.font = "600 9px system-ui, sans-serif";
     ctx.fillStyle = "rgba(180, 210, 255, 0.75)";
-    ctx.fillText("km/h", cx, cy + 14);
+    ctx.fillText("MPH", cx, cy + 14);
 
     ctx.font = "bold 20px system-ui, sans-serif";
     ctx.fillStyle = "#7cf4ff";
@@ -105,7 +105,7 @@ export function SpeedGauge({ speedKmh, throttle, braking }: Props) {
       ctx.fillStyle = "rgba(255, 120, 140, 0.95)";
       ctx.fillText("BRK", cx - 44, cy + 50);
     }
-  }, [speedKmh, throttle, braking, gear, rpm]);
+  }, [speedMph, throttle, braking, gear, rpm]);
 
   return (
     <div className="cl-speed-gauge-wrap" aria-hidden="true">

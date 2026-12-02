@@ -20,7 +20,7 @@ const defaultHud: HudSnapshot = {
   bestLapMs: null,
   position: 1,
   racerCount: 4,
-  speedKmh: 0,
+  speedMph: 0,
   throttle: 0,
   braking: false,
   minimap: null,

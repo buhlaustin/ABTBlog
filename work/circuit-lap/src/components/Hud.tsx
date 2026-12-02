@@ -33,7 +33,7 @@ export function Hud() {
         </div>
       </div>
 
-      <SpeedGauge speedKmh={hud.speedKmh} throttle={hud.throttle} braking={hud.braking} />
+      <SpeedGauge speedMph={hud.speedMph} throttle={hud.throttle} braking={hud.braking} />
 
       {hud.phase === "finished" && (
         <p className="cl-finish-banner">Finish — nice run.</p>
