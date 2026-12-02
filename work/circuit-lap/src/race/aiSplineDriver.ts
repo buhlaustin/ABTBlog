@@ -19,10 +19,40 @@ const CAR_HALF = 1.05;
 const LANE_MAX = TRACK_WIDTH / 2 - CAR_HALF - 0.15;
 const MIN_CRUISE = 9;
 const MIN_S_RATE = 4.5;
+const COAST_FULL_SPEED_SEC = 8;
+const COAST_MIN_SPEED = 6;
+const COAST_TAIL_SEC = 18;
+const COAST_TAIL_MIN_SPEED = 2.2;
 
 function cornerSpeedLimit(maxSpeed: number, grip: number, curvature: number): number {
   if (curvature < 1e-5) return maxSpeed;
   return Math.min(maxSpeed, Math.sqrt(Math.max(0.5, grip) / curvature));
+}
+
+/** World pose from arc length + lateral lane (contact can adjust aiLateral). */
+export function syncAiWorldFromSpline(v: VehicleBody, track: TrackData): void {
+  const L = track.totalLength;
+  const s = wrapSplineS(v.aiDriveS, L);
+  const sample = sampleAtS(track, s);
+  const tangent = sample.tangent;
+  v.heading = Math.atan2(tangent.x, tangent.z);
+  _right.set(-tangent.z, 0, tangent.x).normalize();
+  v.x = sample.point.x + _right.x * v.aiLateral;
+  v.z = sample.point.z + _right.z * v.aiLateral;
+}
+
+/** Pull world-space push from contact into persistent lateral offset. */
+export function absorbAiLateralFromWorld(v: VehicleBody, track: TrackData): void {
+  const L = track.totalLength;
+  const s = wrapSplineS(v.aiDriveS, L);
+  const sample = sampleAtS(track, s);
+  _right.set(-sample.tangent.z, 0, sample.tangent.x).normalize();
+  const dx = v.x - sample.point.x;
+  const dz = v.z - sample.point.z;
+  const lat = dx * _right.x + dz * _right.z;
+  const blend = v.raceProgress.finished ? 0.85 : 0.72;
+  v.aiLateral += (lat - v.aiLateral) * blend;
+  syncAiWorldFromSpline(v, track);
 }
 
 /** After the race ends, coast forward along the spline and bleed speed — stay in lane. */
@@ -33,30 +63,37 @@ export function stepAiSplineCoast(
   debug?: AiDebugInfo
 ): void {
   const L = track.totalLength;
-  const decel = v.config.accel * 1.25;
-  v.speed = Math.max(0, v.speed - decel * dt);
+  v.aiCoastTimer = (v.aiCoastTimer ?? 0) + dt;
 
-  if (v.speed > 0.25) {
-    const s = wrapSplineS(v.aiDriveS + v.speed * dt, L);
-    v.aiDriveS = s;
+  let floorSpeed = 0;
+  if (v.aiCoastTimer < COAST_FULL_SPEED_SEC) {
+    floorSpeed = COAST_MIN_SPEED;
+  } else if (v.aiCoastTimer < COAST_TAIL_SEC) {
+    const t = (v.aiCoastTimer - COAST_FULL_SPEED_SEC) / (COAST_TAIL_SEC - COAST_FULL_SPEED_SEC);
+    floorSpeed = COAST_MIN_SPEED + (COAST_TAIL_MIN_SPEED - COAST_MIN_SPEED) * t;
+  } else {
+    floorSpeed = COAST_TAIL_MIN_SPEED;
   }
 
-  const s = wrapSplineS(v.aiDriveS, L);
-  const sample = sampleAtS(track, s);
-  const tangent = sample.tangent;
-  const trackYaw = Math.atan2(tangent.x, tangent.z);
-  _right.set(-tangent.z, 0, tangent.x).normalize();
-  v.heading = trackYaw;
-  v.x = sample.point.x + _right.x * v.aiLateral;
-  v.z = sample.point.z + _right.z * v.aiLateral;
+  const decel = v.config.accel * 0.22;
+  if (v.speed < floorSpeed) {
+    v.speed += v.config.accel * dt * 0.5;
+  }
+  v.speed = Math.max(floorSpeed, v.speed - decel * dt);
+  v.speed = Math.min(v.config.maxSpeed * 0.7, v.speed);
+
+  const s = wrapSplineS(v.aiDriveS + v.speed * dt, L);
+  v.aiDriveS = s;
+  syncAiWorldFromSpline(v, track);
   v.steer = 0;
+  v.aiLastS = s;
 
   if (debug) {
     debug.behavior = "braking";
     debug.targetS = s;
     debug.targetX = v.x;
     debug.targetZ = v.z;
-    debug.targetSpeed = 0;
+    debug.targetSpeed = floorSpeed;
   }
 }
 

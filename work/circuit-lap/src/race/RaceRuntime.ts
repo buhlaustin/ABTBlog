@@ -10,7 +10,7 @@ import {
   updateRaceProgress,
   updateRaceProgressArcLength,
 } from "./checkpoints";
-import { resolveCarContacts } from "./carContact";
+import { resolveCarContactsWithAiLanes } from "./carContact";
 import { resolveTrackBarrier } from "./barrierResolve";
 import { GRID_SLOTS, placeOnGrid } from "./gridLayout";
 import { RaceDebugOverlay } from "./raceDebug";
@@ -321,6 +321,7 @@ export class RaceRuntime {
       v.lap = 0;
       v.finished = false;
       v.finishOrder = undefined;
+      v.aiCoastTimer = undefined;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiDriveS = proj.s;
@@ -341,6 +342,7 @@ export class RaceRuntime {
     v.finished = v.raceProgress.finished;
     if (v.raceProgress.finished && v.finishOrder === undefined) {
       v.finishOrder = this.finishOrderCounter++;
+      v.aiCoastTimer = 0;
     }
     v.curveT = v.raceProgress.splineS / this.track.totalLength;
     v.trackProgress = v.curveT;
@@ -374,6 +376,7 @@ export class RaceRuntime {
       v.lap = 0;
       v.finished = false;
       v.finishOrder = undefined;
+      v.aiCoastTimer = undefined;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiBehavior = "racing";
@@ -387,6 +390,8 @@ export class RaceRuntime {
     if (this.physics.isReady()) {
       this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
     }
+    const freezePlayer = this.qa.freezePlayer;
+    resolveCarContactsWithAiLanes(this.rivals, this.track, freezePlayer ? null : this.player);
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -508,9 +513,12 @@ export class RaceRuntime {
     this.aiDebug.length = 0;
     const allRivals = this.rivals;
 
+    const simAi = this.phase === "racing" || this.phase === "finished";
+
     for (let i = 0; i < allRivals.length; i++) {
       const ai = allRivals[i]!;
-      if (this.phase !== "racing") continue;
+      if (!simAi) continue;
+      if (this.phase === "finished" && !ai.raceProgress.finished) continue;
       const dbg: AiDebugInfo = {
         behavior: "racing",
         targetS: 0,
@@ -522,7 +530,7 @@ export class RaceRuntime {
       this.aiDebug.push(dbg);
       this.alignVehicle(ai, dt);
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples, this.track.tangents);
-      if (!ai.raceProgress.finished) {
+      if (this.phase === "racing" && !ai.raceProgress.finished) {
         const aiProg = updateRaceProgressArcLength(
           ai.raceProgress,
           this.track,
@@ -539,8 +547,12 @@ export class RaceRuntime {
 
       const prev = this.qaPrevS.get(ai) ?? ai.aiLastS;
       const ds = ai.aiDriveS - prev;
-      if (ds < 0.25 * dt) ai.aiStuckSec += dt;
-      else ai.aiStuckSec = Math.max(0, ai.aiStuckSec - dt * 2);
+      if (!ai.raceProgress.finished) {
+        if (ds < 0.25 * dt) ai.aiStuckSec += dt;
+        else ai.aiStuckSec = Math.max(0, ai.aiStuckSec - dt * 2);
+      } else {
+        ai.aiStuckSec = 0;
+      }
       this.qaPrevS.set(ai, ai.aiDriveS);
       if (this.qa.enabled && ai.aiStuckSec > 3) {
         console.warn(`[circuit-lap qa] ${i} stuck ${ai.aiStuckSec.toFixed(1)}s at s=${ai.aiDriveS.toFixed(0)}`);
@@ -554,7 +566,15 @@ export class RaceRuntime {
       }
     }
 
-    resolveCarContacts(allRivals, this.track, freezePlayer ? null : this.player);
+    const playerForContact =
+      this.phase === "countdown" || this.phase === "racing" || this.phase === "finished"
+        ? freezePlayer
+          ? null
+          : this.player
+        : null;
+    if (this.phase === "countdown" || simAi) {
+      resolveCarContactsWithAiLanes(allRivals, this.track, playerForContact);
+    }
 
     if (this.raceDebug.isEnabled()) {
       this.raceDebug.updateDynamics(
