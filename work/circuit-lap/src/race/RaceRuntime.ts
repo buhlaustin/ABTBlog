@@ -9,13 +9,13 @@ import { TireSmoke } from "./smoke";
 import { DustParticles } from "./dust";
 import { RaceComposer } from "./postfx";
 import {
-  addClouds,
-  addSkyDome,
-  configureRenderer,
-  configureSceneFog,
-  scatterForest,
-  setupImageBasedLighting,
-} from "./visuals";
+  buildNeonCity,
+  addNightSky,
+  configureNightFog,
+  scatterPalms,
+  setupNightLighting,
+} from "./nightCity";
+import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
@@ -73,34 +73,32 @@ export class RaceRuntime {
     el.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    configureSceneFog(this.scene);
-    addSkyDome(this.scene);
+    configureNightFog(this.scene);
+    addNightSky(this.scene);
     const ibl = setupImageBasedLighting(this.renderer, this.scene);
     this.pmrem = ibl.pmrem;
-    addClouds(this.scene);
+    setupNightLighting(this.scene);
 
     this.camera = new THREE.PerspectiveCamera(this.baseFov, w / h, 0.5, 400);
-    this.camera.position.set(0, 8, 14);
+    this.camera.position.set(0, 7, 13);
 
-    const hemi = new THREE.HemisphereLight(0xc8e4ff, 0x3d6b45, 0.62);
-    const sun = new THREE.DirectionalLight(0xffecd2, 1.45);
-    sun.position.set(55, 95, 40);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.025;
-    sun.shadow.camera.left = -90;
-    sun.shadow.camera.right = 90;
-    sun.shadow.camera.top = 90;
-    sun.shadow.camera.bottom = -90;
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 220;
-    const fill = new THREE.DirectionalLight(0x8eb8ff, 0.35);
-    fill.position.set(-40, 30, -20);
-    this.scene.add(hemi, sun, fill);
+    const moon = new THREE.DirectionalLight(0xaabbdd, 0.35);
+    moon.position.set(55, 95, 40);
+    moon.castShadow = true;
+    moon.shadow.mapSize.set(2048, 2048);
+    moon.shadow.bias = -0.0004;
+    moon.shadow.normalBias = 0.025;
+    moon.shadow.camera.left = -90;
+    moon.shadow.camera.right = 90;
+    moon.shadow.camera.top = 90;
+    moon.shadow.camera.bottom = -90;
+    moon.shadow.camera.near = 10;
+    moon.shadow.camera.far = 220;
+    this.scene.add(moon);
 
     this.track = createTrack(this.scene, this.renderer);
-    scatterForest(this.scene, this.track.curve, this.track.samples);
+    buildNeonCity(this.scene, this.track.samples, this.track.tangents);
+    scatterPalms(this.scene, this.track.samples);
 
     const startPos = this.track.curve.getPointAt(0);
     const startTan = this.track.curve.getTangentAt(0).normalize();
@@ -118,7 +116,7 @@ export class RaceRuntime {
     const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
     const gy0 = startPos.y;
     this.player = spawnVehicle(
-      { color: 0xb8c4ce, emissive: 0x223344, maxSpeed: 42, accel: 28 },
+      { color: 0xd8dde6, emissive: 0x334455, maxSpeed: 42, accel: 28 },
       startPos.x + startTan.x * -2,
       startPos.z + startTan.z * -2,
       yaw,
@@ -423,8 +421,8 @@ export class RaceRuntime {
 
   private updateCamera(dt: number) {
     const follow = this.player;
-    const dist = 9 + Math.min(4, follow.speed * 0.08);
-    const height = 5 + follow.speed * 0.04;
+    const dist = 8.5 + Math.min(4.5, follow.speed * 0.085);
+    const height = 4.2 + follow.speed * 0.038;
     const behindX = follow.x - Math.sin(follow.heading) * dist;
     const behindZ = follow.z - Math.cos(follow.heading) * dist;
     const tx = behindX;

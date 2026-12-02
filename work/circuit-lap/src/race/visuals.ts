@@ -118,16 +118,16 @@ export function addLaneMarkings(
 ): void {
   const y = 0.092;
   const dashMat = new THREE.MeshStandardMaterial({
-    color: 0xf0f4f8,
-    emissive: 0xaac8ee,
-    emissiveIntensity: 0.22,
+    color: 0xf8f8ff,
+    emissive: 0xccddff,
+    emissiveIntensity: 0.55,
     roughness: 0.35,
     metalness: 0,
   });
   const edgeMat = new THREE.MeshStandardMaterial({
-    color: 0xe8edf2,
-    emissive: 0x8899aa,
-    emissiveIntensity: 0.12,
+    color: 0xe8f0ff,
+    emissive: 0x99bbff,
+    emissiveIntensity: 0.35,
     roughness: 0.4,
   });
   const half = TRACK_WIDTH / 2 - 0.35;
@@ -249,7 +249,7 @@ export function scatterForest(
 
 export function configureRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.22;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 }
 
@@ -374,6 +374,6 @@ export function setupImageBasedLighting(
   pmrem.compileEquirectangularShader();
   const env = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
   scene.environment = env;
-  scene.environmentIntensity = 0.85;
+  scene.environmentIntensity = 1.45;
   return { pmrem, env };
 }

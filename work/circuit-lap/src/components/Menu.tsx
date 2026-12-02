@@ -12,10 +12,10 @@ export function Menu({ onStart }: Props) {
 
   return (
     <div className="cl-menu">
-      <p className="cl-eyebrow">Arcade racing</p>
+      <p className="cl-eyebrow">Night street circuit</p>
       <h1>Circuit Lap</h1>
       <p className="cl-lede">
-        Three laps around the open circuit. Race three rivals, stay on the asphalt, and chase a personal best.
+        Three laps under neon city light. Race three rivals on wet asphalt and chase a personal best.
       </p>
       {savedBest !== null && (
         <p className="cl-record">

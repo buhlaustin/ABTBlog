@@ -52,7 +52,7 @@ export function App() {
     <span className="cl-root">
       <header className="cl-header">
         <span className="cl-brand">Circuit Lap</span>
-        <span className="cl-tag">3-lap sprint</span>
+        <span className="cl-tag">Night sprint · 3 laps</span>
       </header>
       <div className="cl-stage">
         <RaceView onRuntime={handleRuntime} />

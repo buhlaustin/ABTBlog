@@ -1,12 +1,6 @@
 import * as THREE from "three";
-import {
-  addGrandstands,
-  addLaneMarkings,
-  addTrackLights,
-  makeAsphaltTexture,
-  makeCheckerTexture,
-  makeGrassTexture,
-} from "./visuals";
+import { addUrbanFloor, makeWetAsphaltTexture } from "./nightCity";
+import { addGrandstands, addLaneMarkings, addTrackLights, makeCheckerTexture } from "./visuals";
 import { TRACK_SAMPLES, TRACK_WIDTH } from "./types";
 
 const CONTROL_POINTS = [
@@ -118,12 +112,15 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
   geom.setIndex(indices);
   geom.computeVertexNormals();
 
-  const asphalt = makeAsphaltTexture(renderer);
-  const mat = new THREE.MeshStandardMaterial({
+  const asphalt = makeWetAsphaltTexture(renderer);
+  const mat = new THREE.MeshPhysicalMaterial({
     map: asphalt,
-    color: 0xbbbbbb,
-    roughness: 0.82,
-    metalness: 0.18,
+    color: 0x9098a8,
+    roughness: 0.18,
+    metalness: 0.55,
+    clearcoat: 1,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 2.1,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
@@ -180,20 +177,7 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   mesh.receiveShadow = true;
   group.add(mesh);
 
-  const grassTex = makeGrassTexture(renderer);
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 240, 1, 1),
-    new THREE.MeshStandardMaterial({
-      map: grassTex,
-      color: 0xa8c8a8,
-      roughness: 1,
-      metalness: 0,
-    })
-  );
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.y = -1.2;
-  grass.receiveShadow = true;
-  group.add(grass);
+  addUrbanFloor(group);
 
   const barriers = buildBarriers(samples, tangents, normals);
   group.add(barriers);

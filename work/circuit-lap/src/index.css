@@ -30,7 +30,7 @@ body,
 }
 
 .cl-tag {
-  @apply text-xs uppercase tracking-widest text-sky-300/80;
+  @apply text-xs uppercase tracking-widest text-fuchsia-300/85;
 }
 
 .cl-stage {

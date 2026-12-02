@@ -26,14 +26,16 @@ export interface VehicleBody {
   offTrack: boolean;
 }
 
-function paintMat(config: VehicleConfig): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
+function paintMat(config: VehicleConfig): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
     color: config.color,
     emissive: config.emissive ?? 0x000000,
-    emissiveIntensity: config.emissive ? 0.18 : 0,
-    roughness: 0.22,
-    metalness: 0.62,
-    envMapIntensity: 1.35,
+    emissiveIntensity: config.emissive ? 0.12 : 0,
+    roughness: 0.12,
+    metalness: 0.78,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 2.2,
   });
 }
 
