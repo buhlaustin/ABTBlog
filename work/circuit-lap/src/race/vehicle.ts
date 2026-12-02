@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { createRaceProgress, type RaceProgressState } from "./checkpoints";
 import { buildRealisticCar, type CarBlueprint } from "./carMesh";
+import type { AiBehavior } from "./aiSplineDriver";
 
 export interface VehicleConfig {
   color: number;
@@ -7,14 +9,13 @@ export interface VehicleConfig {
   ai?: boolean;
   maxSpeed: number;
   accel: number;
-  /** AI: brake force multiplier (higher = earlier braking). */
   brakeMul?: number;
-  /** AI: lateral grip budget for corner speed (m/s² scale). */
   cornerGrip?: number;
-  /** AI: steering response toward the racing line. */
   steerGain?: number;
-  /** AI: 0–1 throttle tendency on straights. */
   aggression?: number;
+  reactionTime?: number;
+  /** Lateral racing line bias (-1 in, 0 center, 1 out). */
+  preferredLine?: number;
   blueprint?: CarBlueprint;
   useHeroGlb?: boolean;
 }
@@ -31,18 +32,14 @@ export interface VehicleBody {
   curveT: number;
   trackProgress?: number;
   laneOffset?: number;
+  raceProgress: RaceProgressState;
+  /** @deprecated use raceProgress.completedLaps */
   lap: number;
   finished: boolean;
-  lastT: number;
-  /** False until the first start-line pass (grid is behind SF on a closed loop). */
-  lapTimingArmed: boolean;
-  /** Blocks repeat SF triggers until the car is mid-track. */
-  lapSfLocked: boolean;
-  /** Forward meters since last valid SF event (this lap attempt). */
-  lapMeters: number;
   offTrack: boolean;
-  /** Seconds continuously outside the soft racing corridor (AI recovery). */
   aiStrandedSec: number;
+  aiProgressStall: number;
+  aiBehavior: AiBehavior;
 }
 
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
@@ -69,14 +66,13 @@ export function spawnVehicle(
     curveT: 0,
     trackProgress: 0,
     laneOffset,
+    raceProgress: createRaceProgress(0),
     lap: 0,
     finished: false,
-    lastT: 0,
-    lapTimingArmed: false,
-    lapSfLocked: false,
-    lapMeters: 0,
     offTrack: false,
     aiStrandedSec: 0,
+    aiProgressStall: 0,
+    aiBehavior: "racing",
   };
   syncMesh(v, 0);
   return v;
@@ -117,7 +113,11 @@ export function stepArcadeVehicle(
   let friction = offTrack ? OFF_TRACK_FRICTION : TRACK_FRICTION;
   if (brake > 0.1) friction = BRAKE_FRICTION;
   v.speed *= friction ** (dt * 60);
-  v.speed = Math.max(-cfg.maxSpeed * 0.35, Math.min(cfg.maxSpeed, v.speed));
+  if (speedRatio >= 0 && throttle >= 0) {
+    v.speed = Math.max(0, Math.min(cfg.maxSpeed, v.speed));
+  } else {
+    v.speed = Math.max(-cfg.maxSpeed * 0.2, Math.min(cfg.maxSpeed, v.speed));
+  }
 
   v.offTrack = offTrack;
   if (integrateTranslation) {

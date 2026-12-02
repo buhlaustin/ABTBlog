@@ -3,6 +3,11 @@ import { WEB_BUDGET } from "@/lib/webBudget";
 import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
 import { RacePhysics } from "./physics";
 import { stepAiOnTrack } from "./ai";
+import type { AiDebugInfo } from "./aiSplineDriver";
+import { buildCheckpoints, raceProgressScore, resetRaceProgress, updateRaceProgress } from "./checkpoints";
+import { resolveTrackBarrier } from "./barrierResolve";
+import { RaceDebugOverlay } from "./raceDebug";
+import { projectOnSpline } from "./raceSpline";
 import { EngineAudio } from "./audio";
 import { createTrack, groundHeightAt, nearestTrackParam, type TrackData } from "./track";
 import { StartLightGantry } from "./startLights";
@@ -19,12 +24,12 @@ import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
 import { AI_RIVALS, vehicleConfigFromAiSpec } from "./aiProfiles";
-import { resetLapState, updateVehicleLap } from "./lapTiming";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
 
 const COUNTDOWN_SEC = 3;
+const MIN_LAP_MS = 3500;
 
 function setCastShadow(root: THREE.Object3D, on: boolean): void {
   root.traverse((obj) => {
@@ -63,6 +68,9 @@ export class RaceRuntime {
   private startLights: StartLightGantry;
   private engine = new EngineAudio();
   private baseFov = 52;
+  private checkpoints: ReturnType<typeof buildCheckpoints> = [];
+  private raceDebug = new RaceDebugOverlay();
+  private aiDebug: AiDebugInfo[] = [];
 
   static async create(el: HTMLElement): Promise<RaceRuntime> {
     const rt = new RaceRuntime(el);
@@ -125,6 +133,9 @@ export class RaceRuntime {
     this.scene.add(moon);
 
     this.track = createTrack(this.scene, this.renderer);
+    this.checkpoints = buildCheckpoints(this.track);
+    this.raceDebug.buildStatic(this.track, this.checkpoints);
+    this.scene.add(this.raceDebug.group);
 
     const ibl = setupImageBasedLighting(this.renderer, this.scene);
     ibl.pmrem.dispose();
@@ -231,14 +242,7 @@ export class RaceRuntime {
     this.resetPositions();
     this.phase = "countdown";
     this.countdownLeft = COUNTDOWN_SEC;
-    const pNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples, this.track.tangents);
-    resetLapState(this.player, pNear.t);
-    this.player.trackProgress = pNear.t;
-    for (const r of this.rivals) {
-      const near = nearestTrackParam(r.x, r.z, this.track.samples, this.track.tangents);
-      resetLapState(r, near.t);
-      r.trackProgress = near.t;
-    }
+    this.resetAllRaceState();
     this.raceTimeMs = 0;
     this.lapTimeMs = 0;
     this.lastLapMs = null;
@@ -252,7 +256,7 @@ export class RaceRuntime {
         this.countdownTimer = null;
         this.phase = "racing";
         this.raceStartMs = performance.now();
-        this.lapStartMs = this.raceStartMs;
+        this.lapStartMs = 0;
       }
       this.emitHud();
     }, 1000);
@@ -275,8 +279,40 @@ export class RaceRuntime {
     this.physics.dispose();
     this.scene.environment?.dispose();
     this.engine.dispose();
+    this.raceDebug.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+  }
+
+  private resetAllRaceState() {
+    for (const v of [this.player, ...this.rivals]) {
+      const proj = projectOnSpline(this.track, v.x, v.z);
+      v.raceProgress = resetRaceProgress(proj.s);
+      v.lap = 0;
+      v.finished = false;
+      v.aiStrandedSec = 0;
+      v.aiProgressStall = 0;
+      v.curveT = proj.s / this.track.totalLength;
+    }
+  }
+
+  private applyProgressUpdate(
+    v: VehicleBody,
+    lapCompleted: boolean,
+    isPlayer: boolean
+  ) {
+    v.lap = v.raceProgress.completedLaps;
+    v.finished = v.raceProgress.finished;
+    v.curveT = v.raceProgress.splineS / this.track.totalLength;
+    v.trackProgress = v.curveT;
+    if (!lapCompleted || !isPlayer) return;
+    const now = performance.now();
+    const lapMs = now - this.lapStartMs;
+    if (lapMs < MIN_LAP_MS) return;
+    this.lastLapMs = lapMs;
+    if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
+    this.lapStartMs = now;
+    if (v.raceProgress.finished) this.phase = "finished";
   }
 
   private resetPositions() {
@@ -302,9 +338,15 @@ export class RaceRuntime {
       v.trackProgress = 0;
       v.aiStrandedSec = 0;
       syncMesh(v, gy);
-      const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
-      resetLapState(v, near.t);
-      v.trackProgress = near.t;
+      const proj = projectOnSpline(this.track, v.x, v.z);
+      v.raceProgress = resetRaceProgress(proj.s);
+      v.lap = 0;
+      v.finished = false;
+      v.aiStrandedSec = 0;
+      v.aiProgressStall = 0;
+      v.aiBehavior = "racing";
+      v.trackProgress = proj.s / this.track.totalLength;
+      v.curveT = v.trackProgress;
     });
     if (this.physics.isReady()) {
       this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
@@ -312,6 +354,10 @@ export class RaceRuntime {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === "Backquote") {
+      this.raceDebug.toggle();
+      return;
+    }
     this.keys.add(e.code);
   };
 
@@ -347,7 +393,7 @@ export class RaceRuntime {
   private tick(dt: number) {
     if (this.phase === "racing") {
       this.raceTimeMs = performance.now() - this.raceStartMs;
-      this.lapTimeMs = performance.now() - this.lapStartMs;
+      this.lapTimeMs = this.lapStartMs > 0 ? performance.now() - this.lapStartMs : 0;
     }
 
     const inp = this.phase === "racing" ? this.readKeyboard() : { throttle: 0, brake: 0, steer: 0 };
@@ -396,44 +442,65 @@ export class RaceRuntime {
         this.tireSmoke.emitDrift(this.player.x, py, this.player.z, this.player.heading, inp.steer, Math.abs(this.player.speed));
       }
 
-      const pNear2 = nearestTrackParam(
+      resolveTrackBarrier(this.player, this.track);
+
+      const prog = updateRaceProgress(
+        this.player.raceProgress,
+        this.track,
+        this.checkpoints,
         this.player.x,
         this.player.z,
-        this.track.samples,
-        this.track.tangents
+        this.player.heading,
+        this.player.speed,
+        dt
       );
-      updateVehicleLap(this.player, this.track, pNear2.t, pNear2.index, dt, true, {
-        isPlayer: true,
-        callbacks: {
-          getLapStartMs: () => this.lapStartMs,
-          setLapStartMs: (ms) => {
-            this.lapStartMs = ms;
-          },
-          onCompleteLap: (lapMs) => {
-            this.lastLapMs = lapMs;
-            if (this.bestLapMs === null || lapMs < this.bestLapMs) this.bestLapMs = lapMs;
-            this.lapStartMs = performance.now();
-          },
-          onRaceFinished: () => {
-            this.phase = "finished";
-          },
-        },
-      });
+      if (this.player.raceProgress.lapTimingArmed && this.lapStartMs <= 0) {
+        this.lapStartMs = performance.now();
+      }
+      this.applyProgressUpdate(this.player, prog.lapCompleted, true);
     }
 
     this.dust.update(dt);
     this.tireSmoke.update(dt);
 
-    for (const ai of this.rivals) {
+    this.aiDebug.length = 0;
+  const allRivals = this.rivals;
+    for (let i = 0; i < allRivals.length; i++) {
+      const ai = allRivals[i]!;
       if (this.phase !== "racing" || ai.finished) continue;
-      stepAiOnTrack(ai, this.track, dt, true);
+      const dbg: AiDebugInfo = {
+        behavior: "racing",
+        targetS: 0,
+        targetX: ai.x,
+        targetZ: ai.z,
+        targetSpeed: 0,
+      };
+      stepAiOnTrack(ai, this.track, dt, true, allRivals, dbg);
+      this.aiDebug.push(dbg);
       this.alignVehicle(ai, dt);
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples, this.track.tangents);
-      updateVehicleLap(ai, this.track, near.t, near.index, dt, true);
+      const aiProg = updateRaceProgress(
+        ai.raceProgress,
+        this.track,
+        this.checkpoints,
+        ai.x,
+        ai.z,
+        ai.heading,
+        ai.speed,
+        dt
+      );
+      this.applyProgressUpdate(ai, aiProg.lapCompleted, false);
       if (Math.abs(ai.speed) > 12) {
         const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
         this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
       }
+    }
+
+    if (this.raceDebug.isEnabled()) {
+      this.raceDebug.updateDynamics(
+        allRivals,
+        this.aiDebug.map((d) => ({ x: d.targetX, z: d.targetZ }))
+      );
     }
 
     if (this.phase === "racing" && this.player.finished && this.rivals.every((r) => r.finished || r.lap < TOTAL_LAPS)) {
@@ -450,9 +517,10 @@ export class RaceRuntime {
     );
     if (this.phase === "countdown") {
       for (const v of [this.player, ...this.rivals]) {
-        const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
-        v.lastT = near.t;
-        v.curveT = near.t;
+        const proj = projectOnSpline(this.track, v.x, v.z);
+        v.raceProgress.lastSplineS = proj.s;
+        v.raceProgress.splineS = proj.s;
+        v.curveT = proj.s / this.track.totalLength;
       }
     }
 
@@ -500,7 +568,7 @@ export class RaceRuntime {
 
   private racePosition(): number {
     const all = [this.player, ...this.rivals];
-    const score = (v: VehicleBody) => v.lap * 1000 + v.curveT * 100 - (v.finished ? 0 : 0);
+    const score = (v: VehicleBody) => raceProgressScore(v.raceProgress, this.track);
     const sorted = [...all].sort((a, b) => score(b) - score(a));
     return sorted.indexOf(this.player) + 1;
   }
@@ -510,7 +578,7 @@ export class RaceRuntime {
     const snap: HudSnapshot = {
       phase: this.phase,
       countdown: this.phase === "countdown" ? this.countdownLeft : null,
-      lap: Math.min(this.player.lap + 1, TOTAL_LAPS),
+      lap: Math.min(Math.max(1, this.player.raceProgress.completedLaps + 1), TOTAL_LAPS),
       totalLaps: TOTAL_LAPS,
       lapTimeMs: this.lapTimeMs,
       raceTimeMs: this.raceTimeMs,
