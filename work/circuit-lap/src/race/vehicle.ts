@@ -23,44 +23,78 @@ export interface VehicleBody {
   offTrack: boolean;
 }
 
+function bodyMaterial(config: VehicleConfig): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: config.color,
+    emissive: config.emissive ?? 0x000000,
+    emissiveIntensity: config.emissive ? 0.25 : 0,
+    roughness: 0.28,
+    metalness: 0.55,
+    envMapIntensity: 1.2,
+  });
+}
+
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.35, 0.45, 2.2),
-    new THREE.MeshStandardMaterial({
-      color: config.color,
-      emissive: config.emissive ?? 0x000000,
-      emissiveIntensity: config.emissive ? 0.35 : 0,
-      roughness: 0.35,
-      metalness: 0.4,
-    })
-  );
-  body.position.y = 0.55;
-  body.castShadow = true;
-  g.add(body);
+  const paint = bodyMaterial(config);
 
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.35, 1),
-    new THREE.MeshStandardMaterial({ color: 0x111822, roughness: 0.2, metalness: 0.6 })
-  );
-  cabin.position.set(0, 0.85, -0.15);
-  cabin.castShadow = true;
-  g.add(cabin);
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.28, 2.45), paint);
+  chassis.position.y = 0.5;
+  chassis.castShadow = true;
+  g.add(chassis);
 
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
-  const wheelGeom = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 12);
+  const cockpit = new THREE.Mesh(
+    new THREE.BoxGeometry(0.88, 0.32, 0.95),
+    new THREE.MeshStandardMaterial({ color: 0x0d1219, roughness: 0.15, metalness: 0.75 })
+  );
+  cockpit.position.set(0, 0.72, -0.12);
+  cockpit.castShadow = true;
+  g.add(cockpit);
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 0.55), paint);
+  nose.position.set(0, 0.42, 1.35);
+  nose.castShadow = true;
+  g.add(nose);
+
+  const wing = new THREE.Mesh(
+    new THREE.BoxGeometry(1.55, 0.06, 0.35),
+    new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.2, metalness: 0.8 })
+  );
+  wing.position.set(0, 0.82, -1.05);
+  wing.castShadow = true;
+  g.add(wing);
+
+  const lampMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xfff2cc,
+    emissiveIntensity: 0.9,
+  });
+  for (const sx of [-0.48, 0.48] as const) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.08), lampMat);
+    lamp.position.set(sx, 0.46, 1.48);
+    g.add(lamp);
+  }
+
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xbbbbbb, metalness: 0.85, roughness: 0.25 });
+  const wheelGeom = new THREE.CylinderGeometry(0.3, 0.3, 0.26, 16);
+  const rimGeom = new THREE.CylinderGeometry(0.18, 0.18, 0.28, 12);
   const offsets: [number, number][] = [
-    [-0.55, 0.75],
-    [0.55, 0.75],
-    [-0.55, -0.75],
-    [0.55, -0.75],
+    [-0.58, 0.78],
+    [0.58, 0.78],
+    [-0.58, -0.78],
+    [0.58, -0.78],
   ];
   for (const [wx, wz] of offsets) {
-    const w = new THREE.Mesh(wheelGeom, wheelMat);
+    const w = new THREE.Mesh(wheelGeom, tireMat);
     w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.28, wz);
+    w.position.set(wx, 0.3, wz);
     w.castShadow = true;
     g.add(w);
+    const rim = new THREE.Mesh(rimGeom, rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(wx, 0.3, wz);
+    g.add(rim);
   }
   return g;
 }

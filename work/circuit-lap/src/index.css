@@ -34,8 +34,11 @@ body,
 }
 
 .cl-stage {
-  @apply relative flex-1 overflow-hidden rounded-xl border border-white/10 bg-black shadow-lg;
+  @apply relative flex-1 overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-slate-900 to-black shadow-2xl;
   min-height: min(72vh, 640px);
+  box-shadow:
+    0 25px 50px -12px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 
 .cl-canvas {
@@ -49,7 +52,7 @@ body,
 }
 
 .cl-menu {
-  @apply absolute inset-0 z-10 flex flex-col justify-center bg-gradient-to-t from-black/85 via-black/55 to-black/35 p-6 sm:p-10;
+  @apply absolute inset-0 z-10 flex flex-col justify-center bg-gradient-to-t from-black/90 via-slate-900/60 to-transparent p-6 backdrop-blur-sm sm:p-10;
 }
 
 .cl-eyebrow {
@@ -101,11 +104,11 @@ body,
 }
 
 .cl-hud-row {
-  @apply flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium tabular-nums;
+  @apply inline-flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-white/10 bg-slate-950/55 px-3 py-1.5 text-sm font-medium tabular-nums backdrop-blur-md;
 }
 
 .cl-hud-times {
-  @apply mt-1 text-xs font-normal text-white/75;
+  @apply mt-2 text-xs font-normal text-white/80;
 }
 
 .cl-countdown {
