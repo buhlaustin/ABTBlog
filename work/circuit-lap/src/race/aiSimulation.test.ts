@@ -19,7 +19,7 @@ function ovalTrack(totalLength = 520): TrackData {
     lengths.push((totalLength * i) / n);
   }
   return {
-    curve: new THREE.CatmullRomCurve3(samples, true),
+    curve: new THREE.CatmullRomCurve3(samples, true, "centripetal", 0.5),
     samples,
     tangents,
     normals: samples.map(() => new THREE.Vector3(0, 1, 0)),
@@ -55,6 +55,10 @@ function mockRival(spec: (typeof AI_RIVALS)[0], track: TrackData, index: number)
     aiStrandedSec: 0,
     aiProgressStall: 0,
     aiBehavior: "racing",
+    aiDriveS: proj.s,
+    aiLateral: spec.laneOffset,
+    aiLastS: proj.s,
+    aiStuckSec: 0,
   };
 }
 
@@ -68,7 +72,7 @@ describe("AI spline simulation", () => {
     for (let f = 0; f < 9000; f++) {
       const dt = 1 / 30;
       for (const v of rivals) {
-        stepAiSplineDriver(v, track, dt, rivals);
+        stepAiSplineDriver(v, track, dt, rivals, null);
         updateRaceProgress(v.raceProgress, track, checkpoints, v.x, v.z, v.heading, v.speed, dt);
         if (v.speed < -0.25) reverseTicks++;
       }

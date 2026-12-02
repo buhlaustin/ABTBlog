@@ -112,6 +112,49 @@ export function updateRaceProgress(
   return { lapCompleted, checkpointHit };
 }
 
+/** For spline-rail AI: arc length is authoritative (no XZ reprojection). */
+export function updateRaceProgressArcLength(
+  prog: RaceProgressState,
+  track: TrackData,
+  checkpoints: CheckpointPlane[],
+  arcS: number,
+  forwardSpeed: number,
+  dt: number
+): ProgressUpdate {
+  const L = track.totalLength;
+  const beforeS = prog.lastSplineS;
+  prog.splineS = wrapSplineS(arcS, L);
+
+  if (forwardSpeed > 0.5) {
+    prog.raceDistance += forwardSpeed * dt;
+  }
+
+  let lapCompleted = false;
+  let checkpointHit: number | null = null;
+
+  if (forwardSpeed > FORWARD_MIN) {
+    const cp = checkpoints[prog.nextCheckpoint];
+    if (cp && crossedSplineInterval(beforeS, prog.splineS, cp.s, L)) {
+      checkpointHit = cp.index;
+      if (cp.index === 1) prog.lapTimingArmed = true;
+
+      if (cp.index === CHECKPOINT_COUNT - 1) {
+        if (prog.lapTimingArmed) {
+          prog.completedLaps += 1;
+          lapCompleted = true;
+          if (prog.completedLaps >= TOTAL_LAPS) prog.finished = true;
+        }
+        prog.nextCheckpoint = 1;
+      } else {
+        prog.nextCheckpoint = cp.index + 1;
+      }
+    }
+  }
+
+  prog.lastSplineS = prog.splineS;
+  return { lapCompleted, checkpointHit };
+}
+
 export function raceProgressScore(prog: RaceProgressState, track: TrackData): number {
   const cpFrac = prog.nextCheckpoint / CHECKPOINT_COUNT;
   const sFrac = prog.splineS / track.totalLength;
