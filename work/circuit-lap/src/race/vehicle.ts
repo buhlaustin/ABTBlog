@@ -45,6 +45,8 @@ export interface VehicleBody {
   aiLateral: number;
   aiLastS: number;
   aiStuckSec: number;
+  gridSlotIndex: number;
+  aiLaunchTimer: number;
 }
 
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
@@ -82,6 +84,8 @@ export function spawnVehicle(
     aiLateral: laneOffset,
     aiLastS: 0,
     aiStuckSec: 0,
+    gridSlotIndex: 0,
+    aiLaunchTimer: 0,
   };
   syncMesh(v, 0);
   return v;

@@ -77,6 +77,10 @@ export function stepAiSplineDriver(
   let desiredSpeed = Math.min(cfg.maxSpeed * aggression, cornerSpeedLimit(cfg.maxSpeed, grip, k));
   desiredSpeed = Math.max(MIN_CRUISE, desiredSpeed);
 
+  v.aiLaunchTimer += dt;
+  const slot = v.gridSlotIndex;
+  const launchGate = Math.min(1, Math.max(0, (v.aiLaunchTimer - slot * 0.4) / 1.4));
+
   const accel = cfg.accel;
   if (v.speed < desiredSpeed - 0.4) {
     v.speed += accel * dt * 1.05;
@@ -86,7 +90,7 @@ export function stepAiSplineDriver(
   }
   v.speed = Math.max(0, Math.min(cfg.maxSpeed, v.speed));
 
-  const roll = Math.max(v.speed, MIN_S_RATE);
+  const roll = Math.max(v.speed, MIN_S_RATE) * Math.max(0.12, launchGate);
   s = wrapSplineS(s + roll * dt, L);
   v.aiDriveS = s;
 
