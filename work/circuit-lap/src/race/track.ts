@@ -11,21 +11,23 @@ import { TRACK_SAMPLES, TRACK_WIDTH } from "./types";
 
 const CONTROL_POINTS = [
   new THREE.Vector3(0, 0, 42),
-  new THREE.Vector3(38, 0, 52),
-  new THREE.Vector3(62, 0, 28),
-  new THREE.Vector3(58, 0, -8),
-  new THREE.Vector3(42, 0, -38),
-  new THREE.Vector3(18, 0, -52),
-  new THREE.Vector3(-22, 0, -48),
-  new THREE.Vector3(-52, 0, -22),
-  new THREE.Vector3(-48, 0, 18),
-  new THREE.Vector3(-28, 0, 38),
+  new THREE.Vector3(38, 1.4, 52),
+  new THREE.Vector3(62, 3.2, 28),
+  new THREE.Vector3(58, 2.1, -8),
+  new THREE.Vector3(42, 0.6, -38),
+  new THREE.Vector3(18, -0.8, -52),
+  new THREE.Vector3(-22, 0.2, -48),
+  new THREE.Vector3(-52, 2.4, -22),
+  new THREE.Vector3(-48, 3.0, 18),
+  new THREE.Vector3(-28, 1.6, 38),
 ];
 
 export interface TrackData {
   curve: THREE.CatmullRomCurve3;
   samples: THREE.Vector3[];
   tangents: THREE.Vector3[];
+  normals: THREE.Vector3[];
+  banks: number[];
   lengths: number[];
   totalLength: number;
   mesh: THREE.Mesh;
@@ -37,6 +39,8 @@ export interface TrackData {
 function sampleCurve(curve: THREE.CatmullRomCurve3, n: number) {
   const samples: THREE.Vector3[] = [];
   const tangents: THREE.Vector3[] = [];
+  const normals: THREE.Vector3[] = [];
+  const banks: number[] = [];
   const lengths: number[] = [];
   let total = 0;
   let prev: THREE.Vector3 | null = null;
@@ -44,13 +48,27 @@ function sampleCurve(curve: THREE.CatmullRomCurve3, n: number) {
     const t = i / n;
     const p = curve.getPointAt(t);
     const tan = curve.getTangentAt(t).normalize();
+    const tPrev = curve.getTangentAt(Math.max(0, t - 1 / n)).normalize();
+    const tNext = curve.getTangentAt(Math.min(1, t + 1 / n)).normalize();
+    const cross = new THREE.Vector3().crossVectors(tPrev, tNext);
+    const bank = THREE.MathUtils.clamp(-cross.y * 3.8, -0.42, 0.42);
+    const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(tan, bank);
     samples.push(p.clone());
     tangents.push(tan);
+    normals.push(up);
+    banks.push(bank);
     if (prev) total += p.distanceTo(prev);
     lengths.push(total);
     prev = p;
   }
-  return { samples, tangents, lengths, totalLength: total + samples[0]!.distanceTo(samples[n - 1]!) };
+  return {
+    samples,
+    tangents,
+    normals,
+    banks,
+    lengths,
+    totalLength: total + samples[0]!.distanceTo(samples[n - 1]!),
+  };
 }
 
 function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRenderer): THREE.Mesh {
@@ -65,12 +83,23 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
     const t = i / segments;
     const p = curve.getPointAt(t);
     const tan = curve.getTangentAt(t).normalize();
-    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-    const left = p.clone().addScaledVector(right, -half);
-    const rightP = p.clone().addScaledVector(right, half);
-    const y = 0.06;
-    positions.push(left.x, y, left.z, rightP.x, y, rightP.z);
-    normals.push(0, 1, 0, 0, 1, 0);
+    const tPrev = curve.getTangentAt(Math.max(0, t - 1 / segments)).normalize();
+    const tNext = curve.getTangentAt(Math.min(1, t + 1 / segments)).normalize();
+    const cross = new THREE.Vector3().crossVectors(tPrev, tNext);
+    const bank = THREE.MathUtils.clamp(-cross.y * 3.8, -0.42, 0.42);
+    const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(tan, bank);
+    const right = new THREE.Vector3().crossVectors(up, tan).normalize();
+    const lift = 0.08;
+    const left = p
+      .clone()
+      .addScaledVector(right, -half)
+      .addScaledVector(up, lift);
+    const rightP = p
+      .clone()
+      .addScaledVector(right, half)
+      .addScaledVector(up, lift);
+    positions.push(left.x, left.y, left.z, rightP.x, rightP.y, rightP.z);
+    normals.push(up.x, up.y, up.z, up.x, up.y, up.z);
     uvs.push(t * 48, 0, t * 48, 1);
   }
 
@@ -102,7 +131,7 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
   return mesh;
 }
 
-function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[]): THREE.InstancedMesh {
+function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[], normals: THREE.Vector3[]): THREE.InstancedMesh {
   const count = samples.length;
   const geom = new THREE.BoxGeometry(0.65, 0.9, 1.35);
   const mat = new THREE.MeshStandardMaterial({
@@ -117,12 +146,14 @@ function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[]): THR
   for (let i = 0; i < count; i++) {
     const p = samples[i]!;
     const tan = tangents[i]!;
-    const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    const up = normals[i]!;
+    const right = new THREE.Vector3().crossVectors(up, tan).normalize();
     const yaw = Math.atan2(tan.x, tan.z);
+    const euler = new THREE.Euler(0, yaw, 0, "YXZ");
     for (const sign of [-1, 1] as const) {
-      const pos = p.clone().addScaledVector(right, sign * half);
-      m.makeRotationY(yaw);
-      m.setPosition(pos.x, 0.48, pos.z);
+      const pos = p.clone().addScaledVector(right, sign * half).addScaledVector(up, 0.45);
+      m.makeRotationFromEuler(euler);
+      m.setPosition(pos.x, pos.y, pos.z);
       mesh.setMatrixAt(idx, m);
       const stripe = Math.floor(i / 3) % 2 === 0;
       mesh.setColorAt(idx, new THREE.Color(stripe ? 0xe83f4a : 0xf4f4f0));
@@ -136,9 +167,14 @@ function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[]): THR
   return mesh;
 }
 
+export function groundHeightAt(x: number, z: number, samples: THREE.Vector3[]): number {
+  const near = nearestTrackParam(x, z, samples);
+  return samples[near.index]?.y ?? 0;
+}
+
 export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): TrackData {
   const curve = new THREE.CatmullRomCurve3(CONTROL_POINTS, true, "centripetal", 0.5);
-  const { samples, tangents, lengths, totalLength } = sampleCurve(curve, TRACK_SAMPLES);
+  const { samples, tangents, normals, banks, lengths, totalLength } = sampleCurve(curve, TRACK_SAMPLES);
   const group = new THREE.Group();
   const mesh = buildRoadMesh(curve, renderer);
   mesh.receiveShadow = true;
@@ -146,7 +182,7 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
 
   const grassTex = makeGrassTexture(renderer);
   const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 240),
+    new THREE.PlaneGeometry(240, 240, 1, 1),
     new THREE.MeshStandardMaterial({
       map: grassTex,
       color: 0xa8c8a8,
@@ -155,23 +191,11 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
     })
   );
   grass.rotation.x = -Math.PI / 2;
-  grass.position.y = -0.05;
-  grass.renderOrder = 0;
+  grass.position.y = -1.2;
   grass.receiveShadow = true;
   group.add(grass);
 
-  const infield = new THREE.Mesh(
-    new THREE.CircleGeometry(38, 48),
-    new THREE.MeshStandardMaterial({ color: 0x3d7a52, roughness: 0.95 })
-  );
-  infield.rotation.x = -Math.PI / 2;
-  infield.position.y = -0.04;
-  const center = curve.getPointAt(0.35);
-  infield.position.x = center.x * 0.35;
-  infield.position.z = center.z * 0.35;
-  group.add(infield);
-
-  const barriers = buildBarriers(samples, tangents);
+  const barriers = buildBarriers(samples, tangents, normals);
   group.add(barriers);
 
   addLaneMarkings(curve, group, TRACK_SAMPLES);
@@ -191,11 +215,23 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
   const startLine = new THREE.Mesh(lineGeom, lineMat);
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = Math.atan2(startTan.x, startTan.z);
-  startLine.position.copy(startPos).setY(0.093);
+  startLine.position.copy(startPos).add(new THREE.Vector3(0, 0.12, 0));
   group.add(startLine);
 
   scene.add(group);
-  return { curve, samples, tangents, lengths, totalLength, mesh, barriers, startLine, group };
+  return {
+    curve,
+    samples,
+    tangents,
+    normals,
+    banks,
+    lengths,
+    totalLength,
+    mesh,
+    barriers,
+    startLine,
+    group,
+  };
 }
 
 export function nearestTrackParam(

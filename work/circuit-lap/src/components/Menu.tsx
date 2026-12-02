@@ -27,7 +27,7 @@ export function Menu({ onStart }: Props) {
       </button>
       <p className="cl-hint">
         Drive with <kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd> or arrow keys. On touch devices, use the pedals
-        below the track.
+        below the track. Engine sound starts after you tap Start race.
       </p>
     </div>
   );

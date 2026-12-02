@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
 import { RacePhysics } from "./physics";
-import { createTrack, nearestTrackParam, type TrackData } from "./track";
+import { stepAiOnTrack } from "./ai";
+import { EngineAudio } from "./audio";
+import { createTrack, groundHeightAt, nearestTrackParam, type TrackData } from "./track";
+import { StartLightGantry } from "./startLights";
+import { TireSmoke } from "./smoke";
 import { DustParticles } from "./dust";
 import { RaceComposer } from "./postfx";
 import {
@@ -12,7 +16,7 @@ import {
   scatterForest,
   setupImageBasedLighting,
 } from "./visuals";
-import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
+import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -46,6 +50,9 @@ export class RaceRuntime {
   private composer: RaceComposer;
   private pmrem: THREE.PMREMGenerator;
   private dust: DustParticles;
+  private tireSmoke: TireSmoke;
+  private startLights: StartLightGantry;
+  private engine = new EngineAudio();
   private baseFov = 52;
 
   static async create(el: HTMLElement): Promise<RaceRuntime> {
@@ -93,45 +100,60 @@ export class RaceRuntime {
     this.scene.add(hemi, sun, fill);
 
     this.track = createTrack(this.scene, this.renderer);
-    scatterForest(this.scene, this.track.curve);
+    scatterForest(this.scene, this.track.curve, this.track.samples);
+
+    const startPos = this.track.curve.getPointAt(0);
+    const startTan = this.track.curve.getTangentAt(0).normalize();
+    this.startLights = new StartLightGantry(startPos, startTan, TRACK_WIDTH);
+    this.track.group.add(this.startLights.group);
 
     this.dust = new DustParticles();
     this.scene.add(this.dust.object);
+    this.tireSmoke = new TireSmoke();
+    this.scene.add(this.tireSmoke.object);
 
     this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h);
 
-    const start = this.track.curve.getPointAt(0);
-    const tan = this.track.curve.getTangentAt(0).normalize();
-    const yaw = Math.atan2(tan.x, tan.z);
+    const yaw = Math.atan2(startTan.x, startTan.z);
+    const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
+    const gy0 = startPos.y;
     this.player = spawnVehicle(
-      { color: 0x1d9bf0, emissive: 0x0a3d66, maxSpeed: 42, accel: 28 },
-      start.x,
-      start.z - 2,
-      yaw
+      { color: 0xb8c4ce, emissive: 0x223344, maxSpeed: 42, accel: 28 },
+      startPos.x + startTan.x * -2,
+      startPos.z + startTan.z * -2,
+      yaw,
+      0
     );
     this.scene.add(this.player.group);
+    syncMesh(this.player, gy0);
 
     this.rivals = [
       spawnVehicle(
         { color: 0xf4a261, ai: true, maxSpeed: 38, accel: 24 },
-        start.x + 3,
-        start.z - 5,
-        yaw
+        startPos.x + right.x * -1.3 + startTan.x * -5.5,
+        startPos.z + right.z * -1.3 + startTan.z * -5.5,
+        yaw,
+        -1.1
       ),
       spawnVehicle(
         { color: 0x9b5de5, ai: true, maxSpeed: 36, accel: 23 },
-        start.x - 3,
-        start.z - 8,
-        yaw
+        startPos.x + right.x * 1.3 + startTan.x * -5.5,
+        startPos.z + right.z * 1.3 + startTan.z * -5.5,
+        yaw,
+        1.1
       ),
       spawnVehicle(
         { color: 0x2ec4b6, ai: true, maxSpeed: 37, accel: 24 },
-        start.x + 5,
-        start.z - 10,
-        yaw
+        startPos.x + startTan.x * -8.5,
+        startPos.z + startTan.z * -8.5,
+        yaw,
+        0.4
       ),
     ];
-    for (const r of this.rivals) this.scene.add(r.group);
+    for (const r of this.rivals) {
+      this.scene.add(r.group);
+      syncMesh(r, gy0);
+    }
 
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
@@ -173,6 +195,7 @@ export class RaceRuntime {
   }
 
   startRace() {
+    this.engine.resume();
     this.resetPositions();
     this.phase = "countdown";
     this.countdownLeft = COUNTDOWN_SEC;
@@ -183,8 +206,12 @@ export class RaceRuntime {
       r.lap = 0;
       r.finished = false;
       r.lastT = 0;
-      r.curveT = Math.random() * 0.05;
+      r.trackProgress = 0;
+      const near = nearestTrackParam(r.x, r.z, this.track.samples);
+      r.trackProgress = near.t;
     }
+    const pNear = nearestTrackParam(this.player.x, this.player.z, this.track.samples);
+    this.player.trackProgress = pNear.t;
     this.raceTimeMs = 0;
     this.lapTimeMs = 0;
     this.lastLapMs = null;
@@ -221,30 +248,33 @@ export class RaceRuntime {
     this.composer.dispose();
     this.pmrem.dispose();
     this.scene.environment?.dispose();
+    this.engine.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 
   private resetPositions() {
     const start = this.track.curve.getPointAt(0);
-    const tan = this.track.curve.getTangentAt(0).normalize();
-    const yaw = Math.atan2(tan.x, tan.z);
-    const right = new THREE.Vector3(-tan.z, 0, tan.x);
-    const slots = [
+    const startTan = this.track.curve.getTangentAt(0).normalize();
+    const yaw = Math.atan2(startTan.x, startTan.z);
+    const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
+    const slots: [number, number][] = [
       [0, -2],
-      [3, -5],
-      [-3, -8],
-      [5, -10],
+      [-1.3, -5.5],
+      [1.3, -5.5],
+      [0, -8.5],
     ];
     const all = [this.player, ...this.rivals];
+    const gy = start.y;
     all.forEach((v, i) => {
       const [lat, back] = slots[i] ?? [0, -2];
-      v.x = start.x + right.x * lat;
-      v.z = start.z + right.z * lat + back;
+      v.x = start.x + right.x * lat + startTan.x * back;
+      v.z = start.z + right.z * lat + startTan.z * back;
       v.heading = yaw;
       v.speed = 0;
       v.steer = 0;
-      syncMesh(v);
+      v.trackProgress = 0;
+      syncMesh(v, gy);
     });
     if (this.physics.isReady()) {
       this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
@@ -311,35 +341,41 @@ export class RaceRuntime {
         this.physics.stepPlayer(this.player);
         this.physics.simulate(dt);
         this.physics.pullPlayer(this.player);
-        syncMesh(this.player);
+        this.alignVehicle(this.player);
+      } else {
+        this.alignVehicle(this.player);
       }
       const drift = Math.abs(inp.steer) > 0.35 && Math.abs(this.player.speed) > 8;
+      const py = groundHeightAt(this.player.x, this.player.z, this.track.samples);
       if (offPlayer || drift) {
         const rate = offPlayer ? 3 : 1;
         this.dust.emit(
           this.player.x,
-          0,
+          py,
           this.player.z,
           this.player.heading,
           Math.abs(this.player.speed),
           rate
         );
       }
+      if (drift) {
+        this.tireSmoke.emitDrift(this.player.x, py, this.player.z, this.player.heading, inp.steer, Math.abs(this.player.speed));
+      }
     }
 
     this.dust.update(dt);
+    this.tireSmoke.update(dt);
 
     for (const ai of this.rivals) {
       if (this.phase !== "racing" || ai.finished) continue;
-      ai.curveT = (ai.curveT + dt * 0.014 + ai.config.maxSpeed * 0.00002) % 1;
-      const idx = Math.floor(ai.curveT * this.track.samples.length) % this.track.samples.length;
-      const target = this.track.samples[idx]!;
-      const tan = this.track.tangents[idx]!;
-      const tanH = Math.atan2(tan.x, tan.z);
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples);
-      ai.offTrack = Math.abs(near.lateral) > this.trackHalf;
       this.updateLap(ai, near.t);
-      stepAiVehicle(ai, dt, target.x, target.z, tanH);
+      stepAiOnTrack(ai, this.track, dt, true);
+      this.alignVehicle(ai);
+      if (Math.abs(ai.speed) > 12) {
+        const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
+        this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
+      }
     }
 
     if (this.phase === "racing" && this.player.finished && this.rivals.every((r) => r.finished || r.lap < TOTAL_LAPS)) {
@@ -348,9 +384,20 @@ export class RaceRuntime {
     }
 
     this.updateCamera(dt);
+    const throttle = this.phase === "racing" ? this.readKeyboard().throttle : 0;
+    this.engine.setRacing(this.phase === "racing" || this.phase === "countdown", this.player.speed, throttle);
+    this.startLights.setCountdown(
+      this.phase === "countdown" ? this.countdownLeft : null,
+      this.phase
+    );
     if (this.phase === "racing" || this.phase === "countdown" || this.phase === "finished") {
       this.emitHud();
     }
+  }
+
+  private alignVehicle(v: VehicleBody) {
+    const y = groundHeightAt(v.x, v.z, this.track.samples);
+    syncMesh(v, y);
   }
 
   private updateLap(v: VehicleBody, t: number) {
@@ -387,7 +434,8 @@ export class RaceRuntime {
     this.camera.position.x += (tx - this.camera.position.x) * lerp;
     this.camera.position.y += (ty - this.camera.position.y) * lerp;
     this.camera.position.z += (tz - this.camera.position.z) * lerp;
-    this.camera.lookAt(follow.x, 1.35, follow.z);
+    const camY = groundHeightAt(follow.x, follow.z, this.track.samples);
+    this.camera.lookAt(follow.x, camY + 1.35, follow.z);
     const targetFov = this.baseFov + Math.min(11, Math.abs(follow.speed) * 0.22);
     this.camera.fov += (targetFov - this.camera.fov) * lerp;
     this.camera.updateProjectionMatrix();

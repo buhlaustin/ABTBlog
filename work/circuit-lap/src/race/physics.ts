@@ -43,7 +43,8 @@ export class RacePhysics {
       for (const sign of [-1, 1] as const) {
         const x = p.x + right.x * half * sign;
         const z = p.z + right.z * half * sign;
-        const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(x, 0.55, z);
+        const y = p.y + 0.55;
+        const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(x, y, z);
         const body = this.world.createRigidBody(desc);
         const rot = new RAPIER.Quaternion(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
         body.setRotation(rot, true);

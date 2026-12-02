@@ -18,95 +18,134 @@ export interface VehicleBody {
   speed: number;
   steer: number;
   curveT: number;
+  trackProgress?: number;
+  laneOffset?: number;
   lap: number;
   finished: boolean;
   lastT: number;
   offTrack: boolean;
 }
 
-function bodyMaterial(config: VehicleConfig): THREE.MeshStandardMaterial {
+function paintMat(config: VehicleConfig): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color: config.color,
     emissive: config.emissive ?? 0x000000,
-    emissiveIntensity: config.emissive ? 0.25 : 0,
-    roughness: 0.28,
-    metalness: 0.55,
-    envMapIntensity: 1.2,
+    emissiveIntensity: config.emissive ? 0.18 : 0,
+    roughness: 0.22,
+    metalness: 0.62,
+    envMapIntensity: 1.35,
   });
 }
 
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
   const g = new THREE.Group();
-  const paint = bodyMaterial(config);
+  const paint = paintMat(config);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0c1016, roughness: 0.15, metalness: 0.75 });
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x1a2530,
+    roughness: 0.05,
+    metalness: 0.9,
+    transparent: true,
+    opacity: 0.88,
+  });
 
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.28, 2.45), paint);
-  chassis.position.y = 0.5;
-  chassis.castShadow = true;
-  g.add(chassis);
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 3.85), paint);
+  lower.position.set(0, 0.48, 0.05);
+  lower.castShadow = true;
+  g.add(lower);
 
-  const cockpit = new THREE.Mesh(
-    new THREE.BoxGeometry(0.88, 0.32, 0.95),
-    new THREE.MeshStandardMaterial({ color: 0x0d1219, roughness: 0.15, metalness: 0.75 })
-  );
-  cockpit.position.set(0, 0.72, -0.12);
-  cockpit.castShadow = true;
-  g.add(cockpit);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.42, 1.05), glass);
+  cabin.position.set(0, 0.88, -0.35);
+  cabin.castShadow = true;
+  g.add(cabin);
 
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 0.55), paint);
-  nose.position.set(0, 0.42, 1.35);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.85), paint);
+  roof.position.set(0, 1.12, -0.38);
+  g.add(roof);
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.28, 0.95), paint);
+  nose.position.set(0, 0.45, 1.85);
   nose.castShadow = true;
   g.add(nose);
 
-  const wing = new THREE.Mesh(
-    new THREE.BoxGeometry(1.55, 0.06, 0.35),
-    new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.2, metalness: 0.8 })
-  );
-  wing.position.set(0, 0.82, -1.05);
-  wing.castShadow = true;
-  g.add(wing);
+  const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.35), dark);
+  splitter.position.set(0, 0.32, 2.15);
+  g.add(splitter);
 
-  const lampMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xfff2cc,
-    emissiveIntensity: 0.9,
+  const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 2.6), dark);
+  skirtL.position.set(-0.86, 0.38, 0.1);
+  const skirtR = skirtL.clone();
+  skirtR.position.x = 0.86;
+  g.add(skirtL, skirtR);
+
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, 0.42), dark);
+  wing.position.set(0, 1.02, -1.75);
+  const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.35, 0.06), dark);
+  pillarL.position.set(-0.55, 0.82, -1.55);
+  const pillarR = pillarL.clone();
+  pillarR.position.x = 0.55;
+  g.add(wing, pillarL, pillarR);
+
+  const tail = new THREE.MeshStandardMaterial({
+    color: 0xff2233,
+    emissive: 0xff0022,
+    emissiveIntensity: 0.95,
+    roughness: 0.25,
   });
-  for (const sx of [-0.48, 0.48] as const) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.08), lampMat);
-    lamp.position.set(sx, 0.46, 1.48);
-    g.add(lamp);
+  const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.06), tail);
+  tailL.position.set(-0.52, 0.58, -1.82);
+  const tailR = tailL.clone();
+  tailR.position.x = 0.52;
+  g.add(tailL, tailR);
+
+  const lamp = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xfff0cc,
+    emissiveIntensity: 0.85,
+  });
+  for (const sx of [-0.62, 0.62] as const) {
+    const lp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.1), lamp);
+    lp.position.set(sx, 0.5, 2.05);
+    g.add(lp);
   }
 
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.95 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xbbbbbb, metalness: 0.85, roughness: 0.25 });
-  const wheelGeom = new THREE.CylinderGeometry(0.3, 0.3, 0.26, 16);
-  const rimGeom = new THREE.CylinderGeometry(0.18, 0.18, 0.28, 12);
-  const offsets: [number, number][] = [
-    [-0.58, 0.78],
-    [0.58, 0.78],
-    [-0.58, -0.78],
-    [0.58, -0.78],
-  ];
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.15, 28), kartShadowMaterial());
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.25, 28), kartShadowMaterial());
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.04;
   shadow.renderOrder = 1;
   g.add(shadow);
 
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.9, roughness: 0.2 });
+  const wheelGeom = new THREE.CylinderGeometry(0.32, 0.32, 0.28, 18);
+  const rimGeom = new THREE.CylinderGeometry(0.19, 0.19, 0.3, 14);
+  const offsets: [number, number][] = [
+    [-0.72, 1.05],
+    [0.72, 1.05],
+    [-0.72, -1.05],
+    [0.72, -1.05],
+  ];
   for (const [wx, wz] of offsets) {
     const w = new THREE.Mesh(wheelGeom, tireMat);
     w.rotation.z = Math.PI / 2;
-    w.position.set(wx, 0.3, wz);
+    w.position.set(wx, 0.32, wz);
     w.castShadow = true;
     g.add(w);
     const rim = new THREE.Mesh(rimGeom, rimMat);
     rim.rotation.z = Math.PI / 2;
-    rim.position.set(wx, 0.3, wz);
+    rim.position.set(wx, 0.32, wz);
     g.add(rim);
   }
   return g;
 }
 
-export function spawnVehicle(config: VehicleConfig, x: number, z: number, heading: number): VehicleBody {
+export function spawnVehicle(
+  config: VehicleConfig,
+  x: number,
+  z: number,
+  heading: number,
+  laneOffset = 0
+): VehicleBody {
   const group = createVehicleMesh(config);
   const v: VehicleBody = {
     group,
@@ -117,17 +156,19 @@ export function spawnVehicle(config: VehicleConfig, x: number, z: number, headin
     speed: 0,
     steer: 0,
     curveT: 0,
+    trackProgress: 0,
+    laneOffset,
     lap: 0,
     finished: false,
     lastT: 0,
     offTrack: false,
   };
-  syncMesh(v);
+  syncMesh(v, 0);
   return v;
 }
 
-export function syncMesh(v: VehicleBody) {
-  v.group.position.set(v.x, 0, v.z);
+export function syncMesh(v: VehicleBody, groundY = 0) {
+  v.group.position.set(v.x, groundY, v.z);
   v.group.rotation.y = v.heading;
 }
 
@@ -164,26 +205,4 @@ export function stepArcadeVehicle(
     v.x += forwardX * v.speed * dt;
     v.z += forwardZ * v.speed * dt;
   }
-  syncMesh(v);
-}
-
-export function stepAiVehicle(
-  v: VehicleBody,
-  dt: number,
-  targetX: number,
-  targetZ: number,
-  tangentHeading: number
-) {
-  if (v.finished) return;
-  const dx = targetX - v.x;
-  const dz = targetZ - v.z;
-  let desired = Math.atan2(dx, dz);
-  let delta = desired - v.heading;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  const steer = Math.max(-1, Math.min(1, delta * 2.2));
-  const throttle = v.offTrack ? 0.6 : 0.95;
-  stepArcadeVehicle(v, dt, throttle, 0, steer, v.offTrack);
-  const align = Math.cos(v.heading - tangentHeading);
-  v.speed = Math.min(v.config.maxSpeed, v.speed + align * 0.02);
 }

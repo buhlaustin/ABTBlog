@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CatmullRomCurve3 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { isOutsideTrack } from "./trackBounds";
 import { TRACK_WIDTH } from "./types";
 
 function hash(n: number): number {
@@ -138,10 +139,11 @@ export function addLaneMarkings(
     const p = curve.getPointAt(t);
     const tan = curve.getTangentAt(t).normalize();
     const yaw = Math.atan2(tan.x, tan.z);
+    const ySurf = p.y + y;
     const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 1.35), dashMat);
     dash.rotation.x = -Math.PI / 2;
     dash.rotation.z = yaw;
-    dash.position.set(p.x, y, p.z);
+    dash.position.set(p.x, ySurf, p.z);
     dash.receiveShadow = false;
     group.add(dash);
   }
@@ -157,7 +159,7 @@ export function addLaneMarkings(
       edge.rotation.x = -Math.PI / 2;
       edge.rotation.z = yaw;
       const pos = p.clone().addScaledVector(right, side * half);
-      edge.position.set(pos.x, y, pos.z);
+      edge.position.set(pos.x, pos.y + y, pos.z);
       group.add(edge);
     }
   }
@@ -183,15 +185,20 @@ export function addTrackLights(
     const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
     const pos = p.clone().addScaledVector(right, half);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5.5, 8), poleMat);
-    pole.position.set(pos.x, 2.75, pos.z);
+    pole.position.set(pos.x, pos.y + 2.75, pos.z);
     pole.castShadow = true;
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), lampMat);
-    lamp.position.set(pos.x, 5.35, pos.z);
+    lamp.position.set(pos.x, pos.y + 5.35, pos.z);
     group.add(pole, lamp);
   }
 }
 
-export function scatterForest(scene: THREE.Scene, curve: CatmullRomCurve3, count = 56): void {
+export function scatterForest(
+  scene: THREE.Scene,
+  curve: CatmullRomCurve3,
+  samples: { x: number; y: number; z: number }[],
+  count = 52
+): void {
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3426, roughness: 0.85 });
   const crownMats = [
     new THREE.MeshStandardMaterial({ color: 0x2f6b4f, roughness: 0.85, flatShading: true }),
@@ -224,14 +231,14 @@ export function scatterForest(scene: THREE.Scene, curve: CatmullRomCurve3, count
       g.add(crown);
     }
     let placed = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
+    for (let attempt = 0; attempt < 24; attempt++) {
       const angle = hash(i + attempt * 17) * Math.PI * 2;
-      const radius = 68 + hash(i + attempt) * 42;
+      const radius = 72 + hash(i + attempt) * 38;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
-      const pt = curve.getPointAt(hash(i + attempt) * 0.37);
-      if (Math.hypot(x - pt.x, z - pt.z) < 22) continue;
-      g.position.set(x, 0, z);
+      if (!isOutsideTrack(x, z, samples as THREE.Vector3[], 12)) continue;
+      const gy = curve.getPointAt(hash(i + attempt) * 0.41).y;
+      g.position.set(x, gy - 0.15, z);
       g.scale.setScalar(0.9 + hash(i) * 0.55);
       placed = true;
       break;
