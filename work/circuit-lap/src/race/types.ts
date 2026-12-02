@@ -17,7 +17,9 @@ export interface HudSnapshot {
   bestLapMs: number | null;
   position: number;
   racerCount: number;
-  speedKmh: number;
+  speedMph: number;
+  throttle: number;
+  braking: boolean;
   minimap: MinimapData | null;
 }
 

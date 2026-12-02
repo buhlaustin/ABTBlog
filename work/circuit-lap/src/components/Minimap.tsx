@@ -91,6 +91,38 @@ export function Minimap({ data }: Props) {
     ctx.closePath();
     ctx.stroke();
 
+    const n = data.outline.length;
+    if (n > 4 && data.trackProgress >= 0) {
+      const startIdx = Math.floor(data.trackProgress * n) % n;
+      const chevStep = Math.max(2, Math.floor(n / 18));
+      ctx.fillStyle = "rgba(255, 220, 120, 0.9)";
+      for (let c = 1; c <= 6; c++) {
+        const idx = (startIdx + c * chevStep) % n;
+        const p0 = data.outline[idx]!;
+        const p1 = data.outline[(idx + 1) % n]!;
+        const px = mapX(p0.x);
+        const py = mapY(p0.z);
+        const dx = mapX(p1.x) - px;
+        const dy = mapY(p1.z) - py;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len;
+        const uy = dy / len;
+        const tipX = px + ux * 5;
+        const tipY = py + uy * 5;
+        const perpX = -uy;
+        const perpY = ux;
+        const fade = 1 - c * 0.12;
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(px - ux * 3 + perpX * 2.8, py - uy * 3 + perpY * 2.8);
+        ctx.lineTo(px - ux * 3 - perpX * 2.8, py - uy * 3 - perpY * 2.8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     for (const r of data.racers) {
       if (r.isPlayer) continue;
       const px = mapX(r.x);

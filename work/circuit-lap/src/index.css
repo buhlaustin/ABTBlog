@@ -30,7 +30,7 @@ body,
 }
 
 .cl-tag {
-  @apply text-xs uppercase tracking-widest text-sky-300/80;
+  @apply text-xs uppercase tracking-widest text-fuchsia-300/85;
 }
 
 .cl-stage {
@@ -97,8 +97,49 @@ body,
   @apply border-sky-400/40 bg-sky-500/25 hover:bg-sky-500/35;
 }
 
+.cl-quality {
+  @apply mt-5 max-w-md;
+}
+
+.cl-quality-label {
+  @apply text-xs uppercase tracking-widest text-white/55;
+}
+
+.cl-quality-row {
+  @apply mt-2 flex flex-wrap gap-2;
+}
+
+.cl-quality-btn {
+  @apply rounded-lg border border-white/15 bg-black/35 px-3 py-1.5 text-sm text-white/80 transition hover:bg-white/10;
+}
+
+.cl-quality-btn-active {
+  @apply border-sky-400/45 bg-sky-500/20 text-white;
+}
+
+.cl-quality-hint {
+  @apply mt-2 text-[11px] text-white/45;
+}
+
 .cl-hud {
-  @apply pointer-events-none absolute left-0 right-0 top-0 z-20 p-3 sm:p-4;
+  @apply pointer-events-none absolute inset-0 z-20;
+}
+
+.cl-hud-top {
+  @apply absolute left-3 right-3 top-3 flex flex-col gap-2 sm:left-4 sm:right-4 sm:top-4;
+}
+
+.cl-hud-pill {
+  @apply w-fit;
+}
+
+.cl-speed-gauge-wrap {
+  @apply absolute bottom-[5.5rem] left-3 sm:bottom-[5.75rem] sm:left-4;
+}
+
+.cl-speed-gauge {
+  @apply rounded-full shadow-lg shadow-sky-950/40;
+  filter: drop-shadow(0 0 12px rgba(80, 200, 255, 0.15));
 }
 
 .cl-minimap-wrap {

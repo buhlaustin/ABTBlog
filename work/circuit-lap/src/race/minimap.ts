@@ -16,6 +16,8 @@ export interface MinimapRacer {
 export interface MinimapData {
   outline: MinimapPoint[];
   racers: MinimapRacer[];
+  /** Player position along the lap, 0–1. */
+  trackProgress: number;
 }
 
 const COLOR_HEX: Record<number, string> = {
@@ -50,7 +52,8 @@ export function buildMinimapData(
       isPlayer: false,
     })),
   ];
-  return { outline: outlineSamples, racers };
+  const trackProgress = ((player.curveT % 1) + 1) % 1;
+  return { outline: outlineSamples, racers, trackProgress };
 }
 
 export function subsampleOutline(

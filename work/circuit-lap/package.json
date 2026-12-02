@@ -4,8 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "bake:hero": "npx --yes tsx scripts/bake-hero-car.ts",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run bake:hero && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --pretty false"
   },
