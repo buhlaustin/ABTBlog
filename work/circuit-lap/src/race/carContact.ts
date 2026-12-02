@@ -48,14 +48,25 @@ export function resolveCarContacts(
         const sa = splineS(a, L);
         const sb = splineS(b, L);
         const gap = forwardDeltaS(sa, sb, L);
-        if (gap > 0 && gap < MIN_SPLINE_GAP) {
+        const aDone = a.raceProgress.finished;
+        const bDone = b.raceProgress.finished;
+        if (gap > 0 && gap < MIN_SPLINE_GAP && !aDone) {
           a.aiDriveS = wrapSplineS(sb - MIN_SPLINE_GAP, L);
           a.speed = Math.min(a.speed, b.speed * 0.92);
         } else if (gap <= 0) {
           const back = forwardDeltaS(sb, sa, L);
-          if (back > 0 && back < MIN_SPLINE_GAP) {
+          if (back > 0 && back < MIN_SPLINE_GAP && !bDone) {
             b.aiDriveS = wrapSplineS(sa - MIN_SPLINE_GAP, L);
             b.speed = Math.min(b.speed, a.speed * 0.92);
+          }
+        }
+        if (aDone || bDone) {
+          const latPush = overlap * 0.35;
+          if (aDone && !bDone) {
+            a.aiLateral += (a.x - b.x) * latPush * 0.02;
+          }
+          if (bDone && !aDone) {
+            b.aiLateral += (b.x - a.x) * latPush * 0.02;
           }
         }
       } else {

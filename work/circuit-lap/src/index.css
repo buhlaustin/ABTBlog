@@ -148,6 +148,7 @@ body,
 
 .cl-finish-actions {
   @apply absolute bottom-20 left-0 right-0 z-20 flex justify-center gap-3 px-4;
+  pointer-events: auto;
 }
 
 .cl-touch {
@@ -195,6 +196,7 @@ body,
 
 .cl-race-chrome {
   @apply absolute right-3 top-3 z-30 flex gap-2;
+  pointer-events: auto;
 }
 
 .cl-footer {
