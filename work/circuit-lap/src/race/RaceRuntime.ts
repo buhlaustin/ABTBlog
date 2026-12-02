@@ -16,9 +16,15 @@ import {
   scatterWetPuddles,
   setupNightLighting,
 } from "./nightCity";
+import { addTrackReflection } from "./trackReflection";
+import { mountHeroGlbOnVehicle } from "./heroCar";
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
+import {
+  type GraphicsQuality,
+  profileFor,
+} from "@/lib/graphicsQuality";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -56,19 +62,22 @@ export class RaceRuntime {
   private startLights: StartLightGantry;
   private engine = new EngineAudio();
   private baseFov = 52;
-
-  static async create(el: HTMLElement): Promise<RaceRuntime> {
-    const rt = new RaceRuntime(el);
+  static async create(el: HTMLElement, quality: GraphicsQuality): Promise<RaceRuntime> {
+    const rt = new RaceRuntime(el, quality);
     await rt.initPhysics();
+    await rt.initHeroCar();
     return rt;
   }
 
-  constructor(el: HTMLElement) {
+  constructor(el: HTMLElement, quality: GraphicsQuality) {
+    const profile = profileFor(quality);
     const w = el.clientWidth || 640;
     const h = el.clientHeight || 480;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: quality !== "mobile" });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, profile.pixelRatioCap)
+    );
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     configureRenderer(this.renderer);
@@ -87,7 +96,7 @@ export class RaceRuntime {
     const moon = new THREE.DirectionalLight(0xaabbdd, 0.35);
     moon.position.set(55, 95, 40);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(2048, 2048);
+    moon.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
     moon.shadow.bias = -0.0004;
     moon.shadow.normalBias = 0.025;
     moon.shadow.camera.left = -90;
@@ -99,9 +108,15 @@ export class RaceRuntime {
     this.scene.add(moon);
 
     this.track = createTrack(this.scene, this.renderer);
-    buildNeonCity(this.scene, this.track.samples, this.track.tangents);
-    scatterWetPuddles(this.scene, this.track.samples, this.track.tangents);
-    scatterPalms(this.scene, this.track.samples);
+    buildNeonCity(this.scene, this.track.samples, this.track.tangents, profile);
+    scatterWetPuddles(
+      this.scene,
+      this.track.samples,
+      this.track.tangents,
+      profile.puddleCount
+    );
+    scatterPalms(this.scene, this.track.samples, profile.palmCount);
+    const reflection = addTrackReflection(this.track, profile);
 
     const startPos = this.track.curve.getPointAt(0);
     const startTan = this.track.curve.getTangentAt(0).normalize();
@@ -113,7 +128,10 @@ export class RaceRuntime {
     this.tireSmoke = new TireSmoke();
     this.scene.add(this.tireSmoke.object);
 
-    this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h);
+    this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h, {
+      profile,
+      groundReflector: reflection.ssrGround,
+    });
 
     const yaw = Math.atan2(startTan.x, startTan.z);
     const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
@@ -125,6 +143,7 @@ export class RaceRuntime {
         maxSpeed: 42,
         accel: 28,
         blueprint: "gt_coupe",
+        useHeroGlb: true,
       },
       startPos.x + startTan.x * -2,
       startPos.z + startTan.z * -2,
@@ -206,6 +225,15 @@ export class RaceRuntime {
     await this.physics.init();
     this.physics.buildBarrierWalls(this.track.samples, this.track.tangents);
     this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
+  }
+
+  private async initHeroCar(): Promise<void> {
+    if (!this.player.config.useHeroGlb) return;
+    const ok = await mountHeroGlbOnVehicle(this.player);
+    if (ok) {
+      const gy = groundHeightAt(this.player.x, this.player.z, this.track.samples);
+      syncMesh(this.player, gy);
+    }
   }
 
   setHudListener(fn: HudListener | null) {

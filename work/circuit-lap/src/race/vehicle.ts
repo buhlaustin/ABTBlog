@@ -8,6 +8,7 @@ export interface VehicleConfig {
   maxSpeed: number;
   accel: number;
   blueprint?: CarBlueprint;
+  useHeroGlb?: boolean;
 }
 
 export interface VehicleBody {

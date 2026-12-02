@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { QualityProfile } from "@/lib/graphicsQuality";
 import { isOutsideTrack } from "./trackBounds";
 import { TRACK_WIDTH } from "./types";
 
@@ -88,10 +89,92 @@ export function addUrbanFloor(group: THREE.Group): void {
 
 const NEON = [0xff3d9a, 0xff4fd8, 0x3deaff, 0x5d7cff, 0xff6b4a];
 
+const STRAIGHT_CURV = 0.0018;
+const MIN_STRAIGHT_RUN = 22;
+
+function addStraightCorridorBlocks(
+  scene: THREE.Scene,
+  samples: THREE.Vector3[],
+  tangents: THREE.Vector3[],
+  shellMat: THREE.Material,
+  lights: THREE.Light[]
+): void {
+  const n = samples.length;
+  let runStart = -1;
+
+  const flushRun = (start: number, end: number) => {
+    if (end - start < MIN_STRAIGHT_RUN) return;
+    for (let si = start; si < end; si += 2) {
+      const p = samples[si]!;
+      const tan = tangents[si]!;
+      const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const yaw = Math.atan2(tan.x, tan.z);
+      for (const side of [-1, 1] as const) {
+        for (let row = 0; row < 3; row++) {
+          const dist = TRACK_WIDTH / 2 + 16 + row * 9 + hash(si * 3 + row) * 4;
+          const bx = p.x + right.x * side * dist;
+          const bz = p.z + right.z * side * dist;
+          if (!isOutsideTrack(bx, bz, samples, 12)) continue;
+          const h = 14 + row * 6 + hash(si + row * 7) * 18;
+          const w = 4.5 + row * 1.2;
+          const d = 7 + row * 2.5;
+          const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shellMat);
+          building.position.set(bx, h / 2 + p.y - 0.15, bz);
+          building.rotation.y = yaw + (hash(si * row) - 0.5) * 0.08;
+          building.castShadow = row === 0;
+          building.receiveShadow = true;
+          scene.add(building);
+
+          if (row === 0 && hash(si * side) > 0.55) {
+            const neonColor = NEON[Math.floor(hash(si * 11 + row) * NEON.length)]!;
+            const sign = new THREE.Mesh(
+              new THREE.PlaneGeometry(3.2, 1.4 + hash(si) * 2.8),
+              new THREE.MeshStandardMaterial({
+                color: neonColor,
+                emissive: neonColor,
+                emissiveIntensity: 2.4,
+                roughness: 0.35,
+                side: THREE.DoubleSide,
+              })
+            );
+            sign.position.set(bx + (side > 0 ? 1 : -1) * (w / 2 + 0.06), h * 0.55 + p.y, bz);
+            sign.rotation.y = yaw + (side > 0 ? 0 : Math.PI);
+            scene.add(sign);
+          }
+        }
+      }
+      if (si % 8 === 0) {
+        const neonColor = NEON[Math.floor(hash(si * 5.1) * NEON.length)]!;
+        const pl = new THREE.PointLight(neonColor, 22, 48, 2);
+        const dist = TRACK_WIDTH / 2 + 20;
+        pl.position.set(
+          p.x + right.x * (hash(si) > 0.5 ? dist : -dist),
+          p.y + 12,
+          p.z + right.z * (hash(si) > 0.5 ? dist : -dist)
+        );
+        scene.add(pl);
+        lights.push(pl);
+      }
+    }
+  };
+
+  for (let i = 0; i < n; i++) {
+    const curv = 1 - tangents[i]!.dot(tangents[(i + 1) % n]!);
+    if (curv < STRAIGHT_CURV) {
+      if (runStart < 0) runStart = i;
+    } else if (runStart >= 0) {
+      flushRun(runStart, i);
+      runStart = -1;
+    }
+  }
+  if (runStart >= 0) flushRun(runStart, n);
+}
+
 export function buildNeonCity(
   scene: THREE.Scene,
   samples: THREE.Vector3[],
-  tangents: THREE.Vector3[]
+  tangents: THREE.Vector3[],
+  profile: QualityProfile
 ): THREE.Light[] {
   const lights: THREE.Light[] = [];
   const shellMat = new THREE.MeshStandardMaterial({
@@ -100,7 +183,8 @@ export function buildNeonCity(
     metalness: 0.12,
   });
   let placed = 0;
-  for (let i = 0; i < 120 && placed < 48; i++) {
+  const tries = profile.buildingCap * 3;
+  for (let i = 0; i < tries && placed < profile.buildingCap; i++) {
     const si = Math.floor(hash(i * 5.3) * samples.length);
     const p = samples[si]!;
     const tan = tangents[si]!;
@@ -116,7 +200,7 @@ export function buildNeonCity(
     const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shellMat);
     building.position.set(bx, h / 2 + p.y - 0.2, bz);
     building.rotation.y = hash(i) * Math.PI * 0.25;
-    building.castShadow = true;
+    building.castShadow = placed < 24;
     building.receiveShadow = true;
     scene.add(building);
 
@@ -138,7 +222,7 @@ export function buildNeonCity(
     sign.rotation.y = Math.atan2(tan.x, tan.z) + (face > 0 ? 0 : Math.PI);
     scene.add(sign);
 
-    if (placed % 3 === 0) {
+    if (placed % profile.neonLightStride === 0) {
       const pl = new THREE.PointLight(neonColor, 28, 55, 2);
       pl.position.set(bx, h * 0.65 + p.y, bz);
       scene.add(pl);
@@ -147,7 +231,11 @@ export function buildNeonCity(
     placed++;
   }
 
-  for (let i = 0; i < 28; i++) {
+  if (profile.straightCorridor) {
+    addStraightCorridorBlocks(scene, samples, tangents, shellMat, lights);
+  }
+
+  for (let i = 0; i < profile.streetLamps; i++) {
     const angle = hash(i * 11) * Math.PI * 2;
     const radius = 95 + hash(i) * 35;
     const x = Math.cos(angle) * radius;
@@ -206,13 +294,13 @@ export function scatterPalms(
   }
 }
 
-/** Shallow mirror patches beside the track — cheap wet reflection reads. */
 export function scatterWetPuddles(
   scene: THREE.Scene,
   samples: THREE.Vector3[],
   tangents: THREE.Vector3[],
   count = 36
 ): void {
+  if (count <= 0) return;
   const mat = new THREE.MeshStandardMaterial({
     color: 0x1a2028,
     roughness: 0.06,
@@ -223,7 +311,8 @@ export function scatterWetPuddles(
     depthWrite: false,
   });
   let placed = 0;
-  for (let i = 0; i < samples.length && placed < count; i += 4) {
+  const step = Math.max(4, Math.floor(samples.length / Math.max(count, 1)));
+  for (let i = 0; i < samples.length && placed < count; i += step) {
     const p = samples[i]!;
     const tan = tangents[i]!;
     const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();

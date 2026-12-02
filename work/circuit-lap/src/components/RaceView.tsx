@@ -9,13 +9,14 @@ interface Props {
 export function RaceView({ onRuntime }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const setHud = useRaceStore((s) => s.setHud);
+  const graphicsQuality = useRaceStore((s) => s.graphicsQuality);
 
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
     let rt: RaceRuntime | null = null;
     let cancelled = false;
-    RaceRuntime.create(el).then((instance) => {
+    RaceRuntime.create(el, graphicsQuality).then((instance) => {
       if (cancelled) {
         instance.dispose();
         return;
@@ -30,7 +31,7 @@ export function RaceView({ onRuntime }: Props) {
       rt?.dispose();
       onRuntime(null);
     };
-  }, [onRuntime, setHud]);
+  }, [onRuntime, setHud, graphicsQuality]);
 
   return <div ref={mountRef} className="cl-canvas" />;
 }

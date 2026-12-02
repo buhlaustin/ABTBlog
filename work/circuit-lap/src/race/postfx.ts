@@ -4,6 +4,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { SSRPass } from "three/examples/jsm/postprocessing/SSRPass.js";
+import type { ReflectorForSSRPass } from "three/examples/jsm/objects/ReflectorForSSRPass.js";
+import type { QualityProfile } from "@/lib/graphicsQuality";
 
 const ColorGradeShader = {
   uniforms: {
@@ -36,33 +39,67 @@ const ColorGradeShader = {
   `,
 };
 
+export interface ComposerOptions {
+  profile: QualityProfile;
+  groundReflector: ReflectorForSSRPass | null;
+}
+
 export class RaceComposer {
   readonly composer: EffectComposer;
-  private grade: ShaderPass;
+  private grade: ShaderPass | null;
+  private ssrPass: SSRPass | null = null;
 
   constructor(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.Camera,
     width: number,
-    height: number
+    height: number,
+    options: ComposerOptions
   ) {
+    const { profile, groundReflector } = options;
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
-      0.42,
-      0.62,
-      0.78
-    );
-    this.composer.addPass(bloom);
-    this.grade = new ShaderPass(ColorGradeShader);
-    this.composer.addPass(this.grade);
+
+    if (profile.useSsr && groundReflector) {
+      this.ssrPass = new SSRPass({
+        renderer,
+        scene,
+        camera,
+        width,
+        height,
+        groundReflector,
+        selects: null,
+      });
+      this.ssrPass.thickness = 0.018;
+      this.ssrPass.maxDistance = 52;
+      this.ssrPass.opacity = 0.58;
+      this.composer.addPass(this.ssrPass);
+    }
+
+    if (profile.bloomStrength > 0.001) {
+      const bloom = new UnrealBloomPass(
+        new THREE.Vector2(width, height),
+        profile.bloomStrength,
+        profile.bloomRadius,
+        profile.bloomThreshold
+      );
+      this.composer.addPass(bloom);
+    }
+
+    if (profile.colorGrade) {
+      this.grade = new ShaderPass(ColorGradeShader);
+      this.composer.addPass(this.grade);
+    } else {
+      this.grade = null;
+    }
+
     this.composer.addPass(new OutputPass());
   }
 
   setSize(width: number, height: number): void {
     this.composer.setSize(width, height);
+    if (this.ssrPass) this.ssrPass.setSize(width, height);
   }
 
   render(): void {

@@ -167,6 +167,7 @@ function createWheel(x: number, z: number, diameter: number): THREE.Group {
   caliper.position.set(x > 0 ? -0.08 : 0.08, 0, 0);
   spin.add(caliper);
 
+  spin.name = `wheel_spin_${x > 0 ? "R" : "L"}_${z > 0 ? "F" : "B"}`;
   g.userData.spinGroup = spin;
   return g;
 }
@@ -176,10 +177,16 @@ export interface CarVisual {
   wheelSpinners: THREE.Object3D[];
 }
 
-export function buildRealisticCar(config: CarMeshConfig): CarVisual {
+export interface CarBuildOptions {
+  /** Skip canvas-based shadow (Node bake / GLB export). */
+  forExport?: boolean;
+}
+
+export function buildRealisticCar(config: CarMeshConfig, opts?: CarBuildOptions): CarVisual {
   const blueprint = config.blueprint ?? "gt_coupe";
   const sections = BLUEPRINT_SECTIONS[blueprint];
   const g = new THREE.Group();
+  g.name = "ProceduralCar";
   const paint = paintMat(config);
   const carbon = new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.35, metalness: 0.55 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.96, roughness: 0.12 });
@@ -284,11 +291,13 @@ export function buildRealisticCar(config: CarMeshConfig): CarVisual {
     g.add(wheel);
   }
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), kartShadowMaterial());
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.03;
-  shadow.renderOrder = 1;
-  g.add(shadow);
+  if (!opts?.forExport) {
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.35, 32), kartShadowMaterial());
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.03;
+    shadow.renderOrder = 1;
+    g.add(shadow);
+  }
 
   return { group: g, wheelSpinners };
 }

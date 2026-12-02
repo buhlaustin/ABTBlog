@@ -1,12 +1,19 @@
 import { create } from "zustand";
 import type { HudSnapshot } from "@/race/types";
 import { loadBest } from "@/lib/storage";
+import {
+  loadGraphicsQuality,
+  saveGraphicsQuality,
+  type GraphicsQuality,
+} from "@/lib/graphicsQuality";
 
 interface RaceStore {
   hud: HudSnapshot;
   savedBestMs: number | null;
+  graphicsQuality: GraphicsQuality;
   setHud: (h: HudSnapshot) => void;
   refreshBest: () => void;
+  setGraphicsQuality: (q: GraphicsQuality) => void;
 }
 
 const defaultHud: HudSnapshot = {
@@ -29,8 +36,13 @@ const defaultHud: HudSnapshot = {
 export const useRaceStore = create<RaceStore>((set) => ({
   hud: defaultHud,
   savedBestMs: loadBest()?.raceMs ?? null,
+  graphicsQuality: loadGraphicsQuality(),
   setHud: (h) => set({ hud: h }),
   refreshBest: () => set({ savedBestMs: loadBest()?.raceMs ?? null }),
+  setGraphicsQuality: (q) => {
+    saveGraphicsQuality(q);
+    set({ graphicsQuality: q });
+  },
 }));
 
 export function formatMs(ms: number): string {
