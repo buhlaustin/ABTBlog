@@ -19,8 +19,7 @@ const PRIMARY_ACTION_IDS = new Set([
   'vote',
   'nominate',
   'veto',
-  'comp',
-  'throw_comp'
+  'comp'
 ]);
 
 const ACTION_TONES = {
@@ -45,7 +44,10 @@ const ACTION_TONES = {
 function storyEntryBody(entry) {
   const raw = entry?.text;
   if (raw == null) return '';
-  return escapeHtml(coerceNarrativeText(raw));
+  // Story copy uses a small set of inline tags. Escape first, then restore those.
+  return escapeHtml(coerceNarrativeText(raw))
+    .replace(/&lt;(\/?)(strong|em)&gt;/gi, '<$1$2>')
+    .replace(/&lt;br\s*\/?&gt;/gi, '<br>');
 }
 
 function guestInitials(contestant) {
@@ -626,11 +628,12 @@ export class UIManager {
       const tone = ACTION_TONES[action.id] || 'default';
       const primary = PRIMARY_ACTION_IDS.has(action.id);
       btn.className = `btn btn-action btn-action-tone-${tone}${primary ? ' btn-action-primary' : ''}`;
-      btn.title = action.description || '';
+      btn.innerHTML = `<span class="btn-action-label">${escapeHtml(action.label)}</span>`;
       if (action.description) {
-        btn.innerHTML = `<span class="btn-action-label">${escapeHtml(action.label)}</span><span class="btn-action-desc">${escapeHtml(action.description)}</span>`;
+        btn.title = action.description;
+        btn.setAttribute('aria-label', `${action.label}. ${action.description}`);
       } else {
-        btn.textContent = action.label;
+        btn.title = action.label;
       }
       btn.addEventListener('click', () => onAction(action));
       this.elements.actionButtons.appendChild(btn);
@@ -690,6 +693,7 @@ export class UIManager {
 
   setActionPrompt(text) {
     this.elements.actionPrompt.textContent = text;
+    if (text) this.elements.actionPrompt.title = text;
   }
 
   renderEndSummary(html) {
