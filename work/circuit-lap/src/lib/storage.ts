@@ -1,6 +1,7 @@
 import type { BestSave } from "@/race/types";
 
-const BEST_KEY = "circuit-lap-best-v1";
+/** Bumped when lap/checkpoint validation changed (v2 overhaul). */
+const BEST_KEY = "circuit-lap-best-v2";
 
 export function loadBest(): BestSave | null {
   try {

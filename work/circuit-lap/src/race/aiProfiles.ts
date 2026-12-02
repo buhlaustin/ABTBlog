@@ -14,6 +14,8 @@ export interface AiRivalSpec {
     cornerGrip: number;
     steerGain: number;
     aggression: number;
+    reactionTime: number;
+    preferredLine: number;
   };
 }
 
@@ -32,6 +34,8 @@ export const AI_RIVALS: AiRivalSpec[] = [
       cornerGrip: 11,
       steerGain: 2.85,
       aggression: 0.92,
+      reactionTime: 0.28,
+      preferredLine: -0.15,
     },
   },
   {
@@ -47,6 +51,8 @@ export const AI_RIVALS: AiRivalSpec[] = [
       cornerGrip: 13.5,
       steerGain: 3.1,
       aggression: 0.78,
+      reactionTime: 0.42,
+      preferredLine: 0.35,
     },
   },
   {
@@ -62,6 +68,8 @@ export const AI_RIVALS: AiRivalSpec[] = [
       cornerGrip: 9,
       steerGain: 2.55,
       aggression: 1.05,
+      reactionTime: 0.22,
+      preferredLine: 0.05,
     },
   },
 ];
@@ -78,5 +86,7 @@ export function vehicleConfigFromAiSpec(spec: AiRivalSpec): VehicleConfig {
     cornerGrip: p.cornerGrip,
     steerGain: p.steerGain,
     aggression: p.aggression,
+    reactionTime: p.reactionTime,
+    preferredLine: p.preferredLine,
   };
 }
