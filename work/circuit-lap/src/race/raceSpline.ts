@@ -20,20 +20,11 @@ export function sampleAtS(
   s: number
 ): { point: THREE.Vector3; tangent: THREE.Vector3; index: number; t: number } {
   const L = track.totalLength;
-  const wrapped = wrapSplineS(s, L);
-  const t = wrapped / L;
-  const n = track.samples.length;
-  const f = t * n;
-  const i0 = Math.floor(f) % n;
-  const i1 = (i0 + 1) % n;
-  const u = f - Math.floor(f);
-  const p0 = track.samples[i0]!;
-  const p1 = track.samples[i1]!;
-  const point = p0.clone().lerp(p1, u);
-  const tan0 = track.tangents[i0]!.clone().normalize();
-  const tan1 = track.tangents[i1]!.clone().normalize();
-  const tangent = tan0.lerp(tan1, u).normalize();
-  return { point, tangent, index: i0, t: wrapSplineS(s, L) / L };
+  const t = wrapSplineS(s, L) / L;
+  const point = track.curve.getPointAt(t);
+  const tangent = track.curve.getTangentAt(t).normalize();
+  const index = Math.min(track.samples.length - 1, Math.floor(t * track.samples.length));
+  return { point, tangent, index, t };
 }
 
 /** Project world XZ to centerline arc length and lateral offset (meters). */

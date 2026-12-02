@@ -4,7 +4,12 @@ import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap
 import { RacePhysics } from "./physics";
 import { stepAiOnTrack } from "./ai";
 import type { AiDebugInfo } from "./aiSplineDriver";
-import { buildCheckpoints, raceProgressScore, resetRaceProgress, updateRaceProgress } from "./checkpoints";
+import {
+  buildCheckpoints,
+  resetRaceProgress,
+  updateRaceProgress,
+  updateRaceProgressArcLength,
+} from "./checkpoints";
 import { resolveTrackBarrier } from "./barrierResolve";
 import { RaceDebugOverlay } from "./raceDebug";
 import { projectOnSpline } from "./raceSpline";
@@ -24,6 +29,9 @@ import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
 import { AI_RIVALS, vehicleConfigFromAiSpec } from "./aiProfiles";
+import { standingScore } from "./standings";
+import { formatQaTelemetry } from "./qaTelemetry";
+import { parseQaMode, type QaMode } from "@/lib/qaMode";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -71,6 +79,9 @@ export class RaceRuntime {
   private checkpoints: ReturnType<typeof buildCheckpoints> = [];
   private raceDebug = new RaceDebugOverlay();
   private aiDebug: AiDebugInfo[] = [];
+  private qa: QaMode = parseQaMode();
+  private qaOverlay: HTMLDivElement | null = null;
+  private qaPrevS = new Map<VehicleBody, number>();
 
   static async create(el: HTMLElement): Promise<RaceRuntime> {
     const rt = new RaceRuntime(el);
@@ -87,13 +98,18 @@ export class RaceRuntime {
       if (elapsed < frameMs) return;
       const dt = Math.min(0.05, elapsed / 1000);
       this.lastFrame = now - (elapsed % frameMs);
-      this.tick(dt);
+      this.tick(dt * this.qa.timeScale);
       this.render();
     };
     this.raf = requestAnimationFrame(loop);
   }
 
+  getQaMode(): QaMode {
+    return this.qa;
+  }
+
   constructor(el: HTMLElement) {
+    this.qa = parseQaMode();
     const w = el.clientWidth || 640;
     const h = el.clientHeight || 480;
     this.renderer = new THREE.WebGLRenderer({
@@ -109,6 +125,11 @@ export class RaceRuntime {
     this.renderer.shadowMap.type = THREE.BasicShadowMap;
     configureRenderer(this.renderer);
     el.appendChild(this.renderer.domElement);
+    if (this.qa.enabled) {
+      this.qaOverlay = document.createElement("div");
+      this.qaOverlay.className = "cl-qa-overlay";
+      el.appendChild(this.qaOverlay);
+    }
 
     this.scene = new THREE.Scene();
     configureNightFog(this.scene);
@@ -170,6 +191,7 @@ export class RaceRuntime {
     this.scene.add(this.player.group);
     syncMesh(this.player, gy0);
     setCastShadow(this.player.group, true);
+    if (this.qa.aiOnly) this.player.group.visible = false;
 
     this.rivals = AI_RIVALS.map((spec) =>
       spawnVehicle(
@@ -292,8 +314,13 @@ export class RaceRuntime {
       v.finished = false;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
+      v.aiDriveS = proj.s;
+      v.aiLateral = v.laneOffset ?? 0;
+      v.aiLastS = proj.s;
+      v.aiStuckSec = 0;
       v.curveT = proj.s / this.track.totalLength;
     }
+    this.qaPrevS.clear();
   }
 
   private applyProgressUpdate(
@@ -322,9 +349,9 @@ export class RaceRuntime {
     const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
     const slots: [number, number][] = [
       [0, -2],
-      [-1.3, -5.5],
-      [1.3, -5.5],
-      [0, -8.5],
+      [-1.6, -10],
+      [1.6, -7],
+      [0, -14],
     ];
     const all = [this.player, ...this.rivals];
     const gy = start.y;
@@ -345,6 +372,10 @@ export class RaceRuntime {
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiBehavior = "racing";
+      v.aiDriveS = proj.s;
+      v.aiLateral = v.laneOffset ?? 0;
+      v.aiLastS = proj.s;
+      v.aiStuckSec = 0;
       v.trackProgress = proj.s / this.track.totalLength;
       v.curveT = v.trackProgress;
     });
@@ -356,6 +387,10 @@ export class RaceRuntime {
   private onKeyDown = (e: KeyboardEvent) => {
     if (e.code === "Backquote") {
       this.raceDebug.toggle();
+      return;
+    }
+    if (e.code === "KeyR" && (this.phase === "racing" || this.phase === "countdown")) {
+      this.startRace();
       return;
     }
     this.keys.add(e.code);
@@ -406,7 +441,9 @@ export class RaceRuntime {
     );
     const offPlayer = Math.abs(playerNear.lateral) > this.trackHalf || playerNear.dist > this.trackHalf + 2;
 
-    if (this.phase === "racing" && !this.player.finished) {
+    const freezePlayer = this.qa.freezePlayer && this.phase === "racing";
+
+    if (this.phase === "racing" && !this.player.finished && !freezePlayer) {
       const usePhysics = this.physics.isReady();
       stepArcadeVehicle(
         this.player,
@@ -475,21 +512,34 @@ export class RaceRuntime {
         targetZ: ai.z,
         targetSpeed: 0,
       };
-      stepAiOnTrack(ai, this.track, dt, true, allRivals, dbg);
+      stepAiOnTrack(ai, this.track, dt, true, allRivals, freezePlayer ? null : this.player, dbg);
       this.aiDebug.push(dbg);
       this.alignVehicle(ai, dt);
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples, this.track.tangents);
-      const aiProg = updateRaceProgress(
+      const aiProg = updateRaceProgressArcLength(
         ai.raceProgress,
         this.track,
         this.checkpoints,
-        ai.x,
-        ai.z,
-        ai.heading,
+        ai.aiDriveS,
         ai.speed,
         dt
       );
       this.applyProgressUpdate(ai, aiProg.lapCompleted, false);
+
+      const prev = this.qaPrevS.get(ai) ?? ai.aiLastS;
+      const ds = ai.aiDriveS - prev;
+      if (ds < 0.25 * dt) ai.aiStuckSec += dt;
+      else ai.aiStuckSec = Math.max(0, ai.aiStuckSec - dt * 2);
+      this.qaPrevS.set(ai, ai.aiDriveS);
+      if (this.qa.enabled && ai.aiStuckSec > 3) {
+        console.warn(`[circuit-lap qa] ${i} stuck ${ai.aiStuckSec.toFixed(1)}s at s=${ai.aiDriveS.toFixed(0)}`);
+      }
+      if (ai.speed < -0.1 && this.qa.logFinishes) {
+        console.warn(`[circuit-lap qa] AI ${i} backward speed ${ai.speed.toFixed(2)}`);
+      }
+      if (aiProg.lapCompleted && this.qa.logFinishes) {
+        console.log(`[circuit-lap qa] AI ${i} finished lap ${ai.raceProgress.completedLaps}`);
+      }
       if (Math.abs(ai.speed) > 12) {
         const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
         this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
@@ -503,9 +553,16 @@ export class RaceRuntime {
       );
     }
 
-    if (this.phase === "racing" && this.player.finished && this.rivals.every((r) => r.finished || r.lap < TOTAL_LAPS)) {
-      const stillRacing = this.rivals.some((r) => !r.finished);
-      if (!stillRacing) this.phase = "finished";
+    if (this.phase === "racing") {
+      if (this.qa.aiOnly && this.rivals.every((r) => r.finished)) {
+        this.phase = "finished";
+      } else if (
+        this.player.finished &&
+        this.rivals.every((r) => r.finished || r.lap < TOTAL_LAPS)
+      ) {
+        const stillRacing = this.rivals.some((r) => !r.finished);
+        if (!stillRacing) this.phase = "finished";
+      }
     }
 
     this.updateCamera(dt);
@@ -568,7 +625,7 @@ export class RaceRuntime {
 
   private racePosition(): number {
     const all = [this.player, ...this.rivals];
-    const score = (v: VehicleBody) => raceProgressScore(v.raceProgress, this.track);
+    const score = (v: VehicleBody) => standingScore(v, this.track);
     const sorted = [...all].sort((a, b) => score(b) - score(a));
     return sorted.indexOf(this.player) + 1;
   }
@@ -595,5 +652,12 @@ export class RaceRuntime {
           : buildMinimapData(this.minimapOutline, this.player, this.rivals),
     };
     this.hudListener(snap);
+    if (this.qaOverlay) {
+      const cars = [
+        { id: "P", v: this.player },
+        ...this.rivals.map((r, i) => ({ id: `AI${i + 1}`, v: r })),
+      ];
+      this.qaOverlay.textContent = formatQaTelemetry(cars, this.qa.timeScale, this.phase).join("\n");
+    }
   }
 }

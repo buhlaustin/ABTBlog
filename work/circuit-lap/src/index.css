@@ -175,6 +175,28 @@ body,
   @apply bg-rose-700/70;
 }
 
+.cl-qa-overlay {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 40;
+  max-width: min(22rem, 90vw);
+  padding: 0.35rem 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  color: #b8f7c8;
+  background: rgb(0 0 0 / 0.72);
+  border: 1px solid rgb(120 255 160 / 0.35);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.cl-race-chrome {
+  @apply absolute right-3 top-3 z-30 flex gap-2;
+}
+
 .cl-footer {
   @apply mt-3 text-center text-xs text-white/45;
 }

@@ -40,6 +40,11 @@ export interface VehicleBody {
   aiStrandedSec: number;
   aiProgressStall: number;
   aiBehavior: AiBehavior;
+  /** AI-only arc-length progress along centerline (forward). */
+  aiDriveS: number;
+  aiLateral: number;
+  aiLastS: number;
+  aiStuckSec: number;
 }
 
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
@@ -73,6 +78,10 @@ export function spawnVehicle(
     aiStrandedSec: 0,
     aiProgressStall: 0,
     aiBehavior: "racing",
+    aiDriveS: 0,
+    aiLateral: laneOffset,
+    aiLastS: 0,
+    aiStuckSec: 0,
   };
   syncMesh(v, 0);
   return v;
@@ -109,15 +118,15 @@ export function stepArcadeVehicle(
   const turn = steer * TURN_BASE * (0.35 + 0.65 * speedRatio);
   v.heading -= turn * dt;
   v.speed += throttle * cfg.accel * dt;
-  v.speed -= brake * cfg.accel * 1.4 * (cfg.brakeMul ?? 1) * dt;
-  let friction = offTrack ? OFF_TRACK_FRICTION : TRACK_FRICTION;
-  if (brake > 0.1) friction = BRAKE_FRICTION;
-  v.speed *= friction ** (dt * 60);
-  if (speedRatio >= 0 && throttle >= 0) {
-    v.speed = Math.max(0, Math.min(cfg.maxSpeed, v.speed));
+  if (brake > 0.12 && throttle < 0.05 && v.speed <= 0.5) {
+    v.speed -= brake * cfg.accel * 0.45 * (cfg.brakeMul ?? 1) * dt;
   } else {
-    v.speed = Math.max(-cfg.maxSpeed * 0.2, Math.min(cfg.maxSpeed, v.speed));
+    v.speed -= brake * cfg.accel * 1.4 * (cfg.brakeMul ?? 1) * dt;
   }
+  let friction = offTrack ? OFF_TRACK_FRICTION : TRACK_FRICTION;
+  if (brake > 0.1 && v.speed > 0.5) friction = BRAKE_FRICTION;
+  v.speed *= friction ** (dt * 60);
+  v.speed = Math.max(-cfg.maxSpeed * 0.35, Math.min(cfg.maxSpeed, v.speed));
 
   v.offTrack = offTrack;
   if (integrateTranslation) {

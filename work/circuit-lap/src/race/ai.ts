@@ -8,8 +8,9 @@ export function stepAiOnTrack(
   dt: number,
   phaseActive: boolean,
   rivals: VehicleBody[] = [],
+  player: VehicleBody | null = null,
   debug?: AiDebugInfo
 ): void {
   if (!phaseActive) return;
-  stepAiSplineDriver(v, track, dt, rivals, debug);
+  stepAiSplineDriver(v, track, dt, rivals, player, debug);
 }

@@ -25,7 +25,7 @@ export const AI_RIVALS: AiRivalSpec[] = [
     color: 0xf4a261,
     blueprint: "wide_super",
     laneOffset: -1.1,
-    gridTangent: -5.5,
+    gridTangent: -10,
     gridLateral: -1.3,
     profile: {
       maxSpeed: 40,
@@ -42,7 +42,7 @@ export const AI_RIVALS: AiRivalSpec[] = [
     color: 0x9b5de5,
     blueprint: "aero_gt",
     laneOffset: 1.1,
-    gridTangent: -5.5,
+    gridTangent: -10,
     gridLateral: 1.3,
     profile: {
       maxSpeed: 36,
@@ -59,7 +59,7 @@ export const AI_RIVALS: AiRivalSpec[] = [
     color: 0x2ec4b6,
     blueprint: "wide_super",
     laneOffset: 0.4,
-    gridTangent: -8.5,
+    gridTangent: -14,
     gridLateral: 0,
     profile: {
       maxSpeed: 38,

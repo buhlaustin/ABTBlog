@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { parseQaMode } from "@/lib/qaMode";
 import { Hud } from "@/components/Hud";
 import { Menu } from "@/components/Menu";
 import { RaceView } from "@/components/RaceView";
@@ -12,9 +13,17 @@ export function App() {
   const hud = useRaceStore((s) => s.hud);
   const refreshBest = useRaceStore((s) => s.refreshBest);
 
+  const qa = parseQaMode();
+
   const handleRuntime = useCallback((rt: RaceRuntime | null) => {
     setRuntime(rt);
   }, []);
+
+  useEffect(() => {
+    if (runtime && qa.aiOnly && runtime.getQaMode().aiOnly && hud.phase === "menu") {
+      runtime.startRace();
+    }
+  }, [runtime, qa.aiOnly, hud.phase]);
 
   const start = () => {
     runtime?.startRace();
@@ -58,6 +67,13 @@ export function App() {
         <RaceView onRuntime={handleRuntime} />
         <Hud />
         <Menu onStart={start} />
+        {(hud.phase === "racing" || hud.phase === "countdown") && (
+          <div className="cl-race-chrome">
+            <button type="button" className="cl-btn" onClick={() => runtime?.startRace()} title="Restart (R)">
+              Restart
+            </button>
+          </div>
+        )}
         {finishActions}
         <TouchControls runtime={runtime} />
       </div>
