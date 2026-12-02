@@ -210,7 +210,8 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
 export function nearestTrackParam(
   x: number,
   z: number,
-  samples: THREE.Vector3[]
+  samples: THREE.Vector3[],
+  tangents?: THREE.Vector3[]
 ): { index: number; t: number; dist: number; lateral: number } {
   let bestI = 0;
   let bestD = Infinity;
@@ -227,12 +228,21 @@ export function nearestTrackParam(
   const p = samples[bestI]!;
   const t = bestI / samples.length;
   const dist = Math.sqrt(bestD);
-  const next = samples[(bestI + 1) % samples.length]!;
-  const tanX = next.x - p.x;
-  const tanZ = next.z - p.z;
-  const len = Math.hypot(tanX, tanZ) || 1;
-  const nx = -tanZ / len;
-  const nz = tanX / len;
+  let nx: number;
+  let nz: number;
+  const tan = tangents?.[bestI];
+  if (tan && (tan.x !== 0 || tan.z !== 0)) {
+    const len = Math.hypot(tan.x, tan.z) || 1;
+    nx = -tan.z / len;
+    nz = tan.x / len;
+  } else {
+    const next = samples[(bestI + 1) % samples.length]!;
+    const tanX = next.x - p.x;
+    const tanZ = next.z - p.z;
+    const len = Math.hypot(tanX, tanZ) || 1;
+    nx = -tanZ / len;
+    nz = tanX / len;
+  }
   const lateral = (x - p.x) * nx + (z - p.z) * nz;
   return { index: bestI, t, dist, lateral };
 }
