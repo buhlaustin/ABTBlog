@@ -59,6 +59,8 @@ function mockRival(spec: (typeof AI_RIVALS)[0], track: TrackData, index: number)
     aiLateral: spec.laneOffset,
     aiLastS: proj.s,
     aiStuckSec: 0,
+    gridSlotIndex: index + 1,
+    aiLaunchTimer: 0,
   };
 }
 

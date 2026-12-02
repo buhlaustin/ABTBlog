@@ -10,7 +10,9 @@ import {
   updateRaceProgress,
   updateRaceProgressArcLength,
 } from "./checkpoints";
+import { resolveCarContacts } from "./carContact";
 import { resolveTrackBarrier } from "./barrierResolve";
+import { GRID_SLOTS, placeOnGrid } from "./gridLayout";
 import { RaceDebugOverlay } from "./raceDebug";
 import { projectOnSpline } from "./raceSpline";
 import { EngineAudio } from "./audio";
@@ -163,6 +165,7 @@ export class RaceRuntime {
 
     const startPos = this.track.curve.getPointAt(0);
     const startTan = this.track.curve.getTangentAt(0).normalize();
+    const playerGrid = placeOnGrid(this.track, GRID_SLOTS[0]!);
     this.startLights = new StartLightGantry(startPos, startTan, TRACK_WIDTH);
     this.track.group.add(this.startLights.group);
 
@@ -171,8 +174,6 @@ export class RaceRuntime {
     this.tireSmoke = new TireSmoke();
     this.scene.add(this.tireSmoke.object);
 
-    const yaw = Math.atan2(startTan.x, startTan.z);
-    const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
     const gy0 = startPos.y;
     this.player = spawnVehicle(
       {
@@ -183,25 +184,30 @@ export class RaceRuntime {
         blueprint: "gt_coupe",
         useHeroGlb: false,
       },
-      startPos.x + startTan.x * -2,
-      startPos.z + startTan.z * -2,
-      yaw,
-      0
+      playerGrid.x,
+      playerGrid.z,
+      playerGrid.heading,
+      playerGrid.lateral
     );
+    this.player.gridSlotIndex = 0;
     this.scene.add(this.player.group);
     syncMesh(this.player, gy0);
     setCastShadow(this.player.group, true);
     if (this.qa.aiOnly) this.player.group.visible = false;
 
-    this.rivals = AI_RIVALS.map((spec) =>
-      spawnVehicle(
+    this.rivals = AI_RIVALS.map((spec, i) => {
+      const slot = GRID_SLOTS[i + 1] ?? GRID_SLOTS[1]!;
+      const g = placeOnGrid(this.track, slot);
+      const v = spawnVehicle(
         vehicleConfigFromAiSpec(spec),
-        startPos.x + right.x * spec.gridLateral + startTan.x * spec.gridTangent,
-        startPos.z + right.z * spec.gridLateral + startTan.z * spec.gridTangent,
-        yaw,
+        g.x,
+        g.z,
+        g.heading,
         spec.laneOffset
-      )
-    );
+      );
+      v.gridSlotIndex = i + 1;
+      return v;
+    });
     for (const r of this.rivals) {
       this.scene.add(r.group);
       syncMesh(r, gy0);
@@ -343,40 +349,32 @@ export class RaceRuntime {
   }
 
   private resetPositions() {
-    const start = this.track.curve.getPointAt(0);
-    const startTan = this.track.curve.getTangentAt(0).normalize();
-    const yaw = Math.atan2(startTan.x, startTan.z);
-    const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
-    const slots: [number, number][] = [
-      [0, -2],
-      [-1.6, -10],
-      [1.6, -7],
-      [0, -14],
-    ];
+    const gy = this.track.curve.getPointAt(0).y;
     const all = [this.player, ...this.rivals];
-    const gy = start.y;
     all.forEach((v, i) => {
-      const [lat, back] = slots[i] ?? [0, -2];
-      v.x = start.x + right.x * lat + startTan.x * back;
-      v.z = start.z + right.z * lat + startTan.z * back;
-      v.heading = yaw;
+      const slot = GRID_SLOTS[i] ?? GRID_SLOTS[0]!;
+      const g = placeOnGrid(this.track, slot);
+      v.x = g.x;
+      v.z = g.z;
+      v.heading = g.heading;
       v.speed = 0;
       v.steer = 0;
       v.trackProgress = 0;
       v.aiStrandedSec = 0;
+      v.aiLaunchTimer = 0;
       syncMesh(v, gy);
-      const proj = projectOnSpline(this.track, v.x, v.z);
-      v.raceProgress = resetRaceProgress(proj.s);
+      v.raceProgress = resetRaceProgress(g.splineS);
+      v.raceProgress.lastSplineS = g.splineS;
       v.lap = 0;
       v.finished = false;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiBehavior = "racing";
-      v.aiDriveS = proj.s;
-      v.aiLateral = v.laneOffset ?? 0;
-      v.aiLastS = proj.s;
+      v.aiDriveS = g.splineS;
+      v.aiLateral = slot.lateral;
+      v.aiLastS = g.splineS;
       v.aiStuckSec = 0;
-      v.trackProgress = proj.s / this.track.totalLength;
+      v.trackProgress = g.splineS / this.track.totalLength;
       v.curveT = v.trackProgress;
     });
     if (this.physics.isReady()) {
@@ -501,7 +499,8 @@ export class RaceRuntime {
     this.tireSmoke.update(dt);
 
     this.aiDebug.length = 0;
-  const allRivals = this.rivals;
+    const allRivals = this.rivals;
+
     for (let i = 0; i < allRivals.length; i++) {
       const ai = allRivals[i]!;
       if (this.phase !== "racing" || ai.finished) continue;
@@ -545,6 +544,8 @@ export class RaceRuntime {
         this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
       }
     }
+
+    resolveCarContacts(allRivals, this.track, freezePlayer ? null : this.player);
 
     if (this.raceDebug.isEnabled()) {
       this.raceDebug.updateDynamics(
@@ -653,10 +654,12 @@ export class RaceRuntime {
     };
     this.hudListener(snap);
     if (this.qaOverlay) {
-      const cars = [
-        { id: "P", v: this.player },
-        ...this.rivals.map((r, i) => ({ id: `AI${i + 1}`, v: r })),
-      ];
+      const cars = this.qa.aiOnly
+        ? this.rivals.map((r, i) => ({ id: `AI${i + 1}`, v: r }))
+        : [
+            { id: "P", v: this.player },
+            ...this.rivals.map((r, i) => ({ id: `AI${i + 1}`, v: r })),
+          ];
       this.qaOverlay.textContent = formatQaTelemetry(cars, this.qa.timeScale, this.phase).join("\n");
     }
   }

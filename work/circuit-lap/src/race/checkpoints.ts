@@ -1,4 +1,5 @@
 import type { TrackData } from "./track";
+import { getFinishLineS } from "./gridLayout";
 import { forwardDeltaS, projectOnSpline, wrapSplineS } from "./raceSpline";
 import { TOTAL_LAPS } from "./types";
 
@@ -7,12 +8,36 @@ export const CHECKPOINT_COUNT = 16;
 export type CheckpointPlane = { index: number; s: number; t: number };
 
 export function buildCheckpoints(track: TrackData): CheckpointPlane[] {
+  const finishS = getFinishLineS(track);
+  const L = track.totalLength;
   const out: CheckpointPlane[] = [];
   for (let i = 0; i < CHECKPOINT_COUNT; i++) {
-    const s = (track.totalLength * i) / CHECKPOINT_COUNT;
-    out.push({ index: i, s, t: s / track.totalLength });
+    const s = wrapSplineS(finishS + (L * i) / CHECKPOINT_COUNT, L);
+    out.push({ index: i, s, t: s / L });
   }
   return out;
+}
+
+function applyCheckpointHit(prog: RaceProgressState): { lapCompleted: boolean } {
+  let lapCompleted = false;
+  const idx = prog.nextCheckpoint;
+
+  if (idx === 1) prog.lapTimingArmed = true;
+
+  if (idx === CHECKPOINT_COUNT - 1) {
+    prog.nextCheckpoint = 0;
+  } else if (idx === 0) {
+    if (prog.lapTimingArmed) {
+      prog.completedLaps += 1;
+      lapCompleted = true;
+      if (prog.completedLaps >= TOTAL_LAPS) prog.finished = true;
+    }
+    prog.nextCheckpoint = 1;
+  } else {
+    prog.nextCheckpoint = idx + 1;
+  }
+
+  return { lapCompleted };
 }
 
 export type RaceProgressState = {
@@ -93,18 +118,7 @@ export function updateRaceProgress(
     const cp = checkpoints[prog.nextCheckpoint];
     if (cp && crossedSplineInterval(beforeS, prog.splineS, cp.s, track.totalLength)) {
       checkpointHit = cp.index;
-      if (cp.index === 1) prog.lapTimingArmed = true;
-
-      if (cp.index === CHECKPOINT_COUNT - 1) {
-        if (prog.lapTimingArmed) {
-          prog.completedLaps += 1;
-          lapCompleted = true;
-          if (prog.completedLaps >= TOTAL_LAPS) prog.finished = true;
-        }
-        prog.nextCheckpoint = 1;
-      } else {
-        prog.nextCheckpoint = cp.index + 1;
-      }
+      lapCompleted = applyCheckpointHit(prog).lapCompleted;
     }
   }
 
@@ -136,18 +150,7 @@ export function updateRaceProgressArcLength(
     const cp = checkpoints[prog.nextCheckpoint];
     if (cp && crossedSplineInterval(beforeS, prog.splineS, cp.s, L)) {
       checkpointHit = cp.index;
-      if (cp.index === 1) prog.lapTimingArmed = true;
-
-      if (cp.index === CHECKPOINT_COUNT - 1) {
-        if (prog.lapTimingArmed) {
-          prog.completedLaps += 1;
-          lapCompleted = true;
-          if (prog.completedLaps >= TOTAL_LAPS) prog.finished = true;
-        }
-        prog.nextCheckpoint = 1;
-      } else {
-        prog.nextCheckpoint = cp.index + 1;
-      }
+      lapCompleted = applyCheckpointHit(prog).lapCompleted;
     }
   }
 
