@@ -18,6 +18,7 @@ import {
 import { configureRenderer, setupImageBasedLighting } from "./visuals";
 import { spawnVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { SPEED_UNIT_TO_MPH } from "@/lib/arcadeDash";
+import { AI_RIVALS, vehicleConfigFromAiSpec } from "./aiProfiles";
 import { resetLapState, updateVehicleLap } from "./lapTiming";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
@@ -159,47 +160,15 @@ export class RaceRuntime {
     syncMesh(this.player, gy0);
     setCastShadow(this.player.group, true);
 
-    this.rivals = [
+    this.rivals = AI_RIVALS.map((spec) =>
       spawnVehicle(
-        {
-          color: 0xf4a261,
-          ai: true,
-          maxSpeed: 38,
-          accel: 24,
-          blueprint: "wide_super",
-        },
-        startPos.x + right.x * -1.3 + startTan.x * -5.5,
-        startPos.z + right.z * -1.3 + startTan.z * -5.5,
+        vehicleConfigFromAiSpec(spec),
+        startPos.x + right.x * spec.gridLateral + startTan.x * spec.gridTangent,
+        startPos.z + right.z * spec.gridLateral + startTan.z * spec.gridTangent,
         yaw,
-        -1.1
-      ),
-      spawnVehicle(
-        {
-          color: 0x9b5de5,
-          ai: true,
-          maxSpeed: 36,
-          accel: 23,
-          blueprint: "aero_gt",
-        },
-        startPos.x + right.x * 1.3 + startTan.x * -5.5,
-        startPos.z + right.z * 1.3 + startTan.z * -5.5,
-        yaw,
-        1.1
-      ),
-      spawnVehicle(
-        {
-          color: 0x2ec4b6,
-          ai: true,
-          maxSpeed: 37,
-          accel: 24,
-          blueprint: "wide_super",
-        },
-        startPos.x + startTan.x * -8.5,
-        startPos.z + startTan.z * -8.5,
-        yaw,
-        0.4
-      ),
-    ];
+        spec.laneOffset
+      )
+    );
     for (const r of this.rivals) {
       this.scene.add(r.group);
       syncMesh(r, gy0);
@@ -331,6 +300,7 @@ export class RaceRuntime {
       v.speed = 0;
       v.steer = 0;
       v.trackProgress = 0;
+      v.aiStrandedSec = 0;
       syncMesh(v, gy);
       const near = nearestTrackParam(v.x, v.z, this.track.samples, this.track.tangents);
       resetLapState(v, near.t);

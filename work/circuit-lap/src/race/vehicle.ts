@@ -7,6 +7,14 @@ export interface VehicleConfig {
   ai?: boolean;
   maxSpeed: number;
   accel: number;
+  /** AI: brake force multiplier (higher = earlier braking). */
+  brakeMul?: number;
+  /** AI: lateral grip budget for corner speed (m/s² scale). */
+  cornerGrip?: number;
+  /** AI: steering response toward the racing line. */
+  steerGain?: number;
+  /** AI: 0–1 throttle tendency on straights. */
+  aggression?: number;
   blueprint?: CarBlueprint;
   useHeroGlb?: boolean;
 }
@@ -33,6 +41,8 @@ export interface VehicleBody {
   /** Forward meters since last valid SF event (this lap attempt). */
   lapMeters: number;
   offTrack: boolean;
+  /** Seconds continuously outside the soft racing corridor (AI recovery). */
+  aiStrandedSec: number;
 }
 
 export function createVehicleMesh(config: VehicleConfig): THREE.Group {
@@ -66,6 +76,7 @@ export function spawnVehicle(
     lapSfLocked: false,
     lapMeters: 0,
     offTrack: false,
+    aiStrandedSec: 0,
   };
   syncMesh(v, 0);
   return v;
@@ -102,7 +113,7 @@ export function stepArcadeVehicle(
   const turn = steer * TURN_BASE * (0.35 + 0.65 * speedRatio);
   v.heading -= turn * dt;
   v.speed += throttle * cfg.accel * dt;
-  v.speed -= brake * cfg.accel * 1.4 * dt;
+  v.speed -= brake * cfg.accel * 1.4 * (cfg.brakeMul ?? 1) * dt;
   let friction = offTrack ? OFF_TRACK_FRICTION : TRACK_FRICTION;
   if (brake > 0.1) friction = BRAKE_FRICTION;
   v.speed *= friction ** (dt * 60);
