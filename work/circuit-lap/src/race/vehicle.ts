@@ -101,13 +101,14 @@ export function stepArcadeVehicle(
   throttle: number,
   brake: number,
   steer: number,
-  offTrack: boolean
+  offTrack: boolean,
+  integrateTranslation = true
 ) {
   if (v.finished) return;
   const cfg = v.config;
   const speedRatio = Math.min(1, Math.abs(v.speed) / cfg.maxSpeed);
   const turn = steer * TURN_BASE * (0.35 + 0.65 * speedRatio);
-  v.heading += turn * dt;
+  v.heading -= turn * dt;
   v.speed += throttle * cfg.accel * dt;
   v.speed -= brake * cfg.accel * 1.4 * dt;
   let friction = offTrack ? OFF_TRACK_FRICTION : TRACK_FRICTION;
@@ -115,11 +116,13 @@ export function stepArcadeVehicle(
   v.speed *= friction ** (dt * 60);
   v.speed = Math.max(-cfg.maxSpeed * 0.35, Math.min(cfg.maxSpeed, v.speed));
 
-  const forwardX = Math.sin(v.heading);
-  const forwardZ = Math.cos(v.heading);
-  v.x += forwardX * v.speed * dt;
-  v.z += forwardZ * v.speed * dt;
   v.offTrack = offTrack;
+  if (integrateTranslation) {
+    const forwardX = Math.sin(v.heading);
+    const forwardZ = Math.cos(v.heading);
+    v.x += forwardX * v.speed * dt;
+    v.z += forwardZ * v.speed * dt;
+  }
   syncMesh(v);
 }
 

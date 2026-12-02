@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
+import { RacePhysics } from "./physics";
 import { createTrack, nearestTrackParam, type TrackData } from "./track";
-import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, type VehicleBody } from "./vehicle";
+import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -29,6 +31,14 @@ export class RaceRuntime {
   private input: InputState = { throttle: 0, brake: 0, steer: 0 };
   private keys = new Set<string>();
   private resizeObs: ResizeObserver;
+  private physics = new RacePhysics();
+  private minimapOutline: MinimapPoint[] = [];
+
+  static async create(el: HTMLElement): Promise<RaceRuntime> {
+    const rt = new RaceRuntime(el);
+    await rt.initPhysics();
+    return rt;
+  }
 
   constructor(el: HTMLElement) {
     const w = el.clientWidth || 640;
@@ -109,7 +119,17 @@ export class RaceRuntime {
       this.render();
     };
     this.raf = requestAnimationFrame(loop);
+    this.minimapOutline = subsampleOutline(
+      this.track.samples.map((p) => ({ x: p.x, z: p.z })),
+      6
+    );
     this.emitHud();
+  }
+
+  private async initPhysics(): Promise<void> {
+    await this.physics.init();
+    this.physics.buildBarrierWalls(this.track.samples, this.track.tangents);
+    this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
   }
 
   setHudListener(fn: HudListener | null) {
@@ -168,6 +188,7 @@ export class RaceRuntime {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     this.resizeObs.disconnect();
+    this.physics.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -191,7 +212,11 @@ export class RaceRuntime {
       v.heading = yaw;
       v.speed = 0;
       v.steer = 0;
+      syncMesh(v);
     });
+    if (this.physics.isReady()) {
+      this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
+    }
   }
 
   private scatterTrees() {
@@ -266,7 +291,22 @@ export class RaceRuntime {
     this.updateLap(this.player, playerNear.t);
 
     if (this.phase === "racing" && !this.player.finished) {
-      stepArcadeVehicle(this.player, dt, inp.throttle, inp.brake, inp.steer, offPlayer);
+      const usePhysics = this.physics.isReady();
+      stepArcadeVehicle(
+        this.player,
+        dt,
+        inp.throttle,
+        inp.brake,
+        inp.steer,
+        offPlayer,
+        !usePhysics
+      );
+      if (usePhysics) {
+        this.physics.stepPlayer(this.player);
+        this.physics.simulate(dt);
+        this.physics.pullPlayer(this.player);
+        syncMesh(this.player);
+      }
     }
 
     for (const ai of this.rivals) {
@@ -363,6 +403,10 @@ export class RaceRuntime {
       position: this.phase === "menu" ? 1 : this.racePosition(),
       racerCount: 1 + this.rivals.length,
       speedKmh: Math.round(Math.abs(this.player.speed) * 6.5),
+      minimap:
+        this.phase === "menu"
+          ? null
+          : buildMinimapData(this.minimapOutline, this.player, this.rivals),
     };
     this.hudListener(snap);
   }
