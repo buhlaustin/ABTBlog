@@ -186,7 +186,7 @@ export function addTrackLights(
     const pos = p.clone().addScaledVector(right, half);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5.5, 8), poleMat);
     pole.position.set(pos.x, pos.y + 2.75, pos.z);
-    pole.castShadow = true;
+    pole.castShadow = false;
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), lampMat);
     lamp.position.set(pos.x, pos.y + 5.35, pos.z);
     group.add(pole, lamp);
@@ -374,6 +374,6 @@ export function setupImageBasedLighting(
   pmrem.compileEquirectangularShader();
   const env = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
   scene.environment = env;
-  scene.environmentIntensity = 1.45;
+  scene.environmentIntensity = 1.1;
   return { pmrem, env };
 }
