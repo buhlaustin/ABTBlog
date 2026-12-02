@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { kartShadowMaterial } from "./visuals";
 
 export interface VehicleConfig {
   color: number;
@@ -85,6 +86,12 @@ export function createVehicleMesh(config: VehicleConfig): THREE.Group {
     [-0.58, -0.78],
     [0.58, -0.78],
   ];
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.15, 28), kartShadowMaterial());
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.04;
+  shadow.renderOrder = 1;
+  g.add(shadow);
+
   for (const [wx, wz] of offsets) {
     const w = new THREE.Mesh(wheelGeom, tireMat);
     w.rotation.z = Math.PI / 2;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {
+  addGrandstands,
   addLaneMarkings,
   addTrackLights,
   makeAsphaltTexture,
@@ -175,6 +176,7 @@ export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): 
 
   addLaneMarkings(curve, group, TRACK_SAMPLES);
   addTrackLights(samples, tangents, group);
+  addGrandstands(curve, group);
 
   const startTan = curve.getTangentAt(0).normalize();
   const startPos = curve.getPointAt(0);

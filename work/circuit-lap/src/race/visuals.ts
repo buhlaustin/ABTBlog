@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CatmullRomCurve3 } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { TRACK_WIDTH } from "./types";
 
 function hash(n: number): number {
@@ -248,4 +249,124 @@ export function configureRenderer(renderer: THREE.WebGLRenderer): void {
 export function configureSceneFog(scene: THREE.Scene): void {
   scene.fog = new THREE.FogExp2(0xb8d4ef, 0.0032);
   scene.background = new THREE.Color(0xb8d4ef);
+}
+
+export function makeKartShadowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, "rgba(0,0,0,0.55)");
+  grad.addColorStop(0.55, "rgba(0,0,0,0.22)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCloudTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 256);
+  for (let i = 0; i < 6; i++) {
+    const x = 60 + hash(i) * 130;
+    const y = 60 + hash(i + 1) * 120;
+    const r = 35 + hash(i + 2) * 45;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, "rgba(255,255,255,0.92)");
+    grad.addColorStop(0.7, "rgba(255,255,255,0.25)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function addClouds(scene: THREE.Scene): void {
+  const tex = makeCloudTexture();
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    fog: false,
+  });
+  for (let i = 0; i < 10; i++) {
+    const scale = 28 + hash(i * 2) * 38;
+    const cloud = new THREE.Mesh(new THREE.PlaneGeometry(scale, scale * 0.55), mat);
+    cloud.position.set(
+      -90 + hash(i * 3) * 180,
+      72 + hash(i * 5) * 28,
+      -90 + hash(i * 7) * 180
+    );
+    cloud.rotation.y = hash(i) * Math.PI;
+    cloud.frustumCulled = false;
+    scene.add(cloud);
+  }
+}
+
+export function addGrandstands(
+  curve: CatmullRomCurve3,
+  group: THREE.Group,
+  t0 = 0.12,
+  t1 = 0.2
+): void {
+  const steps = 14;
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x6a7380, roughness: 0.65, metalness: 0.35 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xdde2ea, roughness: 0.4, metalness: 0.5 });
+  for (let s = 0; s <= steps; s++) {
+    const t = t0 + ((t1 - t0) * s) / steps;
+    const p = curve.getPointAt(t);
+    const tan = curve.getTangentAt(t).normalize();
+    const right = new THREE.Vector3(-tan.z, 0, tan.x);
+    const yaw = Math.atan2(tan.x, tan.z);
+    const base = p.clone().addScaledVector(right, TRACK_WIDTH / 2 + 14);
+    for (let tier = 0; tier < 4; tier++) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.55, 2.2), seatMat);
+      block.rotation.y = yaw;
+      block.position.copy(base).addScaledVector(right, tier * 0.35);
+      block.position.y = 0.4 + tier * 0.58;
+      block.castShadow = true;
+      block.receiveShadow = true;
+      group.add(block);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, 0.12), railMat);
+    rail.rotation.y = yaw;
+    rail.position.copy(base);
+    rail.position.y = 3.1;
+    rail.position.addScaledVector(right, 1.05);
+    group.add(rail);
+  }
+}
+
+let sharedShadowTex: THREE.CanvasTexture | null = null;
+
+export function kartShadowMaterial(): THREE.MeshBasicMaterial {
+  if (!sharedShadowTex) sharedShadowTex = makeKartShadowTexture();
+  return new THREE.MeshBasicMaterial({
+    map: sharedShadowTex,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  });
+}
+
+export function setupImageBasedLighting(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene
+): { pmrem: THREE.PMREMGenerator; env: THREE.Texture } {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
+  scene.environment = env;
+  scene.environmentIntensity = 0.85;
+  return { pmrem, env };
 }

@@ -2,7 +2,16 @@ import * as THREE from "three";
 import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
 import { RacePhysics } from "./physics";
 import { createTrack, nearestTrackParam, type TrackData } from "./track";
-import { addSkyDome, configureRenderer, configureSceneFog, scatterForest } from "./visuals";
+import { DustParticles } from "./dust";
+import { RaceComposer } from "./postfx";
+import {
+  addClouds,
+  addSkyDome,
+  configureRenderer,
+  configureSceneFog,
+  scatterForest,
+  setupImageBasedLighting,
+} from "./visuals";
 import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
@@ -34,6 +43,10 @@ export class RaceRuntime {
   private resizeObs: ResizeObserver;
   private physics = new RacePhysics();
   private minimapOutline: MinimapPoint[] = [];
+  private composer: RaceComposer;
+  private pmrem: THREE.PMREMGenerator;
+  private dust: DustParticles;
+  private baseFov = 52;
 
   static async create(el: HTMLElement): Promise<RaceRuntime> {
     const rt = new RaceRuntime(el);
@@ -55,8 +68,11 @@ export class RaceRuntime {
     this.scene = new THREE.Scene();
     configureSceneFog(this.scene);
     addSkyDome(this.scene);
+    const ibl = setupImageBasedLighting(this.renderer, this.scene);
+    this.pmrem = ibl.pmrem;
+    addClouds(this.scene);
 
-    this.camera = new THREE.PerspectiveCamera(52, w / h, 0.5, 400);
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, w / h, 0.5, 400);
     this.camera.position.set(0, 8, 14);
 
     const hemi = new THREE.HemisphereLight(0xc8e4ff, 0x3d6b45, 0.62);
@@ -78,6 +94,11 @@ export class RaceRuntime {
 
     this.track = createTrack(this.scene, this.renderer);
     scatterForest(this.scene, this.track.curve);
+
+    this.dust = new DustParticles();
+    this.scene.add(this.dust.object);
+
+    this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h);
 
     const start = this.track.curve.getPointAt(0);
     const tan = this.track.curve.getTangentAt(0).normalize();
@@ -197,6 +218,9 @@ export class RaceRuntime {
     window.removeEventListener("keyup", this.onKeyUp);
     this.resizeObs.disconnect();
     this.physics.dispose();
+    this.composer.dispose();
+    this.pmrem.dispose();
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -289,7 +313,21 @@ export class RaceRuntime {
         this.physics.pullPlayer(this.player);
         syncMesh(this.player);
       }
+      const drift = Math.abs(inp.steer) > 0.35 && Math.abs(this.player.speed) > 8;
+      if (offPlayer || drift) {
+        const rate = offPlayer ? 3 : 1;
+        this.dust.emit(
+          this.player.x,
+          0,
+          this.player.z,
+          this.player.heading,
+          Math.abs(this.player.speed),
+          rate
+        );
+      }
     }
+
+    this.dust.update(dt);
 
     for (const ai of this.rivals) {
       if (this.phase !== "racing" || ai.finished) continue;
@@ -349,7 +387,10 @@ export class RaceRuntime {
     this.camera.position.x += (tx - this.camera.position.x) * lerp;
     this.camera.position.y += (ty - this.camera.position.y) * lerp;
     this.camera.position.z += (tz - this.camera.position.z) * lerp;
-    this.camera.lookAt(follow.x, 1.2, follow.z);
+    this.camera.lookAt(follow.x, 1.35, follow.z);
+    const targetFov = this.baseFov + Math.min(11, Math.abs(follow.speed) * 0.22);
+    this.camera.fov += (targetFov - this.camera.fov) * lerp;
+    this.camera.updateProjectionMatrix();
   }
 
   private onResize(el: HTMLElement) {
@@ -358,10 +399,11 @@ export class RaceRuntime {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
   }
 
   private render() {
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 
   private racePosition(): number {
