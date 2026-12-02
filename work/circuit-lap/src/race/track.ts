@@ -1,19 +1,20 @@
 import * as THREE from "three";
-import { addUrbanFloor, makeWetAsphaltTexture } from "./nightCity";
-import { addLaneMarkings, addTrackLights, makeCheckerTexture } from "./visuals";
+import { addUrbanFloor } from "./nightCity";
+import { addLaneMarkings, addTrackLights, makeAsphaltTexture, makeCheckerTexture } from "./visuals";
 import { TRACK_SAMPLES, TRACK_WIDTH } from "./types";
 
+/** Flat loop — stable visuals and physics on web. */
 const CONTROL_POINTS = [
   new THREE.Vector3(0, 0, 42),
-  new THREE.Vector3(38, 1.4, 52),
-  new THREE.Vector3(62, 3.2, 28),
-  new THREE.Vector3(58, 2.1, -8),
-  new THREE.Vector3(42, 0.6, -38),
-  new THREE.Vector3(18, -0.8, -52),
-  new THREE.Vector3(-22, 0.2, -48),
-  new THREE.Vector3(-52, 2.4, -22),
-  new THREE.Vector3(-48, 3.0, 18),
-  new THREE.Vector3(-28, 1.6, 38),
+  new THREE.Vector3(38, 0, 52),
+  new THREE.Vector3(62, 0, 28),
+  new THREE.Vector3(58, 0, -8),
+  new THREE.Vector3(42, 0, -38),
+  new THREE.Vector3(18, 0, -52),
+  new THREE.Vector3(-22, 0, -48),
+  new THREE.Vector3(-52, 0, -22),
+  new THREE.Vector3(-48, 0, 18),
+  new THREE.Vector3(-28, 0, 38),
 ];
 
 export interface TrackData {
@@ -42,11 +43,8 @@ function sampleCurve(curve: THREE.CatmullRomCurve3, n: number) {
     const t = i / n;
     const p = curve.getPointAt(t);
     const tan = curve.getTangentAt(t).normalize();
-    const tPrev = curve.getTangentAt(Math.max(0, t - 1 / n)).normalize();
-    const tNext = curve.getTangentAt(Math.min(1, t + 1 / n)).normalize();
-    const cross = new THREE.Vector3().crossVectors(tPrev, tNext);
-    const bank = THREE.MathUtils.clamp(-cross.y * 3.8, -0.42, 0.42);
-    const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(tan, bank);
+    const bank = 0;
+    const up = new THREE.Vector3(0, 1, 0);
     samples.push(p.clone());
     tangents.push(tan);
     normals.push(up);
@@ -77,13 +75,9 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
     const t = i / segments;
     const p = curve.getPointAt(t);
     const tan = curve.getTangentAt(t).normalize();
-    const tPrev = curve.getTangentAt(Math.max(0, t - 1 / segments)).normalize();
-    const tNext = curve.getTangentAt(Math.min(1, t + 1 / segments)).normalize();
-    const cross = new THREE.Vector3().crossVectors(tPrev, tNext);
-    const bank = THREE.MathUtils.clamp(-cross.y * 3.8, -0.42, 0.42);
-    const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(tan, bank);
+    const up = new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3().crossVectors(up, tan).normalize();
-    const lift = 0.08;
+    const lift = 0.06;
     const left = p
       .clone()
       .addScaledVector(right, -half)
@@ -110,17 +104,13 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRende
   geom.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geom.setIndex(indices);
-  geom.computeVertexNormals();
 
-  const asphalt = makeWetAsphaltTexture(renderer);
-  const mat = new THREE.MeshPhysicalMaterial({
+  const asphalt = makeAsphaltTexture(renderer);
+  const mat = new THREE.MeshStandardMaterial({
     map: asphalt,
-    color: 0x9098a8,
-    roughness: 0.18,
-    metalness: 0.55,
-    clearcoat: 1,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 1.15,
+    color: 0x989ca4,
+    roughness: 0.88,
+    metalness: 0.08,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
@@ -166,7 +156,7 @@ function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[], norm
 
 export function groundHeightAt(x: number, z: number, samples: THREE.Vector3[]): number {
   const near = nearestTrackParam(x, z, samples);
-  return samples[near.index]?.y ?? 0;
+  return (samples[near.index]?.y ?? 0) + 0.06;
 }
 
 export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): TrackData {

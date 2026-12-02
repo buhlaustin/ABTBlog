@@ -65,7 +65,22 @@ export class RaceRuntime {
   static async create(el: HTMLElement): Promise<RaceRuntime> {
     const rt = new RaceRuntime(el);
     await rt.initPhysics();
+    rt.startRenderLoop();
     return rt;
+  }
+
+  private startRenderLoop(): void {
+    const frameMs = 1000 / WEB_BUDGET.targetFps;
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+      const elapsed = now - this.lastFrame;
+      if (elapsed < frameMs) return;
+      const dt = Math.min(0.05, elapsed / 1000);
+      this.lastFrame = now - (elapsed % frameMs);
+      this.tick(dt);
+      this.render();
+    };
+    this.raf = requestAnimationFrame(loop);
   }
 
   constructor(el: HTMLElement) {
@@ -108,6 +123,9 @@ export class RaceRuntime {
     this.scene.add(moon);
 
     this.track = createTrack(this.scene, this.renderer);
+
+    const ibl = setupImageBasedLighting(this.renderer, this.scene);
+    ibl.pmrem.dispose();
 
     const startPos = this.track.curve.getPointAt(0);
     const startTan = this.track.curve.getTangentAt(0).normalize();
@@ -184,7 +202,7 @@ export class RaceRuntime {
     for (const r of this.rivals) {
       this.scene.add(r.group);
       syncMesh(r, gy0);
-      setCastShadow(r.group, false);
+      setCastShadow(r.group, true);
     }
 
     window.addEventListener("keydown", this.onKeyDown);
@@ -194,17 +212,6 @@ export class RaceRuntime {
     this.resizeObs.observe(el);
 
     this.lastFrame = performance.now();
-    const frameMs = 1000 / WEB_BUDGET.targetFps;
-    const loop = (now: number) => {
-      this.raf = requestAnimationFrame(loop);
-      const elapsed = now - this.lastFrame;
-      if (elapsed < frameMs) return;
-      const dt = Math.min(0.05, elapsed / 1000);
-      this.lastFrame = now - (elapsed % frameMs);
-      this.tick(dt);
-      this.render();
-    };
-    this.raf = requestAnimationFrame(loop);
 
     this.minimapOutline = subsampleOutline(
       this.track.samples.map((p) => ({ x: p.x, z: p.z })),
@@ -220,8 +227,6 @@ export class RaceRuntime {
     this.sceneryScheduled = true;
     const load = () => {
       if (this.disposed) return;
-      const ibl = setupImageBasedLighting(this.renderer, this.scene);
-      ibl.pmrem.dispose();
       buildNeonCity(this.scene, this.track.samples, this.track.tangents);
       scatterPalms(this.scene, this.track.samples, WEB_BUDGET.palmCount);
     };

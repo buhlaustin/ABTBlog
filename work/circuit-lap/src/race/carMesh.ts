@@ -54,7 +54,7 @@ function paintMat(config: CarMeshConfig): THREE.MeshPhysicalMaterial {
     metalness: 0.82,
     clearcoat: 1,
     clearcoatRoughness: 0.06,
-    envMapIntensity: 2.4,
+    envMapIntensity: 1.15,
   });
 }
 
