@@ -84,6 +84,7 @@ export class RaceRuntime {
   private qa: QaMode = parseQaMode();
   private qaOverlay: HTMLDivElement | null = null;
   private qaPrevS = new Map<VehicleBody, number>();
+  private finishOrderCounter = 0;
 
   static async create(el: HTMLElement): Promise<RaceRuntime> {
     const rt = new RaceRuntime(el);
@@ -267,6 +268,7 @@ export class RaceRuntime {
 
   startRace() {
     this.engine.resume();
+    this.finishOrderCounter = 0;
     this.resetPositions();
     this.phase = "countdown";
     this.countdownLeft = COUNTDOWN_SEC;
@@ -318,6 +320,7 @@ export class RaceRuntime {
       v.raceProgress = resetRaceProgress(proj.s);
       v.lap = 0;
       v.finished = false;
+      v.finishOrder = undefined;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiDriveS = proj.s;
@@ -336,6 +339,9 @@ export class RaceRuntime {
   ) {
     v.lap = v.raceProgress.completedLaps;
     v.finished = v.raceProgress.finished;
+    if (v.raceProgress.finished && v.finishOrder === undefined) {
+      v.finishOrder = this.finishOrderCounter++;
+    }
     v.curveT = v.raceProgress.splineS / this.track.totalLength;
     v.trackProgress = v.curveT;
     if (!lapCompleted || !isPlayer) return;
@@ -367,6 +373,7 @@ export class RaceRuntime {
       v.raceProgress.lastSplineS = g.splineS;
       v.lap = 0;
       v.finished = false;
+      v.finishOrder = undefined;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiBehavior = "racing";
@@ -503,7 +510,7 @@ export class RaceRuntime {
 
     for (let i = 0; i < allRivals.length; i++) {
       const ai = allRivals[i]!;
-      if (this.phase !== "racing" || ai.finished) continue;
+      if (this.phase !== "racing") continue;
       const dbg: AiDebugInfo = {
         behavior: "racing",
         targetS: 0,
@@ -515,15 +522,20 @@ export class RaceRuntime {
       this.aiDebug.push(dbg);
       this.alignVehicle(ai, dt);
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples, this.track.tangents);
-      const aiProg = updateRaceProgressArcLength(
-        ai.raceProgress,
-        this.track,
-        this.checkpoints,
-        ai.aiDriveS,
-        ai.speed,
-        dt
-      );
-      this.applyProgressUpdate(ai, aiProg.lapCompleted, false);
+      if (!ai.raceProgress.finished) {
+        const aiProg = updateRaceProgressArcLength(
+          ai.raceProgress,
+          this.track,
+          this.checkpoints,
+          ai.aiDriveS,
+          ai.speed,
+          dt
+        );
+        this.applyProgressUpdate(ai, aiProg.lapCompleted, false);
+        if (aiProg.lapCompleted && this.qa.logFinishes) {
+          console.log(`[circuit-lap qa] AI ${i} finished lap ${ai.raceProgress.completedLaps}`);
+        }
+      }
 
       const prev = this.qaPrevS.get(ai) ?? ai.aiLastS;
       const ds = ai.aiDriveS - prev;
@@ -535,9 +547,6 @@ export class RaceRuntime {
       }
       if (ai.speed < -0.1 && this.qa.logFinishes) {
         console.warn(`[circuit-lap qa] AI ${i} backward speed ${ai.speed.toFixed(2)}`);
-      }
-      if (aiProg.lapCompleted && this.qa.logFinishes) {
-        console.log(`[circuit-lap qa] AI ${i} finished lap ${ai.raceProgress.completedLaps}`);
       }
       if (Math.abs(ai.speed) > 12) {
         const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
@@ -626,7 +635,7 @@ export class RaceRuntime {
 
   private racePosition(): number {
     const all = [this.player, ...this.rivals];
-    const score = (v: VehicleBody) => standingScore(v, this.track);
+    const score = (v: VehicleBody) => standingScore(v, this.track, this.checkpoints);
     const sorted = [...all].sort((a, b) => score(b) - score(a));
     return sorted.indexOf(this.player) + 1;
   }

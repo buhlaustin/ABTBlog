@@ -36,6 +36,8 @@ export interface VehicleBody {
   /** @deprecated use raceProgress.completedLaps */
   lap: number;
   finished: boolean;
+  /** Lower value = finished earlier (standings among done cars). */
+  finishOrder?: number;
   offTrack: boolean;
   aiStrandedSec: number;
   aiProgressStall: number;

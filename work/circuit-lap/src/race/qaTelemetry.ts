@@ -11,7 +11,7 @@ export function formatQaTelemetry(
   for (const { id, v } of cars) {
     const stuck = v.aiStuckSec.toFixed(1);
     lines.push(
-      `${id} lap ${v.raceProgress.completedLaps} cp ${v.raceProgress.nextCheckpoint} s ${v.aiDriveS.toFixed(0)} spd ${v.speed.toFixed(1)} stuck ${stuck}s`
+      `${id} lap ${v.raceProgress.completedLaps} next cp ${v.raceProgress.nextCheckpoint} s ${v.aiDriveS.toFixed(0)} spd ${v.speed.toFixed(1)} stuck ${stuck}s`
     );
   }
   return lines;

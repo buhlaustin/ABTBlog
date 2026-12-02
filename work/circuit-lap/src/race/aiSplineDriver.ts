@@ -25,6 +25,41 @@ function cornerSpeedLimit(maxSpeed: number, grip: number, curvature: number): nu
   return Math.min(maxSpeed, Math.sqrt(Math.max(0.5, grip) / curvature));
 }
 
+/** After the race ends, coast forward along the spline and bleed speed — stay in lane. */
+export function stepAiSplineCoast(
+  v: VehicleBody,
+  track: TrackData,
+  dt: number,
+  debug?: AiDebugInfo
+): void {
+  const L = track.totalLength;
+  const decel = v.config.accel * 1.25;
+  v.speed = Math.max(0, v.speed - decel * dt);
+
+  if (v.speed > 0.25) {
+    const s = wrapSplineS(v.aiDriveS + v.speed * dt, L);
+    v.aiDriveS = s;
+  }
+
+  const s = wrapSplineS(v.aiDriveS, L);
+  const sample = sampleAtS(track, s);
+  const tangent = sample.tangent;
+  const trackYaw = Math.atan2(tangent.x, tangent.z);
+  _right.set(-tangent.z, 0, tangent.x).normalize();
+  v.heading = trackYaw;
+  v.x = sample.point.x + _right.x * v.aiLateral;
+  v.z = sample.point.z + _right.z * v.aiLateral;
+  v.steer = 0;
+
+  if (debug) {
+    debug.behavior = "braking";
+    debug.targetS = s;
+    debug.targetX = v.x;
+    debug.targetZ = v.z;
+    debug.targetSpeed = 0;
+  }
+}
+
 export function stepAiSplineDriver(
   v: VehicleBody,
   track: TrackData,
@@ -33,7 +68,10 @@ export function stepAiSplineDriver(
   player: VehicleBody | null,
   debug?: AiDebugInfo
 ): void {
-  if (v.finished || v.raceProgress.finished) return;
+  if (v.finished || v.raceProgress.finished) {
+    stepAiSplineCoast(v, track, dt, debug);
+    return;
+  }
 
   const cfg = v.config;
   const grip = cfg.cornerGrip ?? 10.5;
