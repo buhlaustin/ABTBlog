@@ -13,12 +13,21 @@ export function RaceView({ onRuntime }: Props) {
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const rt = new RaceRuntime(el);
-    rt.setHudListener(setHud);
-    onRuntime(rt);
+    let rt: RaceRuntime | null = null;
+    let cancelled = false;
+    RaceRuntime.create(el).then((instance) => {
+      if (cancelled) {
+        instance.dispose();
+        return;
+      }
+      rt = instance;
+      instance.setHudListener(setHud);
+      onRuntime(instance);
+    });
     return () => {
-      rt.setHudListener(null);
-      rt.dispose();
+      cancelled = true;
+      rt?.setHudListener(null);
+      rt?.dispose();
       onRuntime(null);
     };
   }, [onRuntime, setHud]);

@@ -1,4 +1,12 @@
 import * as THREE from "three";
+import {
+  addGrandstands,
+  addLaneMarkings,
+  addTrackLights,
+  makeAsphaltTexture,
+  makeCheckerTexture,
+  makeGrassTexture,
+} from "./visuals";
 import { TRACK_SAMPLES, TRACK_WIDTH } from "./types";
 
 const CONTROL_POINTS = [
@@ -45,7 +53,7 @@ function sampleCurve(curve: THREE.CatmullRomCurve3, n: number) {
   return { samples, tangents, lengths, totalLength: total + samples[0]!.distanceTo(samples[n - 1]!) };
 }
 
-function buildRoadMesh(curve: THREE.CatmullRomCurve3): THREE.Mesh {
+function buildRoadMesh(curve: THREE.CatmullRomCurve3, renderer: THREE.WebGLRenderer): THREE.Mesh {
   const segments = TRACK_SAMPLES;
   const half = TRACK_WIDTH / 2;
   const positions: number[] = [];
@@ -63,7 +71,7 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3): THREE.Mesh {
     const y = 0.06;
     positions.push(left.x, y, left.z, rightP.x, y, rightP.z);
     normals.push(0, 1, 0, 0, 1, 0);
-    uvs.push(t, 0, t, 1);
+    uvs.push(t * 48, 0, t * 48, 1);
   }
 
   for (let i = 0; i < segments; i++) {
@@ -81,10 +89,12 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3): THREE.Mesh {
   geom.setIndex(indices);
   geom.computeVertexNormals();
 
+  const asphalt = makeAsphaltTexture(renderer);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x5c6470,
-    roughness: 0.75,
-    metalness: 0.08,
+    map: asphalt,
+    color: 0xbbbbbb,
+    roughness: 0.82,
+    metalness: 0.18,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geom, mat);
@@ -94,8 +104,12 @@ function buildRoadMesh(curve: THREE.CatmullRomCurve3): THREE.Mesh {
 
 function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[]): THREE.InstancedMesh {
   const count = samples.length;
-  const geom = new THREE.BoxGeometry(0.6, 1.1, 1.2);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.6 });
+  const geom = new THREE.BoxGeometry(0.65, 0.9, 1.35);
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.42,
+    metalness: 0.08,
+    vertexColors: true,
+  });
   const mesh = new THREE.InstancedMesh(geom, mat, count * 2);
   const m = new THREE.Matrix4();
   const half = TRACK_WIDTH / 2 + 0.85;
@@ -104,29 +118,41 @@ function buildBarriers(samples: THREE.Vector3[], tangents: THREE.Vector3[]): THR
     const p = samples[i]!;
     const tan = tangents[i]!;
     const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    const yaw = Math.atan2(tan.x, tan.z);
     for (const sign of [-1, 1] as const) {
       const pos = p.clone().addScaledVector(right, sign * half);
-      const yaw = Math.atan2(tan.x, tan.z);
       m.makeRotationY(yaw);
-      m.setPosition(pos.x, 0.55, pos.z);
-      mesh.setMatrixAt(idx++, m);
+      m.setPosition(pos.x, 0.48, pos.z);
+      mesh.setMatrixAt(idx, m);
+      const stripe = Math.floor(i / 3) % 2 === 0;
+      mesh.setColorAt(idx, new THREE.Color(stripe ? 0xe83f4a : 0xf4f4f0));
+      idx++;
     }
   }
   mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
-export function createTrack(scene: THREE.Scene): TrackData {
+export function createTrack(scene: THREE.Scene, renderer: THREE.WebGLRenderer): TrackData {
   const curve = new THREE.CatmullRomCurve3(CONTROL_POINTS, true, "centripetal", 0.5);
   const { samples, tangents, lengths, totalLength } = sampleCurve(curve, TRACK_SAMPLES);
   const group = new THREE.Group();
-  const mesh = buildRoadMesh(curve);
+  const mesh = buildRoadMesh(curve, renderer);
   mesh.receiveShadow = true;
   group.add(mesh);
 
+  const grassTex = makeGrassTexture(renderer);
   const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(220, 220),
-    new THREE.MeshStandardMaterial({ color: 0x4a7c59, roughness: 1 })
+    new THREE.PlaneGeometry(240, 240),
+    new THREE.MeshStandardMaterial({
+      map: grassTex,
+      color: 0xa8c8a8,
+      roughness: 1,
+      metalness: 0,
+    })
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.05;
@@ -134,23 +160,38 @@ export function createTrack(scene: THREE.Scene): TrackData {
   grass.receiveShadow = true;
   group.add(grass);
 
+  const infield = new THREE.Mesh(
+    new THREE.CircleGeometry(38, 48),
+    new THREE.MeshStandardMaterial({ color: 0x3d7a52, roughness: 0.95 })
+  );
+  infield.rotation.x = -Math.PI / 2;
+  infield.position.y = -0.04;
+  const center = curve.getPointAt(0.35);
+  infield.position.x = center.x * 0.35;
+  infield.position.z = center.z * 0.35;
+  group.add(infield);
+
   const barriers = buildBarriers(samples, tangents);
   group.add(barriers);
 
+  addLaneMarkings(curve, group, TRACK_SAMPLES);
+  addTrackLights(samples, tangents, group);
+  addGrandstands(curve, group);
+
   const startTan = curve.getTangentAt(0).normalize();
-  const startRight = new THREE.Vector3(-startTan.z, 0, startTan.x);
   const startPos = curve.getPointAt(0);
-  const lineGeom = new THREE.PlaneGeometry(TRACK_WIDTH, 0.35);
+  const lineGeom = new THREE.PlaneGeometry(TRACK_WIDTH, 0.42);
+  const checker = makeCheckerTexture(renderer);
   const lineMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xaaaaaa,
-    emissiveIntensity: 0.2,
+    map: checker,
+    roughness: 0.55,
+    emissive: 0x222222,
+    emissiveIntensity: 0.08,
   });
   const startLine = new THREE.Mesh(lineGeom, lineMat);
   startLine.rotation.x = -Math.PI / 2;
   startLine.rotation.z = Math.atan2(startTan.x, startTan.z);
-  startLine.position.copy(startPos).add(new THREE.Vector3(0, 0.02, 0));
-  startLine.position.addScaledVector(startRight, 0);
+  startLine.position.copy(startPos).setY(0.093);
   group.add(startLine);
 
   scene.add(group);

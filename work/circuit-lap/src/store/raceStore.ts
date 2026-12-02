@@ -21,6 +21,7 @@ const defaultHud: HudSnapshot = {
   position: 1,
   racerCount: 4,
   speedKmh: 0,
+  minimap: null,
 };
 
 export const useRaceStore = create<RaceStore>((set) => ({

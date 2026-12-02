@@ -1,3 +1,4 @@
+import { Minimap } from "@/components/Minimap";
 import { useRaceStore, formatMs } from "@/store/raceStore";
 
 export function Hud() {
@@ -31,6 +32,7 @@ export function Hud() {
       {hud.phase === "finished" && (
         <p className="cl-finish-banner">Finish — nice run.</p>
       )}
+      <Minimap data={hud.minimap} />
     </div>
   );
 }

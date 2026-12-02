@@ -1,6 +1,18 @@
 import * as THREE from "three";
+import { buildMinimapData, subsampleOutline, type MinimapPoint } from "./minimap";
+import { RacePhysics } from "./physics";
 import { createTrack, nearestTrackParam, type TrackData } from "./track";
-import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, type VehicleBody } from "./vehicle";
+import { DustParticles } from "./dust";
+import { RaceComposer } from "./postfx";
+import {
+  addClouds,
+  addSkyDome,
+  configureRenderer,
+  configureSceneFog,
+  scatterForest,
+  setupImageBasedLighting,
+} from "./visuals";
+import { spawnVehicle, stepAiVehicle, stepArcadeVehicle, syncMesh, type VehicleBody } from "./vehicle";
 import { TOTAL_LAPS, TRACK_WIDTH, type HudSnapshot, type InputState, type RacePhase } from "./types";
 
 export type HudListener = (snap: HudSnapshot) => void;
@@ -29,6 +41,18 @@ export class RaceRuntime {
   private input: InputState = { throttle: 0, brake: 0, steer: 0 };
   private keys = new Set<string>();
   private resizeObs: ResizeObserver;
+  private physics = new RacePhysics();
+  private minimapOutline: MinimapPoint[] = [];
+  private composer: RaceComposer;
+  private pmrem: THREE.PMREMGenerator;
+  private dust: DustParticles;
+  private baseFov = 52;
+
+  static async create(el: HTMLElement): Promise<RaceRuntime> {
+    const rt = new RaceRuntime(el);
+    await rt.initPhysics();
+    return rt;
+  }
 
   constructor(el: HTMLElement) {
     const w = el.clientWidth || 640;
@@ -38,28 +62,43 @@ export class RaceRuntime {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    configureRenderer(this.renderer);
     el.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x87b8e8);
-    this.scene.fog = new THREE.Fog(0x87b8e8, 60, 220);
+    configureSceneFog(this.scene);
+    addSkyDome(this.scene);
+    const ibl = setupImageBasedLighting(this.renderer, this.scene);
+    this.pmrem = ibl.pmrem;
+    addClouds(this.scene);
 
-    this.camera = new THREE.PerspectiveCamera(55, w / h, 0.5, 400);
+    this.camera = new THREE.PerspectiveCamera(this.baseFov, w / h, 0.5, 400);
     this.camera.position.set(0, 8, 14);
 
-    const hemi = new THREE.HemisphereLight(0xddeeff, 0x446633, 0.55);
-    const sun = new THREE.DirectionalLight(0xfff4d6, 1.1);
-    sun.position.set(40, 80, 30);
+    const hemi = new THREE.HemisphereLight(0xc8e4ff, 0x3d6b45, 0.62);
+    const sun = new THREE.DirectionalLight(0xffecd2, 1.45);
+    sun.position.set(55, 95, 40);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -80;
-    sun.shadow.camera.right = 80;
-    sun.shadow.camera.top = 80;
-    sun.shadow.camera.bottom = -80;
-    this.scene.add(hemi, sun);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.025;
+    sun.shadow.camera.left = -90;
+    sun.shadow.camera.right = 90;
+    sun.shadow.camera.top = 90;
+    sun.shadow.camera.bottom = -90;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 220;
+    const fill = new THREE.DirectionalLight(0x8eb8ff, 0.35);
+    fill.position.set(-40, 30, -20);
+    this.scene.add(hemi, sun, fill);
 
-    this.track = createTrack(this.scene);
-    this.scatterTrees();
+    this.track = createTrack(this.scene, this.renderer);
+    scatterForest(this.scene, this.track.curve);
+
+    this.dust = new DustParticles();
+    this.scene.add(this.dust.object);
+
+    this.composer = new RaceComposer(this.renderer, this.scene, this.camera, w, h);
 
     const start = this.track.curve.getPointAt(0);
     const tan = this.track.curve.getTangentAt(0).normalize();
@@ -109,7 +148,17 @@ export class RaceRuntime {
       this.render();
     };
     this.raf = requestAnimationFrame(loop);
+    this.minimapOutline = subsampleOutline(
+      this.track.samples.map((p) => ({ x: p.x, z: p.z })),
+      6
+    );
     this.emitHud();
+  }
+
+  private async initPhysics(): Promise<void> {
+    await this.physics.init();
+    this.physics.buildBarrierWalls(this.track.samples, this.track.tangents);
+    this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
   }
 
   setHudListener(fn: HudListener | null) {
@@ -168,6 +217,10 @@ export class RaceRuntime {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     this.resizeObs.disconnect();
+    this.physics.dispose();
+    this.composer.dispose();
+    this.pmrem.dispose();
+    this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -191,32 +244,10 @@ export class RaceRuntime {
       v.heading = yaw;
       v.speed = 0;
       v.steer = 0;
+      syncMesh(v);
     });
-  }
-
-  private scatterTrees() {
-    const trunk = new THREE.CylinderGeometry(0.35, 0.5, 2.2, 6);
-    const crown = new THREE.ConeGeometry(1.6, 3.5, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f });
-    const rand = (n: number) => {
-      let x = Math.sin(n * 127.1) * 43758.5453;
-      return x - Math.floor(x);
-    };
-    for (let i = 0; i < 48; i++) {
-      const g = new THREE.Group();
-      const t = new THREE.Mesh(trunk, trunkMat);
-      t.position.y = 1.1;
-      t.castShadow = true;
-      const c = new THREE.Mesh(crown, leafMat);
-      c.position.y = 3.2;
-      c.castShadow = true;
-      g.add(t, c);
-      const angle = rand(i) * Math.PI * 2;
-      const radius = 75 + rand(i + 50) * 35;
-      g.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-      g.scale.setScalar(0.85 + rand(i + 7) * 0.5);
-      this.scene.add(g);
+    if (this.physics.isReady()) {
+      this.physics.createPlayerBody(this.player.x, this.player.z, this.player.heading);
     }
   }
 
@@ -266,8 +297,37 @@ export class RaceRuntime {
     this.updateLap(this.player, playerNear.t);
 
     if (this.phase === "racing" && !this.player.finished) {
-      stepArcadeVehicle(this.player, dt, inp.throttle, inp.brake, inp.steer, offPlayer);
+      const usePhysics = this.physics.isReady();
+      stepArcadeVehicle(
+        this.player,
+        dt,
+        inp.throttle,
+        inp.brake,
+        inp.steer,
+        offPlayer,
+        !usePhysics
+      );
+      if (usePhysics) {
+        this.physics.stepPlayer(this.player);
+        this.physics.simulate(dt);
+        this.physics.pullPlayer(this.player);
+        syncMesh(this.player);
+      }
+      const drift = Math.abs(inp.steer) > 0.35 && Math.abs(this.player.speed) > 8;
+      if (offPlayer || drift) {
+        const rate = offPlayer ? 3 : 1;
+        this.dust.emit(
+          this.player.x,
+          0,
+          this.player.z,
+          this.player.heading,
+          Math.abs(this.player.speed),
+          rate
+        );
+      }
     }
+
+    this.dust.update(dt);
 
     for (const ai of this.rivals) {
       if (this.phase !== "racing" || ai.finished) continue;
@@ -327,7 +387,10 @@ export class RaceRuntime {
     this.camera.position.x += (tx - this.camera.position.x) * lerp;
     this.camera.position.y += (ty - this.camera.position.y) * lerp;
     this.camera.position.z += (tz - this.camera.position.z) * lerp;
-    this.camera.lookAt(follow.x, 1.2, follow.z);
+    this.camera.lookAt(follow.x, 1.35, follow.z);
+    const targetFov = this.baseFov + Math.min(11, Math.abs(follow.speed) * 0.22);
+    this.camera.fov += (targetFov - this.camera.fov) * lerp;
+    this.camera.updateProjectionMatrix();
   }
 
   private onResize(el: HTMLElement) {
@@ -336,10 +399,11 @@ export class RaceRuntime {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
   }
 
   private render() {
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 
   private racePosition(): number {
@@ -363,6 +427,10 @@ export class RaceRuntime {
       position: this.phase === "menu" ? 1 : this.racePosition(),
       racerCount: 1 + this.rivals.length,
       speedKmh: Math.round(Math.abs(this.player.speed) * 6.5),
+      minimap:
+        this.phase === "menu"
+          ? null
+          : buildMinimapData(this.minimapOutline, this.player, this.rivals),
     };
     this.hudListener(snap);
   }

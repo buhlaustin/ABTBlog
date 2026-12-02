@@ -16,6 +16,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           three: ["three"],
+          rapier: ["@dimforge/rapier3d-compat"],
         },
       },
     },
