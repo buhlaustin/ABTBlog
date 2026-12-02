@@ -1,0 +1,67 @@
+import { useCallback, useState } from "react";
+import { Hud } from "@/components/Hud";
+import { Menu } from "@/components/Menu";
+import { RaceView } from "@/components/RaceView";
+import { TouchControls } from "@/components/TouchControls";
+import type { RaceRuntime } from "@/race/RaceRuntime";
+import { saveBest } from "@/lib/storage";
+import { useRaceStore } from "@/store/raceStore";
+
+export function App() {
+  const [runtime, setRuntime] = useState<RaceRuntime | null>(null);
+  const hud = useRaceStore((s) => s.hud);
+  const refreshBest = useRaceStore((s) => s.refreshBest);
+
+  const handleRuntime = useCallback((rt: RaceRuntime | null) => {
+    setRuntime(rt);
+  }, []);
+
+  const start = () => {
+    runtime?.startRace();
+  };
+
+  const finishActions =
+    hud.phase === "finished" ? (
+      <div className="cl-finish-actions">
+        <button
+          type="button"
+          className="cl-btn cl-btn-primary"
+          onClick={() => {
+            saveBest(hud.raceTimeMs);
+            refreshBest();
+            runtime?.startRace();
+          }}
+        >
+          Race again
+        </button>
+        <button
+          type="button"
+          className="cl-btn"
+          onClick={() => {
+            saveBest(hud.raceTimeMs);
+            refreshBest();
+            runtime?.backToMenu();
+          }}
+        >
+          Menu
+        </button>
+      </div>
+    ) : null;
+
+  return (
+    <span className="cl-root">
+      <header className="cl-header">
+        <span className="cl-brand">Circuit Lap</span>
+        <span className="cl-tag">3-lap sprint</span>
+      </header>
+      <div className="cl-stage">
+        <RaceView onRuntime={handleRuntime} />
+        <Hud />
+        <Menu onStart={start} />
+        {finishActions}
+        <TouchControls runtime={runtime} />
+      </div>
+      <footer className="cl-footer">Stay on the track — grass slows you down.</footer>
+    </span>
+  );
+}

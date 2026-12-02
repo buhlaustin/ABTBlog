@@ -71,6 +71,17 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/white-house-2028/index.html",
   },
   {
+    slug: "circuit-lap",
+    title: "Circuit Lap",
+    summary:
+      "Arcade 3D lap racer on a sunny circuit: three laps, four karts, chase camera, and a saved best full-race time.",
+    kind: "hosted",
+    status: "live",
+    tags: ["game", "react", "three.js"],
+    featured: true,
+    hostedEntry: "/play/circuit-lap/index.html",
+  },
+  {
     slug: "greenhouse-tick",
     title: "Neighborhood Greenhouse",
     summary:
