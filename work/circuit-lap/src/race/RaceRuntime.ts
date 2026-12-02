@@ -119,7 +119,13 @@ export class RaceRuntime {
     const right = new THREE.Vector3(-startTan.z, 0, startTan.x);
     const gy0 = startPos.y;
     this.player = spawnVehicle(
-      { color: 0xd8dde6, emissive: 0x334455, maxSpeed: 42, accel: 28 },
+      {
+        color: 0xd8dde6,
+        emissive: 0x334455,
+        maxSpeed: 42,
+        accel: 28,
+        blueprint: "gt_coupe",
+      },
       startPos.x + startTan.x * -2,
       startPos.z + startTan.z * -2,
       yaw,
@@ -130,21 +136,39 @@ export class RaceRuntime {
 
     this.rivals = [
       spawnVehicle(
-        { color: 0xf4a261, ai: true, maxSpeed: 38, accel: 24 },
+        {
+          color: 0xf4a261,
+          ai: true,
+          maxSpeed: 38,
+          accel: 24,
+          blueprint: "wide_super",
+        },
         startPos.x + right.x * -1.3 + startTan.x * -5.5,
         startPos.z + right.z * -1.3 + startTan.z * -5.5,
         yaw,
         -1.1
       ),
       spawnVehicle(
-        { color: 0x9b5de5, ai: true, maxSpeed: 36, accel: 23 },
+        {
+          color: 0x9b5de5,
+          ai: true,
+          maxSpeed: 36,
+          accel: 23,
+          blueprint: "aero_gt",
+        },
         startPos.x + right.x * 1.3 + startTan.x * -5.5,
         startPos.z + right.z * 1.3 + startTan.z * -5.5,
         yaw,
         1.1
       ),
       spawnVehicle(
-        { color: 0x2ec4b6, ai: true, maxSpeed: 37, accel: 24 },
+        {
+          color: 0x2ec4b6,
+          ai: true,
+          maxSpeed: 37,
+          accel: 24,
+          blueprint: "wide_super",
+        },
         startPos.x + startTan.x * -8.5,
         startPos.z + startTan.z * -8.5,
         yaw,
@@ -342,9 +366,9 @@ export class RaceRuntime {
         this.physics.stepPlayer(this.player);
         this.physics.simulate(dt);
         this.physics.pullPlayer(this.player);
-        this.alignVehicle(this.player);
+        this.alignVehicle(this.player, dt);
       } else {
-        this.alignVehicle(this.player);
+        this.alignVehicle(this.player, dt);
       }
       const drift = Math.abs(inp.steer) > 0.35 && Math.abs(this.player.speed) > 8;
       const py = groundHeightAt(this.player.x, this.player.z, this.track.samples);
@@ -372,7 +396,7 @@ export class RaceRuntime {
       const near = nearestTrackParam(ai.x, ai.z, this.track.samples);
       this.updateLap(ai, near.t);
       stepAiOnTrack(ai, this.track, dt, true);
-      this.alignVehicle(ai);
+      this.alignVehicle(ai, dt);
       if (Math.abs(ai.speed) > 12) {
         const ay = groundHeightAt(ai.x, ai.z, this.track.samples);
         this.tireSmoke.emitDrift(ai.x, ay, ai.z, ai.heading, near.lateral * 0.08, Math.abs(ai.speed));
@@ -396,9 +420,9 @@ export class RaceRuntime {
     }
   }
 
-  private alignVehicle(v: VehicleBody) {
+  private alignVehicle(v: VehicleBody, dt: number) {
     const y = groundHeightAt(v.x, v.z, this.track.samples);
-    syncMesh(v, y);
+    syncMesh(v, y, dt);
   }
 
   private updateLap(v: VehicleBody, t: number) {
