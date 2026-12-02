@@ -38,6 +38,8 @@ export interface VehicleBody {
   finished: boolean;
   /** Lower value = finished earlier (standings among done cars). */
   finishOrder?: number;
+  /** Seconds since race classification (coast-out curve). */
+  aiCoastTimer?: number;
   offTrack: boolean;
   aiStrandedSec: number;
   aiProgressStall: number;

@@ -1,10 +1,12 @@
 import type { TrackData } from "./track";
 import { forwardDeltaS, wrapSplineS } from "./raceSpline";
 import type { VehicleBody } from "./vehicle";
+import { absorbAiLateralFromWorld } from "./aiSplineDriver";
 
-const BODY_RADIUS = 2.35;
+const BODY_RADIUS = 2.55;
+const DETECT_RANGE = BODY_RADIUS * 2.05;
 const MIN_SPLINE_GAP = 4.2;
-const PUSH_STRENGTH = 0.42;
+const PUSH_STRENGTH = 0.52;
 
 function isAi(v: VehicleBody): boolean {
   return v.config.ai === true;
@@ -29,7 +31,7 @@ export function resolveCarContacts(
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > BODY_RADIUS * 2.2 || dist < 1e-4) continue;
+      if (dist > DETECT_RANGE || dist < 1e-4) continue;
 
       const overlap = BODY_RADIUS * 2 - dist;
       const nx = dx / dist;
@@ -40,16 +42,20 @@ export function resolveCarContacts(
       b.x += nx * push;
       b.z += nz * push;
 
-      const damp = 0.82 + overlap * 0.04;
-      a.speed *= damp;
-      b.speed *= damp;
+      const aDone = a.raceProgress.finished;
+      const bDone = b.raceProgress.finished;
+      const bothDone = aDone && bDone;
+
+      if (!bothDone) {
+        const damp = 0.88 + overlap * 0.03;
+        a.speed *= damp;
+        b.speed *= damp;
+      }
 
       if (isAi(a) && isAi(b)) {
         const sa = splineS(a, L);
         const sb = splineS(b, L);
         const gap = forwardDeltaS(sa, sb, L);
-        const aDone = a.raceProgress.finished;
-        const bDone = b.raceProgress.finished;
         if (gap > 0 && gap < MIN_SPLINE_GAP && !aDone) {
           a.aiDriveS = wrapSplineS(sb - MIN_SPLINE_GAP, L);
           a.speed = Math.min(a.speed, b.speed * 0.92);
@@ -60,23 +66,46 @@ export function resolveCarContacts(
             b.speed = Math.min(b.speed, a.speed * 0.92);
           }
         }
-        if (aDone || bDone) {
-          const latPush = overlap * 0.35;
-          if (aDone && !bDone) {
-            a.aiLateral += (a.x - b.x) * latPush * 0.02;
-          }
-          if (bDone && !aDone) {
-            b.aiLateral += (b.x - a.x) * latPush * 0.02;
+        if (bothDone) {
+          const latPush = overlap * 0.55;
+          if (Math.abs(a.aiLateral - b.aiLateral) < 1.5) {
+            a.aiLateral += a.gridSlotIndex >= b.gridSlotIndex ? latPush * 0.35 : -latPush * 0.35;
+            b.aiLateral += b.gridSlotIndex >= a.gridSlotIndex ? latPush * 0.35 : -latPush * 0.35;
           }
         }
       } else {
         const ai = isAi(a) ? a : isAi(b) ? b : null;
         const human = isAi(a) ? b : a;
         if (ai && human) {
-          human.speed *= damp;
-          ai.speed = Math.min(ai.speed, Math.max(8, human.speed * 0.94));
+          if (!ai.raceProgress.finished) {
+            ai.speed = Math.min(ai.speed, Math.max(human.speed + 2, 6));
+          }
         }
       }
     }
   }
+}
+
+/** Run contact and bake separation into AI lane offsets (survives next spline snap). */
+export function resolveCarContactsWithAiLanes(
+  cars: VehicleBody[],
+  track: TrackData,
+  player: VehicleBody | null
+): void {
+  resolveCarContacts(cars, track, player);
+  for (const v of cars) {
+    if (v.config.ai) absorbAiLateralFromWorld(v, track);
+  }
+}
+
+export function minPairwiseCarDistance(cars: VehicleBody[], player: VehicleBody | null): number {
+  const all = player ? [...cars, player] : cars;
+  let min = Infinity;
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const d = Math.hypot(all[j]!.x - all[i]!.x, all[j]!.z - all[i]!.z);
+      min = Math.min(min, d);
+    }
+  }
+  return min;
 }
