@@ -194,10 +194,13 @@ export class RaceRuntime {
     this.resizeObs.observe(el);
 
     this.lastFrame = performance.now();
+    const frameMs = 1000 / WEB_BUDGET.targetFps;
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
-      this.lastFrame = now;
+      const elapsed = now - this.lastFrame;
+      if (elapsed < frameMs) return;
+      const dt = Math.min(0.05, elapsed / 1000);
+      this.lastFrame = now - (elapsed % frameMs);
       this.tick(dt);
       this.render();
     };
