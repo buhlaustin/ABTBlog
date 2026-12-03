@@ -2,7 +2,7 @@
 title: "Introducing Circuit Lap"
 slug: introducing-circuit-lap
 date: 2026-12-02
-description: A browser arcade racer — three laps, four karts on a night circuit, spline-based rivals, and lap timing that finally agrees with the finish line.
+description: My first full 3D browser game — three laps, four karts on a night circuit, spline-based rivals, and lap timing that finally agrees with the finish line.
 author: Austin Buhl
 tags:
   - games
@@ -14,9 +14,11 @@ playable:
   workHref: /work/circuit-lap/
 ---
 
-I shipped a small game I’ve been tinkering with between the bigger sims: [Circuit Lap](/work/circuit-lap/).
+I shipped my first game where the whole loop is 3D: [Circuit Lap](/work/circuit-lap/).
 
-It’s a straightforward arcade race. Three laps, four karts on the grid, chase camera, neon city at night. Arrow keys or WASD to drive. No garage sim, no season mode—start lights, green flag, try to beat your rivals and your own best full-race time.
+[Internet Empire](/work/internet-empire/) has a Three.js office on the side—that’s a vignette next to a tycoon UI, not something you steer. The rest of what I’ve put on this site is spreadsheets, maps, and DOM. Here the race is the scene: chase camera, track mesh, four karts from the grid to the flag.
+
+It’s a straightforward arcade race. Three laps, four karts on the grid, neon city at night. Arrow keys or WASD to drive. No garage sim, no season mode—start lights, green flag, try to beat your rivals and your own best full-race time.
 
 The fun part for me was not the art pass (though palm trees and street lamps at 30 fps on a laptop are their own reward). It was making laps real.
 
