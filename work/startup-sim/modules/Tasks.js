@@ -497,21 +497,44 @@ function buildTaskPool(state) {
   const mandatory = mandatoryDeskTasks(state);
   const mandatoryIds = new Set(mandatory.map((t) => t.id));
 
-  if (conferenceMonthActive(state)) {
-    const conference = getTaskDefinitions().filter(
-      (t) =>
-        t.startupConference &&
-        !mandatoryIds.has(t.id) &&
-        taskEligibleForState(t, state, taskStage, categoryId)
-    );
-    return dedupeTasksById([...mandatory, ...conference]);
-  }
+  // Launch-phase, stage, and tier gates hide tasks outside this month's playbook.
+  // A filing can still be mandatory (April taxes during the garage launch arc,
+  // quarterly estimates, a post-batch API release past its tier band). Union those
+  // in so confirmTaskLineup never demands a task the board does not offer.
+  const rest = getTaskDefinitions().filter((t) => {
+    if (mandatoryIds.has(t.id)) return false;
+    if (conferenceMonthActive(state)) {
+      return t.startupConference && taskEligibleForState(t, state, taskStage, categoryId);
+    }
+    return !t.startupConference && taskEligibleForState(t, state, taskStage, categoryId);
+  });
+  return dedupeTasksById([...mandatory, ...rest]);
+}
 
-  return getTaskDefinitions().filter(
-    (t) =>
-      !t.startupConference &&
-      taskEligibleForState(t, state, taskStage, categoryId)
-  );
+/** Keep required tasks on the board after later flavor pins, growing the board if needed. */
+function retainMandatoryOffers(offered, state, offerCount) {
+  const mandatory = mandatoryDeskTasks(state);
+  if (!mandatory.length) return offered;
+  const cap = Math.max(offerCount, mandatory.length);
+  let next = offered;
+  for (let i = mandatory.length - 1; i >= 0; i -= 1) {
+    next = mergeUniqueTaskOffers(next, mandatory[i], cap);
+  }
+  return next;
+}
+
+function countMandatoryOffers(offered, state) {
+  const ids = new Set(mandatoryDeskTasks(state).map((t) => t.id));
+  return offered.filter((t) => ids.has(t.id)).length;
+}
+
+/**
+ * The lineup must have room for every mandatory offer. When the eligible catalog
+ * is thinner than the usual slot count, shrink to the board so the month can close.
+ */
+function lineupSlotTarget(offeredLength, mandatoryOnBoard, slots) {
+  const desired = Math.max(slots, mandatoryOnBoard);
+  return Math.min(desired, offeredLength);
 }
 
 /** Offer extra tasks; player confirms lineup before work counts. */
@@ -651,11 +674,16 @@ export function dealMonthlyTasks(state) {
     });
   }
 
+  offered = retainMandatoryOffers(offered, state, offerCount);
+  const mandatoryOnBoard = countMandatoryOffers(offered, state);
+  const slotTarget = lineupSlotTarget(offered.length, mandatoryOnBoard, slots);
+  const cooldownBasis = Math.max(offerCount, offered.length);
+
   const offeredIds = offered.map((t) => t.id);
   state.calendar.recentTaskIds = [...(state.calendar.recentTaskIds ?? []), ...offeredIds].slice(
-    -offerCount * RECENT_TASK_COOLDOWN_MONTHS
+    -cooldownBasis * RECENT_TASK_COOLDOWN_MONTHS
   );
-  state.calendar.monthTaskSlotTarget = slots;
+  state.calendar.monthTaskSlotTarget = slotTarget;
   state.calendar.monthTaskOffers = offered.map((def, index) => ({
     offerId: `${state.calendar.year}-${state.calendar.monthIndex}-offer-${def.id}-${index}`,
     taskId: def.id,
