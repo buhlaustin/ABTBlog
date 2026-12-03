@@ -32,7 +32,7 @@ export function derivePhase(week, party) {
 export function createNewGame({ name, homeState, backgroundId, party, seed, policies }) {
   const bg = BACKGROUNDS.find((b) => b.id === backgroundId) ?? BACKGROUNDS[0];
   const runSeed = seed ?? (Date.now() & 0xffffffff);
-  const home = getState(homeState)?.id ?? 'OH';
+  const home = getState(homeState)?.id ?? 'TN';
   const pol = policies ?? defaultPolicies(party);
   const stats = {
     organization: 50 + (bg.mods.organization ?? 0),
