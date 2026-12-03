@@ -23,7 +23,12 @@ import {
   isCeoPersonalTaxFilingRequired,
   CEO_PERSONAL_TAX_FILING_TASK_ID
 } from './CeoPersonalTax.js';
-import { isXcDemoDayMonth, XC_DEMO_DAY_TASK_ID } from './XC.js';
+import {
+  isXcDemoDayMonth,
+  XC_DEMO_DAY_TASK_ID,
+  isAiPostBatchApiReleaseMonth,
+  AI_POST_BATCH_API_RELEASE_TASK_ID
+} from './XC.js';
 import {
   CONFERENCE_KEYNOTE_TASK_ID,
   isConferenceKeynoteMandatory
@@ -105,6 +110,9 @@ export function autoSelectRecommendedLineup(state) {
   const mandatoryIds = [];
   if (isXcDemoDayMonth(state) && !state.xc?.demoDayTaskDone) {
     mandatoryIds.push(XC_DEMO_DAY_TASK_ID);
+  }
+  if (isAiPostBatchApiReleaseMonth(state)) {
+    mandatoryIds.push(AI_POST_BATCH_API_RELEASE_TASK_ID);
   }
   if (isTaxFilingRequired(state)) mandatoryIds.push(TAX_FILING_TASK_ID);
   if (isQuarterlyEstimatedTaxRequired(state)) mandatoryIds.push(QUARTERLY_TAX_ESTIMATE_TASK_ID);

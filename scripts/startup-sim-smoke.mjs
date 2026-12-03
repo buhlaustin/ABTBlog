@@ -3336,6 +3336,348 @@ if (getTaskDefinitions().some((t) => t.id === CEO_PERSONAL_TAX_FILING_TASK_ID)) 
   failed = true;
 }
 
+function smokeOfferIds(state) {
+  return (state.calendar.monthTaskOffers ?? []).map((o) => o.taskId);
+}
+
+/** Select an exact lineup. includeIds are required; excludeIds are never used to fill. */
+function smokeSelectLineup(state, includeIds, excludeIds = []) {
+  const offers = state.calendar.monthTaskOffers ?? [];
+  const slots = state.calendar.monthTaskSlotTarget ?? 0;
+  const exclude = new Set(excludeIds);
+  for (const o of offers) o.selected = false;
+  let picked = 0;
+  for (const id of includeIds) {
+    const offer = offers.find((o) => o.taskId === id && !o.selected);
+    if (!offer) return false;
+    offer.selected = true;
+    picked += 1;
+  }
+  for (const o of offers) {
+    if (picked >= slots) break;
+    if (o.selected || exclude.has(o.taskId)) continue;
+    o.selected = true;
+    picked += 1;
+  }
+  return picked === slots && slots > 0;
+}
+
+/** Garage or small-office launch arc in April 2027 — filings required, playbook filters them out. */
+function smokeApril2027FilingState({ phase, office = false, yearOne = false }) {
+  const state = createInitialState({
+    companyName: 'April Tax Co',
+    categoryId: 'b2b-saas',
+    mode: 'career'
+  });
+  state.meta.calendarStartYear = yearOne ? 2027 : 2026;
+  state.meta.calendarStartMonth = yearOne ? 1 : 12;
+  state.calendar.year = 2027;
+  state.calendar.monthIndex = 4;
+  state.launch.phase = phase;
+  state.launch.postLaunchMonthsLeft = phase === 'post_launch' ? 1 : 0;
+  if (office) {
+    state.workspace.tier = 'small';
+    state.workspace.smallOfficeOwned = true;
+    state.stage = STAGES.OFFICE;
+  }
+  ensureFiscal(state);
+  if (yearOne) {
+    state.finance.fiscal.prior = { year: null, revenue: 0, expenses: 0, profit: 0, estimatedTaxPrepaid: 0 };
+    state.finance.fiscal.current = { year: 2027, revenue: 6_000, expenses: 1_000, estimatedTaxPrepaid: 0 };
+  } else {
+    state.finance.fiscal.prior = {
+      year: 2026,
+      revenue: 40_000,
+      expenses: 10_000,
+      profit: 30_000,
+      estimatedTaxPrepaid: 0
+    };
+    state.finance.fiscal.current = { year: 2027, revenue: 8_000, expenses: 2_000, estimatedTaxPrepaid: 0 };
+  }
+  ensureCeoPersonalTax(state);
+  if (yearOne) {
+    state.ceo.personalTax.prior = { year: null, income: 0 };
+    state.ceo.personalTax.current = { year: 2027, income: 4_000 };
+  } else {
+    state.ceo.personalTax.prior = { year: 2026, income: 15_000 };
+    state.ceo.personalTax.current = { year: 2027, income: 0 };
+  }
+  state.finance.cash = 250_000;
+  state.ceo.bankBalance = 50_000;
+  return state;
+}
+
+{
+  const aprilPhases = ['pre_launch', 'scheduled', 'launch_month', 'post_launch'];
+  let aprilOk = true;
+  for (const phase of aprilPhases) {
+    const state = smokeApril2027FilingState({ phase });
+    if (!launchLifecycleActive(state) || !isTaxFilingRequired(state) || !isCeoPersonalTaxFilingRequired(state)) {
+      console.error(`FAIL: April 2027 ${phase} should require both filings during the launch arc`);
+      aprilOk = false;
+      break;
+    }
+    const poolIds = getEligibleDeskTasks(state).map((t) => t.id);
+    dealMonthlyTasks(state);
+    const offers = smokeOfferIds(state);
+    if (!poolIds.includes(TAX_FILING_TASK_ID) || !poolIds.includes(CEO_PERSONAL_TAX_FILING_TASK_ID)) {
+      console.error(`FAIL: April 2027 ${phase} pool missing a mandatory tax filing`);
+      aprilOk = false;
+      break;
+    }
+    if (!offers.includes(TAX_FILING_TASK_ID) || !offers.includes(CEO_PERSONAL_TAX_FILING_TASK_ID)) {
+      console.error(`FAIL: April 2027 ${phase} offers missing a mandatory tax filing (${offers.join(', ')})`);
+      aprilOk = false;
+      break;
+    }
+    if ((state.calendar.monthTaskSlotTarget ?? 0) > offers.length) {
+      console.error(`FAIL: April 2027 ${phase} slot target exceeds the offer board`);
+      aprilOk = false;
+      break;
+    }
+  }
+  const locked = smokeApril2027FilingState({ phase: 'post_launch' });
+  dealMonthlyTasks(locked);
+  if (
+    aprilOk &&
+    !smokeSelectLineup(locked, [], [TAX_FILING_TASK_ID, CEO_PERSONAL_TAX_FILING_TASK_ID])
+  ) {
+    console.error('FAIL: April 2027 should be able to fill a lineup that omits taxes (to prove the gate)');
+    aprilOk = false;
+  } else if (aprilOk) {
+    const blockedCorp = confirmTaskLineup(locked);
+    if (blockedCorp.ok || blockedCorp.reason !== 'April corporate tax filing is mandatory — include it in your lineup.') {
+      console.error(`FAIL: April 2027 lineup without corporate tax: ${blockedCorp.reason ?? 'allowed'}`);
+      aprilOk = false;
+    } else if (!smokeSelectLineup(locked, [TAX_FILING_TASK_ID], [CEO_PERSONAL_TAX_FILING_TASK_ID])) {
+      console.error('FAIL: April 2027 could not select corporate tax without CEO tax');
+      aprilOk = false;
+    } else {
+      const blockedCeo = confirmTaskLineup(locked);
+      if (blockedCeo.ok || blockedCeo.reason !== 'April CEO personal tax filing is mandatory — include it in your lineup.') {
+        console.error(`FAIL: April 2027 lineup without CEO tax: ${blockedCeo.reason ?? 'allowed'}`);
+        aprilOk = false;
+      }
+    }
+  }
+  const office = smokeApril2027FilingState({ phase: 'pre_launch', office: true });
+  const yearOne = smokeApril2027FilingState({ phase: 'pre_launch', yearOne: true });
+  for (const [label, state] of [
+    ['office pre-launch', office],
+    ['year-one pre-launch', yearOne]
+  ]) {
+    if (!aprilOk) break;
+    if (!launchLifecycleActive(state)) {
+      console.error(`FAIL: April 2027 ${label} should still be in the launch arc`);
+      aprilOk = false;
+      break;
+    }
+    dealMonthlyTasks(state);
+    const offers = smokeOfferIds(state);
+    if (!offers.includes(TAX_FILING_TASK_ID) || !offers.includes(CEO_PERSONAL_TAX_FILING_TASK_ID)) {
+      console.error(`FAIL: April 2027 ${label} offers missing a mandatory tax filing`);
+      aprilOk = false;
+      break;
+    }
+    const auto = autoSelectRecommendedLineup(state);
+    if (!auto.ok || !smokeSelectLineup(state, [TAX_FILING_TASK_ID, CEO_PERSONAL_TAX_FILING_TASK_ID])) {
+      console.error(`FAIL: April 2027 ${label} auto-lineup could not include both filings (${auto.reason ?? 'select'})`);
+      aprilOk = false;
+      break;
+    }
+    const filed = confirmTaskLineup(state);
+    if (!filed.ok) {
+      console.error(`FAIL: April 2027 ${label} lineup with both filings: ${filed.reason}`);
+      aprilOk = false;
+    }
+  }
+  const closeApril = smokeApril2027FilingState({ phase: 'post_launch' });
+  if (aprilOk) {
+    dealMonthlyTasks(closeApril);
+    const auto = autoSelectRecommendedLineup(closeApril);
+    const pickedTaxes = (closeApril.calendar.monthTaskOffers ?? []).filter(
+      (o) => o.selected && (o.taskId === TAX_FILING_TASK_ID || o.taskId === CEO_PERSONAL_TAX_FILING_TASK_ID)
+    );
+    if (!auto.ok || pickedTaxes.length !== 2) {
+      console.error(`FAIL: April 2027 auto-lineup should preselect both tax filings (${auto.reason ?? pickedTaxes.length})`);
+      aprilOk = false;
+    } else {
+      const closed = confirmTaskLineup(closeApril);
+      if (!closed.ok) {
+        console.error(`FAIL: April 2027 auto-lineup should lock: ${closed.reason}`);
+        aprilOk = false;
+      }
+    }
+  }
+  if (aprilOk) {
+    console.log('OK: April 2027 mandatory corporate and CEO tax filings are offered during launch');
+  } else {
+    failed = true;
+  }
+}
+
+{
+  let quarterlyOk = true;
+  for (const monthIndex of [1, 7, 10]) {
+    const state = createInitialState({
+      companyName: 'Quarterly Tax Co',
+      categoryId: 'b2b-saas',
+      mode: 'career'
+    });
+    state.meta.calendarStartYear = 2026;
+    state.calendar.year = 2027;
+    state.calendar.monthIndex = monthIndex;
+    state.launch.phase = 'pre_launch';
+    state.flags.seedRoundClosed = true;
+    state.finance.mrr = 80_000;
+    state.finance.cash = 500_000;
+    ensureFiscal(state);
+    if (!isQuarterlyEstimatedTaxRequired(state) || !launchLifecycleActive(state)) {
+      console.error(`FAIL: ${monthIndex}/2027 garage seed should require quarterly estimated tax`);
+      quarterlyOk = false;
+      break;
+    }
+    dealMonthlyTasks(state);
+    const offers = smokeOfferIds(state);
+    if (!offers.includes(QUARTERLY_TAX_ESTIMATE_TASK_ID)) {
+      console.error(`FAIL: ${monthIndex}/2027 quarterly estimated tax missing from offers`);
+      quarterlyOk = false;
+      break;
+    }
+    if ((state.calendar.monthTaskSlotTarget ?? 0) > offers.length) {
+      console.error(`FAIL: ${monthIndex}/2027 slot target exceeds offers`);
+      quarterlyOk = false;
+      break;
+    }
+    if (smokeSelectLineup(state, [], [QUARTERLY_TAX_ESTIMATE_TASK_ID])) {
+      const blocked = confirmTaskLineup(state);
+      if (
+        blocked.ok ||
+        blocked.reason !== 'Quarterly estimated corporate tax is mandatory — include it in your lineup.'
+      ) {
+        console.error(`FAIL: ${monthIndex}/2027 lineup without quarterly tax: ${blocked.reason ?? 'allowed'}`);
+        quarterlyOk = false;
+        break;
+      }
+    }
+    if (!smokeSelectLineup(state, [QUARTERLY_TAX_ESTIMATE_TASK_ID])) {
+      console.error(`FAIL: ${monthIndex}/2027 could not select quarterly estimated tax`);
+      quarterlyOk = false;
+      break;
+    }
+    const locked = confirmTaskLineup(state);
+    if (!locked.ok) {
+      console.error(`FAIL: ${monthIndex}/2027 quarterly lineup: ${locked.reason}`);
+      quarterlyOk = false;
+      break;
+    }
+  }
+  if (quarterlyOk) {
+    console.log('OK: Jan/Jul/Oct quarterly estimated tax is offered when stage and launch filters would hide it');
+  } else {
+    failed = true;
+  }
+}
+
+{
+  const state = createInitialState({
+    companyName: 'API Tax Co',
+    categoryId: 'ai-tools',
+    mode: 'career'
+  });
+  state.meta.calendarStartYear = 2026;
+  state.calendar.year = 2027;
+  state.calendar.monthIndex = 7;
+  state.flags.xcResidencyComplete = true;
+  state.flags.seedRoundClosed = true;
+  state.flags.seriesAClosed = true;
+  state.flags.seriesBClosed = true;
+  state.xc.demoDayTaskDone = true;
+  state.xc.postBatchApiReleasePending = true;
+  state.launch.phase = 'graduated';
+  state.finance.mrr = 50_000;
+  state.finance.cash = 1_000_000;
+  ensureFiscal(state);
+  if (!isAiPostBatchApiReleaseMonth(state) || !isQuarterlyEstimatedTaxRequired(state)) {
+    console.error('FAIL: July 2027 Series B AI run should require API release and quarterly tax');
+    failed = true;
+  } else {
+    dealMonthlyTasks(state);
+    const offers = smokeOfferIds(state);
+    if (!offers.includes(AI_POST_BATCH_API_RELEASE_TASK_ID) || !offers.includes(QUARTERLY_TAX_ESTIMATE_TASK_ID)) {
+      console.error(`FAIL: July 2027 mandatory API release or quarterly tax missing (${offers.join(', ')})`);
+      failed = true;
+    } else if (!smokeSelectLineup(state, [QUARTERLY_TAX_ESTIMATE_TASK_ID], [AI_POST_BATCH_API_RELEASE_TASK_ID])) {
+      console.error('FAIL: July 2027 should fill a lineup that omits the API release');
+      failed = true;
+    } else {
+      const blocked = confirmTaskLineup(state);
+      if (blocked.ok || !String(blocked.reason).includes('ChatXGPT API')) {
+        console.error(`FAIL: July 2027 lineup without API release: ${blocked.reason ?? 'allowed'}`);
+        failed = true;
+      } else if (!smokeSelectLineup(state, [AI_POST_BATCH_API_RELEASE_TASK_ID, QUARTERLY_TAX_ESTIMATE_TASK_ID])) {
+        console.error('FAIL: July 2027 could not select API release and quarterly tax together');
+        failed = true;
+      } else {
+        const locked = confirmTaskLineup(state);
+        if (!locked.ok) {
+          console.error(`FAIL: July 2027 API + quarterly lineup: ${locked.reason}`);
+          failed = true;
+        } else {
+          console.log('OK: post-batch API release stays offered past its tier band (July quarterly tax too)');
+        }
+      }
+    }
+  }
+}
+
+{
+  const march = smokeApril2027FilingState({ phase: 'pre_launch' });
+  march.calendar.monthIndex = 3;
+  dealMonthlyTasks(march);
+  const offers = smokeOfferIds(march);
+  if (
+    isTaxFilingRequired(march) ||
+    isCeoPersonalTaxFilingRequired(march) ||
+    offers.includes(TAX_FILING_TASK_ID) ||
+    offers.includes(CEO_PERSONAL_TAX_FILING_TASK_ID)
+  ) {
+    console.error('FAIL: March must not require or offer April tax filings');
+    failed = true;
+  } else {
+    console.log('OK: non-April months do not inject annual tax filings');
+  }
+}
+
+{
+  const scaled = smokeApril2027FilingState({ phase: 'graduated' });
+  scaled.flags.xcResidencyComplete = true;
+  scaled.flags.seedRoundClosed = true;
+  scaled.flags.seriesAClosed = true;
+  scaled.launch.phase = 'graduated';
+  dealMonthlyTasks(scaled);
+  const offers = smokeOfferIds(scaled);
+  const hasMid = offers.some((id) => id.startsWith('mid-'));
+  if (launchLifecycleActive(scaled)) {
+    console.error('FAIL: post-XC April fixture should be outside the launch arc');
+    failed = true;
+  } else if (!offers.includes(TAX_FILING_TASK_ID) || !offers.includes(CEO_PERSONAL_TAX_FILING_TASK_ID) || !hasMid) {
+    console.error('FAIL: post-XC April 2027 should offer both tax filings beside a mid-game pin');
+    failed = true;
+  } else if (!smokeSelectLineup(scaled, [TAX_FILING_TASK_ID, CEO_PERSONAL_TAX_FILING_TASK_ID])) {
+    console.error('FAIL: post-XC April 2027 could not select both tax filings');
+    failed = true;
+  } else {
+    const locked = confirmTaskLineup(scaled);
+    if (!locked.ok) {
+      console.error(`FAIL: post-XC April 2027 lineup: ${locked.reason}`);
+      failed = true;
+    } else {
+      console.log('OK: post-XC April 2027 tax filings stay on the board next to mid-game pins');
+    }
+  }
+}
+
 const {
   DEPARTMENTS,
   emptyHeadcount,
