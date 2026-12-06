@@ -555,30 +555,83 @@ const CONFESSIONAL_LINES = {
 };
 
 /**
+ * Names passed as contestant objects must not stringify to "[object Object]".
+ * @param {unknown} value
+ */
+function asConfessionalName(value) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value && typeof value === 'object' && typeof value.name === 'string') return value.name;
+  return coerceNarrativeText(value);
+}
+
+/**
+ * @param {Record<string, unknown>} [ctx]
+ */
+function normalizeConfessionalCtx(ctx = {}) {
+  /** @type {Record<string, string>} */
+  const safe = {};
+  for (const [key, value] of Object.entries(ctx)) {
+    safe[key] = asConfessionalName(value);
+  }
+  return safe;
+}
+
+/**
+ * @param {unknown} template
+ * @param {Record<string, string>} ctx
+ * @param {import('./Contestant.js').Contestant} speaker
+ */
+function renderConfessionalTemplate(template, ctx, speaker) {
+  const raw = typeof template === 'function' ? template(ctx, speaker) : template;
+  const text = coerceNarrativeText(raw);
+  if (!text || text.includes('[object Object]')) return '';
+  return text;
+}
+
+/**
+ * @param {unknown[] | undefined} bucket
+ * @param {Record<string, string>} ctx
+ * @param {import('./Contestant.js').Contestant} speaker
+ */
+function lineFromBucket(bucket, ctx, speaker) {
+  if (!bucket?.length) return '';
+  const start = Math.floor(Math.random() * bucket.length);
+  for (let i = 0; i < bucket.length; i += 1) {
+    const text = renderConfessionalTemplate(bucket[(start + i) % bucket.length], ctx, speaker);
+    if (text) return text;
+  }
+  return '';
+}
+
+/**
  * @param {import('./Contestant.js').Contestant} speaker
  * @param {ConfessionalEvent} eventKey
- * @param {Record<string, string>} [ctx]
+ * @param {Record<string, unknown>} [ctx]
+ * @returns {string | null}
  */
 export function pickConfessionalLine(speaker, eventKey, ctx = {}) {
+  const safeCtx = normalizeConfessionalCtx(ctx);
   if (speaker.isPlayer && PLAYER_LINES[eventKey]?.length) {
-    const playerTemplate = pickRandom(PLAYER_LINES[eventKey]);
-    return typeof playerTemplate === 'function'
-      ? playerTemplate(ctx, speaker)
-      : playerTemplate;
+    const playerLine = lineFromBucket(PLAYER_LINES[eventKey], safeCtx, speaker);
+    if (playerLine) return playerLine;
   }
 
-  const strat = speaker.personality?.strategy || 'survive';
-  let bucket =
-    CONFESSIONAL_LINES[strat]?.[eventKey] ||
-    ARCHETYPE_SOCIAL[strat]?.[eventKey] ||
-    CONFESSIONAL_LINES.survive[eventKey] ||
-    ARCHETYPE_SOCIAL.survive?.[eventKey];
-  if (!bucket?.length) {
-    bucket = GENERIC_LINES[eventKey];
+  const strat = typeof speaker.personality?.strategy === 'string'
+    ? speaker.personality.strategy
+    : 'survive';
+  const buckets = [
+    CONFESSIONAL_LINES[strat]?.[eventKey],
+    ARCHETYPE_SOCIAL[strat]?.[eventKey],
+    CONFESSIONAL_LINES.survive?.[eventKey],
+    ARCHETYPE_SOCIAL.survive?.[eventKey],
+    GENERIC_LINES[eventKey]
+  ];
+  for (const bucket of buckets) {
+    const line = lineFromBucket(bucket, safeCtx, speaker);
+    if (line) return line;
   }
-  if (!bucket?.length) return null;
-  const template = pickRandom(bucket);
-  return typeof template === 'function' ? template(ctx, speaker) : template;
+  return null;
 }
 
 /**
@@ -664,11 +717,12 @@ export function markConfessionalPlayed(state, speakerId, eventKey) {
  * @param {string} line
  */
 export function buildConfessionalEntry(speaker, line, eventKey = null) {
+  const text = coerceNarrativeText(line);
+  if (!text) return null;
   const arch = speaker.personality?.name;
   const who = arch && !speaker.isPlayer
     ? `${speaker.name} (${arch})`
     : speaker.name;
-  const text = coerceNarrativeText(line);
   return {
     type: 'confessional',
     confessionalSpeakerId: speaker.id,
@@ -710,6 +764,8 @@ export function buildConfessionalIntelSection(state) {
         .slice(-6)
         .reverse()
         .map((row) => {
+          const spoken = coerceNarrativeText(row.line);
+          if (!spoken) return null;
           const tag = CONFESSIONAL_EVENT_LABELS[row.eventKey] || row.eventKey || 'Diary';
           const src = row.source === 'api' ? ' · narrated' : '';
           const arch = row.archetype && row.archetype !== 'Player'
@@ -718,9 +774,10 @@ export function buildConfessionalIntelSection(state) {
           return {
             key: `conf-${row.week}-${row.day}-${row.speakerId}-${row.eventKey || 'x'}`,
             name: `${row.speakerName}${arch}`,
-            detail: `${tag}${src} · “${coerceNarrativeText(row.line)}”`
+            detail: `${tag}${src} · “${spoken}”`
           };
         })
+        .filter(Boolean)
     ].slice(0, 8)
   };
 }

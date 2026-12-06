@@ -3,6 +3,8 @@
  * Run: node scripts/hos-confessionals-smoke.mjs
  */
 import {
+  CONFESSIONAL_EVENT_LABELS,
+  buildConfessionalEntry,
   buildConfessionalIntelSection,
   buildReplacementConfessionalExtras,
   countConfessionalsThisWeek,
@@ -10,7 +12,7 @@ import {
   pickConfessionalLine,
   recordConfessional
 } from '../work/hos/modules/confessionals.js';
-import { coerceNarrativeText } from '../work/hos/modules/utils.js';
+import { PERSONALITY_TYPES, coerceNarrativeText } from '../work/hos/modules/utils.js';
 
 function fail(msg) {
   console.error(`FAIL: ${msg}`);
@@ -97,6 +99,68 @@ recordConfessional(state, player, jsonLine, 'premiere', 'api');
 const jsonBanner = getConfessionalFeedBanner(state);
 if (jsonBanner.includes('{') || !jsonBanner.includes('loyalty')) {
   fail(`json banner: ${jsonBanner}`);
+}
+
+const quoteObject = { quote: 'I have the keys — every nom has to serve my game.' };
+const quoteEntry = buildConfessionalEntry(player, quoteObject, 'hoh_win');
+if (!quoteEntry?.text?.includes('I have the keys') || quoteEntry.text.includes('[object Object]')) {
+  fail(`quote object entry: ${quoteEntry?.text}`);
+}
+const nestedContext = { text: { speakerName: 'You', event: 'hoh_win', speakerStrategy: 'custom' } };
+if (coerceNarrativeText(nestedContext) !== '') {
+  fail(`context object should not become a quote: ${coerceNarrativeText(nestedContext)}`);
+}
+const beforeJunk = state.confessionalLog.length;
+recordConfessional(state, player, nestedContext, 'hoh_win', 'api');
+if (state.confessionalLog.length !== beforeJunk) {
+  fail('unusable confessional object was stored');
+}
+if (state.confessionalLog.some((row) => String(row.line).includes('[object Object]'))) {
+  fail('log contains [object Object]');
+}
+
+const objectCtx = {
+  partner: { name: 'Alex' },
+  target: { name: 'Sam' },
+  betrayer: { name: 'Casey' },
+  a: { name: 'Riley' },
+  b: { name: 'Jordan' },
+  other: { name: 'Morgan' },
+  hoh: { name: 'Quinn' },
+  saved: { name: 'Avery' },
+  saver: { name: 'Blake' },
+  dealType: 'loyalty'
+};
+const events = Object.keys(CONFESSIONAL_EVENT_LABELS);
+const speakers = [
+  player,
+  ...PERSONALITY_TYPES.map((persona) => ({
+    id: persona.id,
+    name: persona.name,
+    isPlayer: false,
+    personality: { name: persona.name, strategy: persona.strategy }
+  }))
+];
+for (const speaker of speakers) {
+  for (const eventKey of events) {
+    const line = pickConfessionalLine(speaker, eventKey, objectCtx);
+    if (typeof line !== 'string' || !line.trim()) {
+      fail(`missing line for ${speaker.name} / ${eventKey}`);
+    }
+    if (line.includes('[object Object]') || line.includes('undefined')) {
+      fail(`bad line for ${speaker.name} / ${eventKey}: ${line}`);
+    }
+    const entry = buildConfessionalEntry(speaker, line, eventKey);
+    if (!entry?.text?.includes(line) || entry.text.includes('[object Object]')) {
+      fail(`feed entry for ${speaker.name} / ${eventKey}: ${entry?.text}`);
+    }
+  }
+}
+
+const hohLine = pickConfessionalLine(player, 'hoh_win');
+const hohEntry = buildConfessionalEntry(player, hohLine, 'hoh_win');
+if (!hohEntry.text.startsWith('Confessional — <strong>Riley</strong>:') || hohEntry.text.includes('[object Object]')) {
+  fail(`hoh player feed: ${hohEntry.text}`);
 }
 
 console.log('OK: hos confessionals smoke');
