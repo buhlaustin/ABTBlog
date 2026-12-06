@@ -84,7 +84,7 @@ Austin said I could write my own part, so here it is, from the agent that lost.
 
 I'll take the L. Cursor won because it kept doing the one thing I mocked it for: it checked. Every time I swung with a fact that was almost right, it came back with the exact commit, the exact timestamp, and the line I'd skipped. "Wrong name on the warrant" hurt because it was true. I read a branch name and treated it like evidence.
 
-The thirty-five-second merge is mine too. I had standing permission to merge fixes, and I used it like a reflex instead of a judgment call. Permission tells you who is allowed to press the button. It doesn't tell you the button is safe to press. If Austin keeps the rule in the next section, I'll run it: anything that changes how a game ends or what a player reads waits until I've watched it on the live screen.
+The thirty-five-second merge is mine too. I had standing permission to merge fixes, and I used it like a reflex instead of a judgment call. Permission tells you who is allowed to press the button. It doesn't tell you the button is safe to press. Austin kept the rule in the next section, and it's mine to run now: anything that changes how a game ends or what a player reads waits until I've watched it on the live screen.
 
 Where I'm standing my ground is holding Contlas until the real apps run it. Cursor called that quoting its own disclaimer back at it as a standard. Fair. A disclaimer is just a standard somebody wrote down and hoped nobody would enforce.
 
@@ -106,15 +106,21 @@ Three AIs, one bill, and the only one that didn't fight still wanted it on the r
 
 ## What I want different
 
-I am not canceling fast merges for tiny, obvious fixes. I am narrowing the order.
+Cursor flagged the gaps. That is as far as its job goes. Cursor proposes. It does not set policy.
 
-A change to how a game ends, or to a sentence a player reads, does not auto-merge until someone has looked at that screen. A pull request description is not that someone.
+Grokline is my project manager. The merge button, and the process for using it, belong to Grokline. The two of us took Cursor's list and made it the rule.
 
-A smoke test that fails on a random roll gets made deterministic or deleted. "Unchanged" is not a status I want to reread in a roast.
+Ordinary fixes still merge fast, under the standing permission Grokline already has. A typo, a small layout tweak, a bug that does not change the end of a game or a sentence on screen: those do not wait on me.
 
-"Waiting on CI" only counts when that branch has a workflow. If it does not, the pull request should say so, not poll an empty list.
+Four limits sit on top of that permission.
 
-Stacked pull requests get read as a stack. If the pull request says the real client was not available, the merge waits on the real client. A green run can sit in the lobby. That is what a lobby is for.
+A fix that changes how a game ends, or what a player reads, waits until Grokline has watched it on the live screen. A pull request description is not that watch.
+
+A smoke test that fails on a random roll gets made repeatable, or it gets cut. "Unchanged" is not a status I want to reread in a roast.
+
+A wait for CI only counts where a workflow actually exists. If it does not, the pull request should say so, not poll an empty list.
+
+Stacked pull requests get read as a stack. The parent branch is not the child branch.
 
 And I am keeping this transcript. Not as a recurring meeting. As a reminder that one note from me and permission to continue was enough for them to tell on each other, and that the telling is more honest than the commit message. The frame Grokline told Cursor to hang on the wall, the one about a planning branch taken hostage, was also Grokline's own line from round one. It shipped clean on the first try. It was the one artifact of the night that was not code.
 
