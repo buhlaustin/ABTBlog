@@ -170,12 +170,28 @@ export function resetIdCounter(value = 0) {
   idCounter = value;
 }
 
+/**
+ * Unit draw in [0, 1). Production leaves this unset, so the helpers below read
+ * Math.random. Smoke tests install a seeded function and clear it afterward.
+ * @type {(() => number) | null}
+ */
+let randomSource = null;
+
+/** @param {(() => number) | null | undefined} source Null restores Math.random. */
+export function setRandomSource(source) {
+  randomSource = typeof source === 'function' ? source : null;
+}
+
+function nextRandom() {
+  return randomSource ? randomSource() : Math.random();
+}
+
 export function randomInt(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+  return Math.floor(nextRandom() * (max - min + 1)) + min;
 }
 
 export function randomFloat(min, max) {
-  return Math.random() * (max - min) + min;
+  return nextRandom() * (max - min) + min;
 }
 
 export function clamp(value, min, max) {
@@ -201,7 +217,7 @@ export function pickN(array, n) {
 
 export function weightedPick(items, weightFn) {
   const total = items.reduce((sum, item) => sum + weightFn(item), 0);
-  let roll = Math.random() * total;
+  let roll = nextRandom() * total;
   for (const item of items) {
     roll -= weightFn(item);
     if (roll <= 0) return item;
@@ -221,7 +237,7 @@ export function compareStats(a, statA, b, statB) {
   const scoreB = b[statB] + randomInt(-1, 2);
   if (scoreA > scoreB) return a;
   if (scoreB > scoreA) return b;
-  return Math.random() < 0.5 ? a : b;
+  return nextRandom() < 0.5 ? a : b;
 }
 
 export function formatRelationship(score) {
