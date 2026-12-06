@@ -27,6 +27,7 @@ describe("storage", () => {
     const loaded = loadSave();
     expect(loaded?.character.name).toBe("River");
     expect(loaded?.seed).toBe(123);
+    expect(loaded?.flags).toContain("major_urban_studies");
   });
 
   it("rejects corrupted json", () => {

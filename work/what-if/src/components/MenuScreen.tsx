@@ -1,13 +1,29 @@
 import { createNewGame } from "@/engine/engine";
+import { loadLastSeed } from "@/engine/storage";
 import { hasSave, useGameStore } from "@/store/gameStore";
 
 export function MenuScreen() {
   const resume = useGameStore((s) => s.resume);
   const reset = useGameStore((s) => s.reset);
+  const newGame = useGameStore((s) => s.newGame);
+  const lastSeed = loadLastSeed();
 
   const startCreate = () => {
     reset();
     useGameStore.setState({ state: createNewGame() });
+  };
+
+  const replaySeed = () => {
+    if (lastSeed === null) return;
+    reset();
+    newGame(
+      {
+        name: "Alex Morgan",
+        major: "Undeclared",
+        hometown: "Greyton",
+      },
+      lastSeed
+    );
   };
 
   return (
@@ -39,10 +55,19 @@ export function MenuScreen() {
             Resume saved life
           </button>
         )}
+        {lastSeed !== null && (
+          <button
+            type="button"
+            onClick={replaySeed}
+            className="min-h-12 rounded-full border border-dashed border-paper-line px-6 py-3 text-sm font-semibold text-ink-muted transition hover:border-accent hover:text-accent"
+          >
+            Same seed quick start ({lastSeed})
+          </button>
+        )}
       </div>
       <p className="mt-12 max-w-sm text-center text-xs text-ink-faint">
-        Fictional characters and places. Reflective tone, keyboard-friendly, saves locally
-        in your browser.
+        Fictional characters and places. Keyboard: 1–4 or A–D on choices. Saves stay in
+        this browser.
       </p>
     </div>
   );

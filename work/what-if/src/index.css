@@ -26,8 +26,10 @@ body {
   outline-offset: 2px;
 }
 
-.scene-enter {
-  animation: sceneIn 0.45s ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  .scene-enter {
+    animation: sceneIn 0.45s ease-out;
+  }
 }
 
 @keyframes sceneIn {

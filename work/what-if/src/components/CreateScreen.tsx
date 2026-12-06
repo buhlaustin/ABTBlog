@@ -1,22 +1,12 @@
+import { HOMETOWNS, MAJORS, majorFlavor } from "@/data/majors";
 import { useState } from "react";
 import { useGameStore } from "@/store/gameStore";
-
-const MAJORS = [
-  "Undeclared",
-  "Creative Writing",
-  "Mechanical Engineering",
-  "Urban Studies",
-  "Computer Science",
-  "Psychology",
-];
-
-const TOWNS = ["Greyton", "Marlowe City", "Harberview", "Pilot Ridge"];
 
 export function CreateScreen() {
   const newGame = useGameStore((s) => s.newGame);
   const [name, setName] = useState("");
-  const [major, setMajor] = useState(MAJORS[0]);
-  const [hometown, setHometown] = useState(TOWNS[0]);
+  const [major, setMajor] = useState<string>(MAJORS[0]);
+  const [hometown, setHometown] = useState<string>(HOMETOWNS[0]);
   const [seedInput, setSeedInput] = useState("");
 
   const submit = (e: React.FormEvent) => {
@@ -68,6 +58,7 @@ export function CreateScreen() {
             ))}
           </select>
         </label>
+        <p className="mt-2 text-sm text-ink-muted">{majorFlavor(major)}</p>
         <label className="mt-4 block text-sm font-medium text-ink">
           Hometown
           <select
@@ -75,7 +66,7 @@ export function CreateScreen() {
             value={hometown}
             onChange={(e) => setHometown(e.target.value)}
           >
-            {TOWNS.map((t) => (
+            {HOMETOWNS.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>

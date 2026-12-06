@@ -50,6 +50,7 @@ export function RelationshipPanel({ state }: { state: GameState }) {
               <div>
                 <p className="font-medium text-ink">{def.name}</p>
                 <p className="text-xs text-ink-faint">{def.role}</p>
+                <p className="mt-1 text-xs text-ink-muted">{def.blurb}</p>
               </div>
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium capitalize ${statusTone(npc.status)}`}

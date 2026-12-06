@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { chapterAt, type LifeChapter } from "@/engine/chapters";
 import { applySceneChoice, resolveNextScene } from "@/engine/engine";
 import { endingTeaser, type EndingId } from "@/engine/endings";
 import {
@@ -19,6 +20,13 @@ export interface CompareLine {
   label: string;
   yours: string;
   prior?: string;
+}
+
+function finishedChapter(prevMonth: number, nextMonth: number): LifeChapter | null {
+  const prev = chapterAt(prevMonth);
+  const next = chapterAt(nextMonth);
+  if (prev.id === next.id) return null;
+  return prev;
 }
 
 function buildCompare(state: GameState): CompareLine[] {
@@ -79,12 +87,14 @@ function finalizeEnding(state: GameState, activeScene: Scene | null) {
     state: withHints,
     activeScene,
     compare: buildCompare(withHints),
+    chapterRecap: null as LifeChapter | null,
   };
 }
 
 interface GameStore {
   state: GameState | null;
   activeScene: Scene | null;
+  chapterRecap: LifeChapter | null;
   compare: CompareLine[];
   boot: () => void;
   newGame: (character: GameState["character"], seed?: number) => void;
@@ -92,6 +102,7 @@ interface GameStore {
   reset: () => void;
   choose: (choiceId: string) => void;
   advanceToScene: () => void;
+  dismissChapterRecap: () => void;
   openReplay: () => void;
   backToMenu: () => void;
 }
@@ -99,6 +110,7 @@ interface GameStore {
 export const useGameStore = create<GameStore>((set, get) => ({
   state: null,
   activeScene: null,
+  chapterRecap: null,
   compare: [],
   boot: () => {
     migrateLegacyReplay();
@@ -109,48 +121,76 @@ export const useGameStore = create<GameStore>((set, get) => ({
     clearSave();
     const state = newGameWithCharacter(character, seed);
     persist(state);
-    set({ state, activeScene: null, compare: [] });
+    set({ state, activeScene: null, compare: [], chapterRecap: null });
     get().advanceToScene();
   },
   resume: () => {
     const saved = loadSave();
     if (!saved) return;
-    set({ state: saved, activeScene: null });
+    set({ state: saved, activeScene: null, chapterRecap: null });
     get().advanceToScene();
   },
   reset: () => {
     clearSave();
-    set({ state: null, activeScene: null, compare: [] });
+    set({ state: null, activeScene: null, compare: [], chapterRecap: null });
   },
   choose: (choiceId) => {
     const { state, activeScene } = get();
     if (!state || !activeScene) return;
+    const prevMonth = state.monthIndex;
     let next = applySceneChoice(state, activeScene, choiceId);
     if (activeScene.isEnding) {
       const done = finalizeEnding(next, activeScene);
       set(done);
       return;
     }
+    const crossed = finishedChapter(prevMonth, next.monthIndex);
     persist(next);
-    set({ state: next, activeScene: null });
+    if (crossed) {
+      set({ state: next, activeScene: null, chapterRecap: crossed });
+      return;
+    }
+    set({ state: next, activeScene: null, chapterRecap: null });
     get().advanceToScene();
   },
   advanceToScene: () => {
-    const { state } = get();
-    if (!state || state.phase !== "play") return;
+    const { state, chapterRecap } = get();
+    if (!state || state.phase !== "play" || chapterRecap) return;
+    const prevMonth = state.monthIndex;
     const { state: nextState, scene } = resolveNextScene(state);
+    const crossed = finishedChapter(prevMonth, nextState.monthIndex);
+
     if (!scene) {
       persist(nextState);
+      if (crossed) {
+        set({ state: nextState, activeScene: null, chapterRecap: crossed });
+        return;
+      }
       set({ state: nextState, activeScene: null });
       return;
     }
     if (nextState.endingId && scene.isEnding) {
       persist({ ...nextState, phase: "play" });
-      set({ state: { ...nextState, phase: "play" }, activeScene: scene });
+      set({
+        state: { ...nextState, phase: "play" },
+        activeScene: scene,
+        chapterRecap: null,
+      });
       return;
     }
     persist(nextState);
-    set({ state: nextState, activeScene: scene });
+    if (crossed) {
+      set({ state: nextState, activeScene: scene, chapterRecap: crossed });
+      return;
+    }
+    set({ state: nextState, activeScene: scene, chapterRecap: null });
+  },
+  dismissChapterRecap: () => {
+    const { activeScene, state } = get();
+    set({ chapterRecap: null });
+    if (state?.phase === "play" && !activeScene) {
+      get().advanceToScene();
+    }
   },
   openReplay: () => {
     const { state } = get();
@@ -158,7 +198,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state: { ...state, phase: "replay" } });
   },
   backToMenu: () => {
-    set({ state: null, activeScene: null, compare: [] });
+    set({ state: null, activeScene: null, compare: [], chapterRecap: null });
   },
 }));
 

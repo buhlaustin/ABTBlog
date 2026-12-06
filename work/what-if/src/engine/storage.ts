@@ -1,6 +1,9 @@
+import { majorFlags } from "@/data/majors";
 import { createNewGame, startPlay } from "./engine";
 import { migrateLegacyReplay } from "./replay";
 import { SAVE_VERSION, type GameState } from "./types";
+
+const LAST_SEED_KEY = "what-if-last-seed";
 
 const STORAGE_KEY = "what-if-save-v2";
 const LEGACY_KEY = "what-if-save-v1";
@@ -76,13 +79,32 @@ export function newGameWithCharacter(
   seed?: number
 ): GameState {
   const base = createNewGame(seed);
+  const major = partial.major.trim().slice(0, 40) || "Undeclared";
   const withChar = {
     ...base,
     character: {
       name: partial.name.trim().slice(0, 32) || "Alex",
-      major: partial.major.trim().slice(0, 40) || "Undeclared",
+      major,
       hometown: partial.hometown.trim().slice(0, 40) || "Greyton",
     },
+    flags: [...majorFlags(major)],
   };
-  return startPlay(withChar);
+  const started = startPlay(withChar);
+  try {
+    localStorage.setItem(LAST_SEED_KEY, String(started.seed));
+  } catch {
+    /* ignore */
+  }
+  return started;
+}
+
+export function loadLastSeed(): number | null {
+  try {
+    const raw = localStorage.getItem(LAST_SEED_KEY);
+    if (!raw) return null;
+    const n = Number.parseInt(raw, 10);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
 }

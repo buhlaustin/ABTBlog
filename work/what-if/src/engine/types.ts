@@ -112,7 +112,8 @@ export type Prereq =
   | { type: "sceneDone"; sceneId: string }
   | { type: "monthMin"; month: number }
   | { type: "monthMax"; month: number }
-  | { type: "exclusiveFree"; group: string };
+  | { type: "exclusiveFree"; group: string }
+  | { type: "major"; oneOf: string[] };
 
 export interface DelayedScene {
   id: string;

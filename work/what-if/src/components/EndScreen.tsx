@@ -1,5 +1,5 @@
 import { ENDING_LABELS, endingTeaser, type EndingId } from "@/engine/endings";
-import { journalToPlainText } from "@/lib/format";
+import { downloadJournalFile, journalToPlainText } from "@/lib/format";
 import { useGameStore } from "@/store/gameStore";
 import { useState } from "react";
 
@@ -46,6 +46,13 @@ export function EndScreen() {
           onClick={copyJournal}
         >
           {copied ? "Journal copied" : "Copy journal"}
+        </button>
+        <button
+          type="button"
+          className="min-h-11 rounded-full border border-paper-line px-6 font-semibold text-ink hover:border-accent"
+          onClick={() => downloadJournalFile(state.character.name, state.journal)}
+        >
+          Download journal
         </button>
         <button
           type="button"

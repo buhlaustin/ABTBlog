@@ -911,6 +911,164 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: "major_writing_retreat",
+    title: "Weekend Writers' Retreat",
+    location: "Lake cabin, three-hour bus ride",
+    narrative:
+      "Prof. Ellis co-leads a small cohort. No wifi, aggressive snacks, and the terrifying kindness of workshop feedback.",
+    priority: 57,
+    prerequisites: [
+      { type: "major", oneOf: ["Creative Writing", "Undeclared"] },
+      { type: "monthMin", month: 14 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "retreat_submit",
+        label: "Submit your messiest draft for critique",
+        effects: { growth: 12, education: 8, wellbeing: -4 },
+        npcEffects: { ellis: { closeness: 10, trust: 8 } },
+        setFlags: ["writing_retreat"],
+      },
+      {
+        id: "retreat_helper",
+        label: "Help organize logistics; write at night",
+        effects: { social: 8, growth: 6, education: 4 },
+      },
+    ],
+  },
+  {
+    id: "major_engineering_hack",
+    title: "48-Hour Build",
+    location: "Engineering commons",
+    narrative:
+      "Coffee sponsors, zip ties, and a problem statement about wheelchair curb cuts. Your team has one working motor and zero sleep.",
+    priority: 57,
+    prerequisites: [
+      { type: "major", oneOf: ["Mechanical Engineering", "Computer Science"] },
+      { type: "monthMin", month: 16 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "hack_lead",
+        label: "Lead integration; document decisions",
+        effects: { career: 10, education: 8, wellbeing: -6 },
+        setFlags: ["hackathon_lead"],
+        npcEffects: { riley: { closeness: 8 } },
+      },
+      {
+        id: "hack_support",
+        label: "Own one subsystem; ask for help early",
+        effects: { education: 6, growth: 8, social: 4 },
+        setFlags: ["hackathon_team"],
+      },
+    ],
+  },
+  {
+    id: "major_psych_volunteer",
+    title: "Peer Listening Shift",
+    location: "Campus wellness center",
+    narrative:
+      "You're not a therapist — training says say that out loud. You are a human with a clipboard and a timer.",
+    priority: 55,
+    prerequisites: [
+      { type: "major", oneOf: ["Psychology", "Undeclared"] },
+      { type: "monthMin", month: 18 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "volunteer_continue",
+        label: "Take a recurring shift",
+        effects: { growth: 10, social: 6, wellbeing: 4, education: 4 },
+        setFlags: ["peer_listener"],
+      },
+      {
+        id: "volunteer_one",
+        label: "Try one shift; protect your bandwidth",
+        effects: { growth: 6, wellbeing: 6 },
+      },
+    ],
+  },
+  {
+    id: "major_urban_hearing",
+    title: "City Council Hearing",
+    location: "Municipal building",
+    narrative:
+      "A bus route cut threatens the night-shift workers you interviewed for class. Public comment sign-up is first come, first heard.",
+    priority: 54,
+    prerequisites: [
+      { type: "major", oneOf: ["Urban Studies"] },
+      { type: "monthMin", month: 22 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "hearing_speak",
+        label: "Read your two minutes at the mic",
+        effects: { growth: 12, career: 6, social: 4, wellbeing: -4 },
+        setFlags: ["civic_voice"],
+      },
+      {
+        id: "hearing_notes",
+        label: "Live-tweet notes; support a speaker",
+        effects: { education: 6, social: 6 },
+      },
+    ],
+  },
+  {
+    id: "quarter_life_brunch",
+    title: "Quarter-Life Brunch",
+    location: "Noisy diner",
+    narrative:
+      "Half your friends have titles; half have question marks. Someone orders pancakes like a stability totem.",
+    priority: 42,
+    prerequisites: [{ type: "monthMin", month: 88 }],
+    once: true,
+    choices: [
+      {
+        id: "brunch_honest",
+        label: "Admit you're still figuring it out",
+        effects: { wellbeing: 10, social: 8, growth: 6 },
+        setFlags: ["quarter_life_honest"],
+      },
+      {
+        id: "brunch_network",
+        label: "Trade job leads; keep it practical",
+        effects: { career: 8, social: 4 },
+      },
+    ],
+  },
+  {
+    id: "maya_reunion_visit",
+    title: "Maya Flies In",
+    location: "Airport pickup lane",
+    narrative:
+      "Maya visits your city for forty-eight hours. Friendship maintenance is scheduling plus laughter plus forgiving bad traffic.",
+    priority: 41,
+    prerequisites: [
+      { type: "npcCloseness", npcId: "maya", min: 50 },
+      { type: "monthMin", month: 96 },
+    ],
+    once: true,
+    npcFocus: ["maya"],
+    choices: [
+      {
+        id: "maya_tour",
+        label: "Play tourist in your own town",
+        effects: { social: 12, wellbeing: 10, money: -90 },
+        npcEffects: { maya: { closeness: 10, status: "close" } },
+      },
+      {
+        id: "maya_quiet",
+        label: "Cook in; talk about the hard year",
+        effects: { wellbeing: 12, growth: 8 },
+        npcEffects: { maya: { closeness: 8 } },
+      },
+    ],
+  },
+  {
     id: "study_abroad_offer",
     title: "Semester Elsewhere",
     location: "Study abroad office",

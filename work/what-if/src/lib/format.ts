@@ -55,3 +55,18 @@ export function journalToPlainText(
   ];
   return lines.join("\n");
 }
+
+export function downloadJournalFile(
+  characterName: string,
+  journal: { dateLabel: string; summary: string }[]
+): void {
+  const text = journalToPlainText(characterName, journal);
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const safe = characterName.replace(/[^\w-]+/g, "_").slice(0, 24) || "life";
+  a.href = url;
+  a.download = `what-if-journal-${safe}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}

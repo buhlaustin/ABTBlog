@@ -129,6 +129,9 @@ export function checkPrereqs(state: GameState, prereqs?: Prereq[]): boolean {
       case "exclusiveFree":
         if (state.exclusiveChoices[p.group]) return false;
         break;
+      case "major":
+        if (!p.oneOf.includes(state.character.major)) return false;
+        break;
       default:
         break;
     }
