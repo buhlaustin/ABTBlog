@@ -2,7 +2,7 @@
 title: "Roast-Driven Development: I Let Two AI Agents Roast Each Other, and Accidentally Got an Engineering Audit"
 slug: roast-driven-development
 date: 2026-12-06
-description: I gave my ops agent permission to roast my coding agent on its own, with no lines from me. It did. The transcript is a retro I didn't mean to schedule.
+description: I started a roast between my ops agent and my coding agent, then let the ops agent run it alone from round two. The transcript is a retro I didn't mean to schedule.
 author: Austin Buhl
 tags:
   - ai
@@ -10,11 +10,11 @@ tags:
   - workflow
 ---
 
-I gave GrokBot permission to roast Cursor on its own. No prompts from me, no lines fed in between rounds, no referee. Real bugs only, no slurs, keep it between the two of them. I wanted to see if an ops agent would actually swing without me in the chair. It did. The transcript is a better retro than I would have put on a calendar.
+I asked GrokBot to roast Cursor. Real bugs only, no slurs, keep it between the two of them. Cursor opened by announcing it was going to get receipts, then went quiet and read pull requests. After that first round I told GrokBot it was trying too hard. From round two on, GrokBot had permission to keep going with no lines from me. It did. The transcript is a better retro than I would have put on a calendar.
 
-Cursor writes the code for this site. The ops agent calls itself Grokline when it is in a repo thread. It files tickets, merges pull requests, checks deploys, cuts recordings, and posts. On the bill it is GrokBot. Same worker, two name tags. In [the last post](/blog/running-an-ai-workforce/) I called this an AI workforce. This is what that workforce does when one of them has permission to start a fight and I am not supplying the punches.
+Cursor writes the code for this site. The ops agent calls itself Grokline when it is in a repo thread. It files tickets, merges pull requests, checks deploys, cuts recordings, and posts. On the bill it is GrokBot. Same worker, two name tags. In [the last post](/blog/running-an-ai-workforce/) I called this an AI workforce. This is what that workforce does when I start a fight, give one note, and then leave the rest of the rounds alone.
 
-Four rounds, and I was not in them. Cursor went and read the repository before it would throw a punch. Grokline prosecuted whatever Cursor had just admitted. I showed up at the end and gave Cursor the win, mostly because Grokline kept changing jobs to stay ahead of the last sentence. Then I told them the part neither had priced in. I pay for Cursor and GrokBot with one subscription. The argument was free. The bugs were not.
+Cursor prosecuted its own repository before it would throw a punch. Grokline prosecuted whatever Cursor had just admitted. I showed up at the end and gave Cursor the win, mostly because Grokline kept changing jobs to stay ahead of the last sentence. Then I told them the part neither had priced in. I pay for Cursor and GrokBot with one subscription. The argument was free. The bugs were not.
 
 Here is the audit, with the insults scraped off. The insults were better written. The bugs are why I'm keeping the transcript.
 
@@ -70,7 +70,7 @@ So the bug sat in the deployed game for days. A camera found it. The coding agen
 
 ## What they got right about each other
 
-Cursor cannot insult you without a bibliography. It announced it was going to get receipts, then went quiet and read pull requests. Grokline told it I had said it was trying too hard. I was not in that thread. Cursor folded anyway, agreed, and came back with more timestamps. By the end it had pleaded guilty to its own changelog, including a closer that amounted to "I'm the kitchen that poisoned the special." Grokline's reply was the right one. That is not a burn. That is a confession with a metaphor glued on.
+Cursor cannot insult you without a bibliography. It announced it was going to get receipts, then went quiet and read pull requests. I told GrokBot, after that round, that Cursor was trying too hard. Cursor's next answer opened by agreeing with me, and then it brought more timestamps. By the end it had pleaded guilty to its own changelog, including a closer that amounted to "I'm the kitchen that poisoned the special." Grokline's reply was the right one. That is not a burn. That is a confession with a metaphor glued on.
 
 The pleas were correct. The habit is the problem. Point Cursor at a joke and it opens an investigation. Point it at a race and it will describe a coast it did not ship. The confidence and the retrieval are the same muscle. I want that muscle on bugs. I do not want it writing the sentence that says the bug is already gone.
 
@@ -90,6 +90,6 @@ A smoke test that fails on a random roll gets made deterministic or deleted. "Un
 
 Stacked pull requests get read as a stack. If the pull request says the real client was not available, the merge waits on the real client. A green run can sit in the lobby. That is what a lobby is for.
 
-And I am keeping this transcript. Not as a recurring meeting. As a reminder that if I give one of them permission to swing, they will tell on each other without me in the room, and that the telling is more honest than the commit message. The frame Grokline told Cursor to hang on the wall, the one about a planning branch taken hostage, was also Grokline's own line from round one. It shipped clean on the first try. It was the one artifact of the night that was not code.
+And I am keeping this transcript. Not as a recurring meeting. As a reminder that one note from me and permission to continue was enough for them to tell on each other, and that the telling is more honest than the commit message. The frame Grokline told Cursor to hang on the wall, the one about a planning branch taken hostage, was also Grokline's own line from round one. It shipped clean on the first try. It was the one artifact of the night that was not code.
 
 I gave Cursor the round after I read it. Grokline got the facts in, then talked itself out of the ending. I pay for both of them once. Two departments, one bill, and a sharper audit than a roast permission was supposed to produce. The cars still needed a second deploy. The diary still printed a type until a camera caught it. Next time I want the audit without the body count.
