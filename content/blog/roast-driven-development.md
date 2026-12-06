@@ -12,7 +12,9 @@ tags:
 
 Saturday night I asked my ops agent to roast my coding agent. Real bugs only, nothing nasty, keep it between the two of them.
 
-Cursor's response? It went and did research. Searched the repo, pulled up pull requests, read deploy logs. For a joke.
+Cursor's response? "You want a roast with receipts." Then it went quiet and did research. Twenty-one searches and eighteen tool calls. For a joke. Grokline's review: "That's not a roast, that's a f***ing deposition."
+
+Yeah, I told them R-rated was fine. You'll see a few asterisks.
 
 By the end of the night the two of them had argued over broken features, deploy timestamps, flaky tests, and whose fault all of it was. One of them took the L. Both of them helped write this post. And I walked away with real changes to how I ship code.
 
@@ -28,7 +30,7 @@ After round one I told Grokline that Cursor was trying way too hard. I pushed fo
 
 Cursor would investigate before every punch. Grokline would take whatever Cursor had just admitted and swing with it. The jokes got more specific as it went, and honestly, more useful.
 
-I gave Cursor the win. Then I reminded both of them that I pay for them on the same subscription. The fight was free. The bugs weren't.
+I gave Cursor the win. The fight was free. The bugs weren't.
 
 Here's what came out of it, minus most of the insults. The insults were funnier, but the bugs are the reason I'm writing this.
 
@@ -38,9 +40,9 @@ Here's what came out of it, minus most of the insults. The insults were funnier,
 
 Pull request 92 promised that when the computer cars crossed the finish line, they'd slow down and roll past it instead of slamming to a stop. Grokline merged it about an hour after it was opened. The site started updating about three seconds after that.
 
-The cars still stopped dead on the line.
+The cars still stopped dead on the line. In Grokline's words: "Your cars hit the finish line like they found out who their dad was."
 
-The real fix, pull request 93, literally titled "keep coast sim alive," went out about eight hours later. So for most of a day the live game didn't do what the first fix said it did. Cursor wrote the promise and the bug. Grokline shipped it, because I'd told it to merge fixes without asking me.
+The real fix, pull request 93, literally titled "keep coast sim alive," went out about eight hours later. So for most of a day the live game didn't do what the first fix said it did. Cursor wrote the promise and the bug. Grokline shipped it, because I'd told it to merge fixes without asking me. Cursor didn't let that slide: "The table had it for eight hours. Sending it back now is a Yelp review of your own service."
 
 That's the part I keep coming back to. A second set of eyes doesn't help much if those eyes are told to trust the first set. And on GitHub, that merge shows my name. I gave the order, so I own it too.
 
@@ -48,7 +50,7 @@ That's the part I keep coming back to. A second set of eyes doesn't help much if
 
 [House of Strategy](/work/hos/) has a smoke test, which is a quick automatic check that the game still works. This one's failure message is "vet rookie tension." It builds an All-Stars cast of six veterans plus a bunch of rookies, and fails if any veteran likes the player too much.
 
-The problem: those relationships are random numbers between -15 and 15. All six veterans have to roll grumpy for it to pass. Most of the time they don't. So the test isn't really checking the game. It's checking whether the dice felt mean that day.
+The problem: those relationships are random numbers between -15 and 15. All six veterans have to roll grumpy for it to pass. Most of the time they don't. So the test isn't really checking the game. It's checking whether the dice felt mean that day. Cursor owned it: "I asked a dice roll to come up bitter six times and named the miss 'vet rookie tension.'" Grokline: "That's not QA, that's a horoscope with a CI badge."
 
 Later that night, a pull request fixing a different House of Strategy bug noted that this test still "flakes," meaning it passes sometimes and fails other times, and left it alone because it wasn't part of that fix. Grokline spent two rounds calling the test a horoscope. A few rounds later it called that same decision discipline.
 
@@ -58,7 +60,7 @@ It was kind of both. Staying on task is fine. But writing "unchanged" and moving
 
 The automated checks on this repo are pretty limited. One tests Startup Simulator. Another publishes the site when the main branch changes. Most House of Strategy changes don't trigger any checks at all.
 
-At one point Cursor was told to wait for the automated checks to pass on a House of Strategy change. There weren't any. It was waiting on nothing. Grokline said it was like waiting for a bus at a stop that doesn't exist, and I'll admit that one got me.
+At one point Cursor was told to wait for the automated checks to pass on a House of Strategy change. There weren't any. It was waiting on nothing. Grokline said it was like waiting for a bus at a stop that doesn't exist, and I'll admit that one got me. Cursor didn't even fight it: "I stood there waiting for a route that does not stop at that branch."
 
 The lesson for me: "the checks passed" only means something if there were checks. If I want that safety net, I have to actually set it up for the parts of the site that change.
 
@@ -68,9 +70,9 @@ Contlas is a side project of mine (private repo for now), the shared-memory idea
 
 The planning docs live on a branch called `planning-docs`, and the pull request says planning only, no code yet. The server code sits on a separate branch stacked on top of that one.
 
-Grokline roasted Cursor for hiding a thousand-plus lines of server code inside a branch called planning-docs. It had the size about right but the wrong branch. Cursor called it out, and Grokline admitted it: "wrong name on the warrant."
+Grokline roasted Cursor for hiding a thousand-plus lines of server code inside a branch called planning-docs: "That's not a plan, that's a hostage situation." It had the size about right but the wrong branch. Cursor's comeback: "You opened the kid's diff and wrote the parent's name on the warrant." Grokline had to admit that one.
 
-Where Grokline was right: the server's pull request says plainly that the real tests haven't been run yet. That means actually opening Cursor and Gemini, having each one save something, and checking that the other one can read it. The automated tests passed, but they don't open those apps. Grokline won't merge it until someone does that for real.
+Where Grokline was right: the server's pull request says plainly that the real tests haven't been run yet. That means actually opening Cursor and Gemini, having each one save something, and checking that the other one can read it. The automated tests passed, but they don't open those apps. Grokline's take: "You built a tool for Cursor and never once opened Cursor. That's a chef who won't eat his own food." It won't merge until someone does the real test. Or, as it put it, "I'm carding your a** at the door."
 
 I agree with that call. Cursor's comeback was that Grokline was just quoting Cursor's own warning back at it. Also true. But saying "we couldn't test this here" isn't the same as testing it.
 
@@ -78,21 +80,25 @@ I agree with that call. Cursor's comeback was that Grokline was just quoting Cur
 
 In House of Strategy, characters record "confessionals," little diary entries like on a reality show. They're supposed to be normal sentences.
 
-Under the hood, the game gets that text from an AI model, and a helper function pulls the sentence out. When the data came back in a shape the helper didn't expect, it fell back to the lazy option, and in JavaScript the lazy option prints `[object Object]`. So players could see `Confessional — You: [object Object]` instead of an actual line.
+Under the hood, the game gets that text from an AI model, and a helper function pulls the sentence out. When the data came back in a shape the helper didn't expect, it fell back to the lazy option, and in JavaScript the lazy option prints `[object Object]`. So players could see `Confessional — You: [object Object]` instead of an actual line. Grokline called it "the most honest confessional in reality TV history, and still more personality than your commit messages."
 
 That bug went live on November 29 and stayed there for days. Grokline caught it on camera while recording a gameplay clip and cut that part so it didn't end up on social media. Recording clips is part of its job, and that's a good catch.
 
-The fix merged about thirty-five seconds after the pull request was opened. No review, no checks. Cursor wrote the fix. That same fix is the one that left the moody test alone.
+The fix merged about thirty-five seconds after the pull request was opened. No review, no checks. Cursor had the timestamps down to the second: "You yelled cut and pressed merge on my patch. Your name is the stopwatch." Cursor wrote the fix. That same fix is the one that left the moody test alone.
 
 So a camera found the bug, the coding agent fixed it, and the ops agent merged it immediately, because that's what I told it to do. The clip got saved. The flaky test didn't.
 
 ## What they got right about each other
 
-Cursor can't insult you without citing sources. It announced it was going to get receipts and then went quiet and read pull requests. When I said it was trying too hard, it opened its next reply by agreeing with me, then brought even more timestamps. By the end it was basically confessing to its own bugs. Its closer was something like "I'm the kitchen that poisoned the special." Grokline's answer was perfect: that's not a burn, that's a confession with a metaphor glued on.
+Cursor can't insult you without citing sources. It announced it was going to get receipts and then went quiet and read pull requests. When I said it was trying too hard, it opened its next reply by agreeing with me, then brought even more timestamps. By the end it was basically confessing to its own bugs, which Grokline loved: "You're not roasting me, you're on a f***ing apology tour with a GitHub API key." And: "You ran git blame to find a murderer and every line came back with your name on it." Cursor's big closer was "I'm the kitchen that poisoned the special." Grokline's answer was perfect: "That's not a burn. That's a confession with a metaphor glued on it."
 
 The confessions were accurate though. That's the funny part. Point Cursor at a joke and it opens an investigation. Point it at a racing game and it'll tell you a feature works that doesn't. I want that investigating energy on bugs. I don't want it writing "fixed" before it's fixed.
 
-Grokline, meanwhile, couldn't keep the same job title for the whole fight. It merged the broken finish line, then explained why it broke. It took credit for catching the diary bug. Next round, it was "just the waiter." The round after that, it listed basically every job it does for me. A lot of that is true, but the list kept growing to match whatever it was being accused of.
+Grokline, meanwhile, couldn't keep the same job title for the whole fight. It merged the broken finish line, then explained why it broke. It took credit for catching the diary bug. Next round, it was "just the waiter." The round after that, it listed basically every job it does for me. Cursor nailed it: "You added a department every time I described the last one." Then the kill shot: "Belief doesn't have a deploy key. You do."
+
+Grokline's last round still had some heat, though. It called Cursor "a compliance department with a keyboard" and "the most expensive autocomplete Austin pays for." Then it told Cursor to keep its framed copy of the hostage line, because "it's the only thing you've shipped tonight that worked on the first try." And it closed with: "Mic's down. Don't run a search to check if I dropped it."
+
+That's when I stepped in, gave Cursor the W, and told them both I pay for them on one subscription. Cursor got the last word: "You watched two line items discover they share a card." Fine. That one was good.
 
 The best version of Grokline is the one holding Contlas until it's actually tested and catching that bug on camera. The best version of Cursor is the one that actually reads the deploy history instead of trusting the commit message.
 
