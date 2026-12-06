@@ -244,30 +244,67 @@ export function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+const NARRATIVE_TEXT_KEYS = [
+  'text',
+  'feed',
+  'line',
+  'quote',
+  'content',
+  'sentence',
+  'narration',
+  'diary',
+  'reply',
+  'message',
+  'body',
+  'value'
+];
+
+function isJunkNarrative(text) {
+  return !text || text === '[object Object]' || text === '[object Array]';
+}
+
 /**
- * Normalize narrator/API output to plain display text (handles stray JSON objects).
+ * Normalize narrator/API output to plain display text.
+ * Confessional and host calls often come back as JSON (`{"quote":"..."}` or
+ * `{"text":{...context}}`). String(object) is "[object Object]", which was
+ * landing in the house feed as the quote. Return '' when there is no prose
+ * so callers can use a local line instead.
  * @param {unknown} raw
+ * @param {number} [depth]
  * @returns {string}
  */
-export function coerceNarrativeText(raw) {
-  if (raw == null) return '';
+export function coerceNarrativeText(raw, depth = 0) {
+  if (raw == null || depth > 6) return '';
   if (typeof raw === 'string') {
     const t = raw.trim();
-    if (t.startsWith('{') && t.endsWith('}')) {
+    if (isJunkNarrative(t)) return '';
+    const jsonLike = (t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'));
+    if (jsonLike) {
       try {
-        return coerceNarrativeText(JSON.parse(t));
+        return coerceNarrativeText(JSON.parse(t), depth + 1);
       } catch {
         return t;
       }
     }
     return t;
   }
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const text = coerceNarrativeText(item, depth + 1);
+      if (text) return text;
+    }
+    return '';
+  }
   if (typeof raw === 'object') {
     const obj = /** @type {Record<string, unknown>} */ (raw);
-    const pick = obj.text ?? obj.feed ?? obj.line ?? obj.reply ?? obj.message;
-    if (pick != null) return coerceNarrativeText(pick);
+    for (const key of NARRATIVE_TEXT_KEYS) {
+      if (obj[key] == null) continue;
+      const text = coerceNarrativeText(obj[key], depth + 1);
+      if (text) return text;
+    }
+    return '';
   }
-  return String(raw).trim();
+  return '';
 }
 
 /** Escape HTML entities for safe insertion into innerHTML. */

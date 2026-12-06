@@ -18,6 +18,20 @@ if (fromJson !== 'Skyler here — loyalty play.') {
 const fromObj = coerceNarrativeText({ text: 'Plain line.' });
 if (fromObj !== 'Plain line.') fail(`object text: ${fromObj}`);
 
+const fromQuote = coerceNarrativeText('{"quote":"I won the trivia and the house knows it."}');
+if (fromQuote !== 'I won the trivia and the house knows it.') {
+  fail(`quote json: ${fromQuote}`);
+}
+
+const fromNested = coerceNarrativeText({
+  text: { speakerName: 'You', event: 'hoh_win' }
+});
+if (fromNested !== '') fail(`nested context became: ${fromNested}`);
+
+if (coerceNarrativeText('[object Object]') !== '') {
+  fail('literal [object Object] should be discarded');
+}
+
 const state = {
   week: 1,
   weekdayIndex: 0,

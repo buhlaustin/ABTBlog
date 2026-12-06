@@ -77,6 +77,7 @@ import {
 } from './modules/hohNomPersonas.js';
 import {
   aiCountForCast,
+  coerceNarrativeText,
   escapeHtml,
   pickRandom,
   randomInt,
@@ -436,8 +437,9 @@ class Game {
     let source = 'local';
     if (isNarrativeApiEnabled()) {
       const beat = await fetchNarrativeBeat('confessional', this.state);
-      if (beat?.text) {
-        line = beat.text;
+      const apiLine = coerceNarrativeText(beat?.text);
+      if (apiLine) {
+        line = apiLine;
         source = 'api';
       }
     }
@@ -450,7 +452,8 @@ class Game {
 
     markConfessionalPlayed(this.state, speaker.id, eventKey);
     recordConfessional(this.state, speaker, line, eventKey, source);
-    this.logAndRender([buildConfessionalEntry(speaker, line, eventKey)]);
+    const entry = buildConfessionalEntry(speaker, line, eventKey);
+    if (entry) this.logAndRender([entry]);
   }
 
   _flushConfessionalsFromEntries(entries) {
