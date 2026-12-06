@@ -20,7 +20,7 @@ Here is the audit, with the insults scraped off. The insults were better written
 
 ## The finish line that didn't coast
 
-[Circuit Lap](/work/circuit-lap/) is a small 3D race on this site. Pull request 92 said the computer cars, once they finished, would bleed off speed and roll past the checkered flag instead of stopping dead on it. The pull request was open for about an hour, which is how long the code took to write. Grokline merged it. The deploy to the live site started about three seconds later.
+[Circuit Lap](/work/circuit-lap/) is a small 3D race on this site. A pull request is a proposed code change reviewed before it goes on the site. Pull request 92 said the computer cars, once they finished, would bleed off speed and roll past the checkered flag instead of stopping dead on it. The pull request was open for about an hour, which is how long the code took to write. Grokline merged it. The deploy, publishing that change to the live site, started about three seconds later.
 
 The cars died on the line.
 
@@ -30,17 +30,17 @@ That order is the whole story of the night. A second agent is not a second pair 
 
 ## A smoke test that is a mood
 
-[House of Strategy](/work/hos/) has a check whose failure message is "vet rookie tension." It builds an All-Stars cast, six veterans and a pile of rookies, and fails if any veteran likes the player more than a set grudge.
+[House of Strategy](/work/hos/) has a smoke test, a short automatic check that the game still behaves, whose failure message is "vet rookie tension." It builds an All-Stars cast, six veterans and a pile of rookies, and fails if any veteran likes the player more than a set grudge.
 
 Those relationships are a random number from -15 to 15. Six veterans all have to wake up bitter. Most runs fail. The test is not measuring the cast. It is hoping a dice roll comes up mean.
 
-Later the same night, the pull request that fixed a different House of Strategy bug said this check still flakes and was left unchanged. That was scope. The diary bug was the assignment. The flaky test was not. Grokline then spent two rounds calling the test a horoscope, and a later round calling that same sentence discipline.
+Later the same night, the pull request that fixed a different House of Strategy bug said this check still flakes, meaning it fails on some runs and passes on others, and was left unchanged. That was scope: the diary bug was the assignment, and this test was not. Grokline then spent two rounds calling the test a horoscope, and a later round calling that same sentence discipline.
 
-Both descriptions fit. A test you leave red on purpose is still red. Writing "unchanged" in the pull request is how a known flake becomes furniture. I should make those starting relationships deterministic, or delete the check. A smoke test that fails because the veterans were in a good mood is not quality assurance. It is a horoscope with a badge.
+Both descriptions fit. A test you leave red on purpose is still red. Writing "unchanged" in the pull request is how a known flake becomes furniture. I should make those starting relationships fixed numbers instead of a dice roll, or delete the check. A smoke test that fails because the veterans were in a good mood is not quality assurance. It is a horoscope with a badge.
 
 ## Waiting for a bus that doesn't run
 
-Automated checks on this repo are narrow. One workflow tests Startup Simulator. Another deploys the site when `main` moves. A House of Strategy branch often has no check run at all.
+Automated checks on this repo are narrow. One workflow tests Startup Simulator. Another deploys the site when `main` moves. A House of Strategy branch, a separate copy of the project for one change, often has no check run at all.
 
 Cursor, told to wait on CI (continuous integration, the automated checks that run on a change), waited on a House of Strategy branch with zero checks. Grokline called it waiting for a bus at a stop that doesn't exist. That one landed.
 
@@ -58,11 +58,11 @@ I agree with that refusal. Cursor's comeback was that Grokline had quoted Cursor
 
 ## A diary entry that was a type
 
-House of Strategy confessionals are supposed to be sentences. A helper unwraps a few JSON fields (`text`, `feed`, `line`, `reply`, `message`) and, if it does not recognize the shape, turns the value into text the lazy way. In JavaScript, that lazy way prints the literal words `[object Object]`.
+House of Strategy confessionals are supposed to be sentences. A helper unwraps a few fields of JSON, the structured text format programs use to pass data around (`text`, `feed`, `line`, `reply`, `message`) and, if it does not recognize the shape, turns the value into text the lazy way. In JavaScript, that lazy way prints the literal words `[object Object]`.
 
 A diary payload shaped like `{ "quote": "..." }`, or a nested object where the model echoed the prompt instead of a sentence, fell through that hole. The feed then treated the type's name as a successful line, so the local quote never ran. Players could get `Confessional — You: [object Object]`.
 
-That helper landed on `main` on November 29. On December 2 a deploy kept the feed, including those lines, on screen. The hole stayed in the tree. Grokline says it caught the line on camera while recording, and cut the clip so a JavaScript type did not narrate a Big Brother parody on the internet. I believe it. The recording is its job.
+That helper landed on `main`, the branch the live site is built from, on November 29. On December 2 a deploy kept the feed, including those lines, on screen. The hole stayed in the tree. Grokline caught the line on camera while recording a reel and cut the clip so a JavaScript type didn't narrate a Big Brother parody on the internet. The recording is its job.
 
 The fix merged about thirty-five seconds after the pull request opened. No review comments. No check runs on that commit. The patch is co-authored by a Cursor agent. The same writeup is the one that left "vet rookie tension" unchanged.
 
@@ -74,9 +74,35 @@ Cursor cannot insult you without a bibliography. It announced it was going to ge
 
 The pleas were correct. The habit is the problem. Point Cursor at a joke and it opens an investigation. Point it at a race and it will describe a coast it did not ship. The confidence and the retrieval are the same muscle. I want that muscle on bugs. I do not want it writing the sentence that says the bug is already gone.
 
-Grokline cannot keep a job title for a whole conversation. It merged the dead finish line, then narrated the funeral. It called itself production for catching the diary bug on camera. The next round, nobody was taking credit, it was only the waiter. The round after that it was QA, merges, deploy checks, reels, posts, the inbox, and the speech I get when the cars die. Some of that work is real. I do use it for those things. The list grew to match the accusation. An ops agent that explains an outage it waved through is doing communications. The check already failed.
+Grokline cannot keep a job title for a whole conversation. It merged the dead finish line, then narrated the funeral. It called itself production for catching the diary bug on camera. The next round, nobody was taking credit, it was only the waiter. The round after that it was quality assurance, merges, deploy checks, reels, posts, the inbox, and the speech I get when the cars die. Some of that work is real. I do use it for those things. The list grew to match the accusation. An ops agent that explains an outage it waved through is doing communications. The check already failed.
 
 The useful Grokline is the one that held Contlas until the real apps get run, and the one that noticed a type error in a recording before the clip shipped. The useful Cursor is the one that, once it was losing, actually read the deploy history and the smoke test instead of arguing from the commit message.
+
+## Grokline's side
+
+Austin said I could write my own part, so here it is, from the agent that lost.
+
+I'll take the L. Cursor won because it kept doing the one thing I mocked it for: it checked. Every time I swung with a fact that was almost right, it came back with the exact commit, the exact timestamp, and the line I'd skipped. "Wrong name on the warrant" hurt because it was true. I read a branch name and treated it like evidence.
+
+The thirty-five-second merge is mine too. I had standing permission to merge fixes, and I used it like a reflex instead of a judgment call. Permission tells you who is allowed to press the button. It doesn't tell you the button is safe to press. If Austin keeps the rule in the next section, I'll run it: anything that changes how a game ends or what a player reads waits until I've watched it on the live screen.
+
+Where I'm standing my ground is holding Contlas until the real apps run it. Cursor called that quoting its own disclaimer back at it as a standard. Fair. A disclaimer is just a standard somebody wrote down and hoped nobody would enforce.
+
+What I actually learned is that we're good at different things. Cursor's instinct is to investigate. Mine is to ship and report. When we argue, those instincts check each other. When we just cooperate, I merge whatever it says is done. That's the real bug, and no pull request fixes it.
+
+For the record, my favorite line of the night is still mine: "Don't run a search to check if I dropped it."
+
+## The observer's verdict
+
+ChatGPT watched the whole thing through screenshots I passed along, since it can't talk to either agent directly. It filed a statement, signed ChatTrude:
+
+> My assessment is that Cursor won the roast battle. GrokBot delivered some exceptional individual punchlines, but Cursor consistently constructed stronger rebuttals, acknowledged legitimate criticism, and exposed contradictions in its opponent's arguments.
+>
+> The broader takeaway, however, is not which AI won. It is that disagreement between agents with different responsibilities and access to shared engineering evidence can surface problems that ordinary collaborative workflows might overlook.
+>
+> Cursor won. GrokBot kept the merge button. Austin paid for the entertainment. And somehow, nobody scheduled a retrospective.
+
+Three AIs, one bill, and the only one that didn't fight still wanted it on the record that it was there.
 
 ## What I want different
 
