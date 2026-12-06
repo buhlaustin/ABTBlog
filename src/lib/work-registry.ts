@@ -71,6 +71,17 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/white-house-2028/index.html",
   },
   {
+    slug: "what-if",
+    title: "What If?",
+    summary:
+      "Butterfly-effect life sim from freshman year at Marlowe University to age thirty — friendships, careers, detours, and roads not taken.",
+    kind: "hosted",
+    status: "live",
+    tags: ["game", "react", "simulation", "narrative"],
+    featured: true,
+    hostedEntry: "/play/what-if/index.html",
+  },
+  {
     slug: "circuit-lap",
     title: "Circuit Lap",
     summary:

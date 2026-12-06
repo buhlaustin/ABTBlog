@@ -27,6 +27,7 @@ const projects = [
   { slug: "internet-empire", dir: "internet-empire", distOnly: true },
   { slug: "circuit-lap", dir: "circuit-lap", distOnly: true },
   { slug: "ground-zero", dir: "ground-zero", distOnly: true },
+  { slug: "what-if", dir: "what-if", distOnly: true },
 ];
 
 function resolveBuildId() {
