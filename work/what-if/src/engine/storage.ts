@@ -1,7 +1,9 @@
 import { createNewGame, startPlay } from "./engine";
+import { migrateLegacyReplay } from "./replay";
 import { SAVE_VERSION, type GameState } from "./types";
 
-const STORAGE_KEY = "what-if-save-v1";
+const STORAGE_KEY = "what-if-save-v2";
+const LEGACY_KEY = "what-if-save-v1";
 
 export interface SaveEnvelope {
   version: number;
@@ -9,11 +11,22 @@ export interface SaveEnvelope {
   state: GameState;
 }
 
+function normalizeState(raw: GameState): GameState {
+  return {
+    ...raw,
+    lastFillerMonth: raw.lastFillerMonth ?? -24,
+    seenChapters: raw.seenChapters ?? [],
+    alternateHints: raw.alternateHints ?? [],
+    decisionSnapshots: raw.decisionSnapshots ?? [],
+    pending: raw.pending ?? [],
+  };
+}
+
 function reviveState(raw: GameState): GameState | null {
   if (!raw || typeof raw !== "object") return null;
-  if (raw.version !== SAVE_VERSION) return null;
+  if (raw.version !== SAVE_VERSION && raw.version !== 1) return null;
   if (!raw.character?.name) return null;
-  return raw;
+  return normalizeState({ ...raw, version: SAVE_VERSION });
 }
 
 export function persist(state: GameState): boolean {
@@ -21,7 +34,7 @@ export function persist(state: GameState): boolean {
     const envelope: SaveEnvelope = {
       version: SAVE_VERSION,
       savedAt: new Date().toISOString(),
-      state,
+      state: { ...state, version: SAVE_VERSION },
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope));
     return true;
@@ -31,8 +44,10 @@ export function persist(state: GameState): boolean {
 }
 
 export function loadSave(): GameState | null {
+  migrateLegacyReplay();
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SaveEnvelope | GameState;
     const state =
@@ -47,10 +62,13 @@ export function loadSave(): GameState | null {
 
 export function clearSave(): void {
   localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(LEGACY_KEY);
 }
 
 export function hasSave(): boolean {
-  return Boolean(localStorage.getItem(STORAGE_KEY));
+  return Boolean(
+    localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY)
+  );
 }
 
 export function newGameWithCharacter(

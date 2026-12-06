@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySceneChoice, resolveNextScene } from "./engine";
+import { applySceneChoice, fastForwardToMonth, resolveNextScene } from "./engine";
 import { newGameWithCharacter } from "./storage";
 import { SCENE_MAP } from "@/data/scenes";
 import { createRng } from "./rng";
@@ -48,6 +48,18 @@ describe("delayed scenes", () => {
     };
     const { scene } = resolveNextScene(state);
     expect(scene?.id).toBe("creative_showcase");
+  });
+});
+
+describe("pacing", () => {
+  it("fast-forwards months with a journal entry", () => {
+    const g = newGameWithCharacter(
+      { name: "T", major: "Writing", hometown: "Greyton" },
+      2
+    );
+    const fwd = fastForwardToMonth(g, 24);
+    expect(fwd.monthIndex).toBe(24);
+    expect(fwd.journal.some((j) => j.sceneId === "time_passes")).toBe(true);
   });
 });
 

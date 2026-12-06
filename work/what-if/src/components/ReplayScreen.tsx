@@ -1,9 +1,11 @@
+import { loadReplayHistory } from "@/engine/replay";
 import { useGameStore } from "@/store/gameStore";
 
 export function ReplayScreen() {
   const state = useGameStore((s) => s.state);
   const compare = useGameStore((s) => s.compare);
   const reset = useGameStore((s) => s.reset);
+  const history = loadReplayHistory();
 
   if (!state) return null;
 
@@ -12,7 +14,8 @@ export function ReplayScreen() {
       <div className="mx-auto max-w-2xl">
         <h1 className="font-display text-4xl text-ink">Replay comparison</h1>
         <p className="mt-2 text-ink-muted">
-          No path is scored as best. This view highlights forks that changed between runs.
+          No path is scored as best. Compared against your most recent completed run
+          {history.length > 1 ? ` (${history.length} saved)` : ""}.
         </p>
         <ul className="mt-6 space-y-2 text-sm">
           {state.alternateHints.map((h) => (

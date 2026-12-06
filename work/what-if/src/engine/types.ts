@@ -1,4 +1,4 @@
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const START_AGE = 18;
 export const END_AGE = 30;
 /** Months from age-18 September through age-30 August */
@@ -79,6 +79,10 @@ export interface GameState {
   decisionSnapshots: DecisionSnapshot[];
   alternateHints: string[];
   turnsPlayed: number;
+  /** Month index of last generic filler scene */
+  lastFillerMonth: number;
+  /** Chapter ids that already showed a banner this run */
+  seenChapters: string[];
 }
 
 export type StatKey = keyof Stats;

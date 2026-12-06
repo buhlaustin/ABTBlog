@@ -1,13 +1,27 @@
 import { ENDING_LABELS, endingTeaser, type EndingId } from "@/engine/endings";
+import { journalToPlainText } from "@/lib/format";
 import { useGameStore } from "@/store/gameStore";
+import { useState } from "react";
 
 export function EndScreen() {
   const state = useGameStore((s) => s.state);
   const openReplay = useGameStore((s) => s.openReplay);
   const reset = useGameStore((s) => s.reset);
+  const [copied, setCopied] = useState(false);
 
   if (!state?.endingId) return null;
   const endingId = state.endingId as EndingId;
+
+  const copyJournal = async () => {
+    const text = journalToPlainText(state.character.name, state.journal);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <div className="flex min-h-full flex-col items-center bg-paper px-4 py-12">
@@ -25,6 +39,13 @@ export function EndScreen() {
           onClick={openReplay}
         >
           Compare your timeline
+        </button>
+        <button
+          type="button"
+          className="min-h-11 rounded-full border border-paper-line px-6 font-semibold text-ink hover:border-accent"
+          onClick={copyJournal}
+        >
+          {copied ? "Journal copied" : "Copy journal"}
         </button>
         <button
           type="button"

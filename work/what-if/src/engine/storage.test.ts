@@ -30,7 +30,7 @@ describe("storage", () => {
   });
 
   it("rejects corrupted json", () => {
-    localStorage.setItem("what-if-save-v1", "{not-json");
+    localStorage.setItem("what-if-save-v2", "{not-json");
     expect(loadSave()).toBeNull();
   });
 });

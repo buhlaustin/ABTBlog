@@ -1,6 +1,7 @@
 import { SCENES, SCENE_MAP } from "@/data/scenes";
 import { RANDOM_EVENTS } from "@/data/randomEvents";
-import { ageFromMonth, formatDate, isTimelineComplete } from "./calendar";
+import { ageFromMonth, formatDate, isTimelineComplete, shortDate } from "./calendar";
+import { chapterAt } from "./chapters";
 import { applyChoice, checkPrereqs, defaultStats, initNpcs } from "./effects";
 import { createRng } from "./rng";
 import { pickEnding } from "./endings";
@@ -34,7 +35,48 @@ export function createNewGame(seed?: number): GameState {
     decisionSnapshots: [],
     alternateHints: [],
     turnsPlayed: 0,
+    lastFillerMonth: -24,
+    seenChapters: [],
   };
+}
+
+function minMonthFromPrereqs(prereqs?: Scene["prerequisites"]): number | null {
+  if (!prereqs?.length) return null;
+  let min: number | null = null;
+  for (const p of prereqs) {
+    if (p.type === "monthMin") {
+      min = min === null ? p.month : Math.max(min, p.month);
+    }
+  }
+  return min;
+}
+
+export function fastForwardToMonth(state: GameState, targetMonth: number): GameState {
+  if (targetMonth <= state.monthIndex) return state;
+  const entry: JournalEntry = {
+    id: `fastforward_${state.monthIndex}_${targetMonth}`,
+    monthIndex: targetMonth,
+    age: ageFromMonth(targetMonth),
+    dateLabel: formatDate(targetMonth),
+    sceneId: "time_passes",
+    summary: `Months pass (${shortDate(state.monthIndex)} → ${shortDate(targetMonth)}). Routines, weather, small wins.`,
+  };
+  const chapter = chapterAt(targetMonth);
+  const seenChapters = state.seenChapters.includes(chapter.id)
+    ? state.seenChapters
+    : [...state.seenChapters, chapter.id];
+  return {
+    ...state,
+    monthIndex: targetMonth,
+    journal: [...state.journal, entry],
+    seenChapters,
+  };
+}
+
+function markChapterSeen(state: GameState): GameState {
+  const chapter = chapterAt(state.monthIndex);
+  if (state.seenChapters.includes(chapter.id)) return state;
+  return { ...state, seenChapters: [...state.seenChapters, chapter.id] };
 }
 
 function rngFor(state: GameState) {
@@ -124,7 +166,12 @@ export function resolveNextScene(state: GameState): { state: GameState; scene: S
   const authored = eligibleAuthoredScenes(state);
   if (authored.length) {
     const scene = authored[0];
-    return { state: { ...state, currentSceneId: scene.id }, scene };
+    const minMonth = minMonthFromPrereqs(scene.prerequisites);
+    const nextState =
+      minMonth !== null && minMonth > state.monthIndex
+        ? fastForwardToMonth(state, minMonth)
+        : state;
+    return { state: { ...nextState, currentSceneId: scene.id }, scene };
   }
 
   if (rngFor(state).chance(0.35)) {
@@ -136,8 +183,15 @@ export function resolveNextScene(state: GameState): { state: GameState; scene: S
   }
 
   const bridge = SCENE_MAP.life_continues;
-  if (bridge && !state.completedScenes.includes(bridge.id)) {
+  const fillerCooldown = state.monthIndex - state.lastFillerMonth >= 6;
+  if (bridge && fillerCooldown && state.monthIndex < END_MONTH_INDEX - 6) {
     return { state: { ...state, currentSceneId: bridge.id }, scene: bridge };
+  }
+
+  if (state.monthIndex < END_MONTH_INDEX - 8) {
+    const jump = Math.min(state.monthIndex + 4, END_MONTH_INDEX - 8);
+    const fast = fastForwardToMonth(state, jump);
+    return { state: fast, scene: null };
   }
 
   if (state.monthIndex >= END_MONTH_INDEX - 2) {
@@ -187,7 +241,15 @@ export function applySceneChoice(
   if (!choice) return state;
 
   const sceneAdvance = scene.advanceMonths ?? 1;
-  let next = applyChoice(state, { ...choice, advanceMonths: (choice.advanceMonths ?? 0) + sceneAdvance }, scene.id);
+  let next = applyChoice(
+    state,
+    { ...choice, advanceMonths: (choice.advanceMonths ?? 0) + sceneAdvance },
+    scene.id
+  );
+  if (scene.id === "life_continues") {
+    next = { ...next, lastFillerMonth: next.monthIndex };
+  }
+  next = markChapterSeen(next);
   next = {
     ...next,
     journal: [...next.journal, appendJournal(state, scene, choice)],

@@ -1,4 +1,4 @@
-import type { Stats } from "@/engine/types";
+import type { StatDelta, Stats } from "@/engine/types";
 
 export function formatMoney(n: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -18,4 +18,40 @@ export function statLabel(key: keyof Stats): string {
     growth: "Growth",
   };
   return labels[key];
+}
+
+const HINT_KEYS: (keyof Omit<StatDelta, never>)[] = [
+  "education",
+  "career",
+  "wellbeing",
+  "social",
+  "growth",
+];
+
+export function choiceEffectHint(effects?: StatDelta): string | null {
+  if (!effects) return null;
+  const parts: string[] = [];
+  if (effects.money !== undefined && effects.money !== 0) {
+    parts.push(effects.money > 0 ? `+${formatMoney(effects.money)}` : formatMoney(effects.money));
+  }
+  for (const key of HINT_KEYS) {
+    const v = effects[key];
+    if (v === undefined || v === 0) continue;
+    parts.push(`${v > 0 ? "+" : ""}${v} ${statLabel(key).toLowerCase()}`);
+  }
+  if (!parts.length) return null;
+  return parts.slice(0, 3).join(" · ");
+}
+
+export function journalToPlainText(
+  characterName: string,
+  journal: { dateLabel: string; summary: string }[]
+): string {
+  const lines = [
+    `What If? — ${characterName}`,
+    "Timeline journal (fictional sim)",
+    "",
+    ...journal.map((e) => `${e.dateLabel}: ${e.summary}`),
+  ];
+  return lines.join("\n");
 }

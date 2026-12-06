@@ -911,6 +911,202 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: "study_abroad_offer",
+    title: "Semester Elsewhere",
+    location: "Study abroad office",
+    narrative:
+      "A brochure promises cobblestones and a different version of your voice in another language. Credits transfer — mostly. Your friend group will keep going without you.",
+    priority: 56,
+    prerequisites: [
+      { type: "monthMin", month: 20 },
+      { type: "stat", key: "education", min: 48 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "abroad_go",
+        label: "Apply for the spring exchange",
+        effects: { education: 12, growth: 10, social: -6, money: -400 },
+        setFlags: ["studied_abroad"],
+        advanceMonths: 6,
+      },
+      {
+        id: "abroad_stay",
+        label: "Stay; deepen roots on campus",
+        effects: { social: 8, education: 4 },
+        npcEffects: { maya: { closeness: 6 } },
+        setFlags: ["stayed_campus"],
+      },
+    ],
+  },
+  {
+    id: "alex_coffee",
+    title: "Coffee with Alex",
+    location: "Cafe on 4th",
+    narrative:
+      "Alex Mercer slides over an oat latte. \"You look like a person who needs a win that's not on a performance review.\" Office gossip is optional; honesty is not.",
+    priority: 50,
+    prerequisites: [{ type: "monthMin", month: 54 }],
+    once: true,
+    npcFocus: ["alex"],
+    choices: [
+      {
+        id: "alex_vent",
+        label: "Vent about work; ask for advice",
+        effects: { wellbeing: 8, career: 4 },
+        npcEffects: { alex: { closeness: 10, status: "friend" } },
+      },
+      {
+        id: "alex_refer",
+        label: "Ask quietly about other teams",
+        effects: { career: 8 },
+        npcEffects: { alex: { closeness: 6 } },
+        setFlags: ["alex_referral"],
+      },
+    ],
+  },
+  {
+    id: "side_hustle_weekend",
+    title: "Weekend Project Money",
+    location: "Your kitchen table",
+    narrative:
+      "A neighbor pays you to fix a website. A former classmate wants tutoring. The gig economy is not glamorous — but it's flexible.",
+    priority: 47,
+    prerequisites: [{ type: "monthMin", month: 58 }],
+    once: true,
+    choices: [
+      {
+        id: "hustle_tutor",
+        label: "Tutor intro courses online",
+        effects: { money: 280, education: 4, wellbeing: -4 },
+        setFlags: ["side_tutor"],
+      },
+      {
+        id: "hustle_freelance",
+        label: "Freelance creative tech gigs",
+        effects: { money: 350, career: 6, wellbeing: -6 },
+        setFlags: ["side_freelance"],
+      },
+      {
+        id: "hustle_rest",
+        label: "Protect weekends; pass for now",
+        effects: { wellbeing: 10, growth: 4 },
+      },
+    ],
+  },
+  {
+    id: "jordan_space",
+    title: "Honest Distance",
+    location: "Text thread",
+    narrative:
+      "Jordan sends a long message asking for clarity after your last talk. You can respond with kindness without reopening what you closed.",
+    priority: 71,
+    prerequisites: [
+      { type: "flag", id: "jordan_rejected" },
+      { type: "monthMin", month: 74 },
+    ],
+    once: true,
+    npcFocus: ["jordan"],
+    choices: [
+      {
+        id: "jordan_kind_boundary",
+        label: "Wish them well; keep friendship off the table for now",
+        effects: { growth: 8, wellbeing: 6 },
+        npcEffects: { jordan: { status: "distant", closeness: -4 } },
+        setFlags: ["jordan_boundary_respected"],
+      },
+      {
+        id: "jordan_mute",
+        label: "Mute the thread; no drama",
+        effects: { wellbeing: 4 },
+        npcEffects: { jordan: { status: "blocked" } },
+        setFlags: ["jordan_blocked"],
+      },
+    ],
+  },
+  {
+    id: "wedding_plus_one",
+    title: "Plus-One Dilemma",
+    location: "Inbox invitation",
+    narrative:
+      "Sam's cousin's wedding has an open bar and a poorly assigned seating chart. The invite allows a guest — not a metaphor for your entire future.",
+    priority: 43,
+    prerequisites: [{ type: "monthMin", month: 76 }],
+    once: true,
+    choices: [
+      {
+        id: "wedding_friend",
+        label: "Bring Maya as friends-only dates",
+        effects: { social: 10, money: -120, wellbeing: 6 },
+        npcEffects: { maya: { closeness: 8 } },
+      },
+      {
+        id: "wedding_solo",
+        label: "Go alone; dance badly with confidence",
+        effects: { growth: 8, social: 6, wellbeing: 4 },
+      },
+      {
+        id: "wedding_skip",
+        label: "Send a gift; skip the travel",
+        effects: { money: -80, wellbeing: 4, social: -2 },
+      },
+    ],
+  },
+  {
+    id: "therapy_checkin",
+    title: "Session Notes",
+    location: "Telehealth window",
+    narrative:
+      "Your therapist asks what progress looks like when it's boring: fewer spirals, more sleep, telling the truth before it hardens.",
+    priority: 49,
+    prerequisites: [
+      { type: "flag", id: "therapy_started" },
+      { type: "monthMin", month: 68 },
+    ],
+    once: true,
+    choices: [
+      {
+        id: "therapy_continue",
+        label: "Keep weekly sessions",
+        effects: { wellbeing: 12, money: -80, growth: 8 },
+      },
+      {
+        id: "therapy_spacing",
+        label: "Move to biweekly",
+        effects: { wellbeing: 8, money: -40 },
+      },
+    ],
+  },
+  {
+    id: "riley_collab_reprise",
+    title: "Riley's Late-Night Ping",
+    location: "Workshop",
+    narrative:
+      "Riley's robot arm finally grips reliably. They want a collaborator for a community demo — not a commitment forever, just a season.",
+    priority: 46,
+    prerequisites: [
+      { type: "flag", id: "club_robotics" },
+      { type: "monthMin", month: 72 },
+    ],
+    once: true,
+    npcFocus: ["riley"],
+    choices: [
+      {
+        id: "riley_yes",
+        label: "Help ship the demo",
+        effects: { career: 10, social: 6, growth: 8, wellbeing: -4 },
+        npcEffects: { riley: { closeness: 10, status: "close" } },
+        setFlags: ["riley_demo"],
+      },
+      {
+        id: "riley_later",
+        label: "Cheer from the audience instead",
+        effects: { social: 4, wellbeing: 4 },
+        npcEffects: { riley: { closeness: 2 } },
+      },
+    ],
+  },
+  {
     id: "life_continues",
     title: "Ordinary Tuesday",
     location: "Bus / desk / couch",
@@ -918,24 +1114,25 @@ export const SCENES: Scene[] = [
       "No montage music. Laundry, a half-finished text, weather you didn't dress for. Life continues between the scenes worth journaling.",
     priority: 5,
     once: false,
+    advanceMonths: 0,
     choices: [
       {
         id: "continue_walk",
         label: "Take a long walk without podcasts",
         effects: { wellbeing: 6, growth: 4 },
-        advanceMonths: 2,
+        advanceMonths: 3,
       },
       {
         id: "continue_network",
         label: "Catch up with someone you miss",
         effects: { social: 6, wellbeing: 4 },
-        advanceMonths: 2,
+        advanceMonths: 3,
       },
       {
         id: "continue_skill",
         label: "Spend evenings on a skill course",
         effects: { education: 6, career: 4 },
-        advanceMonths: 3,
+        advanceMonths: 4,
       },
     ],
   },
