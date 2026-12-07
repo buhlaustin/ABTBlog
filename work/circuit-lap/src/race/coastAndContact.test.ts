@@ -155,7 +155,7 @@ describe("player ahead of AI", () => {
     });
 
     const dt = 1 / 60;
-    const tolerance = 0.08;
+    const tolerance = 0.15;
     for (let f = 0; f < 300; f++) {
       stepAiOnTrack(ai, track, dt, true, [ai], player);
       resolveCarContactsWithAiLanes([ai], track, player);

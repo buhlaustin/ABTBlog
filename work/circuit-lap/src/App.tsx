@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseQaMode } from "@/lib/qaMode";
 import { Hud } from "@/components/Hud";
 import { Menu } from "@/components/Menu";
@@ -10,13 +10,19 @@ import { useRaceStore } from "@/store/raceStore";
 
 export function App() {
   const [runtime, setRuntime] = useState<RaceRuntime | null>(null);
+  const runtimeRef = useRef<RaceRuntime | null>(null);
   const hud = useRaceStore((s) => s.hud);
   const refreshBest = useRaceStore((s) => s.refreshBest);
 
   const qa = parseQaMode();
 
   const handleRuntime = useCallback((rt: RaceRuntime | null) => {
+    runtimeRef.current = rt;
     setRuntime(rt);
+  }, []);
+
+  const restartRace = useCallback(() => {
+    runtimeRef.current?.startRace();
   }, []);
 
   useEffect(() => {
@@ -38,7 +44,7 @@ export function App() {
           onClick={() => {
             saveBest(hud.raceTimeMs);
             refreshBest();
-            runtime?.startRace();
+            restartRace();
           }}
         >
           Race again
@@ -69,7 +75,16 @@ export function App() {
         <Menu onStart={start} />
         {(hud.phase === "racing" || hud.phase === "countdown") && (
           <div className="cl-race-chrome">
-            <button type="button" className="cl-btn" onClick={() => runtime?.startRace()} title="Restart (R)">
+            <button
+              type="button"
+              className="cl-btn cl-btn-chrome"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                restartRace();
+              }}
+              title="Restart (R)"
+            >
               Restart
             </button>
           </div>

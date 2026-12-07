@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { TrackData } from "./track";
 import type { VehicleBody } from "./vehicle";
 import { forwardDeltaS, maxCurvatureAhead, sampleAtS, wrapSplineS } from "./raceSpline";
+import { evaluateBlockedPass } from "./aiBlocking";
+import { projectOnSpline } from "./raceSpline";
 import { TRACK_WIDTH } from "./types";
 
 export type AiBehavior = "racing" | "braking" | "overtaking" | "avoiding" | "recovering";
@@ -125,18 +127,27 @@ export function stepAiSplineDriver(
     }
   }
 
+  let forceCruise = false;
   if (player) {
-    const dist = Math.hypot(player.x - v.x, player.z - v.z);
-    if (dist < 5) {
-      behavior = "avoiding";
-      const pgap = forwardDeltaS(s, player.config.ai ? player.aiDriveS : player.raceProgress.splineS, L);
-      if (pgap > 0 && pgap < 8) targetLane += v.aiLateral > 0 ? -1 : 1;
-      if (dist < 3.2) v.speed *= 0.88;
+    const pass = evaluateBlockedPass(v, player, track, dt);
+    if (pass.passing) {
+      behavior = "overtaking";
+      targetLane = pass.targetLane;
+      forceCruise = pass.maintainSpeed;
+    } else {
+      const dist = Math.hypot(player.x - v.x, player.z - v.z);
+      if (dist < 5) {
+        behavior = "avoiding";
+        const pProj = projectOnSpline(track, player.x, player.z);
+        const pgap = forwardDeltaS(s, pProj.s, L);
+        if (pgap > 0 && pgap < 8) targetLane += v.aiLateral > 0 ? -1 : 1;
+      }
     }
   }
 
   targetLane = clampAiLateral(targetLane);
-  v.aiLateral += (targetLane - v.aiLateral) * Math.min(1, dt * 3.5);
+  const laneLerp = behavior === "overtaking" ? dt * 9 : dt * 3.5;
+  v.aiLateral += (targetLane - v.aiLateral) * Math.min(1, laneLerp);
 
   const lookM = 18 + v.speed * 0.35;
   const k = maxCurvatureAhead(track, s, lookM, 6);
@@ -148,13 +159,23 @@ export function stepAiSplineDriver(
   const launchGate = Math.min(1, Math.max(0, (v.aiLaunchTimer - slot * 0.4) / 1.4));
 
   const accel = cfg.accel;
-  if (v.speed < desiredSpeed - 0.4) {
+  if (forceCruise && v.speed < desiredSpeed - 0.4) {
+    v.speed += accel * dt * 1.35;
+  } else if (v.speed < desiredSpeed - 0.4) {
     v.speed += accel * dt * 1.05;
   } else if (v.speed > desiredSpeed + 1.2) {
     behavior = "braking";
     v.speed -= accel * brakeMul * 1.2 * dt;
   }
   v.speed = Math.max(0, Math.min(cfg.maxSpeed, v.speed));
+
+  if (forceCruise && player) {
+    const pProj = projectOnSpline(track, player.x, player.z);
+    const gap = forwardDeltaS(s, pProj.s, L);
+    if (gap > 0 && Math.abs(v.aiLateral - pProj.lateral) > 2.4) {
+      s = wrapSplineS(Math.max(wrapSplineS(pProj.s + 3, L), s + v.speed * dt), L);
+    }
+  }
 
   const roll = Math.max(v.speed, MIN_S_RATE) * Math.max(0.12, launchGate);
   s = wrapSplineS(s + roll * dt, L);
