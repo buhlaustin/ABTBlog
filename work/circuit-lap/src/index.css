@@ -59,6 +59,7 @@ body,
   display: block;
   width: 100% !important;
   height: 100% !important;
+  pointer-events: none;
 }
 
 .cl-menu {
@@ -195,8 +196,13 @@ body,
 }
 
 .cl-race-chrome {
-  @apply absolute right-3 top-3 z-30 flex gap-2;
+  @apply absolute right-3 top-3 flex gap-2;
+  z-index: 50;
   pointer-events: auto;
+}
+
+.cl-btn-chrome {
+  margin-top: 0;
 }
 
 .cl-footer {

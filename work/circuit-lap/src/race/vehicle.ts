@@ -40,6 +40,8 @@ export interface VehicleBody {
   finishOrder?: number;
   /** Seconds since race classification (coast-out curve). */
   aiCoastTimer?: number;
+  /** Time spent queued behind a slower leader (overtake trigger). */
+  aiBlockedSec?: number;
   offTrack: boolean;
   aiStrandedSec: number;
   aiProgressStall: number;

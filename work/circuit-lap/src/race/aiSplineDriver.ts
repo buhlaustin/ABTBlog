@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { TrackData } from "./track";
 import type { VehicleBody } from "./vehicle";
 import { forwardDeltaS, maxCurvatureAhead, sampleAtS, wrapSplineS } from "./raceSpline";
+import { evaluateBlockedPass } from "./aiBlocking";
+import { projectOnSpline } from "./raceSpline";
 import { TRACK_WIDTH } from "./types";
 
 export type AiBehavior = "racing" | "braking" | "overtaking" | "avoiding" | "recovering";
@@ -16,7 +18,12 @@ export type AiDebugInfo = {
 
 const _right = new THREE.Vector3();
 const CAR_HALF = 1.05;
-const LANE_MAX = TRACK_WIDTH / 2 - CAR_HALF - 0.15;
+export const AI_LANE_MAX = TRACK_WIDTH / 2 - CAR_HALF - 0.15;
+const LANE_MAX = AI_LANE_MAX;
+
+export function clampAiLateral(lateral: number): number {
+  return Math.max(-LANE_MAX, Math.min(LANE_MAX, lateral));
+}
 const MIN_CRUISE = 9;
 const MIN_S_RATE = 4.5;
 const COAST_FULL_SPEED_SEC = 8;
@@ -39,20 +46,6 @@ export function syncAiWorldFromSpline(v: VehicleBody, track: TrackData): void {
   _right.set(-tangent.z, 0, tangent.x).normalize();
   v.x = sample.point.x + _right.x * v.aiLateral;
   v.z = sample.point.z + _right.z * v.aiLateral;
-}
-
-/** Pull world-space push from contact into persistent lateral offset. */
-export function absorbAiLateralFromWorld(v: VehicleBody, track: TrackData): void {
-  const L = track.totalLength;
-  const s = wrapSplineS(v.aiDriveS, L);
-  const sample = sampleAtS(track, s);
-  _right.set(-sample.tangent.z, 0, sample.tangent.x).normalize();
-  const dx = v.x - sample.point.x;
-  const dz = v.z - sample.point.z;
-  const lat = dx * _right.x + dz * _right.z;
-  const blend = v.raceProgress.finished ? 0.85 : 0.72;
-  v.aiLateral += (lat - v.aiLateral) * blend;
-  syncAiWorldFromSpline(v, track);
 }
 
 /** After the race ends, coast forward along the spline and bleed speed — stay in lane. */
@@ -134,18 +127,27 @@ export function stepAiSplineDriver(
     }
   }
 
+  let forceCruise = false;
   if (player) {
-    const dist = Math.hypot(player.x - v.x, player.z - v.z);
-    if (dist < 5) {
-      behavior = "avoiding";
-      const pgap = forwardDeltaS(s, player.config.ai ? player.aiDriveS : player.raceProgress.splineS, L);
-      if (pgap > 0 && pgap < 8) targetLane += v.aiLateral > 0 ? -1 : 1;
-      if (dist < 3.2) v.speed *= 0.88;
+    const pass = evaluateBlockedPass(v, player, track, dt);
+    if (pass.passing) {
+      behavior = "overtaking";
+      targetLane = pass.targetLane;
+      forceCruise = pass.maintainSpeed;
+    } else {
+      const dist = Math.hypot(player.x - v.x, player.z - v.z);
+      if (dist < 5) {
+        behavior = "avoiding";
+        const pProj = projectOnSpline(track, player.x, player.z);
+        const pgap = forwardDeltaS(s, pProj.s, L);
+        if (pgap > 0 && pgap < 8) targetLane += v.aiLateral > 0 ? -1 : 1;
+      }
     }
   }
 
-  targetLane = Math.max(-LANE_MAX, Math.min(LANE_MAX, targetLane));
-  v.aiLateral += (targetLane - v.aiLateral) * Math.min(1, dt * 3.5);
+  targetLane = clampAiLateral(targetLane);
+  const laneLerp = behavior === "overtaking" ? dt * 9 : dt * 3.5;
+  v.aiLateral += (targetLane - v.aiLateral) * Math.min(1, laneLerp);
 
   const lookM = 18 + v.speed * 0.35;
   const k = maxCurvatureAhead(track, s, lookM, 6);
@@ -157,13 +159,23 @@ export function stepAiSplineDriver(
   const launchGate = Math.min(1, Math.max(0, (v.aiLaunchTimer - slot * 0.4) / 1.4));
 
   const accel = cfg.accel;
-  if (v.speed < desiredSpeed - 0.4) {
+  if (forceCruise && v.speed < desiredSpeed - 0.4) {
+    v.speed += accel * dt * 1.35;
+  } else if (v.speed < desiredSpeed - 0.4) {
     v.speed += accel * dt * 1.05;
   } else if (v.speed > desiredSpeed + 1.2) {
     behavior = "braking";
     v.speed -= accel * brakeMul * 1.2 * dt;
   }
   v.speed = Math.max(0, Math.min(cfg.maxSpeed, v.speed));
+
+  if (forceCruise && player) {
+    const pProj = projectOnSpline(track, player.x, player.z);
+    const gap = forwardDeltaS(s, pProj.s, L);
+    if (gap > 0 && Math.abs(v.aiLateral - pProj.lateral) > 2.4) {
+      s = wrapSplineS(Math.max(wrapSplineS(pProj.s + 3, L), s + v.speed * dt), L);
+    }
+  }
 
   const roll = Math.max(v.speed, MIN_S_RATE) * Math.max(0.12, launchGate);
   s = wrapSplineS(s + roll * dt, L);

@@ -273,6 +273,7 @@ export class RaceRuntime {
     this.phase = "countdown";
     this.countdownLeft = COUNTDOWN_SEC;
     this.resetAllRaceState();
+    this.raceStartMs = performance.now();
     this.raceTimeMs = 0;
     this.lapTimeMs = 0;
     this.lastLapMs = null;
@@ -377,6 +378,7 @@ export class RaceRuntime {
       v.finished = false;
       v.finishOrder = undefined;
       v.aiCoastTimer = undefined;
+      v.aiBlockedSec = 0;
       v.aiStrandedSec = 0;
       v.aiProgressStall = 0;
       v.aiBehavior = "racing";
@@ -439,6 +441,9 @@ export class RaceRuntime {
     if (this.phase === "racing") {
       this.raceTimeMs = performance.now() - this.raceStartMs;
       this.lapTimeMs = this.lapStartMs > 0 ? performance.now() - this.lapStartMs : 0;
+    } else if (this.phase === "countdown") {
+      this.raceTimeMs = 0;
+      this.lapTimeMs = 0;
     }
 
     const inp = this.phase === "racing" ? this.readKeyboard() : { throttle: 0, brake: 0, steer: 0 };
@@ -616,6 +621,26 @@ export class RaceRuntime {
     }
   }
 
+  private carBetweenCameraAndTarget(
+    camX: number,
+    camZ: number,
+    targetX: number,
+    targetZ: number,
+    carX: number,
+    carZ: number,
+    radius: number
+  ): boolean {
+    const pdx = targetX - camX;
+    const pdz = targetZ - camZ;
+    const lenSq = pdx * pdx + pdz * pdz;
+    if (lenSq < 0.01) return false;
+    const t = ((carX - camX) * pdx + (carZ - camZ) * pdz) / lenSq;
+    if (t < 0.08 || t > 0.95) return false;
+    const lx = camX + pdx * t;
+    const lz = camZ + pdz * t;
+  return Math.hypot(carX - lx, carZ - lz) < radius;
+  }
+
   private alignVehicle(v: VehicleBody, dt: number) {
     const y = groundHeightAt(v.x, v.z, this.track.samples);
     syncMesh(v, y, dt);
@@ -623,10 +648,22 @@ export class RaceRuntime {
 
   private updateCamera(dt: number) {
     const follow = this.player;
-    const dist = 8.5 + Math.min(4.5, follow.speed * 0.085);
+    let dist = 8.5 + Math.min(4.5, follow.speed * 0.085);
     const height = 4.2 + follow.speed * 0.038;
-    const behindX = follow.x - Math.sin(follow.heading) * dist;
-    const behindZ = follow.z - Math.cos(follow.heading) * dist;
+    for (const r of this.rivals) r.group.visible = true;
+
+    let behindX = follow.x - Math.sin(follow.heading) * dist;
+    let behindZ = follow.z - Math.cos(follow.heading) * dist;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const r of this.rivals) {
+        if (this.carBetweenCameraAndTarget(behindX, behindZ, follow.x, follow.z, r.x, r.z, 2.85)) {
+          dist = Math.max(5.25, dist * 0.68);
+          r.group.visible = false;
+          behindX = follow.x - Math.sin(follow.heading) * dist;
+          behindZ = follow.z - Math.cos(follow.heading) * dist;
+        }
+      }
+    }
     const tx = behindX;
     const ty = height;
     const tz = behindZ;

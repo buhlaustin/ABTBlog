@@ -4,12 +4,15 @@ import { projectOnSpline, sampleAtS, wrapSplineS } from "./raceSpline";
 
 export type GridSlot = { lateral: number; backMeters: number };
 
-/** Grid rows behind the painted start/finish line (s = finishLineS). */
+/** Minimum center-to-center spacing at race start (matches car contact). */
+export const MIN_GRID_CENTER_GAP = 5.5;
+
+/** Grid behind the painted start/finish line (s = finishLineS). All pairs ≥ MIN_GRID_CENTER_GAP. */
 export const GRID_SLOTS: GridSlot[] = [
   { lateral: 0, backMeters: 3 },
-  { lateral: -1.9, backMeters: 11 },
-  { lateral: 1.9, backMeters: 7.5 },
-  { lateral: 0.55, backMeters: 16 },
+  { lateral: -2.85, backMeters: 10 },
+  { lateral: 2.85, backMeters: 10 },
+  { lateral: 0, backMeters: 18.5 },
 ];
 
 export function getFinishLineS(track: TrackData): number {
@@ -29,4 +32,22 @@ export function placeOnGrid(
   const z = sample.point.z + right.z * slot.lateral;
   const heading = Math.atan2(sample.tangent.x, sample.tangent.z);
   return { x, z, heading, splineS: s, lateral: slot.lateral };
+}
+
+export function gridPairwiseCenterDistances(track: TrackData): number[] {
+  const poses = GRID_SLOTS.map((slot) => placeOnGrid(track, slot));
+  const dists: number[] = [];
+  for (let i = 0; i < poses.length; i++) {
+    for (let j = i + 1; j < poses.length; j++) {
+      const a = poses[i]!;
+      const b = poses[j]!;
+      dists.push(Math.hypot(b.x - a.x, b.z - a.z));
+    }
+  }
+  return dists;
+}
+
+export function minGridPairwiseDistance(track: TrackData): number {
+  const d = gridPairwiseCenterDistances(track);
+  return d.length ? Math.min(...d) : Infinity;
 }
