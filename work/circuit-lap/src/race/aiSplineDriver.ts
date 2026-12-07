@@ -16,7 +16,12 @@ export type AiDebugInfo = {
 
 const _right = new THREE.Vector3();
 const CAR_HALF = 1.05;
-const LANE_MAX = TRACK_WIDTH / 2 - CAR_HALF - 0.15;
+export const AI_LANE_MAX = TRACK_WIDTH / 2 - CAR_HALF - 0.15;
+const LANE_MAX = AI_LANE_MAX;
+
+export function clampAiLateral(lateral: number): number {
+  return Math.max(-LANE_MAX, Math.min(LANE_MAX, lateral));
+}
 const MIN_CRUISE = 9;
 const MIN_S_RATE = 4.5;
 const COAST_FULL_SPEED_SEC = 8;
@@ -39,20 +44,6 @@ export function syncAiWorldFromSpline(v: VehicleBody, track: TrackData): void {
   _right.set(-tangent.z, 0, tangent.x).normalize();
   v.x = sample.point.x + _right.x * v.aiLateral;
   v.z = sample.point.z + _right.z * v.aiLateral;
-}
-
-/** Pull world-space push from contact into persistent lateral offset. */
-export function absorbAiLateralFromWorld(v: VehicleBody, track: TrackData): void {
-  const L = track.totalLength;
-  const s = wrapSplineS(v.aiDriveS, L);
-  const sample = sampleAtS(track, s);
-  _right.set(-sample.tangent.z, 0, sample.tangent.x).normalize();
-  const dx = v.x - sample.point.x;
-  const dz = v.z - sample.point.z;
-  const lat = dx * _right.x + dz * _right.z;
-  const blend = v.raceProgress.finished ? 0.85 : 0.72;
-  v.aiLateral += (lat - v.aiLateral) * blend;
-  syncAiWorldFromSpline(v, track);
 }
 
 /** After the race ends, coast forward along the spline and bleed speed — stay in lane. */
@@ -144,7 +135,7 @@ export function stepAiSplineDriver(
     }
   }
 
-  targetLane = Math.max(-LANE_MAX, Math.min(LANE_MAX, targetLane));
+  targetLane = clampAiLateral(targetLane);
   v.aiLateral += (targetLane - v.aiLateral) * Math.min(1, dt * 3.5);
 
   const lookM = 18 + v.speed * 0.35;
