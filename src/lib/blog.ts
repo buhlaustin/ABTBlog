@@ -45,6 +45,8 @@ export function formatBlogDate(isoDate: string): string {
 export interface BlogPost {
   slug: string;
   title: string;
+  /** Shorter document title when the H1 is too long for a search result. */
+  seoTitle?: string;
   date: string;
   description: string;
   tags: string[];
@@ -84,6 +86,10 @@ export function getAllPosts(): BlogPost[] {
       return {
         slug,
         title: String(data.title ?? slug),
+        seoTitle:
+          typeof data.seoTitle === "string" && data.seoTitle.trim()
+            ? data.seoTitle.trim()
+            : undefined,
         date: blogDateToIso(data.date),
         description: String(data.description ?? ""),
         tags: Array.isArray(data.tags) ? data.tags.map(String) : [],

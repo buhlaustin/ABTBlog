@@ -6,6 +6,38 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>2.36 Billion Tokens, Zero Lines of Code: Inside My AI-Powered Development Operation</title>
+      <link>https://austinbuhltech.com/blog/2-36-billion-tokens-zero-lines-of-code/</link>
+      <guid>https://austinbuhltech.com/blog/2-36-billion-tokens-zero-lines-of-code/</guid>
+      <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+      <description>I used about 2.36 billion Cursor tokens in 30 days and wrote zero lines of code. Here is what that number counts and how I direct the agents.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Introducing Ground Zero — nuclear effects on a real map</title>
+      <link>https://austinbuhltech.com/blog/introducing-ground-zero/</link>
+      <guid>https://austinbuhltech.com/blog/introducing-ground-zero/</guid>
+      <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+      <description>A new Lab sim for geography and awareness — pick a place, set yield and burst type, and explore blast, thermal, and fallout rings with honest uncertainty built in.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Roast-Driven Development: I Let Two AI Agents Roast Each Other, and Accidentally Got an Engineering Audit</title>
+      <link>https://austinbuhltech.com/blog/roast-driven-development/</link>
+      <guid>https://austinbuhltech.com/blog/roast-driven-development/</guid>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 GMT</pubDate>
+      <description>I told my AI agents to roast each other. They dug up real bugs instead, and I came out of it with new rules for how code gets shipped.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Introducing Circuit Lap</title>
+      <link>https://austinbuhltech.com/blog/introducing-circuit-lap/</link>
+      <guid>https://austinbuhltech.com/blog/introducing-circuit-lap/</guid>
+      <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+      <description>My first full 3D browser game — three laps, four karts on a night circuit, smart computer drivers, and lap timing that finally agrees with the finish line.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>I'm Not Just Using AI. I'm Running an AI Workforce.</title>
       <link>https://austinbuhltech.com/blog/running-an-ai-workforce/</link>
       <guid>https://austinbuhltech.com/blog/running-an-ai-workforce/</guid>
