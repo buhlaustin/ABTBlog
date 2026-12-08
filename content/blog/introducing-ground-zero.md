@@ -27,7 +27,7 @@ Ground Zero exists because distance is the part people struggle to picture. "A 1
 
 The app is built for **geography, history, and humanitarian awareness** conversations — the kind where you need a shared visual, not a panic button. It uses published **scaling relationships** and **planning-style proxies** (Glasstone-style distance–yield curves, FEMA-style planning anchors, plus a simplified Visual mode when legibility matters more than matching a specific reference). Wind rotates fallout ellipses. Airburst height presets adjust blast and thermal behavior.
 
-None of that makes it authoritative for real-world planning. The footer and the Scientific results panel say so plainly: **education only, not operational**. If you're designing a response plan, you need agencies and local protocols, not a browser toy on my blog.
+None of that makes it authoritative for real-world planning. It does not predict what would happen in a real detonation, and it is not something you should use when writing an emergency plan. In Scientific mode, the **Uncertainty** section in the results panel spells out what the model is approximating and what it leaves out. If you need actual planning guidance, you need agencies and local protocols — not a link from my blog.
 
 ## Two ways to read the same explosion
 
