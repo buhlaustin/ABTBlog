@@ -17,7 +17,7 @@ Agents wrote every line. I scoped the work, wrote the briefs, reviewed the pull 
 
 That 2.364 billion is Cursor only. It leaves out ChatGPT, Gemini, and Grok. Grok runs through a Grok Bot assistant that acts as my project manager and ops lead. Those tools were in the mix all month. They sit outside this number.
 
-I live in Knoxville. I spent more than seven years in support at Stride/K12 before I started building, and I'm a nontraditional developer. I'm co-founder and CEO of [ClassQuip](https://www.classquip.com). I publish [Dynasty: College Basketball](https://play.google.com/store/apps/details?id=com.dynasty.cbb) on Android through [Novux Games](https://novux.dev). The browser games on this site, and the site itself, are the rest of the lab.
+I live in Knoxville. I spent more than seven years in EdTech at Stride/K12, in technical support and supervisory roles, before I started building software. I wasn't new to technology or to running operations. I was new to writing software. I'm co-founder and CEO of [ClassQuip](https://www.classquip.com). I publish [Dynasty: College Basketball](https://play.google.com/store/apps/details?id=com.dynasty.cbb) on Android through [Novux Games](https://novux.dev). The browser games on this site, and the site itself, are the rest of the lab.
 
 ## What 2.36 billion tokens actually counts
 
@@ -33,7 +33,7 @@ An agent touching [Circuit Lap](/work/circuit-lap/) has to see the race loop, th
 
 I set one rule for the window. If I was going to publish the token number, I was going to publish my own line count beside it. When an agent got stuck, I didn't open the file and patch it myself. I sent the work back with a note, or I left it unmerged.
 
-Seven years of support is a different muscle from directing several agents across several codebases. I'm still building that muscle, misses included.
+Seven years of support and supervision is a different muscle from directing several agents across several codebases. I'm still building that muscle, misses included.
 
 The public work is the part anyone can check. [Startup Simulator](/work/startup-sim/), [House of Strategy](/work/hos/), [Ground Zero](/work/ground-zero/), [Executive Email Roulette](/work/eer/), and [Circuit Lap](/work/circuit-lap/) live on this site. [American Pong](https://github.com/buhlaustin/AmericanPong) was one of the first things I built with this kind of help. Dynasty is on Google Play. ClassQuip is the company. Between November 9 and December 8, agents wrote the code. I decided what "done" meant. Done meant I could point at a behavior and say I had seen it.
 
