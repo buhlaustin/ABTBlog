@@ -6,6 +6,22 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>Before the Agent Writes Code, Decide What You’ll Test</title>
+      <link>https://austinbuhltech.com/blog/before-the-agent-writes-code/</link>
+      <guid>https://austinbuhltech.com/blog/before-the-agent-writes-code/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Give an AI coding agent one behavior you can verify before it starts changing files. Here is what that looks like in a game.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Capability Isn't Authority: What an AI Agent Taught Me About Production Secrets</title>
+      <link>https://austinbuhltech.com/blog/capability-isnt-authority/</link>
+      <guid>https://austinbuhltech.com/blog/capability-isnt-authority/</guid>
+      <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+      <description>An AI coding agent wiped my production secrets and took the app down. Here's the rule I built after: capability, authority, accountability.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>2.36 Billion Tokens, Zero Lines of Code: Inside My AI-Powered Development Operation</title>
       <link>https://austinbuhltech.com/blog/2-36-billion-tokens-zero-lines-of-code/</link>
       <guid>https://austinbuhltech.com/blog/2-36-billion-tokens-zero-lines-of-code/</guid>
