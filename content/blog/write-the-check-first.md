@@ -1,5 +1,5 @@
 ---
-title: "Write the Check First"
+title: "Before the Agent Writes Code, Decide What You’ll Test"
 slug: write-the-check-first
 date: 2026-12-10
 description: "Give an AI coding agent one behavior you can verify before it starts changing files. Here is what that looks like in a game."
