@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Case studies",
   description:
-    "How Austin Buhl builds LTI 1.3, OneRoster, and WebRTC classroom systems for K-12 edtech—ClassQuip and district-scale integrations.",
+    "Case studies from Austin Buhl: LTI 1.3, OneRoster, and WebRTC classroom systems for K-12 districts, plus AI-agent engineering workflows like Roast-Driven Development.",
   path: "/case-studies/",
 });
 
@@ -22,8 +22,9 @@ export default function CaseStudiesIndexPage() {
       </Reveal>
       <Reveal when="mount" delayMs={80}>
         <p className="mt-4 max-w-2xl text-muted">
-          Client and company work on LMS launches, roster sync, and live
-          classroom video inside district constraints.
+          Client and company work, from LMS launches, roster sync, and live
+          classroom video inside district constraints to AI-agent engineering
+          workflows.
         </p>
       </Reveal>
       <ul className="mt-12 list-none space-y-6 pl-0">
