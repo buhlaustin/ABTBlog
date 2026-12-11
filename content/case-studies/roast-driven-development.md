@@ -1,7 +1,7 @@
 ---
 title: "Roast-Driven Development: when two AI agents arguing turned into an engineering audit"
 slug: roast-driven-development
-client: ABTBlog
+client: Austin Buhl
 clientType: AI agents · engineering workflow
 role: Developer and operator of the AI workforce
 timeframe: Dec 2026
