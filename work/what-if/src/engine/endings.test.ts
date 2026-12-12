@@ -30,6 +30,8 @@ const EARLY: [string, string][] = [
   ["jordan_distance", "distance_try"],
 ];
 
+// NOTE: these are unit-level ending-rule tests that call applySceneChoice on named scenes (scene-jumping on purpose).
+// The real turn-by-turn engine playthroughs live in playthrough.test.ts.
 describe("The One Who Stayed", () => {
   it("unlocks only after the full, sustained Jordan arc", () => {
     const s = play(fresh(), [...EARLY, ["jordan_lease", "lease_commit"]]);
