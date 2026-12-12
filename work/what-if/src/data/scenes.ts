@@ -16,7 +16,7 @@ export const SCENES: Scene[] = [
       {
         id: "orient_social",
         label: "Join the icebreaker circle",
-        detail: "Meet people before impostor syndrome sets in.",
+        detail: "Meet people before everyone settles into groups.",
         effects: { social: 8, wellbeing: 4 },
         npcEffects: { maya: { closeness: 6, status: "acquaintance" } },
         setFlags: ["orientation_social"],
@@ -45,7 +45,7 @@ export const SCENES: Scene[] = [
     title: "Room 4B",
     location: "East Hall",
     narrative:
-      "Your roommate Maya has already claimed the desk by the window and labeled the mini-fridge shelves in painter's tape. \"I'm not obsessive,\" she says, \"I just believe in boundaries.\" Through the cinderblock hallway you hear someone's speaker playing a song you will associate with this year forever.",
+      "Your roommate Nadia has already claimed the desk by the window and labeled the mini-fridge shelves in painter's tape. \"I'm not obsessive,\" she says, \"I just believe in boundaries.\" Through the cinderblock hallway you hear someone's speaker playing a song you will associate with this year forever.",
     priority: 95,
     prerequisites: [{ type: "sceneDone", sceneId: "orientation_day" }],
     once: true,
@@ -80,7 +80,7 @@ export const SCENES: Scene[] = [
     title: "Syllabus Week",
     location: "Humanities Building",
     narrative:
-      "Prof. Ellis writes three words on the board: SPECIFIC. HONEST. KIND. Jordan leans over and whispers that 'kind' is doing a lot of work for a writing seminar. You balance four courses, a meal plan, and the feeling that everyone else downloaded a secret manual.",
+      "Prof. Ellis writes three words on the board: SPECIFIC. HONEST. KIND. Jordan leans over and whispers that 'kind' is doing a lot of work for a writing seminar. You have four courses, a meal plan you don't understand yet, and a campus map you keep folded in your back pocket so nobody sees you check it.",
     priority: 90,
     prerequisites: [{ type: "sceneDone", sceneId: "dorm_move_in" }],
     once: true,
@@ -101,7 +101,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "classes_skip_orientation_section",
-        label: "Skip one optional section to explore the library stacks",
+        label: "Trade the optional review section for an afternoon in the stacks",
         effects: { growth: 8, education: 3 },
         setFlags: ["library_nerd"],
         npcEffects: { jordan: { closeness: 5 } },
@@ -113,7 +113,7 @@ export const SCENES: Scene[] = [
     title: "The Lunch Line Pivot",
     location: "Marlowe Dining Hall",
     narrative:
-      "The grilled cheese is either legendary or a felony depending on who you ask. Jordan waves you over to a table debating whether cities should ban cars. Maya texts asking if you're eating or spiraling about your major.",
+      "The grilled cheese is either legendary or a felony depending on who you ask. Jordan waves you over to a table debating whether cities should ban cars. Nadia texts: \"Eating? Or hiding in the library again?\"",
     priority: 85,
     prerequisites: [{ type: "sceneDone", sceneId: "first_week_classes" }],
     once: true,
@@ -127,7 +127,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "lunch_maya",
-        label: "Eat with Maya and actually answer the major question",
+        label: "Eat with Nadia and tell her how week one is really going",
         effects: { wellbeing: 8, social: 4 },
         npcEffects: { maya: { closeness: 8 } },
       },
@@ -158,7 +158,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "party_host",
-        label: "Stay home; invite Maya for tea and a movie",
+        label: "Stay home; invite Nadia for tea and a movie",
         effects: { wellbeing: 10, social: 4 },
         npcEffects: { maya: { closeness: 10 } },
         setFlags: ["cozy_friday"],
@@ -177,7 +177,7 @@ export const SCENES: Scene[] = [
     title: "Club Fair Tent Row",
     location: "Student Union lawn",
     narrative:
-      "Fold-out tables flap in the wind. Riley demonstrates a robot that delivers stickers. Casey hands you a flyer about a student marketplace app. Prof. Ellis mentions the literary magazine is accepting essays.",
+      "Fold-out tables flap in the wind. A junior named Kit Halloran demos a shoebox-sized robot that delivers stickers and occasionally runs over your foot. Theo Castellano, a sophomore with a clipboard and grease on his sleeve, is recruiting for the student-run bike repair co-op. Prof. Ellis mentions the literary magazine is accepting essays.",
     priority: 88,
     prerequisites: [{ type: "sceneDone", sceneId: "party_invitation" }],
     once: true,
@@ -202,7 +202,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "club_marketplace",
-        label: "Help Casey prototype the campus marketplace",
+        label: "Join Theo's bike repair co-op crew",
         exclusiveGroup: "college_club",
         effects: { career: 10, money: -50, social: 4 },
         npcEffects: { casey: { closeness: 12, status: "friend" } },
@@ -223,7 +223,7 @@ export const SCENES: Scene[] = [
     title: "Midterm Season",
     location: "Library, floor 3",
     narrative:
-      "Highlighters run dry. Someone cries quietly behind a plant. Your calendar is a crime scene. This week will not define your entire life — but it will pretend to.",
+      "Highlighters run dry. Someone cries quietly behind a ficus. Your calendar is mostly red ink, and the vending machine on floor three has been out of everything but pretzels since Tuesday.",
     priority: 75,
     prerequisites: [
       { type: "sceneDone", sceneId: "club_fair" },
@@ -245,7 +245,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "midterm_walk",
-        label: "Take a nightly walk with Maya instead of a fourth coffee",
+        label: "Take a nightly walk with Nadia instead of a fourth coffee",
         effects: { wellbeing: 10, education: 4 },
         npcEffects: { maya: { closeness: 8 } },
       },
@@ -253,10 +253,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "winter_break_home",
-    title: "Greyton in December",
+    title: "Home for December",
     location: "Parents' kitchen",
     narrative:
-      "Your hometown smells like wood stove and questions. Drew texts: \"u back?\" College changed your vocabulary; home changed nothing and everything at once.",
+      "Home smells like chili on the stove, and every relative has the same three questions. Drew texts: \"u back? diner at 9?\" College changed how you talk; home changed nothing and everything at once.",
     priority: 70,
     prerequisites: [{ type: "monthMin", month: 4 }],
     once: true,
@@ -264,7 +264,7 @@ export const SCENES: Scene[] = [
     choices: [
       {
         id: "winter_drew",
-        label: "Meet Drew at the river overlook",
+        label: "Meet Drew at the all-night diner",
         effects: { social: 6, wellbeing: 5, growth: 4 },
         npcEffects: { drew: { closeness: 12, status: "friend" } },
         setFlags: ["drew_thread"],
@@ -288,7 +288,7 @@ export const SCENES: Scene[] = [
     title: "Sophomore Registration",
     location: "Advisor's office",
     narrative:
-      "Registration opens at 7 a.m. Maya switched majors twice; Jordan declared three. Your advisor slides a flowchart across the desk like a map of possible futures.",
+      "Registration opens at 7 a.m. Nadia has a color-coded four-year plan; Jordan has rewritten theirs twice since August. Your advisor slides a flowchart across the desk like a map of possible futures.",
     priority: 72,
     prerequisites: [{ type: "monthMin", month: 12 }],
     once: true,
@@ -318,21 +318,21 @@ export const SCENES: Scene[] = [
     title: "Summer Between Years",
     location: "City or hometown",
     narrative:
-      "Internship offers. Startup rumors. Maya invites you on a cheap road trip. Your bank account has opinions.",
+      "Three options are taped to your mirror: a paid office internship downtown, a summer running the co-op's repair stand with Theo for tips and free pizza, and Nadia's half-serious plan for a road trip in her aunt's minivan. Your bank account has opinions.",
     priority: 68,
     prerequisites: [{ type: "monthMin", month: 18 }],
     once: true,
     choices: [
       {
         id: "summer_corporate",
-        label: "Take the paid corporate internship",
+        label: "Take the paid internship downtown",
         effects: { career: 14, money: 800, wellbeing: -4 },
         setFlags: ["intern_corporate", "career_committed"],
         exclusiveGroup: "summer_path",
       },
       {
         id: "summer_startup",
-        label: "Join Casey's summer build sprint unpaid",
+        label: "Run the co-op's summer repair stand with Theo (tips only)",
         effects: { career: 10, growth: 8, money: -200 },
         npcEffects: { casey: { closeness: 10 } },
         setFlags: ["intern_startup"],
@@ -353,7 +353,7 @@ export const SCENES: Scene[] = [
     title: "All-Nighter Ethics",
     location: "Engineering lab / writing studio",
     narrative:
-      "Whether it's code, prose, or a prototype chassis, the project stops being assignment and starts being yours. Riley yawns; Ellis leaves coffee money on the desk.",
+      "It's 2 a.m. and the project has stopped being an assignment and started being yours. Jordan is asleep on the beanbag with a pen still in hand. Kit drops off a bag of gas-station donuts and leaves without a word.",
     priority: 65,
     prerequisites: [{ type: "monthMin", month: 30 }],
     once: true,
@@ -372,7 +372,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "junior_collab",
-        label: "Split credit; build it with Riley or Jordan",
+        label: "Split credit; build it with Kit or Jordan",
         effects: { social: 8, career: 6, education: 6 },
         npcEffects: { riley: { closeness: 6 }, jordan: { closeness: 6 } },
         setFlags: ["collab_style"],
@@ -384,7 +384,7 @@ export const SCENES: Scene[] = [
     title: "Capstone Presentation",
     location: "Auditorium B",
     narrative:
-      "Families in the back. Classmates in the front trying not to check phones. Your capstone is a lens on who you've been practicing becoming.",
+      "Families in the back. Classmates in the front trying not to check phones. Four years of work fits on twelve slides, and the clicker battery is down to one bar.",
     priority: 64,
     prerequisites: [{ type: "monthMin", month: 42 }],
     once: true,
@@ -397,7 +397,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "capstone_humble",
-        label: "Acknowledge the team's help on stage",
+        label: "Thank the people who helped you along the way",
         effects: { social: 10, career: 6 },
         npcEffects: { maya: { closeness: 4 }, riley: { closeness: 4 } },
       },
@@ -414,7 +414,7 @@ export const SCENES: Scene[] = [
     title: "Commencement",
     location: "Marlowe stadium",
     narrative:
-      "Mortarboards in spring air. Prof. Ellis nods from the faculty section. You scan for faces that matter — some who stayed, some who drifted, some who are only memory now.",
+      "Mortarboards in spring air. Prof. Ellis nods from the faculty section. You scan the bleachers for the faces that matter — some found the right row, some couldn't make it, and one keeps waving at the wrong graduate.",
     priority: 80,
     prerequisites: [{ type: "monthMin", month: 46 }],
     once: true,
@@ -445,9 +445,9 @@ export const SCENES: Scene[] = [
   {
     id: "first_apartment",
     title: "Lease Signing",
-    location: "Downtown Greyton",
+    location: "Third floor, no elevator",
     narrative:
-      "First month's rent stings. Maya might be a roommate again — or Jordan, if budgets align. Casey texts about a co-working space downtown.",
+      "First month's rent stings. The listing said 'cozy'; the radiator says 'industrial.' A friend from school needs a roommate, and the studio across town is tiny but entirely yours.",
     priority: 60,
     prerequisites: [{ type: "sceneDone", sceneId: "graduation_day" }],
     once: true,
@@ -477,27 +477,27 @@ export const SCENES: Scene[] = [
     title: "The Interview Loop",
     location: "Midrise office tower",
     narrative:
-      "Three rounds. Whiteboard question. HR smile. You wonder if they're hiring a person or a projection of one.",
+      "Three rounds. A whiteboard question about routing delivery trucks. An interviewer named Dana Whitfield — who would sit two desks away if you take this — actually laughs at your nervous joke. You leave unsure whether they wanted you or the version of you in the cover letter.",
     priority: 58,
     prerequisites: [{ type: "sceneDone", sceneId: "first_apartment" }],
     once: true,
     choices: [
       {
         id: "job_accept",
-        label: "Accept the offer with negotiating one PTO week",
+        label: "Accept, after negotiating one extra week of PTO",
         effects: { career: 16, money: 400, wellbeing: 4 },
         setFlags: ["job_corporate"],
         npcEffects: { alex: { closeness: 10, status: "acquaintance" } },
       },
       {
         id: "job_decline",
-        label: "Decline; the culture fit felt off",
+        label: "Decline; something about the place felt wrong",
         effects: { growth: 8, career: -4, wellbeing: 6 },
         setFlags: ["job_picky"],
       },
       {
         id: "job_counter_startup",
-        label: "Take a lower salary at a mission-driven startup",
+        label: "Take a lower salary at a small nonprofit you believe in",
         effects: { career: 10, money: 150, growth: 8 },
         setFlags: ["job_startup"],
         npcEffects: { casey: { closeness: 6 } },
@@ -506,17 +506,17 @@ export const SCENES: Scene[] = [
   },
   {
     id: "startup_fork",
-    title: "The Pitch Night",
+    title: "Pitch Night",
     location: "Warehouse co-working space",
     narrative:
-      "Casey's slide deck has eleven fonts and one brilliant insight. An angel investor asks about churn. You hold the clicker — somehow you're on the stage too.",
+      "Theo's slide deck has eleven fonts and one good idea: turn the campus co-op into a real repair shop in the empty hardware store on Linden Avenue. A small-business grant judge asks who the second customer is. Somehow you're the one holding the clicker.",
     priority: 55,
     prerequisites: [{ type: "flag", id: "club_startup" }],
     once: true,
     choices: [
       {
         id: "startup_full_time",
-        label: "Quit your day job plan; go all in",
+        label: "Go full-time on the shop with Theo",
         effects: { career: 12, money: -800, wellbeing: -6 },
         setFlags: ["startup_allin", "career_committed"],
         schedule: [{ id: "funding_round", sceneId: "promotion_moment", monthsLater: 18 }],
@@ -529,7 +529,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "startup_bow_out",
-        label: "Wish Casey luck; return to your own path",
+        label: "Wish Theo luck; return to your own path",
         effects: { growth: 6, wellbeing: 6 },
         npcEffects: { casey: { closeness: -4, status: "distant" } },
         setFlags: ["startup_declined"],
@@ -541,7 +541,7 @@ export const SCENES: Scene[] = [
     title: "Grad School Envelope",
     location: "Your kitchen table",
     narrative:
-      "A thin letter. A thicker letter. Prof. Ellis offers to write another recommendation if you defer.",
+      "A thin envelope from one program, a thick one from the master's program you applied to at 1 a.m. Prof. Ellis emails: \"Whatever you decide, I'll write the next letter too.\"",
     priority: 54,
     prerequisites: [
       { type: "stat", key: "education", min: 55 },
@@ -572,9 +572,9 @@ export const SCENES: Scene[] = [
   {
     id: "drew_reconnect",
     title: "Messages Unsent",
-    location: "River overlook",
+    location: "Corner booth, all-night diner",
     narrative:
-      "Drew shows up with two coffees. You haven't spoken honestly since high school. Old friendship isn't a time machine — but it might be a bridge.",
+      "Drew slides into the booth with two coffees already ordered. Since that winter you've traded memes and birthday texts, not much else. Old friendship isn't a time machine — but it might be a bridge.",
     priority: 52,
     prerequisites: [{ type: "flag", id: "drew_thread" }, { type: "monthMin", month: 56 }],
     once: true,
@@ -606,7 +606,7 @@ export const SCENES: Scene[] = [
     title: "Burn Bright or Burn Out",
     location: "Your bedroom, 11 p.m.",
     narrative:
-      "Your calendar notified you of \"free time\" and you laughed. Anxiety is not a personality. Sleep is not a moral failing.",
+      "Your calendar pings you about \"free time\" and you laugh out loud, alone, at 11 p.m. You've reread the same email four times. Your jaw hurts from clenching it.",
     priority: 50,
     prerequisites: [{ type: "stat", key: "wellbeing", max: 45 }],
     once: true,
@@ -634,9 +634,9 @@ export const SCENES: Scene[] = [
   {
     id: "promotion_moment",
     title: "Title Change",
-    location: "Office / Zoom",
+    location: "Small conference room",
     narrative:
-      "Your manager uses the phrase \"next level.\" Whether it's a startup milestone or corporate ladder rung, someone believes you're ready. You wonder what you'll trade for it.",
+      "The conversation starts with \"bigger role\" and ends with a number. More money, more meetings, more of your evenings. Somebody thinks you're ready. You wonder what it costs.",
     priority: 48,
     prerequisites: [{ type: "stat", key: "career", min: 50 }, { type: "monthMin", month: 60 }],
     once: true,
@@ -649,7 +649,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "promo_decline",
-        label: "Decline; protect evenings for your craft",
+        label: "Decline; keep your evenings yours",
         effects: { wellbeing: 10, growth: 8, career: -4 },
         setFlags: ["promotion_declined", "creative_priority"],
       },
@@ -666,7 +666,7 @@ export const SCENES: Scene[] = [
     title: "Family Weekend",
     location: "Parents' house",
     narrative:
-      "Your mother saved your old trophies. Your sibling asks whether you're \"still doing the robot thing\" or \"writing that blog.\" You are many things, compressed for small talk.",
+      "Your mother saved your old soccer trophies, participation ones included. A cousin asks if you're \"still doing that thing\" and can't remember what the thing was. You are many things, compressed for small talk.",
     priority: 46,
     prerequisites: [{ type: "monthMin", month: 66 }],
     once: true,
@@ -695,7 +695,7 @@ export const SCENES: Scene[] = [
     title: "Showcase Night",
     location: "Community arts hall",
     narrative:
-      "The room smells like varnish and nervous sweat. Your writing, robot, or side project faces people who didn't live inside your head while you made it.",
+      "The room smells like varnish and nervous sweat. The thing you've been making since school sits on a folding table under a card with your name spelled almost right, facing people who didn't live inside your head while you made it.",
     priority: 45,
     prerequisites: [
       { type: "monthMin", month: 70 },
@@ -727,7 +727,7 @@ export const SCENES: Scene[] = [
     title: "Not a Movie Scene",
     location: "Coffee shop on 7th",
     narrative:
-      "Jordan asks if you've ever thought about \"us.\" Maya admits she's considering moving abroad. Neither moment is a rom-com climax — just two adults with timing that doesn't rhyme.",
+      "Jordan has sent you a photo of terrible coffee every morning for months. Tonight they put the phone face-down. \"I keep saving things to tell you first,\" they say. \"I think that means something. Does it mean something to you?\" Across town, Nadia has a job offer in Lisbon and the cursor blinking over Accept. Neither moment is a movie scene — just timing that doesn't rhyme.",
     priority: 44,
     prerequisites: [
       { type: "npcCloseness", npcId: "jordan", min: 40 },
@@ -737,28 +737,28 @@ export const SCENES: Scene[] = [
   choices: [
       {
         id: "cross_romantic_try",
-        label: "Explore romance with Jordan honestly",
+        label: "Tell Jordan yes — it means something to you too",
         effects: { social: 6, wellbeing: 4, growth: 6 },
         npcEffects: { jordan: { closeness: 10, status: "close" } },
         setFlags: ["jordan_romance"],
       },
       {
         id: "cross_platonic",
-        label: "Keep Jordan as a close friend; say so clearly",
+        label: "Tell Jordan they're your best friend, and you want to keep it that way",
         effects: { social: 8, wellbeing: 8 },
         npcEffects: { jordan: { closeness: 6, status: "close" } },
         setFlags: ["jordan_platinum"],
       },
       {
         id: "cross_jordan_reject",
-        label: "Say you're not interested; mean it kindly",
+        label: "Tell Jordan you don't feel the same, and step back for a while",
         effects: { wellbeing: 4, growth: 4 },
         npcEffects: { jordan: { closeness: -10, status: "strained" } },
         setFlags: ["jordan_rejected"],
       },
       {
         id: "cross_maya_support",
-        label: "Prioritize helping Maya plan her move",
+        label: "Set it aside for now; help Nadia decide about Lisbon",
         effects: { social: 10, wellbeing: 6 },
         npcEffects: { maya: { closeness: 12, status: "close" } },
         setFlags: ["maya_abroad_support"],
@@ -788,7 +788,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "budget_cut",
-        label: "Cut subscriptions; roommate potluck week",
+        label: "Cut subscriptions; host a potluck week with friends",
         effects: { money: 120, social: 6, wellbeing: 4 },
         npcEffects: { maya: { closeness: 4 } },
       },
@@ -799,14 +799,14 @@ export const SCENES: Scene[] = [
     title: "Inbox: Prof. Ellis",
     location: "Email",
     narrative:
-      "Subject: \"Proud, and a question.\" Ellis read your old essay again. They wonder if you'll teach a night class for returning students.",
+      "Subject: \"Proud, and a question.\" Ellis read your old essay again. They're starting a Thursday-night community writing workshop at the public library and need a second leader.",
     priority: 38,
     prerequisites: [{ type: "npcCloseness", npcId: "ellis", min: 30 }],
     once: true,
     choices: [
       {
         id: "mentor_yes",
-        label: "Say yes; try teaching one term",
+        label: "Say yes; co-lead one season",
         effects: { education: 8, growth: 12, career: 6, money: 200 },
         setFlags: ["teaching"],
       },
@@ -827,7 +827,7 @@ export const SCENES: Scene[] = [
     title: "Saturday Soil",
     location: "Neighborhood garden",
     narrative:
-      "Alex from work pulls weeds beside you. Kids paint signs. Nobody checks email for two hours.",
+      "Dana Whitfield — who you first met across an interview table — turns out to be a ruthless weeder. Kids paint crooked signs for the tomato beds. Nobody checks email for two hours.",
     priority: 36,
     prerequisites: [{ type: "monthMin", month: 78 }],
     once: true,
@@ -852,7 +852,7 @@ export const SCENES: Scene[] = [
     title: "The Email You Feared",
     location: "Inbox",
     narrative:
-      "Funding fell through, layoffs landed, or the launch flopped. The setback is real. The story you tell about it is still being written.",
+      "Subject: \"Changes to your role.\" Three paragraphs, polite in all the ways that make it worse. Whatever you'd been building at work is ending sooner than planned, and you read it twice standing in line for coffee.",
     priority: 70,
     prerequisites: [
       { type: "stat", key: "career", min: 35 },
@@ -868,7 +868,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "setback_pivot",
-        label: "Pivot industries with Alex's referral",
+        label: "Pivot industries with Dana's referral",
         effects: { career: 8, social: 4 },
         npcEffects: { alex: { closeness: 8 } },
         setFlags: ["career_pivot"],
@@ -1012,14 +1012,14 @@ export const SCENES: Scene[] = [
       },
       {
         id: "hearing_notes",
-        label: "Live-tweet notes; support a speaker",
+        label: "Take notes for the coalition; back up a speaker",
         effects: { education: 6, social: 6 },
       },
     ],
   },
   {
     id: "quarter_life_brunch",
-    title: "Quarter-Life Brunch",
+    title: "Saturday Brunch",
     location: "Noisy diner",
     narrative:
       "Half your friends have titles; half have question marks. Someone orders pancakes like a stability totem.",
@@ -1042,10 +1042,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "maya_reunion_visit",
-    title: "Maya Flies In",
+    title: "Nadia Flies In",
     location: "Airport pickup lane",
     narrative:
-      "Maya visits your city for forty-eight hours. Friendship maintenance is scheduling plus laughter plus forgiving bad traffic.",
+      "Nadia visits your city for forty-eight hours. Friendship maintenance is scheduling plus laughter plus forgiving bad traffic.",
     priority: 41,
     prerequisites: [
       { type: "npcCloseness", npcId: "maya", min: 50 },
@@ -1099,10 +1099,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "alex_coffee",
-    title: "Coffee with Alex",
+    title: "Coffee with Dana",
     location: "Cafe on 4th",
     narrative:
-      "Alex Mercer slides over an oat latte. \"You look like a person who needs a win that's not on a performance review.\" Office gossip is optional; honesty is not.",
+      "Dana slides over an oat latte. \"You look like someone who needs a win that isn't on a performance review.\" They've been around long enough to know which teams in town are actually good.",
     priority: 50,
     prerequisites: [{ type: "monthMin", month: 54 }],
     once: true,
@@ -1128,20 +1128,20 @@ export const SCENES: Scene[] = [
     title: "Weekend Project Money",
     location: "Your kitchen table",
     narrative:
-      "A neighbor pays you to fix a website. A former classmate wants tutoring. The gig economy is not glamorous — but it's flexible.",
+      "A neighbor offers cash if you'll photograph her bakery's new menu. The middle school down the street needs a Saturday chess coach. None of it is glamorous, but it pays and it's yours.",
     priority: 47,
     prerequisites: [{ type: "monthMin", month: 58 }],
     once: true,
     choices: [
       {
         id: "hustle_tutor",
-        label: "Tutor intro courses online",
+        label: "Coach the Saturday chess club",
         effects: { money: 280, education: 4, wellbeing: -4 },
         setFlags: ["side_tutor"],
       },
       {
         id: "hustle_freelance",
-        label: "Freelance creative tech gigs",
+        label: "Take photo gigs for local shops",
         effects: { money: 350, career: 6, wellbeing: -6 },
         setFlags: ["side_freelance"],
       },
@@ -1175,7 +1175,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "jordan_mute",
-        label: "Mute the thread; no drama",
+        label: "Block the number; no drama",
         effects: { wellbeing: 4 },
         npcEffects: { jordan: { status: "blocked" } },
         setFlags: ["jordan_blocked"],
@@ -1187,14 +1187,14 @@ export const SCENES: Scene[] = [
     title: "Plus-One Dilemma",
     location: "Inbox invitation",
     narrative:
-      "Sam's cousin's wedding has an open bar and a poorly assigned seating chart. The invite allows a guest — not a metaphor for your entire future.",
+      "Sam's cousin's wedding has an open bar and a poorly assigned seating chart. The invite allows a guest, and the RSVP card wants a name by Friday.",
     priority: 43,
     prerequisites: [{ type: "monthMin", month: 76 }],
     once: true,
     choices: [
       {
         id: "wedding_friend",
-        label: "Bring Maya as friends-only dates",
+        label: "Bring Nadia; take over the dance floor together",
         effects: { social: 10, money: -120, wellbeing: 6 },
         npcEffects: { maya: { closeness: 8 } },
       },
@@ -1215,7 +1215,7 @@ export const SCENES: Scene[] = [
     title: "Session Notes",
     location: "Telehealth window",
     narrative:
-      "Your therapist asks what progress looks like when it's boring: fewer spirals, more sleep, telling the truth before it hardens.",
+      "Your therapist asks what progress looks like when it's boring. You say: sleeping through the night, answering texts the same day, not rehearsing arguments in the shower. She writes it down like it matters. It does.",
     priority: 49,
     prerequisites: [
       { type: "flag", id: "therapy_started" },
@@ -1237,10 +1237,10 @@ export const SCENES: Scene[] = [
   },
   {
     id: "riley_collab_reprise",
-    title: "Riley's Late-Night Ping",
+    title: "Kit's Late-Night Ping",
     location: "Workshop",
     narrative:
-      "Riley's robot arm finally grips reliably. They want a collaborator for a community demo — not a commitment forever, just a season.",
+      "Kit's robot arm finally grips reliably — it picked up an egg tonight without making an omelet. They want a collaborator for a demo at the children's museum. Not forever, just a season.",
     priority: 46,
     prerequisites: [
       { type: "flag", id: "club_robotics" },
@@ -1299,7 +1299,7 @@ export const SCENES: Scene[] = [
     title: "Thirty",
     location: "Wherever you are",
     narrative:
-      "The timeline catches up. Not a finish line — a checkpoint. You breathe in. The simulator is kind enough to let you look back.",
+      "The timeline catches up. Not a finish line — a checkpoint. You breathe in. Before the candles and the photos, you flip back through the journal you've half-kept all decade.",
     priority: 99,
     prerequisites: [{ type: "monthMin", month: 140 }],
     once: true,
@@ -1321,7 +1321,7 @@ export const SCENES: Scene[] = [
     endingId: "career_arc",
     priority: 0,
     narrative:
-      "At thirty, your name sits on work that outlived your doubts. Promotions, launches, and late nights accumulated into expertise. Some friendships thinned — you notice — but you donate to a scholarship fund anyway. Jordan sends a meme; Maya visits when she's in town. You didn't win everything. You built something that helps people you'll never meet.",
+      "At thirty, your name is on work people actually use. The promotions, the launches, and too many late nights turned into the kind of expertise people call you for. Some friendships thinned, and you noticed. You fund one small scholarship at Marlowe anyway, for students working two jobs. You didn't win everything. You built something that will outlast the version of you who doubted it.",
     choices: [
       {
         id: "end_career_ok",
@@ -1338,7 +1338,7 @@ export const SCENES: Scene[] = [
     endingId: "found_family",
     priority: 0,
     narrative:
-      "Birthdays overlap on a shared calendar. You are auntie-or-uncle by choice to someone's kid. Romance was episodic, friendship was the constant. Drew texts every Sunday. Riley ships you gadgets that beep for no reason. At thirty, home is a group thread and a potluck table — not a checklist you failed.",
+      "Birthdays overlap on a shared calendar nobody remembers creating. The group thread has run unbroken for years. Someone's kid calls you by a nickname you didn't pick and can't escape. Love took a lot of shapes this decade, and the steadiest ones sat across from you at a potluck table. At thirty, home isn't an address. It's the people who still show up.",
     choices: [{ id: "end_family_ok", label: "Close this chapter" }],
   },
   {
@@ -1349,7 +1349,7 @@ export const SCENES: Scene[] = [
     endingId: "creative_path",
     priority: 0,
     narrative:
-      "The magazine piece, the robot, the unfinished novel — something made it out of your head. Teaching nights surprised you. Money is tighter than your corporate peers, but you own your Tuesdays. Prof. Ellis attends your reading and doesn't cry. (Much.)",
+      "Something finally made it out of your head and into the world, and strangers have held it in their hands. Money is tighter than it is for your friends with titles, but you own your Tuesdays. Prof. Ellis comes to the opening, stands in the back, and sends a one-line email afterward: \"Specific. Honest. Kind. Told you.\"",
     choices: [{ id: "end_creative_ok", label: "Close this chapter" }],
   },
   {
@@ -1360,7 +1360,7 @@ export const SCENES: Scene[] = [
     endingId: "quiet_acceptance",
     priority: 0,
     narrative:
-      "You still wonder about the startup, the romance, the city you never moved to. Wonder isn't regret unless you feed it. Therapy helped. Sunlight helped more than you expected. At thirty, you measure success in slept nights and honest conversations.",
+      "You still wonder sometimes — about the road you didn't take, the person you didn't call back, the city you never moved to. Wonder isn't regret unless you feed it. Rest helped. Honest friends helped. Sunlight helped more than you expected. At thirty, you measure a good year in full nights of sleep and conversations where nobody pretended.",
     choices: [{ id: "end_quiet_ok", label: "Close this chapter" }],
   },
   {
@@ -1371,7 +1371,7 @@ export const SCENES: Scene[] = [
     endingId: "balanced_life",
     priority: 0,
     narrative:
-      "No single label fits. Work steady, friends imperfect, health a project not a trophy. You made wrong turns that became inside jokes. The butterfly effect is real — but so is your ability to keep walking.",
+      "No single label fits, and you've stopped needing one. Work is steady, friends are imperfect and present, health is a project, not a trophy. A couple of wrong turns became the stories you tell best. Somewhere back at orientation, one small choice nudged everything after it. The butterfly effect is real — but so is your ability to keep walking.",
     choices: [{ id: "end_balanced_ok", label: "Close this chapter" }],
   },
 ];

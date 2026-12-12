@@ -46,7 +46,7 @@ export const RANDOM_EVENTS: RandomEvent[] = [
     weight: 2,
     prerequisites: [{ type: "stat", key: "career", min: 40 }],
     narrative:
-      "A indie podcast wants twenty minutes on your niche. Exposure or anxiety?",
+      "A local podcast wants twenty minutes on what you actually do all day. Exposure or anxiety?",
     choices: [
       {
         id: "pod_yes",
@@ -66,7 +66,7 @@ export const RANDOM_EVENTS: RandomEvent[] = [
     weight: 1,
     prerequisites: [{ type: "monthMin", month: 40 }],
     narrative:
-      "Someone from high school texts like no time passed. You feel seventeen and thirty at once.",
+      "Someone from high school texts like no time passed. For a second you're seventeen again.",
     choices: [
       {
         id: "crush_catchup",
@@ -105,7 +105,7 @@ export const RANDOM_EVENTS: RandomEvent[] = [
     weight: 2,
     prerequisites: [{ type: "monthMax", month: 40 }],
     narrative:
-      "A 1 a.m. argument next door bleeds through the wall. Maya knocks to see if you're okay.",
+      "A 1 a.m. argument next door bleeds through the wall. Nadia knocks to see if you're okay.",
     choices: [
       {
         id: "conflict_earplugs",

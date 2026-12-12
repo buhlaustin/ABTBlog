@@ -3,7 +3,7 @@ import type { NpcDefinition } from "@/engine/types";
 export const NPC_DEFINITIONS: NpcDefinition[] = [
   {
     id: "maya",
-    name: "Maya Chen",
+    name: "Nadia Brennan",
     role: "Roommate",
     blurb: "Organized, dry humor, texts you memes at 2 a.m. during finals.",
   },
@@ -27,21 +27,21 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
   },
   {
     id: "riley",
-    name: "Riley Park",
+    name: "Kit Halloran",
     role: "Robotics club",
     blurb: "Builds small helpful machines and big ambitious ones.",
   },
   {
     id: "casey",
-    name: "Casey Novak",
-    role: "Entrepreneur friend",
-    blurb: "Pitch decks, cold brew, and contingency plans for the contingency plans.",
+    name: "Theo Castellano",
+    role: "Co-op organizer",
+    blurb: "Spreadsheets, spare inner tubes, and backup plans for the backup plans.",
   },
   {
     id: "alex",
-    name: "Alex Mercer",
+    name: "Dana Whitfield",
     role: "Colleague",
-    blurb: "Office buddy who remembers everyone's lunch orders.",
+    blurb: "Senior colleague who remembers everyone's lunch order and every good team in town.",
   },
   {
     id: "drew",

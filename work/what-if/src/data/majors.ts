@@ -10,7 +10,7 @@ export const MAJORS = [
 
 export type MajorName = (typeof MAJORS)[number];
 
-export const HOMETOWNS = ["Greyton", "Marlowe City", "Harberview", "Pilot Ridge"] as const;
+export const HOMETOWNS = ["Greyton", "Marlowe City", "Harberview", "Alder Falls"] as const;
 
 const MAJOR_FLAVOR: Record<MajorName, string> = {
   Undeclared: "Every syllabus feels like a doorway you haven't tried yet.",
