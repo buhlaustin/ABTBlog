@@ -106,7 +106,7 @@ function phaseLabel(week, party) {
 function initSetup() {
   const stSel = $('cand-state');
   stSel.innerHTML = STATES.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
-  stSel.value = 'OH';
+  stSel.value = 'TN';
   const bgSel = $('cand-bg');
   bgSel.innerHTML = BACKGROUNDS.map((b) => `<option value="${b.id}">${b.label}</option>`).join('');
   if (Storage.hasSave()) $('btn-continue').hidden = false;
