@@ -22,19 +22,39 @@ export default function RddPage() {
         <p className="font-mono text-xs font-semibold tracking-widest text-accent uppercase">
           Roast-Driven Development · Experimental
         </p>
-        <div className="mt-2 flex items-center gap-3 sm:gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/rdd-logo.svg"
-            alt="Roast-Driven Development logo"
-            width={48}
-            height={48}
-            className="h-9 w-9 shrink-0 sm:h-12 sm:w-12"
-          />
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
-            Roast-Driven Development
-          </h1>
-        </div>
+        {/* Lockup: triad mark + RDD wordmark. Both SVGs carry internal whitespace, so each is
+            cropped to its ink bounds with an overflow-hidden frame for tight, even spacing. */}
+        <h1 className="mt-2 flex items-center gap-3 sm:gap-4">
+          <span
+            className="relative block h-12 shrink-0 overflow-hidden sm:h-[4.5rem]"
+            style={{ aspectRatio: "1349 / 1168" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/rdd-logo.svg"
+              alt=""
+              aria-hidden="true"
+              width={48}
+              height={48}
+              className="absolute max-w-none"
+              style={{ width: "111.194%", height: "auto", left: "-5.560%", top: "-14.212%" }}
+            />
+          </span>
+          <span
+            className="relative block h-[3.75rem] shrink-0 overflow-hidden sm:h-[5.5rem]"
+            style={{ aspectRatio: "1335 / 636" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/rdd-wordmark.svg"
+              alt="Roast-Driven Development"
+              width={126}
+              height={60}
+              className="absolute max-w-none"
+              style={{ width: "112.360%", height: "auto", left: "-6.142%", top: "-20.755%" }}
+            />
+          </span>
+        </h1>
         <p className="mt-1 font-display text-xl font-semibold text-zinc-600 sm:text-2xl">Your ideas. Under fire.</p>
       </Reveal>
 
