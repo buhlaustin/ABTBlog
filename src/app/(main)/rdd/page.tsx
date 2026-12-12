@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { Reveal } from "@/components/reveal";
+import { RddAvatar } from "@/components/rdd/rdd-avatar";
+import { RddChat } from "@/components/rdd/rdd-chat";
+import { RDD_AGENTS, RDD_AGENT_ORDER } from "@/lib/rdd/agents";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Rex: Your ideas. Under fire.",
+  description:
+    "Pitch an idea to Rex, Bob, and Han: an experimental Roast-Driven Development chat where an AI roaster, builder, and judge argue it out. Free, no account.",
+  path: "/rdd/",
+});
+
+export default function RddPage() {
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-safe py-7 sm:py-12">
+      <Reveal when="mount">
+        <p className="font-mono text-xs font-semibold tracking-widest text-accent uppercase">
+          Roast-Driven Development · Experimental
+        </p>
+        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+          Rex
+        </h1>
+        <p className="mt-1 font-display text-xl font-semibold text-muted sm:text-2xl">Your ideas. Under fire.</p>
+      </Reveal>
+
+      <Reveal when="mount" delayMs={80}>
+        <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
+          Your own Artificial Resources department. Pitch an idea, a plan, or a spec and three AI agents go at it: one
+          tears it apart, one fights for what can actually ship, and one makes the call. Push back, clarify, or ask for
+          another round. They&apos;re supposed to admit it when you prove them wrong.
+        </p>
+      </Reveal>
+
+      <Reveal when="mount" delayMs={120}>
+        <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+          {RDD_AGENT_ORDER.map((id) => {
+            const a = RDD_AGENTS[id];
+            return (
+              <li key={id} className={"flex items-start gap-3 rounded-2xl border bg-white p-3 " + a.accentBorder}>
+                <RddAvatar agent={id} size={40} />
+                <div>
+                  <p className="text-sm">
+                    <span className={"font-display font-bold " + a.accentText}>{a.name}</span>{" "}
+                    <span className="font-mono text-xs text-muted">{a.role}</span>
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted">{a.tagline}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Reveal>
+
+      <Reveal when="mount" delayMs={160} className="mt-6">
+        <RddChat />
+      </Reveal>
+
+      <section className="mt-8 grid gap-4 text-sm leading-relaxed text-muted sm:grid-cols-2">
+        <div className="rounded-2xl border border-border bg-white p-4">
+          <h2 className="font-display text-base font-bold text-foreground">This is an experiment</h2>
+          <p className="mt-1">
+            Rex is my experimental take on Roast-Driven Development, not a scientifically validated method. The
+            agents can be wrong, and nothing here replaces real testing, code review, or professional advice. Read
+            how the idea started in{" "}
+            <Link href="/blog/roast-driven-development/" className="text-accent hover:underline">
+              the original post
+            </Link>{" "}
+            and{" "}
+            <Link href="/case-studies/roast-driven-development/" className="text-accent hover:underline">
+              the case study
+            </Link>
+            .
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border bg-white p-4">
+          <h2 className="font-display text-base font-bold text-foreground">Privacy</h2>
+          <p className="mt-1">
+            I don&apos;t store your conversations on my server. Your chat history is saved only in this browser, and
+            you can clear it anytime. To generate replies, your messages are sent to OpenAI and processed under
+            OpenAI&apos;s terms, so don&apos;t paste passwords, keys, or anything confidential.
+          </p>
+        </div>
+      </section>
+      <p className="mt-4 text-xs text-muted">
+        Unfiltered mode includes profanity. Switch to Clean / SFW for a version without it.
+      </p>
+    </main>
+  );
+}

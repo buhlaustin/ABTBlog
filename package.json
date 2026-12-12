@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "npm run copy-work && next dev",
-    "prebuild": "node scripts/inject-hos-config.mjs && node scripts/validate-startup-sim-assets.mjs && node work/startup-sim/scripts/audit-task-catalog.mjs && node work/startup-sim/scripts/audit-growth-campaigns.mjs && node scripts/startup-sim-smoke.mjs && node scripts/american-pong-smoke.mjs && node scripts/greenhouse-tick-smoke.mjs && node scripts/internet-empire-smoke.mjs && npm run build:internet-empire && npm run build:circuit-lap && node scripts/circuit-lap-smoke.mjs && npm run build:ground-zero && node scripts/ground-zero-smoke.mjs && npm run build:what-if && node scripts/what-if-smoke.mjs && node scripts/copy-work-assets.mjs && node scripts/generate-rss.mjs && node scripts/seo-audit.mjs && node scripts/placeholder-audit.mjs",
+    "prebuild": "node scripts/inject-hos-config.mjs && node scripts/validate-startup-sim-assets.mjs && node work/startup-sim/scripts/audit-task-catalog.mjs && node work/startup-sim/scripts/audit-growth-campaigns.mjs && node scripts/startup-sim-smoke.mjs && node scripts/american-pong-smoke.mjs && node scripts/greenhouse-tick-smoke.mjs && node scripts/internet-empire-smoke.mjs && npm run build:internet-empire && npm run build:circuit-lap && node scripts/circuit-lap-smoke.mjs && npm run build:ground-zero && node scripts/ground-zero-smoke.mjs && npm run build:what-if && node scripts/what-if-smoke.mjs && npm run smoke:rdd && node scripts/copy-work-assets.mjs && node scripts/generate-rss.mjs && node scripts/seo-audit.mjs && node scripts/placeholder-audit.mjs",
     "audit:seo": "node scripts/seo-audit.mjs",
     "build": "next build --webpack",
     "start": "next start",
@@ -21,6 +21,7 @@
     "smoke:ground-zero": "node scripts/ground-zero-smoke.mjs",
     "build:what-if": "npm ci --prefix work/what-if && npm run build --prefix work/what-if",
     "smoke:what-if": "node scripts/what-if-smoke.mjs",
+    "smoke:rdd": "npm ci --prefix infra/lambda/hos-narrative --omit=dev --no-audit --no-fund && node scripts/rdd-smoke.mjs",
     "generate:startup-sim-tasks": "node scripts/generate-startup-sim-tasks.mjs",
     "audit:startup-sim-wiring": "node scripts/startup-sim-wiring-audit.mjs",
     "smoke:startup-sim-ai": "node scripts/startup-sim-ai-smoke.mjs",

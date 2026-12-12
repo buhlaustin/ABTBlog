@@ -2,6 +2,17 @@ import {
   GetSecretValueCommand,
   SecretsManagerClient
 } from '@aws-sdk/client-secrets-manager';
+import {
+  RDD_DEFAULT_MODEL,
+  RddLimitError,
+  callRddOpenAI,
+  createDynamoCounterStore,
+  createMemoryCounterStore,
+  rddLogMeta,
+  reserveRddCall,
+  sanitizeRddContext,
+  viewerIp
+} from './rdd.mjs';
 
 const secrets = new SecretsManagerClient({});
 let cachedApiKey = null;
@@ -9,6 +20,83 @@ const rateByIp = new Map();
 
 const MAX_BODY_BYTES = 12_000;
 const MAX_REQUESTS_PER_MINUTE = 20;
+
+/* ---------------- RDD chat (/rdd) ---------------- */
+let rddStore = null;
+let rddTestHooks = {};
+
+/** Test-only: inject a usage store and API key (never used in production). */
+export function __setRddTestHooks(hooks) {
+  rddTestHooks = hooks || {};
+  rddStore = null;
+}
+
+function intEnv(name, fallback) {
+  const n = Number.parseInt(process.env[name] || '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+async function getRddStore() {
+  if (rddTestHooks.store) return rddTestHooks.store;
+  if (rddStore) return rddStore;
+  const table = process.env.RDD_USAGE_TABLE;
+  if (!table) {
+    console.warn(rddLogMeta({ msg: 'rdd_usage_table_not_set_using_memory_counter' }));
+    rddStore = createMemoryCounterStore();
+    return rddStore;
+  }
+  const { DynamoDBClient, UpdateItemCommand } = await import('@aws-sdk/client-dynamodb');
+  const client = new DynamoDBClient({});
+  rddStore = createDynamoCounterStore({
+    tableName: table,
+    send: (input) => client.send(new UpdateItemCommand(input))
+  });
+  return rddStore;
+}
+
+const RDD_LIMIT_MESSAGES = {
+  rdd_ip_limit: 'You have hit the hourly limit. Give Rex a breather and try again later.',
+  rdd_daily_limit: 'Rex has hit today\'s usage ceiling. Come back tomorrow.'
+};
+
+async function handleRddTurn(event, context) {
+  const parsed = sanitizeRddContext(context);
+  if (!parsed.ok) {
+    return json(400, { error: parsed.error, type: 'rdd_error' }, event);
+  }
+  const value = parsed.value;
+
+  try {
+    const store = await getRddStore();
+    await reserveRddCall(store, {
+      ip: viewerIp(event),
+      salt: process.env.RDD_IP_SALT || '',
+      dailyLimit: intEnv('RDD_DAILY_LIMIT', 600),
+      perIpHourlyLimit: intEnv('RDD_PER_IP_HOURLY_LIMIT', 45)
+    });
+  } catch (err) {
+    if (err instanceof RddLimitError) {
+      console.warn(rddLogMeta({ msg: 'rdd_limited', code: err.code }));
+      return json(429, { error: RDD_LIMIT_MESSAGES[err.code], code: err.code, type: 'rdd_error' }, event);
+    }
+    // Fail closed: if the ceiling can't be checked, don't spend tokens.
+    console.error(rddLogMeta({ msg: 'rdd_usage_store_error', name: err?.name }));
+    return json(503, { error: 'Rex is temporarily unavailable.', code: 'rdd_unavailable', type: 'rdd_error' }, event);
+  }
+
+  try {
+    const apiKey = await loadOpenAiKey();
+    const text = await callRddOpenAI(apiKey, value, {
+      model: process.env.RDD_OPENAI_MODEL || RDD_DEFAULT_MODEL
+    });
+    return json(200, { type: 'rdd_turn', agent: value.agent, text }, event);
+  } catch (err) {
+    console.error(
+      rddLogMeta({ msg: 'rdd_generation_error', agent: value.agent, name: err?.name, status: err?.status, code: err?.code })
+    );
+    return json(503, { error: 'The panel is unavailable right now. Try again in a minute.', code: 'rdd_unavailable', type: 'rdd_error' }, event);
+  }
+}
 
 function allowedOriginsList() {
   const raw = process.env.ALLOWED_ORIGINS || process.env.ALLOWED_ORIGIN || '';
@@ -59,6 +147,7 @@ function checkRateLimit(ip) {
 }
 
 async function loadOpenAiKey() {
+  if (rddTestHooks.apiKey) return rddTestHooks.apiKey;
   if (cachedApiKey) return cachedApiKey;
   const secretId = process.env.OPENAI_SECRET_ARN || process.env.OPENAI_SECRET_NAME;
   if (!secretId) {
@@ -443,6 +532,10 @@ export async function handler(event) {
     return json(200, { ok: true, startupKinds: true, type: 'startup_health' }, event);
   }
 
+  if (kind === 'rdd_turn') {
+    return handleRddTurn(event, context);
+  }
+
   try {
     const apiKey = await loadOpenAiKey();
     const result = await callOpenAI(apiKey, kind, context);
@@ -469,7 +562,11 @@ export async function handler(event) {
     }
     return json(200, { text: result, type: 'narrative' }, event);
   } catch (err) {
-    console.error(err);
+    // Log sanitized metadata only: never the raw error (it can embed the OpenAI error body), event.body, or prompts.
+    const statusMatch = /OpenAI HTTP (\d{3})/.exec(err instanceof Error ? err.message : '');
+    console.error(
+      rddLogMeta({ msg: 'narrative_error', kind, name: err?.name, status: statusMatch ? Number(statusMatch[1]) : undefined })
+    );
     const message = err instanceof Error ? err.message : 'Narrative generation failed';
     return json(503, { error: message }, event);
   }

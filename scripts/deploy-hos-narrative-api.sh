@@ -25,7 +25,7 @@ if [[ -n "${HOS_ALLOWED_ORIGINS:-}" ]]; then
   PARAMS="$PARAMS AllowedOrigins=$HOS_ALLOWED_ORIGINS"
 fi
 
-echo "Deploying CloudFormation stack: $STACK_NAME (read-only access to existing secret)"
+echo "Deploying CloudFormation stack: $STACK_NAME (read-only access to existing secret; creates the /rdd usage-counter DynamoDB table)"
 aws cloudformation deploy \
   --stack-name "$STACK_NAME" \
   --template-file "$TEMPLATE" \
@@ -43,7 +43,7 @@ rm -f "$ZIP"
 (
   cd "$LAMBDA_DIR"
   npm ci --omit=dev 2>/dev/null || npm install --omit=dev
-  zip -qr "$ZIP" index.mjs node_modules
+  zip -qr "$ZIP" index.mjs rdd.mjs node_modules
 )
 
 echo "Uploading Lambda code: $FUNC_NAME"

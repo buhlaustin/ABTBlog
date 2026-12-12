@@ -163,6 +163,8 @@ I'm not trying to get my AI tools to argue forever. I want the disagreements to 
 
 For now it's just a name for something that happened by accident on a Saturday night. Not a replacement for code review or real testing.
 
+**Try it yourself:** I turned the idea into [Rex](/rdd/), a small chat where three AI agents go at your idea. Rex roasts it, Bob fights for what's buildable, and Han makes the call. It's an experimental take on Roast-Driven Development, not a validated methodology.
+
 Cursor won the argument. Grokline kept the merge button. The cars still needed a second fix, and the diary still printed garbage until a camera caught it. The next release will tell me if any of this actually mattered.
 
 Next time I'd like the audit without the body count.
