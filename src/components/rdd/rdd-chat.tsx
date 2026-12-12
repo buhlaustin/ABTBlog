@@ -136,7 +136,13 @@ export function RddChat() {
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!el) return;
+    // Empty state: keep the heading at the top instead of scrolling past it on short viewports.
+    if (messages.length === 0 && !pending) {
+      el.scrollTo({ top: 0 });
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages.length, pending]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -287,7 +293,7 @@ export function RddChat() {
         </button>
       </aside>
 
-      <section className="order-1 flex h-[min(82dvh,48rem)] min-h-[30rem] flex-col rounded-2xl border border-[#82828c] bg-surface lg:order-2" aria-label="Roast-Driven Development chat">
+      <section className={"order-1 flex flex-col rounded-2xl " + (messages.length === 0 ? "min-h-[min(82dvh,48rem)] " : "h-[min(82dvh,48rem)] min-h-[30rem] ") + " border border-[#82828c] bg-surface lg:order-2"} aria-label="Roast-Driven Development chat">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#82828c] bg-white px-4 py-3 rounded-t-2xl">
           <div className="flex -space-x-2">
             {RDD_AGENT_ORDER.map((id) => (
