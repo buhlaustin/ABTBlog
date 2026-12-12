@@ -16,7 +16,7 @@ That makes me 0-for-3.
 
 The weird part is that I've never actually applied twice with the same company:
 
-1. **AgrovuxOS** — my first real swing at putting an application together.
+1. **Agronovix** — my first real swing at putting an application together.
 2. **Salestrics** — an AI-native revenue workspace, which I've since [shut down](/blog/running-an-ai-workforce/).
 3. **ClassQuip** — live virtual classrooms for K–12 schools.
 
