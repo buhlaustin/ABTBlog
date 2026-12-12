@@ -1,14 +1,21 @@
 import { useEffect } from "react";
 import type { Scene, SceneChoice } from "@/engine/types";
 import { choiceEffectHint } from "@/lib/format";
+import { fillTokens } from "@/lib/tokens";
+import type { GameState } from "@/engine/types";
 
 export function ChoiceList({
   scene,
+  choices: choicesProp,
+  character,
   onChoose,
 }: {
   scene: Scene;
+  choices?: SceneChoice[];
+  character?: GameState["character"];
   onChoose: (choice: SceneChoice) => void;
 }) {
+  const choices = choicesProp ?? scene.choices;
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -21,22 +28,22 @@ export function ChoiceList({
           : key >= "a" && key <= "z"
             ? key.charCodeAt(0) - "a".charCodeAt(0)
             : -1;
-      if (idx < 0 || idx >= scene.choices.length) return;
+      if (idx < 0 || idx >= choices.length) return;
       e.preventDefault();
-      onChoose(scene.choices[idx]);
+      onChoose(choices[idx]);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [scene, onChoose]);
+  }, [choices, onChoose]);
 
   return (
     <div>
       <p className="mb-2 text-xs text-ink-faint">
         Press <kbd className="rounded bg-paper-line px-1">1</kbd>–
-        <kbd className="rounded bg-paper-line px-1">{scene.choices.length}</kbd> or{" "}
+        <kbd className="rounded bg-paper-line px-1">{choices.length}</kbd> or{" "}
         <kbd className="rounded bg-paper-line px-1">A</kbd>–
         <kbd className="rounded bg-paper-line px-1">
-          {String.fromCharCode(64 + scene.choices.length)}
+          {String.fromCharCode(64 + choices.length)}
         </kbd>{" "}
         to choose
       </p>
@@ -45,7 +52,7 @@ export function ChoiceList({
         role="listbox"
         aria-label="Choices"
       >
-        {scene.choices.map((choice, i) => {
+        {choices.map((choice, i) => {
           const hint = choiceEffectHint(choice.effects);
           return (
             <button
@@ -59,10 +66,10 @@ export function ChoiceList({
                 {String.fromCharCode(65 + i)}
               </span>
               <p className="mt-1 font-semibold text-ink group-hover:text-accent">
-                {choice.label}
+                {character ? fillTokens(choice.label, character) : choice.label}
               </p>
               {choice.detail && (
-                <p className="mt-1 text-sm text-ink-muted">{choice.detail}</p>
+                <p className="mt-1 text-sm text-ink-muted">{character ? fillTokens(choice.detail, character) : choice.detail}</p>
               )}
               {hint && (
                 <p className="mt-2 text-xs font-medium text-accent/90">{hint}</p>

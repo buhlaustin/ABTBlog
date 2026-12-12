@@ -4,6 +4,8 @@ export const END_AGE = 30;
 /** Months from age-18 September through age-30 August */
 export const END_MONTH_INDEX = (END_AGE - START_AGE) * 12;
 
+export type PlayerGender = "male" | "female";
+
 export type GamePhase = "menu" | "create" | "play" | "ended" | "replay";
 
 export type NpcStatus =
@@ -66,6 +68,8 @@ export interface GameState {
     name: string;
     major: string;
     hometown: string;
+    /** Chosen at creation; sets roommate and Jordan pronouns. */
+    gender: PlayerGender;
   };
   stats: Stats;
   flags: string[];
@@ -134,14 +138,23 @@ export interface SceneChoice {
   exclusiveGroup?: string;
   advanceMonths?: number;
   journalNote?: string;
+  /** Only offer this choice when these conditions hold */
+  requires?: Prereq[];
   /** Force next authored scene when set */
   nextSceneId?: string;
+}
+
+export interface NarrativeVariant {
+  when: Prereq[];
+  text: string;
 }
 
 export interface Scene {
   id: string;
   title: string;
   narrative: string;
+  /** Extra sentences appended when their conditions match the current run */
+  variants?: NarrativeVariant[];
   location: string;
   prerequisites?: Prereq[];
   priority: number;
@@ -165,6 +178,9 @@ export interface RandomEvent {
 export interface NpcDefinition {
   id: string;
   name: string;
+  /** Gender-path overrides keyed by the player's gender */
+  nameByGender?: Record<PlayerGender, string>;
+  pronounsByGender?: Record<PlayerGender, string>;
   role: string;
   blurb: string;
 }

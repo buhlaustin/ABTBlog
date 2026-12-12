@@ -1,9 +1,10 @@
 import { majorFlags } from "@/data/majors";
 import { createNewGame, startPlay } from "./engine";
 import { migrateLegacyReplay } from "./replay";
-import { SAVE_VERSION, type GameState } from "./types";
+import { SAVE_VERSION, type GameState, type PlayerGender } from "./types";
 
 const LAST_SEED_KEY = "what-if-last-seed";
+const LAST_GENDER_KEY = "what-if-last-gender";
 
 const STORAGE_KEY = "what-if-save-v2";
 const LEGACY_KEY = "what-if-save-v1";
@@ -75,7 +76,8 @@ export function hasSave(): boolean {
 }
 
 export function newGameWithCharacter(
-  partial: Pick<GameState["character"], "name" | "major" | "hometown">,
+  partial: Pick<GameState["character"], "name" | "major" | "hometown"> &
+    Partial<Pick<GameState["character"], "gender">>,
   seed?: number
 ): GameState {
   const base = createNewGame(seed);
@@ -86,16 +88,26 @@ export function newGameWithCharacter(
       name: partial.name.trim().slice(0, 32) || "Alex",
       major,
       hometown: partial.hometown.trim().slice(0, 40) || "Greyton",
+      gender: partial.gender === "male" ? ("male" as const) : ("female" as const),
     },
     flags: [...majorFlags(major)],
   };
   const started = startPlay(withChar);
   try {
     localStorage.setItem(LAST_SEED_KEY, String(started.seed));
+    localStorage.setItem(LAST_GENDER_KEY, started.character.gender);
   } catch {
     /* ignore */
   }
   return started;
+}
+
+export function loadLastGender(): PlayerGender {
+  try {
+    return localStorage.getItem(LAST_GENDER_KEY) === "male" ? "male" : "female";
+  } catch {
+    return "female";
+  }
 }
 
 export function loadLastSeed(): number | null {

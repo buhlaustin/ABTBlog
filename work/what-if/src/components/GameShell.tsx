@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import { availableChoices } from "@/engine/effects";
 import { StatHud } from "./StatHud";
 import { ScenePanel } from "./ScenePanel";
 import { ChoiceList } from "./ChoiceList";
@@ -54,8 +55,13 @@ export function GameShell() {
         <div className="space-y-4">
           <ChapterBanner state={state} />
           <StatHud state={state} />
-          <ScenePanel scene={scene} characterName={state.character.name} />
-          <ChoiceList scene={scene} onChoose={(c) => choose(c.id)} />
+          <ScenePanel scene={scene} state={state} />
+          <ChoiceList
+            scene={scene}
+            choices={availableChoices(state, scene)}
+            character={state.character}
+            onChoose={(c) => choose(c.id)}
+          />
         </div>
         <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
           <RelationshipPanel state={state} />

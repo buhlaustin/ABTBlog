@@ -1,4 +1,4 @@
-import { NPC_DEFINITIONS } from "@/data/npcs";
+import { NPC_DEFINITIONS, genderOf, npcDisplayName, npcPronouns } from "@/data/npcs";
 import type { GameState, NpcStatus } from "@/engine/types";
 
 function statusTone(status: NpcStatus): string {
@@ -17,6 +17,7 @@ function statusTone(status: NpcStatus): string {
 }
 
 export function RelationshipPanel({ state }: { state: GameState }) {
+  const gender = genderOf(state.character);
   const visible = NPC_DEFINITIONS.filter((n) => {
     const s = state.npcs[n.id];
     return s && (s.status !== "stranger" || s.closeness > 15);
@@ -40,7 +41,7 @@ export function RelationshipPanel({ state }: { state: GameState }) {
           if (npc.status === "blocked") {
             return (
               <li key={def.id} className="text-sm text-ink-muted">
-                <span className="font-medium text-ink">{def.name}</span> — contact paused
+                <span className="font-medium text-ink">{npcDisplayName(def, gender)}</span> — contact paused
                 (respecting boundaries).
               </li>
             );
@@ -48,8 +49,11 @@ export function RelationshipPanel({ state }: { state: GameState }) {
           return (
             <li key={def.id} className="flex items-start justify-between gap-2">
               <div>
-                <p className="font-medium text-ink">{def.name}</p>
-                <p className="text-xs text-ink-faint">{def.role}</p>
+                <p className="font-medium text-ink">{npcDisplayName(def, gender)}</p>
+                <p className="text-xs text-ink-faint">
+                  {def.role}
+                  {npcPronouns(def, gender) ? " · " + npcPronouns(def, gender) : ""}
+                </p>
                 <p className="mt-1 text-xs text-ink-muted">{def.blurb}</p>
               </div>
               <span

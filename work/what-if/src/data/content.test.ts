@@ -30,9 +30,9 @@ describe("narrative content", () => {
     }
   });
 
-  it("uses five distinct ending ids", () => {
+  it("uses six distinct ending ids", () => {
     const endings = SCENES.filter((s) => s.isEnding && s.endingId);
     const ids = new Set(endings.map((e) => e.endingId));
-    expect(ids.size).toBe(5);
+    expect(ids.size).toBe(6);
   });
 });

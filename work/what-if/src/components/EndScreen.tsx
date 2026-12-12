@@ -30,7 +30,7 @@ export function EndScreen() {
         {ENDING_LABELS[endingId]}
       </h1>
       <p className="mt-4 max-w-xl text-center text-lg text-ink-muted">
-        {endingTeaser(endingId)}
+        {endingTeaser(endingId, state)}
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <button

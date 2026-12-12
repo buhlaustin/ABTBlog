@@ -2,9 +2,10 @@ import { SCENES, SCENE_MAP } from "@/data/scenes";
 import { RANDOM_EVENTS } from "@/data/randomEvents";
 import { ageFromMonth, formatDate, isTimelineComplete, shortDate } from "./calendar";
 import { chapterAt } from "./chapters";
-import { applyChoice, checkPrereqs, defaultStats, initNpcs } from "./effects";
+import { applyChoice, availableChoices, checkPrereqs, defaultStats, initNpcs } from "./effects";
 import { createRng } from "./rng";
 import { pickEnding } from "./endings";
+import { fillTokens } from "@/lib/tokens";
 import {
   END_MONTH_INDEX,
   SAVE_VERSION,
@@ -22,7 +23,7 @@ export function createNewGame(seed?: number): GameState {
     seed: runSeed,
     rngStep: 0,
     monthIndex: 0,
-    character: { name: "", major: "", hometown: "" },
+    character: { name: "", major: "", hometown: "", gender: "female" },
     stats: defaultStats(),
     flags: [],
     completedScenes: [],
@@ -129,7 +130,12 @@ function pickRandomEvent(state: GameState): Scene | null {
 
 export function resolveNextScene(state: GameState): { state: GameState; scene: Scene | null } {
   if (state.phase !== "play") return { state, scene: null };
-  if (state.endingId) return { state, scene: null };
+  if (state.endingId) {
+    // An ending can be assigned by applySceneChoice when a choice crosses age 30;
+    // keep serving that epilogue until the player closes it.
+    const finale = SCENE_MAP[`ending_${state.endingId}`];
+    return { state, scene: finale && state.currentSceneId === finale.id ? finale : null };
+  }
 
   if (
     (isTimelineComplete(state.monthIndex) || state.monthIndex >= END_MONTH_INDEX) &&
@@ -225,9 +231,11 @@ export function appendJournal(
     dateLabel: formatDate(state.monthIndex),
     sceneId: scene.id,
     choiceId: choice?.id,
-    summary:
+    summary: fillTokens(
       choice?.journalNote ??
-      (choice ? `${scene.title}: ${choice.label}` : scene.title),
+        (choice ? `${scene.title}: ${choice.label}` : scene.title),
+      state.character
+    ),
   };
   return entry;
 }
@@ -237,7 +245,7 @@ export function applySceneChoice(
   scene: Scene,
   choiceId: string
 ): GameState {
-  const choice = scene.choices.find((c) => c.id === choiceId);
+  const choice = availableChoices(state, scene).find((c) => c.id === choiceId);
   if (!choice) return state;
 
   const sceneAdvance = scene.advanceMonths ?? 1;

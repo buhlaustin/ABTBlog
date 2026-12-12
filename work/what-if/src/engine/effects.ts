@@ -4,11 +4,13 @@ import type {
   NpcState,
   NpcStatus,
   Prereq,
+  Scene,
   SceneChoice,
   StatDelta,
   Stats,
 } from "./types";
 import { NPC_DEFINITIONS } from "@/data/npcs";
+import { fillTokens } from "@/lib/tokens";
 
 const STATUS_ORDER: NpcStatus[] = [
   "blocked",
@@ -64,6 +66,8 @@ export function applyStatDelta(stats: Stats, delta?: StatDelta): Stats {
 function mergeStatus(current: NpcStatus, next?: NpcStatus): NpcStatus {
   if (!next) return current;
   if (current === "blocked" || next === "blocked") return "blocked";
+  // Explicit cooling (stepping back, drifting apart) overrides warmer statuses.
+  if (next === "distant" || next === "strained") return next;
   const cur = STATUS_ORDER.indexOf(current);
   const nxt = STATUS_ORDER.indexOf(next);
   return STATUS_ORDER[Math.max(cur, nxt)] ?? next;
@@ -175,7 +179,7 @@ export function applyChoice(state: GameState, choice: SceneChoice, sceneId: stri
       monthIndex,
       sceneId,
       choiceId: choice.id,
-      branchLabel: choice.label,
+      branchLabel: fillTokens(choice.label, state.character),
     });
   }
 
@@ -196,4 +200,9 @@ export function applyChoice(state: GameState, choice: SceneChoice, sceneId: stri
     turnsPlayed: state.turnsPlayed + 1,
     currentSceneId: choice.nextSceneId ?? null,
   };
+}
+/** Choices the player can actually pick right now (respects choice-level requirements). */
+export function availableChoices(state: GameState, scene: Scene): SceneChoice[] {
+  const open = scene.choices.filter((c) => checkPrereqs(state, c.requires));
+  return open.length ? open : scene.choices.filter((c) => !c.requires?.length);
 }

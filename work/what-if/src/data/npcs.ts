@@ -1,15 +1,18 @@
-import type { NpcDefinition } from "@/engine/types";
+import type { NpcDefinition, PlayerGender } from "@/engine/types";
 
 export const NPC_DEFINITIONS: NpcDefinition[] = [
   {
     id: "maya",
     name: "Nadia Brennan",
+    nameByGender: { male: "Nate Brennan", female: "Nadia Brennan" },
+    pronounsByGender: { male: "he/him", female: "she/her" },
     role: "Roommate",
     blurb: "Organized, dry humor, texts you memes at 2 a.m. during finals.",
   },
   {
     id: "jordan",
     name: "Jordan Blake",
+    pronounsByGender: { male: "she/her", female: "he/him" },
     role: "Classmate",
     blurb: "Asks questions that derail lectures in the best way. Always has a spare charger.",
   },
@@ -50,3 +53,16 @@ export const NPC_DEFINITIONS: NpcDefinition[] = [
     blurb: "Knew you before you knew who you were trying to become.",
   },
 ];
+
+/** Old saves predate gender selection; they keep the original (female-path) cast. */
+export function genderOf(character: { gender?: PlayerGender }): PlayerGender {
+  return character.gender === "male" ? "male" : "female";
+}
+
+export function npcDisplayName(def: NpcDefinition, gender: PlayerGender): string {
+  return def.nameByGender?.[gender] ?? def.name;
+}
+
+export function npcPronouns(def: NpcDefinition, gender: PlayerGender): string | null {
+  return def.pronounsByGender?.[gender] ?? null;
+}

@@ -1,5 +1,5 @@
 import { createNewGame } from "@/engine/engine";
-import { loadLastSeed } from "@/engine/storage";
+import { loadLastGender, loadLastSeed } from "@/engine/storage";
 import { hasSave, useGameStore } from "@/store/gameStore";
 
 export function MenuScreen() {
@@ -21,6 +21,7 @@ export function MenuScreen() {
         name: "Alex Morgan",
         major: "Undeclared",
         hometown: "Greyton",
+        gender: loadLastGender(),
       },
       lastSeed
     );

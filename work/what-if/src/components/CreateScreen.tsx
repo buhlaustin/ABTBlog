@@ -1,12 +1,14 @@
 import { HOMETOWNS, MAJORS, majorFlavor } from "@/data/majors";
 import { useState } from "react";
 import { useGameStore } from "@/store/gameStore";
+import type { PlayerGender } from "@/engine/types";
 
 export function CreateScreen() {
   const newGame = useGameStore((s) => s.newGame);
   const [name, setName] = useState("");
   const [major, setMajor] = useState<string>(MAJORS[0]);
   const [hometown, setHometown] = useState<string>(HOMETOWNS[0]);
+  const [gender, setGender] = useState<PlayerGender>("female");
   const [seedInput, setSeedInput] = useState("");
 
   const submit = (e: React.FormEvent) => {
@@ -17,6 +19,7 @@ export function CreateScreen() {
         name: name.trim() || "Alex Morgan",
         major,
         hometown,
+        gender,
       },
       Number.isFinite(seed) ? seed : undefined
     );
@@ -44,6 +47,36 @@ export function CreateScreen() {
             placeholder="Alex Morgan"
           />
         </label>
+        <fieldset className="mt-4">
+          <legend className="text-sm font-medium text-ink">You are</legend>
+          <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup">
+            {(["female", "male"] as const).map((g) => (
+              <label
+                key={g}
+                className={
+                  gender === g
+                    ? "flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-accent bg-accent/10 px-3 py-2.5 font-medium text-ink"
+                    : "flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-paper-line bg-white px-3 py-2.5 font-medium text-ink-muted"
+                }
+              >
+                <input
+                  type="radio"
+                  name="gender"
+                  value={g}
+                  checked={gender === g}
+                  onChange={() => setGender(g)}
+                  className="sr-only"
+                />
+                {g === "female" ? "Female" : "Male"}
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-ink-muted">
+            {gender === "female"
+              ? "Your roommate is Nadia (she/her). Jordan, the classmate who derails lectures, is he/him."
+              : "Your roommate is Nate (he/him). Jordan, the classmate who derails lectures, is she/her."}
+          </p>
+        </fieldset>
         <label className="mt-4 block text-sm font-medium text-ink">
           Intended major
           <select

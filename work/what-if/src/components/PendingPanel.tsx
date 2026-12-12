@@ -1,4 +1,5 @@
 import { SCENE_MAP } from "@/data/scenes";
+import { fillTokens } from "@/lib/tokens";
 import { shortDate } from "@/engine/calendar";
 import type { GameState } from "@/engine/types";
 
@@ -21,7 +22,7 @@ export function PendingPanel({ state }: { state: GameState }) {
           return (
             <li key={p.delayId}>
               <span className="font-medium text-ink">
-                {scene?.title ?? "Something brewing"}
+                {scene ? fillTokens(scene.title, state.character) : "Something brewing"}
               </span>
               <span className="text-ink-faint"> · {shortDate(p.triggerMonth)}</span>
             </li>

@@ -70,7 +70,7 @@ export const RANDOM_EVENTS: RandomEvent[] = [
     choices: [
       {
         id: "crush_catchup",
-        label: "Catch up lightly; no fantasies",
+        label: "Catch up for a few texts, then let it rest",
         effects: { social: 4, growth: 4 },
       },
       {
@@ -105,7 +105,7 @@ export const RANDOM_EVENTS: RandomEvent[] = [
     weight: 2,
     prerequisites: [{ type: "monthMax", month: 40 }],
     narrative:
-      "A 1 a.m. argument next door bleeds through the wall. Nadia knocks to see if you're okay.",
+      "A 1 a.m. argument next door bleeds through the wall. {rm} knocks to see if you're okay.",
     choices: [
       {
         id: "conflict_earplugs",

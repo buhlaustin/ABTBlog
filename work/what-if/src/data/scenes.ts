@@ -45,7 +45,7 @@ export const SCENES: Scene[] = [
     title: "Room 4B",
     location: "East Hall",
     narrative:
-      "Your roommate Nadia has already claimed the desk by the window and labeled the mini-fridge shelves in painter's tape. \"I'm not obsessive,\" she says, \"I just believe in boundaries.\" Through the cinderblock hallway you hear someone's speaker playing a song you will associate with this year forever.",
+      "Your roommate {rm} has already claimed the desk by the window and labeled the mini-fridge shelves in painter's tape. \"I'm not obsessive,\" {rm_she} says, \"I just believe in boundaries.\" Through the cinderblock hallway you hear someone's speaker playing a song you will associate with this year forever.",
     priority: 95,
     prerequisites: [{ type: "sceneDone", sceneId: "orientation_day" }],
     once: true,
@@ -113,7 +113,17 @@ export const SCENES: Scene[] = [
     title: "The Lunch Line Pivot",
     location: "Marlowe Dining Hall",
     narrative:
-      "The grilled cheese is either legendary or a felony depending on who you ask. Jordan waves you over to a table debating whether cities should ban cars. Nadia texts: \"Eating? Or hiding in the library again?\"",
+      "The grilled cheese is either legendary or a felony depending on who you ask. Jordan waves you over to a table debating whether cities should ban cars. {rm} texts: \"Eating? Or hiding in the library again?\"",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "orientation_social"}],
+        text: "Two people from the orientation icebreaker circle wave at you like you're old friends. It's been eight days.",
+      },
+      {
+        when: [{"type": "flag", "id": "dorm_structured"}],
+        text: "{rm}'s quiet-hours plan has made Room 4B weirdly peaceful; you probably owe {rm_him} a grilled cheese.",
+      },
+    ],
     priority: 85,
     prerequisites: [{ type: "sceneDone", sceneId: "first_week_classes" }],
     once: true,
@@ -127,7 +137,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "lunch_maya",
-        label: "Eat with Nadia and tell her how week one is really going",
+        label: "Eat with {rm} and tell {rm_him} how week one is really going",
         effects: { wellbeing: 8, social: 4 },
         npcEffects: { maya: { closeness: 8 } },
       },
@@ -158,7 +168,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "party_host",
-        label: "Stay home; invite Nadia for tea and a movie",
+        label: "Stay home; invite {rm} for tea and a movie",
         effects: { wellbeing: 10, social: 4 },
         npcEffects: { maya: { closeness: 10 } },
         setFlags: ["cozy_friday"],
@@ -224,6 +234,20 @@ export const SCENES: Scene[] = [
     location: "Library, floor 3",
     narrative:
       "Highlighters run dry. Someone cries quietly behind a ficus. Your calendar is mostly red ink, and the vending machine on floor three has been out of everything but pretzels since Tuesday.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "party_early"}],
+        text: "That hall party in week one is starting to feel like a loan coming due.",
+      },
+      {
+        when: [{"type": "flag", "id": "academics_focus"}],
+        text: "At least sitting front row since August means your professors know your face when you show up to office hours.",
+      },
+      {
+        when: [{"type": "flag", "id": "library_nerd"}],
+        text: "Your favorite carrel in the stacks has been claimed by a stranger with a sleeping bag. Betrayal.",
+      },
+    ],
     priority: 75,
     prerequisites: [
       { type: "sceneDone", sceneId: "club_fair" },
@@ -245,7 +269,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "midterm_walk",
-        label: "Take a nightly walk with Nadia instead of a fourth coffee",
+        label: "Take a nightly walk with {rm} instead of a fourth coffee",
         effects: { wellbeing: 10, education: 4 },
         npcEffects: { maya: { closeness: 8 } },
       },
@@ -256,7 +280,7 @@ export const SCENES: Scene[] = [
     title: "Home for December",
     location: "Parents' kitchen",
     narrative:
-      "Home smells like chili on the stove, and every relative has the same three questions. Drew texts: \"u back? diner at 9?\" College changed how you talk; home changed nothing and everything at once.",
+      "Home to {hometown} smells like chili on the stove, and every relative has the same three questions. Drew texts: \"u back? diner at 9?\" College changed how you talk; home changed nothing and everything at once.",
     priority: 70,
     prerequisites: [{ type: "monthMin", month: 4 }],
     once: true,
@@ -288,7 +312,7 @@ export const SCENES: Scene[] = [
     title: "Sophomore Registration",
     location: "Advisor's office",
     narrative:
-      "Registration opens at 7 a.m. Nadia has a color-coded four-year plan; Jordan has rewritten theirs twice since August. Your advisor slides a flowchart across the desk like a map of possible futures.",
+      "Registration opens at 7 a.m. {rm} has a color-coded four-year plan; Jordan has rewritten {j_hers} twice since August. Your advisor slides a flowchart across the desk like a map of possible futures.",
     priority: 72,
     prerequisites: [{ type: "monthMin", month: 12 }],
     once: true,
@@ -306,7 +330,7 @@ export const SCENES: Scene[] = [
         setFlags: ["major_explorer"],
       },
       {
-        id: "sophomore_leave_team",
+        id: "sophomore_lighter_load",
         label: "Take a lighter course load to protect your health",
         effects: { wellbeing: 12, education: -4, money: 40 },
         setFlags: ["health_priority"],
@@ -318,7 +342,7 @@ export const SCENES: Scene[] = [
     title: "Summer Between Years",
     location: "City or hometown",
     narrative:
-      "Three options are taped to your mirror: a paid office internship downtown, a summer running the co-op's repair stand with Theo for tips and free pizza, and Nadia's half-serious plan for a road trip in her aunt's minivan. Your bank account has opinions.",
+      "Three options are taped to your mirror: a paid office internship downtown, a summer running the co-op's repair stand with Theo for tips and free pizza, and {rm}'s half-serious plan for a road trip in {rm_his} aunt's minivan. Your bank account has opinions.",
     priority: 68,
     prerequisites: [{ type: "monthMin", month: 18 }],
     once: true,
@@ -349,11 +373,65 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: "jordan_roof_talk",
+    title: "The Roof Access Door",
+    location: "East Hall roof, door propped with a shoe",
+    narrative:
+      "Jordan texts at 1 a.m.: \"roof? bring the good blanket.\" Up there, with the campus lights doing a decent impression of stars, Jordan stops performing. {j_He}'s on academic probation and hasn't told {j_his} parents — first in the family to go to college, the one every aunt brags about. \"I've never said that out loud,\" {j_he} says, not looking at you. \"Your turn. Something true.\"",
+    priority: 66,
+    prerequisites: [
+      { type: "npcCloseness", npcId: "jordan", min: 25 },
+      { type: "monthMin", month: 26 },
+      { type: "monthMax", month: 66 },
+    ],
+    once: true,
+    npcFocus: ["jordan"],
+    choices: [
+      {
+        id: "roof_share",
+        label: "Tell Jordan something true you've never said out loud either",
+        detail: "It costs something. That's the point.",
+        effects: { wellbeing: 4, growth: 6, social: 4 },
+        npcEffects: { jordan: { closeness: 14, trust: 12, status: "close" } },
+        setFlags: ["jordan_vulnerable"],
+        journalNote: "Traded the truth with Jordan on the East Hall roof. Neither of us slept.",
+      },
+      {
+        id: "roof_listen",
+        label: "Listen well, but keep your own stuff to yourself",
+        effects: { social: 4, growth: 2 },
+        npcEffects: { jordan: { closeness: 6, trust: 6 } },
+        setFlags: ["jordan_roof_listened"],
+      },
+      {
+        id: "roof_deflect",
+        label: "Make a joke about the cold and head back downstairs",
+        effects: { wellbeing: 2 },
+        npcEffects: { jordan: { closeness: -4, trust: -6 } },
+        setFlags: ["jordan_roof_deflected"],
+      },
+    ],
+  },
+  {
     id: "junior_project_night",
     title: "All-Nighter Ethics",
     location: "Engineering lab / writing studio",
     narrative:
-      "It's 2 a.m. and the project has stopped being an assignment and started being yours. Jordan is asleep on the beanbag with a pen still in hand. Kit drops off a bag of gas-station donuts and leaves without a word.",
+      "It's 2 a.m. and the project has stopped being an assignment and started being yours. The lab radiator clanks like it has notes.",
+    variants: [
+      {
+        when: [{"type": "npcCloseness", "npcId": "jordan", "min": 25}],
+        text: "Jordan is asleep on the beanbag with a pen still in hand, having promised to stay up \"for moral support.\"",
+      },
+      {
+        when: [{"type": "flag", "id": "club_robotics"}],
+        text: "Kit drops off a bag of gas-station donuts and leaves without a word, which from Kit is a love letter.",
+      },
+      {
+        when: [{"type": "flag", "id": "club_startup"}],
+        text: "Theo texts a photo of a rebuilt derailleur and the words \"you got this, also are you free Saturday.\"",
+      },
+    ],
     priority: 65,
     prerequisites: [{ type: "monthMin", month: 30 }],
     once: true,
@@ -372,7 +450,7 @@ export const SCENES: Scene[] = [
       },
       {
         id: "junior_collab",
-        label: "Split credit; build it with Kit or Jordan",
+        label: "Split credit; finish it with a classmate",
         effects: { social: 8, career: 6, education: 6 },
         npcEffects: { riley: { closeness: 6 }, jordan: { closeness: 6 } },
         setFlags: ["collab_style"],
@@ -385,6 +463,24 @@ export const SCENES: Scene[] = [
     location: "Auditorium B",
     narrative:
       "Families in the back. Classmates in the front trying not to check phones. Four years of work fits on twelve slides, and the clicker battery is down to one bar.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "club_writing"}],
+        text: "Your capstone is the long essay Prof. Ellis kept handing back with three words in the margin.",
+      },
+      {
+        when: [{"type": "flag", "id": "club_robotics"}],
+        text: "Kit's sticker robot makes a cameo and, for once, doesn't run over anybody's foot.",
+      },
+      {
+        when: [{"type": "flag", "id": "club_startup"}],
+        text: "Half your slides are the co-op's repair logs; Theo sits in row two silently mouthing the numbers.",
+      },
+      {
+        when: [{"type": "flag", "id": "part_time_job"}],
+        text: "You wrote most of it between cafe shifts, and your manager showed up anyway, still in her apron.",
+      },
+    ],
     priority: 64,
     prerequisites: [{ type: "monthMin", month: 42 }],
     once: true,
@@ -447,7 +543,17 @@ export const SCENES: Scene[] = [
     title: "Lease Signing",
     location: "Third floor, no elevator",
     narrative:
-      "First month's rent stings. The listing said 'cozy'; the radiator says 'industrial.' A friend from school needs a roommate, and the studio across town is tiny but entirely yours.",
+      "First month's rent stings. The listing said 'cozy'; the radiator says 'industrial.' A friend from school needs a roommate, the studio across town is tiny but entirely yours, and moving back to {hometown} would be rent-free and full of opinions.",
+    variants: [
+      {
+        when: [{"type": "npcStatus", "npcId": "maya", "oneOf": ["friend", "close"]}],
+        text: "The friend who needs a roommate is {rm}, of course, and {rm_she} has already made a spreadsheet comparing radiators.",
+      },
+      {
+        when: [{"type": "stat", "key": "money", "max": 600}],
+        text: "Your savings would cover one of these options comfortably. It's not the one you want.",
+      },
+    ],
     priority: 60,
     prerequisites: [{ type: "sceneDone", sceneId: "graduation_day" }],
     once: true,
@@ -637,6 +743,20 @@ export const SCENES: Scene[] = [
     location: "Small conference room",
     narrative:
       "The conversation starts with \"bigger role\" and ends with a number. More money, more meetings, more of your evenings. Somebody thinks you're ready. You wonder what it costs.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "startup_allin"}],
+        text: "At Theo's shop, \"bigger role\" means a second location and your name on the lease next to his.",
+      },
+      {
+        when: [{"type": "flag", "id": "job_startup"}],
+        text: "At the nonprofit, it means running the program you used to staff.",
+      },
+      {
+        when: [{"type": "flag", "id": "job_corporate"}],
+        text: "Dana hears before you do and leaves a donut on your desk without comment.",
+      },
+    ],
     priority: 48,
     prerequisites: [{ type: "stat", key: "career", min: 50 }, { type: "monthMin", month: 60 }],
     once: true,
@@ -696,6 +816,20 @@ export const SCENES: Scene[] = [
     location: "Community arts hall",
     narrative:
       "The room smells like varnish and nervous sweat. The thing you've been making since school sits on a folding table under a card with your name spelled almost right, facing people who didn't live inside your head while you made it.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "club_writing"}],
+        text: "It's the essay collection that started as a literary magazine submission, now bound under a cover you redesigned six times.",
+      },
+      {
+        when: [{"type": "flag", "id": "club_robotics"}],
+        text: "It's the machine you and Kit kept rebuilding, now able to hand a stranger a sticker without flattening a toe.",
+      },
+      {
+        when: [{"type": "flag", "id": "jordan_romance"}, {"type": "notFlag", "id": "jordan_drifted"}],
+        text: "Jordan is in the front row, pretending not to have memorized your opening line.",
+      },
+    ],
     priority: 45,
     prerequisites: [
       { type: "monthMin", month: 70 },
@@ -727,7 +861,17 @@ export const SCENES: Scene[] = [
     title: "Not a Movie Scene",
     location: "Coffee shop on 7th",
     narrative:
-      "Jordan has sent you a photo of terrible coffee every morning for months. Tonight they put the phone face-down. \"I keep saving things to tell you first,\" they say. \"I think that means something. Does it mean something to you?\" Across town, Nadia has a job offer in Lisbon and the cursor blinking over Accept. Neither moment is a movie scene — just timing that doesn't rhyme.",
+      "Jordan has sent you a photo of terrible coffee every morning for months. Tonight {j_he} puts the phone face-down. \"I keep saving things to tell you first,\" {j_he} says. \"I think that means something. Does it mean something to you?\" Across town, {rm} has a job offer in Lisbon and the cursor blinking over Accept. Neither moment is a movie scene — just timing that doesn't rhyme.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "jordan_vulnerable"}],
+        text: "You think about the roof, years ago now, and how neither of you has pretended much since.",
+      },
+      {
+        when: [{"type": "notFlag", "id": "jordan_vulnerable"}],
+        text: "It catches you off guard. You'd filed Jordan under \"funny\" and never noticed {j_he} was keeping track of what mattered.",
+      },
+    ],
     priority: 44,
     prerequisites: [
       { type: "npcCloseness", npcId: "jordan", min: 40 },
@@ -739,15 +883,15 @@ export const SCENES: Scene[] = [
         id: "cross_romantic_try",
         label: "Tell Jordan yes — it means something to you too",
         effects: { social: 6, wellbeing: 4, growth: 6 },
-        npcEffects: { jordan: { closeness: 10, status: "close" } },
+        npcEffects: { jordan: { closeness: 10, trust: 8, status: "close" } },
         setFlags: ["jordan_romance"],
       },
       {
         id: "cross_platonic",
-        label: "Tell Jordan they're your best friend, and you want to keep it that way",
+        label: "Tell Jordan {j_he}'s your best friend, and you want to keep it that way",
         effects: { social: 8, wellbeing: 8 },
         npcEffects: { jordan: { closeness: 6, status: "close" } },
-        setFlags: ["jordan_platinum"],
+        setFlags: ["jordan_platonic"],
       },
       {
         id: "cross_jordan_reject",
@@ -758,10 +902,122 @@ export const SCENES: Scene[] = [
       },
       {
         id: "cross_maya_support",
-        label: "Set it aside for now; help Nadia decide about Lisbon",
+        label: "Set it aside for now; help {rm} decide about Lisbon",
         effects: { social: 10, wellbeing: 6 },
         npcEffects: { maya: { closeness: 12, status: "close" } },
         setFlags: ["maya_abroad_support"],
+      },
+    ],
+  },
+  {
+    id: "jordan_distance",
+    title: "Three Hours Apart",
+    location: "Grocery store, produce aisle",
+    narrative:
+      "Jordan gets the offer {j_he}'s wanted since sophomore year: a two-year fellowship in Harberview, three hours away on a bus that's never on time. {j_He} tells you in the produce aisle, holding a bag of limes like it might go off. \"I'm not asking you to move,\" {j_he} says. \"I'm asking whether we try.\"",
+    variants: [
+      {
+        when: [{ "type": "stat", "key": "career", "min": 55 }],
+        text: "Your own work is finally picking up speed, and part of you does the math on weekends you don't have. Jordan sees you doing it. \"I'm not asking you to slow down either.\"",
+      },
+    ],
+    priority: 69,
+    prerequisites: [
+      { type: "flag", id: "jordan_romance" },
+      { type: "npcStatus", npcId: "jordan", oneOf: ["friend", "close"] },
+      { type: "monthMin", month: 84 },
+    ],
+    once: true,
+    npcFocus: ["jordan"],
+    choices: [
+      {
+        id: "distance_try",
+        label: "Try — and actually keep the Friday buses and Sunday calls",
+        detail: "Two years of showing up when it's inconvenient.",
+        effects: { money: -300, social: 4, growth: 6, wellbeing: -2 },
+        npcEffects: { jordan: { closeness: 10, trust: 10 } },
+        setFlags: ["jordan_followthrough"],
+        journalNote: "Jordan took the Harberview fellowship. We bought a bus pass and kept every Friday.",
+      },
+      {
+        id: "distance_ask_stay",
+        label: "Ask Jordan to turn it down and stay",
+        detail: "They might say yes. That's the problem.",
+        effects: { wellbeing: 2 },
+        npcEffects: { jordan: { closeness: -8, trust: -12 } },
+        setFlags: ["jordan_resentment"],
+      },
+      {
+        id: "distance_fade",
+        label: "Say you'll try, then let the calls get shorter",
+        effects: { wellbeing: 4, career: 2 },
+        npcEffects: { jordan: { closeness: -10, status: "distant" } },
+        setFlags: ["jordan_drifted"],
+        clearFlags: ["jordan_romance"],
+        journalNote: "Jordan moved to Harberview. The calls got shorter until they stopped.",
+      },
+    ],
+  },
+  {
+    id: "jordan_lease",
+    title: "The Lease Renewal",
+    location: "Your kitchen counter",
+    narrative:
+      "The fellowship is over, and Jordan's boxes have been stacked in your hallway for a month, technically temporary. The lease renewal sits on the counter between two mugs. Jordan doesn't pick up the pen. \"I don't need a ring or a speech,\" {j_he} says. \"I need to know you're not keeping one foot out the door. Two years of buses taught me I can wait. I just don't want to wait for nothing.\"",
+    variants: [
+      {
+        when: [{ "type": "stat", "key": "career", "min": 60 }],
+        text: "Your calendar has gotten crowded, and you both know it. Jordan isn't asking you to want less from work. {j_He}'s asking to be in the plan, not squeezed around it.",
+      },
+      {
+        when: [{ "type": "flag", "id": "jordan_public" }],
+        text: "The wedding photo from Sam's cousin's reception is still stuck to the fridge: both of you mid-laugh, badly lit.",
+      },
+    ],
+    priority: 72,
+    prerequisites: [
+      { type: "flag", id: "jordan_followthrough" },
+      { type: "notFlag", id: "jordan_drifted" },
+      { type: "npcCloseness", npcId: "jordan", min: 55 },
+      { type: "monthMin", month: 110 },
+    ],
+    once: true,
+    npcFocus: ["jordan"],
+    choices: [
+      {
+        id: "lease_commit",
+        label: "Sign it, then say the thing you've been rehearsing for a year",
+        effects: { wellbeing: 10, social: 4, growth: 4 },
+        npcEffects: { jordan: { closeness: 12, trust: 12, status: "close" } },
+        setFlags: ["jordan_committed"],
+        journalNote: "Signed the lease with Jordan. Said it out loud. Meant it.",
+      },
+      {
+        id: "lease_commit_both",
+        label: "Sign it, and rebuild your calendar together tonight so work fits around the two of you",
+        detail: "Ambition stays. It just gets a co-author.",
+        requires: [{ type: "stat", key: "career", min: 60 }],
+        effects: { wellbeing: 6, career: 4, growth: 4 },
+        npcEffects: { jordan: { closeness: 12, trust: 12, status: "close" } },
+        setFlags: ["jordan_committed", "shared_calendar"],
+        journalNote: "Signed the lease with Jordan, then rewrote both our calendars at the kitchen table.",
+      },
+      {
+        id: "lease_wait",
+        label: "Ask for one more year to be sure",
+        effects: { wellbeing: -2 },
+        npcEffects: { jordan: { closeness: -8, trust: -10 } },
+        setFlags: ["jordan_hedged"],
+        journalNote: "Asked Jordan for another year. {j_He} said okay. {j_He} didn't sound okay.",
+      },
+      {
+        id: "lease_part",
+        label: "Admit you want different lives, and say it kindly",
+        effects: { growth: 8, wellbeing: -4 },
+        npcEffects: { jordan: { closeness: -6, status: "distant" } },
+        setFlags: ["jordan_parted"],
+        clearFlags: ["jordan_romance"],
+        journalNote: "Jordan and I ended it at the kitchen counter. Kindly. It still hurt.",
       },
     ],
   },
@@ -771,6 +1027,20 @@ export const SCENES: Scene[] = [
     location: "Online banking app",
     narrative:
       "The number is red-adjacent. Toast for dinner. Pride negotiating with practicality.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "startup_allin"}],
+        text: "Theo's shop paid its suppliers before it paid either of you this month.",
+      },
+      {
+        when: [{"type": "flag", "id": "job_startup"}],
+        text: "The nonprofit salary looked fine on paper. Paper does not accept rent.",
+      },
+      {
+        when: [{"type": "flag", "id": "grad_school"}],
+        text: "Grad stipends were clearly designed by someone who has never seen a rent check.",
+      },
+    ],
     priority: 40,
     prerequisites: [{ type: "stat", key: "money", max: 400 }],
     once: true,
@@ -828,8 +1098,21 @@ export const SCENES: Scene[] = [
     location: "Neighborhood garden",
     narrative:
       "Dana Whitfield — who you first met across an interview table — turns out to be a ruthless weeder. Kids paint crooked signs for the tomato beds. Nobody checks email for two hours.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "job_corporate"}],
+        text: "You've shared a hallway with Dana for years; you had no idea they owned gardening gloves.",
+      },
+      {
+        when: [{"type": "notFlag", "id": "job_corporate"}],
+        text: "You turned down the job, but Dana waves you over anyway. \"No hard feelings. Grab a trowel.\"",
+      },
+    ],
     priority: 36,
-    prerequisites: [{ type: "monthMin", month: 78 }],
+    prerequisites: [
+      { type: "sceneDone", sceneId: "job_interview" },
+      { type: "monthMin", month: 78 },
+    ],
     once: true,
     choices: [
       {
@@ -853,6 +1136,16 @@ export const SCENES: Scene[] = [
     location: "Inbox",
     narrative:
       "Subject: \"Changes to your role.\" Three paragraphs, polite in all the ways that make it worse. Whatever you'd been building at work is ending sooner than planned, and you read it twice standing in line for coffee.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "startup_allin"}],
+        text: "For you, it arrives as Theo forwarding the landlord's notice: the building is being sold, and the shop's lease goes with it.",
+      },
+      {
+        when: [{"type": "flag", "id": "job_startup"}],
+        text: "The nonprofit's biggest grant didn't renew, and your program is the first line on the cut list.",
+      },
+    ],
     priority: 70,
     prerequisites: [
       { type: "stat", key: "career", min: 35 },
@@ -869,8 +1162,15 @@ export const SCENES: Scene[] = [
       {
         id: "setback_pivot",
         label: "Pivot industries with Dana's referral",
+        requires: [{ type: "npcStatus", npcId: "alex", oneOf: ["acquaintance", "friend", "close"] }],
         effects: { career: 8, social: 4 },
         npcEffects: { alex: { closeness: 8 } },
+        setFlags: ["career_pivot"],
+      },
+      {
+        id: "setback_network",
+        label: "Call old classmates and ask who's hiring",
+        effects: { career: 6, social: 6, wellbeing: -2 },
         setFlags: ["career_pivot"],
       },
       {
@@ -887,6 +1187,12 @@ export const SCENES: Scene[] = [
     location: "Rooftop or porch",
     narrative:
       "Candles on a cake you almost forgot to buy. Friends spam the group chat. You list what surprised you: friendships that endured, risks you didn't take, kindness you didn't expect to need.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "jordan_committed"}],
+        text: "Jordan has hidden the candles somewhere \"safe\" again, which means nobody will find them until March.",
+      },
+    ],
     priority: 90,
     prerequisites: [{ type: "monthMin", month: 128 }],
     once: true,
@@ -896,6 +1202,15 @@ export const SCENES: Scene[] = [
         label: "Message the people who shaped you",
         effects: { social: 10, wellbeing: 10 },
         setFlags: ["accepted_misses"],
+      },
+      {
+        id: "reflect_roof",
+        label: "Take the good blanket up to your building's roof with Jordan",
+        requires: [{ type: "flag", id: "jordan_committed" }],
+        effects: { wellbeing: 10, social: 4 },
+        npcEffects: { jordan: { closeness: 6, trust: 4 } },
+        setFlags: ["jordan_roof_again"],
+        journalNote: "Almost thirty. Back on a roof with Jordan, telling each other something true.",
       },
       {
         id: "reflect_ambition",
@@ -1042,10 +1357,20 @@ export const SCENES: Scene[] = [
   },
   {
     id: "maya_reunion_visit",
-    title: "Nadia Flies In",
+    title: "{rm} Flies In",
     location: "Airport pickup lane",
     narrative:
-      "Nadia visits your city for forty-eight hours. Friendship maintenance is scheduling plus laughter plus forgiving bad traffic.",
+      "{rm} visits your city for forty-eight hours. Friendship maintenance is scheduling plus laughter plus forgiving bad traffic.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "maya_abroad_support"}],
+        text: "{rm_She}'s flying in from Lisbon, jet-lagged and loud, and {rm_she} still tells people you're the reason {rm_she} clicked Accept.",
+      },
+      {
+        when: [{"type": "flag", "id": "roommate_adult"}],
+        text: "{rm_She} takes one look at your new place and reorganizes the spice rack without asking.",
+      },
+    ],
     priority: 41,
     prerequisites: [
       { type: "npcCloseness", npcId: "maya", min: 50 },
@@ -1104,7 +1429,7 @@ export const SCENES: Scene[] = [
     narrative:
       "Dana slides over an oat latte. \"You look like someone who needs a win that isn't on a performance review.\" They've been around long enough to know which teams in town are actually good.",
     priority: 50,
-    prerequisites: [{ type: "monthMin", month: 54 }],
+    prerequisites: [{ type: "flag", id: "job_corporate" }, { type: "monthMin", month: 54 }],
     once: true,
     npcFocus: ["alex"],
     choices: [
@@ -1168,7 +1493,7 @@ export const SCENES: Scene[] = [
     choices: [
       {
         id: "jordan_kind_boundary",
-        label: "Wish them well; keep friendship off the table for now",
+        label: "Wish {j_him} well; keep friendship off the table for now",
         effects: { growth: 8, wellbeing: 6 },
         npcEffects: { jordan: { status: "distant", closeness: -4 } },
         setFlags: ["jordan_boundary_respected"],
@@ -1188,15 +1513,38 @@ export const SCENES: Scene[] = [
     location: "Inbox invitation",
     narrative:
       "Sam's cousin's wedding has an open bar and a poorly assigned seating chart. The invite allows a guest, and the RSVP card wants a name by Friday.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "jordan_romance"}, {"type": "notFlag", "id": "jordan_drifted"}],
+        text: "You and Jordan have been together long enough that people ask about {j_him} by name, and not so long that writing it on a card feels casual.",
+      },
+      {
+        when: [{"type": "flag", "id": "jordan_followthrough"}],
+        text: "Jordan would have to take the Friday bus in from Harberview. {j_He}'s already checked the schedule.",
+      },
+    ],
     priority: 43,
     prerequisites: [{ type: "monthMin", month: 76 }],
     once: true,
     choices: [
       {
         id: "wedding_friend",
-        label: "Bring Nadia; take over the dance floor together",
+        label: "Bring {rm}; take over the dance floor together",
         effects: { social: 10, money: -120, wellbeing: 6 },
         npcEffects: { maya: { closeness: 8 } },
+      },
+      {
+        id: "wedding_jordan",
+        label: "Write Jordan's name on the RSVP card",
+        detail: "Your first official anything, together.",
+        requires: [
+          { type: "flag", id: "jordan_romance" },
+          { type: "notFlag", id: "jordan_drifted" },
+        ],
+        effects: { social: 8, wellbeing: 8, money: -140 },
+        npcEffects: { jordan: { closeness: 6, trust: 4 } },
+        setFlags: ["jordan_public"],
+        journalNote: "Brought Jordan to Sam's cousin's wedding. We closed down the dance floor.",
       },
       {
         id: "wedding_solo",
@@ -1314,6 +1662,49 @@ export const SCENES: Scene[] = [
     ],
   },
   {
+    id: "ending_the_one_who_stayed",
+    title: "The One Who Stayed",
+    location: "Epilogue",
+    isEnding: true,
+    endingId: "the_one_who_stayed",
+    priority: 0,
+    narrative:
+      "At thirty, Jordan still sends you a photo of terrible coffee every morning, even though most days you're standing right next to {j_him} when {j_he} takes it. You remember the roof at Marlowe and the first true thing you traded under fake stars. You remember the Friday buses to Harberview, the Sunday calls that ran past midnight, and the lease neither of you signed until you'd both said the thing out loud. None of it was a movie scene. It was a decade of choosing each other on ordinary days, especially the inconvenient ones. Jordan stayed. So did you.",
+    variants: [
+      {
+        when: [{"type": "stat", "key": "career", "min": 70}, {"type": "flag", "id": "career_committed"}],
+        text: "The work held, too. Your name is on things people rely on, and you got there without making Jordan the cost. {j_He} still comes to the launch nights, steals the good snacks, and asks the one question nobody in the room wanted asked. You built a career and a life at the same kitchen table, and neither had to lose for the other to count.",
+      },
+      {
+        when: [{"type": "flag", "id": "shared_calendar"}],
+        text: "The shared calendar is still color-coded, and the color for \"us\" still gets booked first.",
+      },
+      {
+        when: [{"type": "flag", "id": "jordan_public"}],
+        text: "In a drawer there's a photo from Sam's cousin's wedding — the first time you wrote Jordan's name on anything official.",
+      },
+      {
+        when: [{"type": "flag", "id": "creative_masterwork"}],
+        text: "Jordan was in the front row at the showcase and still quotes the card with your name spelled almost right.",
+      },
+      {
+        when: [{"type": "npcStatus", "npcId": "maya", "oneOf": ["close"]}],
+        text: "{rm} calls the two of you \"inevitable\" every time {rm_she} visits, which is annoying, because {rm_she}'s right.",
+      },
+      {
+        when: [{"type": "flag", "id": "jordan_roof_again"}],
+        text: "Some nights you still take the good blanket up to the roof and trade one true thing each. It never got old.",
+      },
+    ],
+    choices: [
+      {
+        id: "end_stayed_ok",
+        label: "Close this chapter",
+        effects: { wellbeing: 4 },
+      },
+    ],
+  },
+  {
     id: "ending_career_arc",
     title: "Built Something Lasting",
     location: "Epilogue",
@@ -1322,6 +1713,16 @@ export const SCENES: Scene[] = [
     priority: 0,
     narrative:
       "At thirty, your name is on work people actually use. The promotions, the launches, and too many late nights turned into the kind of expertise people call you for. Some friendships thinned, and you noticed. You fund one small scholarship at Marlowe anyway, for students working two jobs. You didn't win everything. You built something that will outlast the version of you who doubted it.",
+    variants: [
+      {
+        when: [{"type": "npcStatus", "npcId": "alex", "oneOf": ["friend", "close"]}],
+        text: "Dana sends a one-word text whenever your work shows up somewhere unexpected: \"Called it.\"",
+      },
+      {
+        when: [{"type": "flag", "id": "startup_allin"}],
+        text: "Theo's shop has a second location now, and your names are painted side by side over the door.",
+      },
+    ],
     choices: [
       {
         id: "end_career_ok",
@@ -1339,6 +1740,20 @@ export const SCENES: Scene[] = [
     priority: 0,
     narrative:
       "Birthdays overlap on a shared calendar nobody remembers creating. The group thread has run unbroken for years. Someone's kid calls you by a nickname you didn't pick and can't escape. Love took a lot of shapes this decade, and the steadiest ones sat across from you at a potluck table. At thirty, home isn't an address. It's the people who still show up.",
+    variants: [
+      {
+        when: [{"type": "npcStatus", "npcId": "maya", "oneOf": ["friend", "close"]}],
+        text: "{rm} still runs the shared calendar, and still color-codes your birthday in a shade {rm_she} calls \"chaotic.\"",
+      },
+      {
+        when: [{"type": "npcStatus", "npcId": "drew", "oneOf": ["friend", "close"]}],
+        text: "Drew drives in from {hometown} for every potluck and always brings the same casserole.",
+      },
+      {
+        when: [{"type": "npcStatus", "npcId": "jordan", "oneOf": ["friend", "close"]}, {"type": "notFlag", "id": "jordan_romance"}],
+        text: "Jordan is the one who calls first when something good happens, and the one you call when it doesn't.",
+      },
+    ],
     choices: [{ id: "end_family_ok", label: "Close this chapter" }],
   },
   {
@@ -1361,6 +1776,12 @@ export const SCENES: Scene[] = [
     priority: 0,
     narrative:
       "You still wonder sometimes — about the road you didn't take, the person you didn't call back, the city you never moved to. Wonder isn't regret unless you feed it. Rest helped. Honest friends helped. Sunlight helped more than you expected. At thirty, you measure a good year in full nights of sleep and conversations where nobody pretended.",
+    variants: [
+      {
+        when: [{"type": "flag", "id": "jordan_parted"}],
+        text: "Sometimes you think about Jordan and the kitchen counter. It was the right call. Right calls can still ache.",
+      },
+    ],
     choices: [{ id: "end_quiet_ok", label: "Close this chapter" }],
   },
   {
