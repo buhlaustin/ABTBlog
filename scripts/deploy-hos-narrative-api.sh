@@ -20,9 +20,10 @@ fi
 echo "Using region: $AWS_REGION"
 aws sts get-caller-identity >/dev/null
 
-PARAMS="OpenAISecretArn=$DEFAULT_SECRET_ARN"
+# Array, so each Key=Value reaches --parameter-overrides as its own argument.
+PARAMS=("OpenAISecretArn=$DEFAULT_SECRET_ARN")
 if [[ -n "${HOS_ALLOWED_ORIGINS:-}" ]]; then
-  PARAMS="$PARAMS AllowedOrigins=$HOS_ALLOWED_ORIGINS"
+  PARAMS+=("AllowedOrigins=$HOS_ALLOWED_ORIGINS")
 fi
 # Optional: must match HosOriginVerifySecret on the static-site stack (deploy that first).
 # Unset = keep the stack's existing value.
@@ -31,7 +32,19 @@ if [[ -n "${HOS_ORIGIN_VERIFY_SECRET:-}" ]]; then
     echo "HOS_ORIGIN_VERIFY_SECRET must be 32-128 chars of [A-Za-z0-9_-]."
     exit 1
   fi
-  PARAMS="$PARAMS OriginVerifySecret=$HOS_ORIGIN_VERIFY_SECRET"
+  PARAMS+=("OriginVerifySecret=$HOS_ORIGIN_VERIFY_SECRET")
+fi
+# Optional /rdd owner rate-limit override (docs/rdd-endpoint-security.md). Unset = keep the stack's
+# existing value; "off" = remove the override. The value is never echoed.
+if [[ -n "${HOS_RDD_OWNER_BYPASS_TOKEN:-}" ]]; then
+  if [[ "$HOS_RDD_OWNER_BYPASS_TOKEN" == "off" ]]; then
+    PARAMS+=("RddOwnerBypassToken=")
+  elif [[ ! "$HOS_RDD_OWNER_BYPASS_TOKEN" =~ ^[A-Za-z0-9_-]{32,128}$ ]]; then
+    echo "HOS_RDD_OWNER_BYPASS_TOKEN must be 32-128 chars of [A-Za-z0-9_-] (or 'off')."
+    exit 1
+  else
+    PARAMS+=("RddOwnerBypassToken=$HOS_RDD_OWNER_BYPASS_TOKEN")
+  fi
 fi
 
 echo "Deploying CloudFormation stack: $STACK_NAME (read-only access to existing secret; creates the /rdd usage-counter DynamoDB table)"
@@ -40,7 +53,7 @@ aws cloudformation deploy \
   --template-file "$TEMPLATE" \
   --capabilities CAPABILITY_IAM \
   --no-fail-on-empty-changeset \
-  --parameter-overrides "$PARAMS"
+  --parameter-overrides "${PARAMS[@]}"
 
 FUNC_NAME="$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
   --query "Stacks[0].Outputs[?OutputKey=='NarrativeFunctionName'].OutputValue" --output text)"

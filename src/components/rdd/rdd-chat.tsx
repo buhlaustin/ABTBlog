@@ -5,21 +5,26 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { RddAvatar, UserAvatar } from "@/components/rdd/rdd-avatar";
 import { RDD_AGENTS, RDD_AGENT_ORDER, type RddAgentId } from "@/lib/rdd/agents";
-import { RDD_CLIENT_LIMITS, RddApiError, requestRddTurn } from "@/lib/rdd/api";
+import { RDD_CLIENT_LIMITS, requestRddTurn } from "@/lib/rdd/api";
+import { describeRddFailure, resumeLabel, runRddRound } from "@/lib/rdd/round";
 import { routeMessage, type RddRecipient } from "@/lib/rdd/routing";
 import {
+  OWNER_KEY_PATTERN,
   clearAllConversations,
   loadActiveId,
   loadConversations,
+  loadOwnerKey,
   loadPrefs,
   newConversation,
   newId,
   saveActiveId,
   saveConversations,
+  saveOwnerKey,
   savePrefs,
   titleFrom,
   type RddConversation,
   type RddMessage,
+  type RddResume,
 } from "@/lib/rdd/storage";
 
 const STARTERS = [
@@ -98,6 +103,9 @@ export function RddChat() {
   const [pending, setPending] = useState<RddAgentId | null>(null);
   const [queue, setQueue] = useState<RddAgentId[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [ownerKey, setOwnerKey] = useState<string | null>(null);
+  const [ownerDraft, setOwnerDraft] = useState("");
+  const [ownerStatus, setOwnerStatus] = useState<"unknown" | "accepted" | "rejected">("unknown");
   const abortRef = useRef<AbortController | null>(null);
   const stoppedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -113,6 +121,7 @@ export function RddChat() {
       setConversations(active ? list : [newConversation()]);
       setActiveId(active ? active.id : null);
       setClean(loadPrefs().clean);
+      setOwnerKey(loadOwnerKey());
       setHydrated(true);
     }, 0);
     return () => window.clearTimeout(id);
@@ -145,6 +154,60 @@ export function RddChat() {
     setConversations((list) => list.map((c) => (c.id === id ? fn(c) : c)));
   }, []);
 
+  /** Run agents in order; completed replies are saved as they arrive. A failure records what's left to resume. */
+  const runAgents = useCallback(
+    async (convoId: string, startThread: RddMessage[], agents: RddAgentId[], mode: "single" | "debate", sequence: RddAgentId[]) => {
+      stoppedRef.current = false;
+      const completed: RddAgentId[] = startThread.length
+        ? sequence.filter((a) => !agents.includes(a) && sequence.indexOf(a) < sequence.indexOf(agents[0]))
+        : [];
+      let timedOut = false;
+      const result = await runRddRound({
+        thread: startThread,
+        agents,
+        isStopped: () => stoppedRef.current,
+        makeMessage: (agent, content) => ({ id: newId(), role: agent, content, ts: Date.now() }),
+        onPending: (agent, rest) => {
+          setPending(agent);
+          setQueue(rest);
+        },
+        onReply: (thread) => {
+          const last = thread[thread.length - 1];
+          if (last && last.role !== "user") completed.push(last.role);
+          updateConversation(convoId, (c) => ({ ...c, updatedAt: Date.now(), messages: thread, resume: undefined }));
+        },
+        requestTurn: async (agent, thread) => {
+          const controller = new AbortController();
+          abortRef.current = controller;
+          timedOut = false;
+          const timer = window.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, REQUEST_TIMEOUT_MS);
+          try {
+            const reply = await requestRddTurn({ agent, clean, mode, sequence, messages: thread }, controller.signal, { ownerKey });
+            if (ownerKey) setOwnerStatus(reply.owner ? "accepted" : "rejected");
+            return reply.text;
+          } finally {
+            window.clearTimeout(timer);
+            if (abortRef.current === controller) abortRef.current = null;
+          }
+        },
+      });
+      if (result.failure) {
+        const f = result.failure;
+        const message = describeRddFailure(f, { completed, timedOut: timedOut && !f.stopped });
+        const resume: RddResume = { agents: f.remaining, mode, sequence, stopped: f.stopped, message };
+        updateConversation(convoId, (c) => ({ ...c, messages: result.thread, resume }));
+        if (!f.stopped) setError(null);
+      }
+      setPending(null);
+      setQueue([]);
+      inputRef.current?.focus();
+    },
+    [clean, ownerKey, updateConversation],
+  );
+
   const send = useCallback(
     async (rawText: string, forced?: RddRecipient) => {
       const text = rawText.trim().slice(0, RDD_CLIENT_LIMITS.maxInputChars);
@@ -153,61 +216,45 @@ export function RddChat() {
       const convoId = active.id;
       const route = routeMessage(text, forced ?? recipient, active.messages);
       const userMsg: RddMessage = { id: newId(), role: "user", content: text, ts: Date.now() };
-      let thread: RddMessage[] = [...active.messages, userMsg];
+      const thread: RddMessage[] = [...active.messages, userMsg];
       updateConversation(convoId, (c) => ({
         ...c,
         title: c.messages.length === 0 ? titleFrom(text) : c.title,
         updatedAt: Date.now(),
         messages: thread,
+        resume: undefined,
       }));
       setActiveId(convoId);
       setInput("");
-      stoppedRef.current = false;
-
-      for (let i = 0; i < route.agents.length; i += 1) {
-        const agent = route.agents[i];
-        if (stoppedRef.current) break;
-        setPending(agent);
-        setQueue(route.agents.slice(i + 1));
-        const controller = new AbortController();
-        abortRef.current = controller;
-        let timedOut = false;
-        const timer = window.setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, REQUEST_TIMEOUT_MS);
-        try {
-          const reply = await requestRddTurn(
-            { agent, clean, mode: route.mode, sequence: route.agents, messages: thread },
-            controller.signal,
-          );
-          const agentMsg: RddMessage = { id: newId(), role: agent, content: reply, ts: Date.now() };
-          thread = [...thread, agentMsg];
-          updateConversation(convoId, (c) => ({ ...c, updatedAt: Date.now(), messages: thread }));
-        } catch (err) {
-          if (controller.signal.aborted && !timedOut) {
-            stoppedRef.current = true;
-            break;
-          }
-          setError(
-            timedOut
-              ? RDD_AGENTS[agent].name + " took too long to answer. Try again."
-              : err instanceof RddApiError
-                ? err.message
-                : "Couldn't reach the panel. Check your connection and try again.",
-          );
-          break;
-        } finally {
-          window.clearTimeout(timer);
-          if (abortRef.current === controller) abortRef.current = null;
-        }
-      }
-      setPending(null);
-      setQueue([]);
-      inputRef.current?.focus();
+      await runAgents(convoId, thread, route.agents, route.mode, route.agents);
     },
-    [active, busy, clean, recipient, updateConversation],
+    [active, busy, recipient, runAgents, updateConversation],
   );
+
+  /** Resume a partial round: only the agents still owed run (Rex is never re-run or re-billed). */
+  const resumeRound = useCallback(async () => {
+    if (busy || !active?.resume) return;
+    const r = active.resume;
+    setError(null);
+    updateConversation(active.id, (c) => ({ ...c, resume: undefined }));
+    await runAgents(active.id, active.messages, r.agents, r.mode, r.sequence);
+  }, [active, busy, runAgents, updateConversation]);
+
+  const saveOwner = () => {
+    const key = ownerDraft.trim();
+    if (!OWNER_KEY_PATTERN.test(key)) return;
+    saveOwnerKey(key);
+    setOwnerKey(key);
+    setOwnerDraft("");
+    setOwnerStatus("unknown");
+  };
+
+  const clearOwner = () => {
+    saveOwnerKey(null);
+    setOwnerKey(null);
+    setOwnerDraft("");
+    setOwnerStatus("unknown");
+  };
 
   const stop = () => {
     stoppedRef.current = true;
@@ -285,6 +332,56 @@ export function RddChat() {
         >
           Clear history
         </button>
+        <details className="mt-3 border-t border-border pt-2" data-testid="rdd-owner-access">
+          <summary className="cursor-pointer select-none px-2 text-xs font-semibold text-muted hover:text-foreground">
+            <span aria-hidden="true">🔑</span> Owner access
+          </summary>
+          {ownerKey ? (
+            <div className="mt-2 space-y-2 px-2">
+              <p className="text-xs text-muted">
+                {ownerStatus === "rejected"
+                  ? "The server didn’t accept this owner key, so normal limits apply."
+                  : "Owner key saved in this browser. Usage limits are skipped when the server accepts it."}
+              </p>
+              <button
+                type="button"
+                onClick={clearOwner}
+                className="w-full rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-foreground transition hover:bg-surface-raised"
+              >
+                Remove owner key
+              </button>
+            </div>
+          ) : (
+            <form
+              className="mt-2 space-y-2 px-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveOwner();
+              }}
+            >
+              <label htmlFor="rdd-owner-key" className="block text-xs text-muted">
+                Site owner only. Stored in this browser.
+              </label>
+              <input
+                id="rdd-owner-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={ownerDraft}
+                onChange={(e) => setOwnerDraft(e.target.value)}
+                placeholder="Owner key"
+                className="w-full rounded-lg border border-border bg-surface px-2 py-1.5 font-mono text-xs text-foreground outline-none focus:border-zinc-400"
+              />
+              <button
+                type="submit"
+                disabled={!OWNER_KEY_PATTERN.test(ownerDraft.trim())}
+                className="w-full rounded-lg bg-zinc-900 px-2 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50"
+              >
+                Save owner key
+              </button>
+            </form>
+          )}
+        </details>
       </aside>
 
       <section className="order-1 flex h-[min(82dvh,48rem)] min-h-[30rem] flex-col rounded-2xl border border-border bg-surface lg:order-2" aria-label="Rex chat">
@@ -296,6 +393,17 @@ export function RddChat() {
               </span>
             ))}
           </div>
+          {ownerKey ? (
+            <span
+              data-testid="rdd-owner-pill"
+              className={
+                "rounded-full px-2.5 py-1 text-xs font-semibold " +
+                (ownerStatus === "rejected" ? "bg-amber-50 text-amber-900 ring-1 ring-amber-300" : "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-300")
+              }
+            >
+              {ownerStatus === "rejected" ? "Owner key not accepted" : "Owner override active"}
+            </span>
+          ) : null}
           <div className="flex items-center gap-2" role="group" aria-label="Language">
             <button
               type="button"
@@ -368,6 +476,28 @@ export function RddChat() {
             <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
               {error}
             </p>
+          ) : null}
+          {active?.resume && !busy ? (
+            <div
+              data-testid="rdd-resume"
+              role="alert"
+              className={
+                "mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm " +
+                (active.resume.stopped ? "border-border bg-white text-foreground" : "border-red-200 bg-red-50 text-red-800")
+              }
+            >
+              <span>{active.resume.message}</span>
+              <button
+                type="button"
+                onClick={() => void resumeRound()}
+                className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-zinc-700"
+              >
+                {resumeLabel({ agent: active.resume.agents[0], stopped: active.resume.stopped })}
+                {active.resume.agents.length > 1
+                  ? " → " + active.resume.agents.slice(1).map((a) => RDD_AGENTS[a].name).join(" → ")
+                  : ""}
+              </button>
+            </div>
           ) : null}
         </div>
 

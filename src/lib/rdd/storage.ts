@@ -1,4 +1,4 @@
-import type { RddRole } from "./agents";
+import type { RddAgentId, RddRole } from "./agents";
 
 export type RddMessage = {
   id: string;
@@ -9,17 +9,31 @@ export type RddMessage = {
   note?: string;
 };
 
+/** A round that stopped part-way (error or Stop). Lets the UI resume with only the agents still owed. */
+export type RddResume = {
+  agents: RddAgentId[];
+  mode: "single" | "debate";
+  sequence: RddAgentId[];
+  stopped: boolean;
+  message: string;
+};
+
 export type RddConversation = {
   id: string;
   title: string;
   createdAt: number;
   updatedAt: number;
   messages: RddMessage[];
+  resume?: RddResume;
 };
 
 const CONVERSATIONS_KEY = "rdd:v1:conversations";
 const ACTIVE_KEY = "rdd:v1:active";
 const PREFS_KEY = "rdd:v1:prefs";
+/** Owner rate-limit override key. Kept apart from conversations; "Clear history" never touches it. */
+export const OWNER_KEY_STORAGE = "rdd:v1:owner-key";
+/** Same shape the Lambda's RddOwnerBypassToken parameter accepts. */
+export const OWNER_KEY_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 export const MAX_CONVERSATIONS = 30;
 export const MAX_MESSAGES_PER_CONVERSATION = 200;
 
@@ -102,4 +116,24 @@ export function clearAllConversations(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(CONVERSATIONS_KEY);
   window.localStorage.removeItem(ACTIVE_KEY);
+}
+
+export function loadOwnerKey(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(OWNER_KEY_STORAGE);
+    return v && OWNER_KEY_PATTERN.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOwnerKey(key: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (key && OWNER_KEY_PATTERN.test(key)) window.localStorage.setItem(OWNER_KEY_STORAGE, key);
+    else window.localStorage.removeItem(OWNER_KEY_STORAGE);
+  } catch {
+    /* ignore */
+  }
 }
