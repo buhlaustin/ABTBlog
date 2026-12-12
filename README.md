@@ -38,3 +38,16 @@ Posts are Markdown files in `content/blog/` with frontmatter (`title`, `date`, `
 - Site-wide defaults live in `src/lib/site.ts`; per-page metadata uses `pageMetadata()` in `src/lib/seo.ts`.
 - `npm run audit:seo` fails the build if the bare domain appears in marketing titles/descriptions.
 - `robots.txt` and `sitemap.xml` are emitted by Next at build time (`src/app/robots.ts`, `src/app/sitemap.ts`).
+
+## RDD chat (/rdd)
+
+"Rex: Your ideas. Under fire." is an experimental Roast-Driven Development chat (Rex = Roaster, Bob = Builder, Han = Judge).
+
+- **Client:** src/app/(main)/rdd/page.tsx, src/components/rdd/, src/lib/rdd/ (routing, localStorage history, API client). History lives only in the browser's localStorage.
+- **Server:** the shared hos-narrative Lambda (kind rdd_turn, one agent per request) in infra/lambda/hos-narrative/rdd.mjs. Model is fixed to gpt-5.4-mini (RDD_OPENAI_MODEL); HOS/EER/Startup Sim stay on OPENAI_MODEL (gpt-4o-mini).
+- **Cost ceilings:** atomic DynamoDB counters (HosNarrativeRddUsageTable in infra/cloudformation/hos-narrative-api.yaml): global per-UTC-day ceiling (RddDailyLimit) and per-viewer-IP hourly window (RddPerIpHourlyLimit, salted IP hash only). There is no in-memory fallback: if RDD_USAGE_TABLE or RDD_IP_SALT is missing, or DynamoDB errors, /rdd fails closed (503) without calling OpenAI. The in-memory store exists only for tests, injected explicitly.
+- **Public endpoint:** the Function URL is AuthType NONE, so Origin/Referer checks are a browser policy, not authentication; the hard global ceiling is the cost bound. /rdd requires an exact allowed Origin. The per-IP bucket uses the connection source IP (never X-Forwarded-For or a client-sent CloudFront-Viewer-Address). Optional hardening: set the same 32-128 char value as HosOriginVerifySecret on the static-site stack (deploy first) and pass it to the narrative deploy as HOS_ORIGIN_VERIFY_SECRET (GitHub secret + workflow env, see docs); then /rdd rejects direct Function URL calls (403) and trusts CloudFront-Viewer-Address for per-viewer limits. Direct lambda:InvokeFunction is limited to Function URL calls (InvokedViaFunctionUrl). See docs/rdd-endpoint-security.md.
+- **Errors:** every Lambda path (HOS, EER, Startup Sim, RDD) returns a generic error plus a requestId correlation id; upstream error bodies and err.message never reach the browser.
+- **Stop:** cancels the browser fetch and any remaining agent turns. A reply already generating on the server may still finish and count toward usage/cost.
+- **Logs:** prompts, history, and model output are never logged; only sanitized metadata.
+- **Tests:** npm run smoke:rdd (offline; OpenAI and DynamoDB mocked). Runs in prebuild.

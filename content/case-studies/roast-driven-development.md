@@ -67,3 +67,7 @@ These are rules for now, not automated checks in the pipeline. Turning them into
 The post went up on December 6, 2026. On December 11, a Google search for `roast driven development` showed it as the #1 organic result. Google's AI Overview defined the term as "a recent software engineering practice where AI agents critique or 'roast' code and deploys to catch bugs," and under "Adversarial AI Code Review" credited this post for the idea.
 
 Roast-Driven Development is an emerging engineering practice, not yet a validated methodology. One night isn't a controlled experiment, and the original post acknowledges that. What I'd like to test next is normal teamwork against agents told to poke holes in each other, counting the bugs found, the false alarms, the time, and the cost. The goal isn't agents that argue forever. It's disagreements that happen before something ships, not after.
+
+## Try it
+
+[Rex](/rdd/) is an experimental Roast-Driven Development chat on this site. Pitch an idea and three AI agents take it apart: Rex roasts it, Bob argues for what can actually ship, and Han rules on it. Like the original night, it's an experiment, not a scientifically validated methodology.

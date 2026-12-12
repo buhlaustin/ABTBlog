@@ -2,6 +2,18 @@ import {
   GetSecretValueCommand,
   SecretsManagerClient
 } from '@aws-sdk/client-secrets-manager';
+import {
+  RDD_DEFAULT_MODEL,
+  RddLimitError,
+  callRddOpenAI,
+  createDynamoCounterStore,
+  hasValidOriginVerify,
+  headerValue,
+  rddLogMeta,
+  reserveRddCall,
+  sanitizeRddContext,
+  viewerIp
+} from './rdd.mjs';
 
 const secrets = new SecretsManagerClient({});
 let cachedApiKey = null;
@@ -9,6 +21,127 @@ const rateByIp = new Map();
 
 const MAX_BODY_BYTES = 12_000;
 const MAX_REQUESTS_PER_MINUTE = 20;
+
+/* ---------------- RDD chat (/rdd) ---------------- */
+let rddStore = null;
+let rddTestHooks = {};
+
+/**
+ * Test-only: inject a usage store and API key. This is the ONLY way an in-memory counter store can
+ * be used; the production path has no in-memory fallback (see getRddStore).
+ */
+export function __setRddTestHooks(hooks) {
+  rddTestHooks = hooks || {};
+  rddStore = null;
+}
+
+function intEnv(name, fallback) {
+  const n = Number.parseInt(process.env[name] || '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+class RddConfigError extends Error {
+  constructor(code) {
+    super(code);
+    this.name = 'RddConfigError';
+    this.code = code;
+  }
+}
+
+/** True when running inside AWS Lambda (set by the Lambda runtime). */
+function isLambdaRuntime() {
+  return Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
+/**
+ * The global daily ceiling is only enforceable through the shared DynamoDB table. There is no
+ * in-memory fallback: a per-instance counter would let every warm Lambda instance admit another
+ * full day's budget. Missing config throws, and handleRddTurn fails closed (503, zero OpenAI calls).
+ */
+async function getRddStore() {
+  if (rddTestHooks.store) return rddTestHooks.store;
+  if (rddStore) return rddStore;
+  const table = (process.env.RDD_USAGE_TABLE || '').trim();
+  if (!table) throw new RddConfigError('rdd_usage_table_missing');
+  const { DynamoDBClient, UpdateItemCommand } = await import('@aws-sdk/client-dynamodb');
+  const client = new DynamoDBClient({});
+  rddStore = createDynamoCounterStore({
+    tableName: table,
+    send: (input) => client.send(new UpdateItemCommand(input))
+  });
+  return rddStore;
+}
+
+const RDD_LIMIT_MESSAGES = {
+  rdd_ip_limit: 'You have hit the hourly limit. Give Rex a breather and try again later.',
+  rdd_daily_limit: 'Rex has hit today\'s usage ceiling. Come back tomorrow.'
+};
+
+async function handleRddTurn(event, context, lambdaContext) {
+  // RDD is browser-only: require an exact allowed Origin (no Referer fallback). This only stops
+  // other websites' browsers; non-browser clients can forge Origin, so the real cost bound is the
+  // atomic DynamoDB ceiling below.
+  if (!isAllowedRddOrigin(event)) {
+    console.warn(rddLogMeta({ msg: 'rdd_origin_rejected' }));
+    return json(403, { error: 'Origin not allowed', code: 'rdd_forbidden', type: 'rdd_error' }, event);
+  }
+  // When ORIGIN_VERIFY_SECRET is configured, /rdd only accepts requests that came through the
+  // site's CloudFront distribution (which adds the secret header). Direct Function URL calls get 403.
+  const verifySecret = process.env.ORIGIN_VERIFY_SECRET || '';
+  const viaCloudFront = hasValidOriginVerify(event, verifySecret);
+  if (verifySecret && !viaCloudFront) {
+    console.warn(rddLogMeta({ msg: 'rdd_direct_request_rejected' }));
+    return json(403, { error: 'Origin not allowed', code: 'rdd_forbidden', type: 'rdd_error' }, event);
+  }
+
+  const parsed = sanitizeRddContext(context);
+  if (!parsed.ok) {
+    return json(400, { error: parsed.error, type: 'rdd_error' }, event);
+  }
+  const value = parsed.value;
+
+  try {
+    const salt = process.env.RDD_IP_SALT || '';
+    if (!salt && !rddTestHooks.store) throw new RddConfigError('rdd_ip_salt_missing');
+    const store = await getRddStore();
+    await reserveRddCall(store, {
+      // Only trust CloudFront-Viewer-Address when the origin-verify header proved the request came
+      // through CloudFront; otherwise use the unspoofable connection source IP.
+      ip: viewerIp(event, { trustCloudFront: viaCloudFront }),
+      salt,
+      dailyLimit: intEnv('RDD_DAILY_LIMIT', 600),
+      perIpHourlyLimit: intEnv('RDD_PER_IP_HOURLY_LIMIT', 45)
+    });
+  } catch (err) {
+    if (err instanceof RddLimitError) {
+      console.warn(rddLogMeta({ msg: 'rdd_limited', code: err.code }));
+      return json(429, { error: RDD_LIMIT_MESSAGES[err.code], code: err.code, type: 'rdd_error' }, event);
+    }
+    // Fail closed: if the ceiling can't be checked (missing table/salt, DynamoDB error), don't spend tokens.
+    console.error(
+      rddLogMeta({ msg: err instanceof RddConfigError ? 'rdd_config_missing' : 'rdd_usage_store_error', name: err?.name, code: err instanceof RddConfigError ? err.code : undefined })
+    );
+    return json(503, { error: 'Rex is temporarily unavailable.', code: 'rdd_unavailable', type: 'rdd_error' }, event);
+  }
+
+  try {
+    const apiKey = await loadOpenAiKey();
+    const text = await callRddOpenAI(apiKey, value, {
+      model: process.env.RDD_OPENAI_MODEL || RDD_DEFAULT_MODEL
+    });
+    return json(200, { type: 'rdd_turn', agent: value.agent, text }, event);
+  } catch (err) {
+    const requestId = correlationId(lambdaContext);
+    console.error(
+      rddLogMeta({ msg: 'rdd_generation_error', agent: value.agent, name: err?.name, status: err?.status, code: err?.code, requestId })
+    );
+    return json(
+      503,
+      { error: 'The panel is unavailable right now. Try again in a minute.', code: 'rdd_unavailable', type: 'rdd_error', requestId },
+      event
+    );
+  }
+}
 
 function allowedOriginsList() {
   const raw = process.env.ALLOWED_ORIGINS || process.env.ALLOWED_ORIGIN || '';
@@ -34,15 +167,38 @@ function json(statusCode, body, event, extraHeaders = {}) {
   };
 }
 
+/** Origin of a URL string, or '' if it doesn't parse. */
+function urlOrigin(value) {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Legacy (HOS / EER / Startup Sim) browser check: exact Origin match, else the Referer's parsed
+ * origin must match exactly. (The old prefix match let https://austinbuhltech.com.evil.example
+ * through.) With no ALLOWED_ORIGINS configured, production denies everything; only local tests
+ * run open. Origin/Referer are client-controlled, so this is a browser policy, not authentication.
+ */
 function isAllowedOrigin(event) {
   const allowed = allowedOriginsList();
-  if (allowed.length === 0) return true;
+  if (allowed.length === 0) return !isLambdaRuntime();
 
-  const origin = event.headers?.origin || event.headers?.Origin || '';
-  if (allowed.includes(origin)) return true;
+  const origin = headerValue(event, 'origin');
+  if (origin && allowed.includes(origin)) return true;
 
-  const referer = event.headers?.referer || event.headers?.Referer || '';
-  return allowed.some((base) => referer.startsWith(base));
+  const referer = headerValue(event, 'referer');
+  return Boolean(referer) && allowed.includes(urlOrigin(referer));
+}
+
+/** /rdd: the Origin header itself must be present and exactly allowed (browsers always send it on POST). */
+function isAllowedRddOrigin(event) {
+  const allowed = allowedOriginsList();
+  if (allowed.length === 0) return !isLambdaRuntime();
+  const origin = headerValue(event, 'origin');
+  return Boolean(origin) && allowed.includes(origin);
 }
 
 function checkRateLimit(ip) {
@@ -59,6 +215,7 @@ function checkRateLimit(ip) {
 }
 
 async function loadOpenAiKey() {
+  if (rddTestHooks.apiKey) return rddTestHooks.apiKey;
   if (cachedApiKey) return cachedApiKey;
   const secretId = process.env.OPENAI_SECRET_ARN || process.env.OPENAI_SECRET_NAME;
   if (!secretId) {
@@ -256,6 +413,20 @@ function normalizeEffects(effects) {
   return out;
 }
 
+class NarrativeUpstreamError extends Error {
+  constructor(status) {
+    super('OpenAI request failed');
+    this.name = 'NarrativeUpstreamError';
+    this.status = status;
+  }
+}
+
+/** Correlation id safe to show a browser and grep in CloudWatch (Lambda request id). */
+function correlationId(lambdaContext) {
+  const id = String(lambdaContext?.awsRequestId || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64);
+  return id || undefined;
+}
+
 async function callOpenAI(apiKey, kind, context) {
   const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
   const prompt = buildPrompt(kind, context);
@@ -301,8 +472,10 @@ async function callOpenAI(apiKey, kind, context) {
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`OpenAI HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    // Drain and discard the body: OpenAI error bodies can echo submitted context, so they are never
+    // kept in the error, logged, or returned to the browser.
+    await res.text().catch(() => '');
+    throw new NarrativeUpstreamError(res.status);
   }
 
   const data = await res.json();
@@ -407,7 +580,7 @@ function parseStartupXcScore(text) {
   };
 }
 
-export async function handler(event) {
+export async function handler(event, lambdaContext) {
   if (event.requestContext?.http?.method === 'OPTIONS') {
     return json(204, {}, event);
   }
@@ -443,6 +616,10 @@ export async function handler(event) {
     return json(200, { ok: true, startupKinds: true, type: 'startup_health' }, event);
   }
 
+  if (kind === 'rdd_turn') {
+    return handleRddTurn(event, context, lambdaContext);
+  }
+
   try {
     const apiKey = await loadOpenAiKey();
     const result = await callOpenAI(apiKey, kind, context);
@@ -469,8 +646,23 @@ export async function handler(event) {
     }
     return json(200, { text: result, type: 'narrative' }, event);
   } catch (err) {
-    console.error(err);
-    const message = err instanceof Error ? err.message : 'Narrative generation failed';
-    return json(503, { error: message }, event);
+    // Never return or log err.message: upstream errors, JSON parse errors, and config errors can carry
+    // submitted context, model output, or deployment details. Clients get a generic message plus a
+    // correlation id; CloudWatch gets the same id with sanitized metadata only.
+    const requestId = correlationId(lambdaContext);
+    console.error(
+      rddLogMeta({
+        msg: 'narrative_error',
+        kind,
+        name: err?.name,
+        status: typeof err?.status === 'number' ? err.status : undefined,
+        requestId
+      })
+    );
+    return json(
+      503,
+      { error: 'Narrative generation is unavailable right now. Please try again.', code: 'narrative_unavailable', requestId },
+      event
+    );
   }
 }

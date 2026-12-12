@@ -33,6 +33,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     { url: `${siteConfig.url}/blog/`, lastModified, changeFrequency: "weekly", priority: 0.9 },
     { url: `${siteConfig.url}/work/`, lastModified, changeFrequency: "weekly", priority: 0.9 },
+    { url: `${siteConfig.url}/rdd/`, lastModified, changeFrequency: "monthly", priority: 0.8 },
   ];
 
   const offerPages: MetadataRoute.Sitemap = getAllServiceOfferSlugs().map(

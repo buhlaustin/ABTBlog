@@ -10,6 +10,7 @@ import { siteConfig } from "@/lib/site";
 const nav = [
   { href: "/blog/", label: "Blog" },
   { href: "/work/", label: "Lab" },
+  { href: "/rdd/", label: "RDD" },
   { href: "/about/", label: "About" },
   { href: "/case-studies/", label: "Case studies" },
   { href: "/services/", label: "Services" },
