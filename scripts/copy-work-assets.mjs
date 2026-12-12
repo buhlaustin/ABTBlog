@@ -23,6 +23,7 @@ const projects = [
   { slug: "eer", dir: "eer" },
   { slug: "startup-sim", dir: "startup-sim" },
   { slug: "white-house-2028", dir: "white-house-2028" },
+  { slug: "american-pong", dir: "american-pong" },
   { slug: "greenhouse-tick", dir: "greenhouse-tick" },
   { slug: "internet-empire", dir: "internet-empire", distOnly: true },
   { slug: "circuit-lap", dir: "circuit-lap", distOnly: true },
