@@ -5,6 +5,9 @@
  * smart routing, input/history caps, gpt-5.4-mini request params, atomic daily + per-IP
  * ceilings (ConditionalCheckFailedException -> 429), zero prompt/response leakage in logs,
  * and unchanged HOS / EER / Startup Sim behavior on the shared Lambda.
+ * Review fixes (PR #110): production fails closed with no in-memory fallback, client-safe errors on
+ * every Lambda path, Origin/Referer policy, unspoofable per-IP attribution, optional CloudFront
+ * origin-verify gate, Function-URL-only invoke permission, and the Stop-semantics note.
  *
  * Needs infra/lambda/hos-narrative deps: npm ci --prefix infra/lambda/hos-narrative --omit=dev
  */
@@ -20,6 +23,12 @@ delete process.env.RDD_USAGE_TABLE;
 delete process.env.ALLOWED_ORIGINS;
 delete process.env.ALLOWED_ORIGIN;
 delete process.env.OPENAI_MODEL;
+delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+delete process.env.ORIGIN_VERIFY_SECRET;
+delete process.env.RDD_IP_SALT;
+delete process.env.RDD_PER_IP_HOURLY_LIMIT;
+delete process.env.OPENAI_SECRET_ARN;
+delete process.env.OPENAI_SECRET_NAME;
 delete process.env.RDD_OPENAI_MODEL;
 
 const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
@@ -164,11 +173,18 @@ function fakeDynamo() {
       ok += 1;
     } catch {}
   }
-  check('memory fallback still enforces ceiling', ok === 2);
+  check('test-only memory store enforces ceiling', ok === 2);
 }
-check('viewer IP from CloudFront header (IPv4)', rdd.viewerIp({ headers: { 'cloudfront-viewer-address': '203.0.113.9:443' } }) === '203.0.113.9');
-check('viewer IP from CloudFront header (IPv6)', rdd.viewerIp({ headers: { 'cloudfront-viewer-address': '2001:db8::1:443' } }) === '2001:db8::1');
-check('viewer IP falls back to sourceIp', rdd.viewerIp({ requestContext: { http: { sourceIp: '198.51.100.2' } } }) === '198.51.100.2');
+const spoofEv = { requestContext: { http: { sourceIp: '198.51.100.2' } }, headers: { 'cloudfront-viewer-address': '203.0.113.9:443', 'x-forwarded-for': '1.2.3.4' } };
+check('viewer IP ignores client CloudFront-Viewer-Address/X-Forwarded-For by default', rdd.viewerIp(spoofEv) === '198.51.100.2');
+check('viewer IP from CloudFront header only when trusted (IPv4)', rdd.viewerIp(spoofEv, { trustCloudFront: true }) === '203.0.113.9');
+check('viewer IP from CloudFront header when trusted (IPv6)', rdd.viewerIp({ headers: { 'CloudFront-Viewer-Address': '2001:db8::1:443' } }, { trustCloudFront: true }) === '2001:db8::1');
+check('viewer IP falls back to sourceIp', rdd.viewerIp({ requestContext: { http: { sourceIp: '198.51.100.2' } } }, { trustCloudFront: true }) === '198.51.100.2');
+const VERIFY = 'v'.repeat(20) + 'ERIFY_secret_1234567890';
+check('origin-verify: empty secret never trusts', !rdd.hasValidOriginVerify({ headers: { 'x-abt-origin-verify': '' } }, ''));
+check('origin-verify: wrong value rejected', !rdd.hasValidOriginVerify({ headers: { 'x-abt-origin-verify': VERIFY + 'x' } }, VERIFY));
+check('origin-verify: missing header rejected', !rdd.hasValidOriginVerify({ headers: {} }, VERIFY));
+check('origin-verify: match (case-insensitive header name)', rdd.hasValidOriginVerify({ headers: { 'X-ABT-Origin-Verify': VERIFY } }, VERIFY));
 
 /* ---------------- 6. Handler: routing, 429, logs, legacy paths ---------------- */
 const MARKER = 'PROMPT_MARKER_9f3c';
@@ -191,6 +207,7 @@ const ev = (payload) => ({
 });
 const parse = (res) => JSON.parse(res.body);
 
+process.env.ALLOWED_ORIGINS = 'https://austinbuhltech.com,https://www.austinbuhltech.com';
 try {
   // RDD success
   lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: rdd.createMemoryCounterStore() });
@@ -236,12 +253,48 @@ try {
   res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'han', messages: [{ role: 'user', content: MARKER }] } }));
   check('rdd network error -> 503', res.statusCode === 503);
 
-  // Memory fallback warning when RDD_USAGE_TABLE is unset
-  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET' });
+  // ---- Production (Lambda runtime): no in-memory fallback, fail closed ----
   nextFetch = okJson({ choices: [{ message: { content: 'Fine.' } }] });
-  res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'han', messages: [{ role: 'user', content: 'hello' }] } }));
-  check('memory fallback works without table', res.statusCode === 200);
-  check('memory fallback logs a non-sensitive warning', logs.some((l) => l.includes('rdd_usage_table_not_set_using_memory_counter')));
+  process.env.AWS_LAMBDA_FUNCTION_NAME = 'austinbuhltech-hos-narrative';
+  process.env.RDD_IP_SALT = 'stack-salt';
+  delete process.env.RDD_USAGE_TABLE;
+  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET' }); // no store injected = production path
+  fetchCalls = [];
+  for (let i = 0; i < 3; i += 1) {
+    res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'han', messages: [{ role: 'user', content: 'hello ' + MARKER } ] } }));
+    check('prod: missing RDD_USAGE_TABLE -> 503 rdd_unavailable (call ' + (i + 1) + ')', res.statusCode === 503 && parse(res).code === 'rdd_unavailable', res.statusCode + ' ' + res.body);
+  }
+  check('prod: missing table -> zero OpenAI calls (no in-memory fallback)', fetchCalls.length === 0, String(fetchCalls.length));
+  check('prod: missing table logs config error metadata', logs.some((l) => l.includes('rdd_config_missing') && l.includes('rdd_usage_table_missing')));
+  check('prod: memory fallback warning is gone', !logs.some((l) => l.includes('using_memory_counter')));
+
+  process.env.RDD_USAGE_TABLE = 'rdd-usage';
+  delete process.env.RDD_IP_SALT;
+  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET' });
+  fetchCalls = [];
+  res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'rex', messages: [{ role: 'user', content: 'hello' }] } }));
+  check('prod: missing RDD_IP_SALT -> 503, zero OpenAI calls', res.statusCode === 503 && fetchCalls.length === 0);
+
+  // Real DynamoDB client against an unreachable endpoint -> fail closed
+  process.env.RDD_IP_SALT = 'stack-salt';
+  const savedAws = { ...process.env };
+  Object.assign(process.env, {
+    AWS_REGION: 'us-east-1',
+    AWS_ACCESS_KEY_ID: 'AKIAFAKEFAKEFAKE',
+    AWS_SECRET_ACCESS_KEY: 'fake',
+    AWS_ENDPOINT_URL_DYNAMODB: 'http://127.0.0.1:9',
+    AWS_MAX_ATTEMPTS: '1'
+  });
+  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET' });
+  fetchCalls = [];
+  res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'rex', messages: [{ role: 'user', content: MARKER } ] } }));
+  check('prod: DynamoDB unreachable -> 503, zero OpenAI calls', res.statusCode === 503 && fetchCalls.length === 0, res.statusCode + ' ' + fetchCalls.length);
+  for (const k of ['AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_ENDPOINT_URL_DYNAMODB', 'AWS_MAX_ATTEMPTS']) {
+    if (savedAws[k] === undefined) delete process.env[k];
+  }
+  delete process.env.RDD_USAGE_TABLE;
+  delete process.env.RDD_IP_SALT;
+  delete process.env.AWS_LAMBDA_FUNCTION_NAME;
 
   // ---- Legacy paths (must be byte-for-byte compatible) ----
   lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: rdd.createMemoryCounterStore() });
@@ -276,6 +329,120 @@ try {
   nextFetch = async () => new Response('{"error":{"message":"echo ' + MARKER + '"}}', { status: 400 });
   res = await lambda.handler(ev({ kind: 'confessional', context: { note: MARKER } }));
   check('legacy error still 503 {error}', res.statusCode === 503 && typeof parse(res).error === 'string');
+
+  // ---- Client-safe errors on every path (fake secret + prompt echo in upstream error) ----
+  const FAKE_SECRET = 'sk-live-FAKESECRET0000';
+  const leaky = async () => new Response(JSON.stringify({ error: { message: 'Bad input ' + MARKER + ' key ' + FAKE_SECRET, code: 'invalid_request_error' } }), { status: 400 });
+  const leaked = (b) => b.includes(MARKER) || b.includes(FAKE_SECRET) || /OpenAI HTTP|invalid_request_error|Bad input/.test(b);
+  const legacyKinds = [
+    ['HOS host_line', 'host_line'],
+    ['HOS confessional', 'confessional'],
+    ['HOS week_recap', 'week_recap'],
+    ['EER inbox', 'eer_daily_inbox'],
+    ['EER ouster line', 'eer_ouster_line'],
+    ['Startup Sim advisor', 'startup_advisor_chat'],
+    ['Startup Sim news', 'startup_news_month'],
+    ['Startup Sim XC score', 'startup_xc_interview_score'],
+    ['Startup Sim IPO press', 'startup_ipo_press']
+  ];
+  for (const [label, kind] of legacyKinds) {
+    nextFetch = leaky;
+    res = await lambda.handler(ev({ kind, context: { note: MARKER } }), { awsRequestId: 'req-' + kind.replace(/_/g, '-') });
+    const o = parse(res);
+    check(label + ': upstream error -> 503 generic', res.statusCode === 503 && o.code === 'narrative_unavailable' && typeof o.error === 'string', res.body);
+    check(label + ': no secret/prompt/upstream text in response', !leaked(res.body), res.body);
+    check(label + ': correlation id returned', o.requestId === 'req-' + kind.replace(/_/g, '-'));
+  }
+  // Malformed model output (JSON parse errors can quote the text) -> generic
+  nextFetch = okJson({ choices: [{ message: { content: '{"emails": [' + MARKER + FAKE_SECRET } }] });
+  res = await lambda.handler(ev({ kind: 'eer_daily_inbox', context: { day: 1 } }), { awsRequestId: 'req-parse' });
+  check('EER malformed model JSON -> generic 503, no echo', res.statusCode === 503 && !leaked(res.body) && parse(res).requestId === 'req-parse', res.body);
+  nextFetch = okJson({ choices: [{ message: { content: 'not json ' + MARKER } }] });
+  res = await lambda.handler(ev({ kind: 'startup_news_month', context: {} }));
+  check('Startup Sim malformed JSON -> generic 503, no echo', res.statusCode === 503 && !leaked(res.body), res.body);
+  // Network error and missing key config
+  nextFetch = async () => { throw new Error('connect ECONNREFUSED ' + MARKER); };
+  res = await lambda.handler(ev({ kind: 'host_line', context: {} }));
+  check('HOS network error -> generic 503', res.statusCode === 503 && !leaked(res.body) && !/ECONNREFUSED/.test(res.body));
+  lambda.__setRddTestHooks({});
+  res = await lambda.handler(ev({ kind: 'host_line', context: {} }));
+  check('missing OpenAI secret config -> generic 503 (no config detail)', res.statusCode === 503 && !/OPENAI_SECRET|Secrets Manager|REPLACE_ME/.test(res.body), res.body);
+  // RDD path
+  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: rdd.createMemoryCounterStore() });
+  nextFetch = leaky;
+  res = await lambda.handler(ev({ kind: 'rdd_turn', context: { agent: 'rex', messages: [{ role: 'user', content: MARKER }] } }), { awsRequestId: 'req-rdd' });
+  check('RDD upstream error -> generic 503 + requestId, no leak', res.statusCode === 503 && parse(res).code === 'rdd_unavailable' && parse(res).requestId === 'req-rdd' && !leaked(res.body), res.body);
+  // Success responses keep their exact legacy shape (no new fields)
+  nextFetch = okJson({ choices: [{ message: { content: 'Calm night.' } }] });
+  res = await lambda.handler(ev({ kind: 'host_line', context: {} }), { awsRequestId: 'req-ok' });
+  check('legacy success shape unchanged (no requestId added)', res.body === JSON.stringify({ text: 'Calm night.', type: 'narrative' }), res.body);
+
+  // ---- Origin / Referer policy ----
+  const evH = (payload, headers, sourceIp = '192.0.2.77') => ({ requestContext: { http: { method: 'POST', sourceIp } }, headers, body: JSON.stringify(payload) });
+  const rddPayload = (content = 'hi') => ({ kind: 'rdd_turn', context: { agent: 'rex', messages: [{ role: 'user', content }] } });
+  lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: rdd.createMemoryCounterStore() });
+  nextFetch = okJson({ choices: [{ message: { content: 'ok' } }] });
+  fetchCalls = [];
+  res = await lambda.handler(evH(rddPayload(), { origin: 'https://evil.example' }));
+  check('RDD foreign Origin -> 403', res.statusCode === 403 && /Origin not allowed/.test(parse(res).error));
+  res = await lambda.handler(evH(rddPayload(), {}));
+  check('RDD direct request with no Origin -> 403', res.statusCode === 403);
+  res = await lambda.handler(evH(rddPayload(), { referer: 'https://austinbuhltech.com/rdd/' }));
+  check('RDD Referer-only (no Origin) -> 403', res.statusCode === 403);
+  res = await lambda.handler(evH(rddPayload(), { origin: 'https://austinbuhltech.com.evil.example' }));
+  check('RDD look-alike Origin -> 403', res.statusCode === 403);
+  check('rejected RDD requests make zero OpenAI calls', fetchCalls.length === 0);
+  res = await lambda.handler(evH({ kind: 'host_line', context: {} }, { referer: 'https://austinbuhltech.com.evil.example/x' }));
+  check('legacy look-alike Referer prefix -> 403 (prefix bypass fixed)', res.statusCode === 403);
+  res = await lambda.handler(evH({ kind: 'host_line', context: {} }, { referer: 'https://austinbuhltech.com/work/hos/' }));
+  check('legacy real Referer (no Origin) still allowed', res.statusCode === 200);
+  res = await lambda.handler(evH({ kind: 'host_line', context: {} }, { origin: 'https://www.austinbuhltech.com' }));
+  check('legacy www Origin still allowed', res.statusCode === 200);
+  process.env.AWS_LAMBDA_FUNCTION_NAME = 'austinbuhltech-hos-narrative';
+  const savedOrigins = process.env.ALLOWED_ORIGINS;
+  delete process.env.ALLOWED_ORIGINS;
+  res = await lambda.handler(evH({ kind: 'host_line', context: {} }, { origin: 'https://anything.example' }));
+  const res2 = await lambda.handler(evH(rddPayload(), { origin: 'https://anything.example' }));
+  check('prod with no ALLOWED_ORIGINS denies legacy and RDD', res.statusCode === 403 && res2.statusCode === 403);
+  process.env.ALLOWED_ORIGINS = savedOrigins;
+  delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+
+  // ---- Per-IP attribution cannot be spoofed with client headers ----
+  process.env.RDD_PER_IP_HOURLY_LIMIT = '3';
+  {
+    const db = fakeDynamo();
+    lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: db.store });
+    const codes = [];
+    for (let i = 0; i < 6; i += 1) {
+      const r2 = await lambda.handler(
+        evH(rddPayload(), { origin: 'https://austinbuhltech.com', 'cloudfront-viewer-address': '203.0.113.' + i + ':443', 'x-forwarded-for': '10.9.' + i + '.1', 'x-real-ip': '10.8.' + i + '.1' }, '198.51.100.50')
+      );
+      codes.push(r2.statusCode);
+    }
+    check('spoofed CloudFront-Viewer-Address/X-Forwarded-For share one per-IP bucket (3 ok, then 429)', codes.join(',') === '200,200,200,429,429,429', codes.join(','));
+    check('only one per-IP key created for spoofed headers', [...db.items.keys()].filter((k) => k.startsWith('ip#')).length === 1);
+  }
+
+  // ---- Optional CloudFront origin-verify gate ----
+  process.env.ORIGIN_VERIFY_SECRET = VERIFY;
+  {
+    const db = fakeDynamo();
+    lambda.__setRddTestHooks({ apiKey: 'sk-test-SECRET', store: db.store });
+    fetchCalls = [];
+    res = await lambda.handler(evH(rddPayload(), { origin: 'https://austinbuhltech.com' }));
+    check('verify on: direct Function URL RDD request (no header) -> 403', res.statusCode === 403 && parse(res).code === 'rdd_forbidden');
+    res = await lambda.handler(evH(rddPayload(), { origin: 'https://austinbuhltech.com', 'x-abt-origin-verify': 'guess' }));
+    check('verify on: wrong header -> 403', res.statusCode === 403);
+    check('verify on: rejected requests make zero OpenAI calls', fetchCalls.length === 0);
+    const viaCf = (viewer) => evH(rddPayload(), { origin: 'https://austinbuhltech.com', 'x-abt-origin-verify': VERIFY, 'cloudfront-viewer-address': viewer }, '130.176.0.10');
+    const seq = [];
+    for (const v of ['203.0.113.1:1', '203.0.113.1:2', '203.0.113.1:3', '203.0.113.2:1', '203.0.113.1:4']) seq.push((await lambda.handler(viaCf(v))).statusCode);
+    check('verify on: via CloudFront, per-viewer buckets from CloudFront-Viewer-Address', seq.join(',') === '200,200,200,200,429', seq.join(','));
+    res = await lambda.handler(evH({ kind: 'host_line', context: {} }, { origin: 'https://austinbuhltech.com' }));
+    check('verify on: legacy games still work direct (no header)', res.statusCode === 200);
+  }
+  delete process.env.ORIGIN_VERIFY_SECRET;
+  delete process.env.RDD_PER_IP_HOURLY_LIMIT;
 } finally {
   globalThis.fetch = realFetch;
   Object.assign(console, orig);
@@ -298,6 +465,11 @@ const clientSrc = ['src/lib/rdd/api.ts', 'src/lib/rdd/routing.ts', 'src/lib/rdd/
   .map((f) => readFileSync(join(root, f), 'utf8'))
   .join('\n');
 check('client never references OpenAI key or API host', !/OPENAI_API_KEY|sk-[A-Za-z0-9]|api\.openai\.com|secretsmanager/i.test(clientSrc));
+check('index.mjs has no in-memory store fallback', !/createMemoryCounterStore/.test(indexSrc) && /rdd_usage_table_missing/.test(indexSrc));
+check('no err.message / upstream body returned to clients', !/json\([^;]*err(\?)?\.message/.test(indexSrc) && !/errText/.test(indexSrc) && !/OpenAI HTTP/.test(indexSrc));
+check('viewerIp never reads X-Forwarded-For', !/['"]x-forwarded-for['"]/i.test(rddSrc + indexSrc));
+const chatSrc = readFileSync(join(root, 'src/components/rdd/rdd-chat.tsx'), 'utf8');
+check('Stop note: remaining turns stop, in-flight reply may still finish', /rdd-stop-note/.test(chatSrc) && /may still finish/.test(chatSrc));
 const deploySh = readFileSync(join(root, 'scripts/deploy-hos-narrative-api.sh'), 'utf8');
 check('deploy zip includes rdd.mjs', /zip -qr "\$ZIP" index\.mjs rdd\.mjs node_modules/.test(deploySh));
 const cfn = readFileSync(join(root, 'infra/cloudformation/hos-narrative-api.yaml'), 'utf8');
@@ -305,6 +477,11 @@ check('CFN: on-demand table with TTL', /HosNarrativeRddUsageTable:\s*\n\s*Type: 
 check('CFN: role gets dynamodb:UpdateItem on that table only', /- dynamodb:UpdateItem\s*\n\s*Resource: !GetAtt HosNarrativeRddUsageTable\.Arn/.test(cfn) && (cfn.match(/dynamodb:/g) || []).length === 1);
 check('CFN: RDD model fixed to gpt-5.4-mini; legacy model untouched', /RddOpenAIModel:[\s\S]*?Default: gpt-5\.4-mini/.test(cfn) && /OpenAIModel:\s*\n\s*Type: String\s*\n\s*Default: gpt-4o-mini/.test(cfn));
 check('CFN: Function URL invoke mode unchanged (BUFFERED)', !/InvokeMode/.test(cfn));
+check('CFN: public InvokeFunction limited to Function URL calls', /Action: lambda:InvokeFunction\s*\n\s*Principal: "\*"\s*\n\s*InvokedViaFunctionUrl: true/.test(cfn));
+check('CFN: OriginVerifySecret is NoEcho and wired to Lambda env', /OriginVerifySecret:[\s\S]*?NoEcho: true/.test(cfn) && /ORIGIN_VERIFY_SECRET: !Ref OriginVerifySecret/.test(cfn));
+const siteCfn = readFileSync(join(root, 'infra/cloudformation/static-site.yaml'), 'utf8');
+check('static-site: CloudFront sends x-abt-origin-verify when configured', /HosOriginVerifySecret:[\s\S]*?NoEcho: true/.test(siteCfn) && /HeaderName: x-abt-origin-verify/.test(siteCfn));
+check('deploy script passes OriginVerifySecret only when set', /OriginVerifySecret=\$HOS_ORIGIN_VERIFY_SECRET/.test(deploySh));
 
 if (failures.length) {
   console.error('RDD smoke FAILED (' + failures.length + ' of ' + (passed + failures.length) + '):');

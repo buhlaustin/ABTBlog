@@ -79,7 +79,8 @@ export default function RddPage() {
           <p className="mt-1">
             I don&apos;t store your conversations on my server. Your chat history is saved only in this browser, and
             you can clear it anytime. To generate replies, your messages are sent to OpenAI and processed under
-            OpenAI&apos;s terms, so don&apos;t paste passwords, keys, or anything confidential.
+            OpenAI&apos;s terms, so don&apos;t paste passwords, keys, or anything confidential. Stop halts the replies
+            shown here, but a reply already being generated may still finish on the server.
           </p>
         </div>
       </section>

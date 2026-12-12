@@ -449,6 +449,12 @@ export function RddChat() {
               )}
             </div>
           </div>
+          {busy ? (
+            <p className="mt-2 text-xs text-muted" data-testid="rdd-stop-note">
+              Stop ends the remaining turns in your browser. A reply that&apos;s already generating may still finish on
+              the server and count toward usage.
+            </p>
+          ) : null}
         </form>
       </section>
     </div>

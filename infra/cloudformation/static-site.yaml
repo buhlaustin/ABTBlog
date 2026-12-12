@@ -17,9 +17,18 @@ Parameters:
     Type: String
     Default: g5xsf5u2bayw2cubunix6hiopq0esijh.lambda-url.us-east-1.on.aws
     Description: Lambda Function URL host (no scheme) for HOS OpenAI proxy
+  HosOriginVerifySecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^$|^[A-Za-z0-9_-]{32,128}$"
+    Description: >-
+      Optional. Sent to the narrative Lambda as x-abt-origin-verify so /rdd can reject direct
+      Function URL requests. Must equal OriginVerifySecret on the hos-narrative stack.
 
 Conditions:
   CreateDnsRecords: !Not [!Equals [!Ref HostedZoneId, ""]]
+  HasHosOriginVerifySecret: !Not [!Equals [!Ref HosOriginVerifySecret, ""]]
 
 Resources:
   SiteBucket:
@@ -164,6 +173,12 @@ Resources:
               OriginSSLProtocols: [TLSv1.2]
               OriginReadTimeout: 30
               OriginKeepaliveTimeout: 5
+            # CloudFront overwrites any viewer-sent header with this name, so only this distribution can set it.
+            OriginCustomHeaders: !If
+              - HasHosOriginVerifySecret
+              - - HeaderName: x-abt-origin-verify
+                  HeaderValue: !Ref HosOriginVerifySecret
+              - !Ref AWS::NoValue
   DnsARecord:
     Type: AWS::Route53::RecordSet
     Condition: CreateDnsRecords

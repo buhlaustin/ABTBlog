@@ -24,6 +24,15 @@ PARAMS="OpenAISecretArn=$DEFAULT_SECRET_ARN"
 if [[ -n "${HOS_ALLOWED_ORIGINS:-}" ]]; then
   PARAMS="$PARAMS AllowedOrigins=$HOS_ALLOWED_ORIGINS"
 fi
+# Optional: must match HosOriginVerifySecret on the static-site stack (deploy that first).
+# Unset = keep the stack's existing value.
+if [[ -n "${HOS_ORIGIN_VERIFY_SECRET:-}" ]]; then
+  if [[ ! "$HOS_ORIGIN_VERIFY_SECRET" =~ ^[A-Za-z0-9_-]{32,128}$ ]]; then
+    echo "HOS_ORIGIN_VERIFY_SECRET must be 32-128 chars of [A-Za-z0-9_-]."
+    exit 1
+  fi
+  PARAMS="$PARAMS OriginVerifySecret=$HOS_ORIGIN_VERIFY_SECRET"
+fi
 
 echo "Deploying CloudFormation stack: $STACK_NAME (read-only access to existing secret; creates the /rdd usage-counter DynamoDB table)"
 aws cloudformation deploy \

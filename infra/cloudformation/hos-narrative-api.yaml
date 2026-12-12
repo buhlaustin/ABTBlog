@@ -27,6 +27,15 @@ Parameters:
     Default: 45
     MinValue: 1
     Description: Per-viewer-IP ceiling on /rdd agent calls per hour (IP stored only as a salted hash)
+  OriginVerifySecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^$|^[A-Za-z0-9_-]{32,128}$"
+    Description: >-
+      Shared value CloudFront sends as x-abt-origin-verify on /play/hos/narrate (static-site.yaml
+      HosOriginVerifySecret). When set, /rdd rejects direct Function URL requests and trusts
+      CloudFront-Viewer-Address for per-IP limits. Empty = /rdd uses the connection source IP only.
   LambdaMemoryMb:
     Type: Number
     Default: 256
@@ -109,6 +118,7 @@ Resources:
           RDD_DAILY_LIMIT: !Ref RddDailyLimit
           RDD_PER_IP_HOURLY_LIMIT: !Ref RddPerIpHourlyLimit
           RDD_IP_SALT: !Select [2, !Split ["/", !Ref AWS::StackId]]
+          ORIGIN_VERIFY_SECRET: !Ref OriginVerifySecret
 
   HosNarrativeFunctionUrl:
     Type: AWS::Lambda::Url
@@ -133,12 +143,16 @@ Resources:
       Principal: "*"
       FunctionUrlAuthType: NONE
 
+  # Function URLs need lambda:InvokeFunction as well as lambda:InvokeFunctionUrl. Scope it to
+  # Function URL invocations only (lambda:InvokedViaFunctionUrl), so nobody can call the Invoke API
+  # directly with a hand-built event (e.g. a forged requestContext.http.sourceIp).
   HosNarrativePublicInvokePermission:
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref HosNarrativeFunction
       Action: lambda:InvokeFunction
       Principal: "*"
+      InvokedViaFunctionUrl: true
 
 Outputs:
   OpenAISecretArn:

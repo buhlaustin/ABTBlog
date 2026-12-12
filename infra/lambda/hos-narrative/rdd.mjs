@@ -5,7 +5,7 @@
  * Privacy: nothing in this module logs user messages, conversation history, or
  * model output. Only sanitized metadata (agent, status code, error name) may be logged.
  */
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const RDD_AGENTS = ['rex', 'bob', 'han'];
 export const RDD_DEFAULT_MODEL = 'gpt-5.4-mini';
@@ -284,7 +284,11 @@ export function createDynamoCounterStore({ tableName, send }) {
   };
 }
 
-/** Per-instance fallback when RDD_USAGE_TABLE is not configured (local tests). Not atomic across instances. */
+/**
+ * TEST-ONLY in-memory counter. Not shared across Lambda instances, so it can never enforce a
+ * global ceiling. The Lambda handler never falls back to it: production requires RDD_USAGE_TABLE
+ * and fails closed without it. Tests inject it explicitly via __setRddTestHooks({ store }).
+ */
 export function createMemoryCounterStore(nowFn = Date.now) {
   const counts = new Map();
   return {
@@ -316,14 +320,51 @@ export async function reserveRddCall(store, { ip, salt, dailyLimit, perIpHourlyL
   return true;
 }
 
-/** Best-effort viewer IP: CloudFront viewer address when proxied, else the Function URL source IP. */
-export function viewerIp(event) {
+/**
+ * Header CloudFront adds on the /play/hos/narrate origin (OriginCustomHeaders in
+ * infra/cloudformation/static-site.yaml). CloudFront overwrites any viewer-sent header with the
+ * same name, and direct Function URL callers don't know the value, so a match proves the request
+ * came through the site's CloudFront distribution.
+ */
+export const ORIGIN_VERIFY_HEADER = 'x-abt-origin-verify';
+
+/** Case-insensitive single header lookup (Function URL events lowercase names; tests may not). */
+export function headerValue(event, name) {
   const h = event?.headers || {};
-  const cf = h['cloudfront-viewer-address'] || h['CloudFront-Viewer-Address'];
-  if (typeof cf === 'string' && cf.trim()) {
-    const v = cf.trim();
-    const idx = v.lastIndexOf(':');
-    return idx > 0 ? v.slice(0, idx) : v;
+  const want = String(name).toLowerCase();
+  for (const [k, v] of Object.entries(h)) {
+    if (k.toLowerCase() === want) return typeof v === 'string' ? v : '';
+  }
+  return '';
+}
+
+/** Constant-time check of the CloudFront origin-verify header against the configured secret. */
+export function hasValidOriginVerify(event, secret) {
+  if (typeof secret !== 'string' || !secret) return false;
+  const got = headerValue(event, ORIGIN_VERIFY_HEADER);
+  if (!got) return false;
+  const a = createHash('sha256').update(got).digest();
+  const b = createHash('sha256').update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
+ * Viewer IP used for the per-IP hourly bucket.
+ *
+ * Default: requestContext.http.sourceIp, which AWS sets from the TCP connection and a client
+ * cannot spoof. Client-controlled headers (X-Forwarded-For, CloudFront-Viewer-Address, ...) are
+ * ignored, because the Function URL is public and anyone can send them directly.
+ *
+ * Only when trustCloudFront is true (the caller has verified the CloudFront origin-verify header)
+ * do we read CloudFront-Viewer-Address, which CloudFront itself sets to the real viewer address.
+ */
+export function viewerIp(event, { trustCloudFront = false } = {}) {
+  if (trustCloudFront) {
+    const cf = headerValue(event, 'cloudfront-viewer-address').trim();
+    if (cf) {
+      const idx = cf.lastIndexOf(':');
+      return idx > 0 ? cf.slice(0, idx) : cf;
+    }
   }
   return event?.requestContext?.http?.sourceIp || 'unknown';
 }
