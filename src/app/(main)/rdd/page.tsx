@@ -12,6 +12,9 @@ export const metadata = pageMetadata({
   path: "/rdd/",
 });
 
+// /rdd only: the RDD triad mark as this page's tab icon. Other pages keep the site favicon.
+metadata.icons = { icon: [{ url: "/assets/rdd-logo.svg", type: "image/svg+xml" }] };
+
 export default function RddPage() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-safe py-7 sm:py-12">
@@ -19,9 +22,19 @@ export default function RddPage() {
         <p className="font-mono text-xs font-semibold tracking-widest text-accent uppercase">
           Roast-Driven Development · Experimental
         </p>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
-          Roast-Driven Development
-        </h1>
+        <div className="mt-2 flex items-center gap-3 sm:gap-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/rdd-logo.svg"
+            alt="Roast-Driven Development logo"
+            width={48}
+            height={48}
+            className="h-9 w-9 shrink-0 sm:h-12 sm:w-12"
+          />
+          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
+            Roast-Driven Development
+          </h1>
+        </div>
         <p className="mt-1 font-display text-xl font-semibold text-zinc-600 sm:text-2xl">Your ideas. Under fire.</p>
       </Reveal>
 
