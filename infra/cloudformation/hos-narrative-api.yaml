@@ -13,6 +13,20 @@ Parameters:
   OpenAIModel:
     Type: String
     Default: gpt-4o-mini
+  RddOpenAIModel:
+    Type: String
+    Default: gpt-5.4-mini
+    Description: Model for all three /rdd agents (Rex, Bob, Han). HOS/EER/Startup Sim keep OpenAIModel.
+  RddDailyLimit:
+    Type: Number
+    Default: 600
+    MinValue: 1
+    Description: Global ceiling on /rdd agent calls per UTC day (enforced atomically in DynamoDB)
+  RddPerIpHourlyLimit:
+    Type: Number
+    Default: 45
+    MinValue: 1
+    Description: Per-viewer-IP ceiling on /rdd agent calls per hour (IP stored only as a salted hash)
   LambdaMemoryMb:
     Type: Number
     Default: 256
@@ -42,6 +56,30 @@ Resources:
                 Action:
                   - secretsmanager:GetSecretValue
                 Resource: !Ref OpenAISecretArn
+        - PolicyName: RddUsageCounter
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt HosNarrativeRddUsageTable.Arn
+
+  # Atomic usage counters for /rdd (global daily ceiling + per-IP hourly window).
+  # Stores only counters keyed by date or salted IP hash; never prompts or responses.
+  HosNarrativeRddUsageTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
 
   HosNarrativeFunction:
     Type: AWS::Lambda::Function
@@ -66,6 +104,11 @@ Resources:
           OPENAI_SECRET_ARN: !Ref OpenAISecretArn
           ALLOWED_ORIGINS: !Ref AllowedOrigins
           OPENAI_MODEL: !Ref OpenAIModel
+          RDD_OPENAI_MODEL: !Ref RddOpenAIModel
+          RDD_USAGE_TABLE: !Ref HosNarrativeRddUsageTable
+          RDD_DAILY_LIMIT: !Ref RddDailyLimit
+          RDD_PER_IP_HOURLY_LIMIT: !Ref RddPerIpHourlyLimit
+          RDD_IP_SALT: !Select [2, !Split ["/", !Ref AWS::StackId]]
 
   HosNarrativeFunctionUrl:
     Type: AWS::Lambda::Url
@@ -106,3 +149,6 @@ Outputs:
   NarrativeApiUrl:
     Description: Set GitHub secret HOS_NARRATIVE_API_URL to this value
     Value: !GetAtt HosNarrativeFunctionUrl.FunctionUrl
+  RddUsageTableName:
+    Description: DynamoDB table holding /rdd usage counters (no conversation data)
+    Value: !Ref HosNarrativeRddUsageTable

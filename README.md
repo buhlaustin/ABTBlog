@@ -38,3 +38,13 @@ Posts are Markdown files in `content/blog/` with frontmatter (`title`, `date`, `
 - Site-wide defaults live in `src/lib/site.ts`; per-page metadata uses `pageMetadata()` in `src/lib/seo.ts`.
 - `npm run audit:seo` fails the build if the bare domain appears in marketing titles/descriptions.
 - `robots.txt` and `sitemap.xml` are emitted by Next at build time (`src/app/robots.ts`, `src/app/sitemap.ts`).
+
+## RDD chat (/rdd)
+
+"Rex: Your ideas. Under fire." is an experimental Roast-Driven Development chat (Rex = Roaster, Bob = Builder, Han = Judge).
+
+- **Client:** src/app/(main)/rdd/page.tsx, src/components/rdd/, src/lib/rdd/ (routing, localStorage history, API client). History lives only in the browser's localStorage.
+- **Server:** the shared hos-narrative Lambda (kind rdd_turn, one agent per request) in infra/lambda/hos-narrative/rdd.mjs. Model is fixed to gpt-5.4-mini (RDD_OPENAI_MODEL); HOS/EER/Startup Sim stay on OPENAI_MODEL (gpt-4o-mini).
+- **Cost ceilings:** atomic DynamoDB counters (HosNarrativeRddUsageTable in infra/cloudformation/hos-narrative-api.yaml): global per-UTC-day ceiling (RddDailyLimit) and per-viewer-IP hourly window (RddPerIpHourlyLimit, salted IP hash only). Without RDD_USAGE_TABLE the Lambda falls back to a per-instance in-memory counter and logs a warning.
+- **Logs:** prompts, history, and model output are never logged; only sanitized metadata.
+- **Tests:** npm run smoke:rdd (offline; OpenAI and DynamoDB mocked). Runs in prebuild.
