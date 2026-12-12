@@ -1,7 +1,7 @@
 ---
 title: "Three YC Rejections, Three Different Companies"
 slug: three-yc-rejections-three-different-companies
-date: 2026-12-12
+date: 2026-12-11
 description: "Y Combinator passed on ClassQuip—my third application, and my third different company. Here's what actually changed between swings."
 author: Austin Buhl
 tags:
