@@ -1,5 +1,14 @@
 import { create } from "zustand";
-import type { AirburstHeight, BurstType, EffectLayerKey, GeoPoint, SimulationMode, SimulationResult } from "@/types";
+import type {
+  AirburstHeight,
+  BurstType,
+  EffectLayerKey,
+  EffectZone,
+  GeoPoint,
+  SimulationMode,
+  SimulationResult,
+} from "@/types";
+import { applyTimelineToResult } from "@/engine/simulation/timelineApply";
 import type { ScenarioConfig } from "@/types";
 import { defaultScenario, YIELD_OPTIONS_KT } from "@/engine/scenario/defaults";
 import { REAL_WEAPON_BY_ID, weaponScenarioDefaults } from "@/engine/scenario/realWeapons";
@@ -19,6 +28,8 @@ type Status = "idle" | "running" | "error";
 interface ScenarioState {
   config: ReturnType<typeof defaultScenario>;
   result: SimulationResult | null;
+  /** Unscaled effect radii from the last successful run (for timeline animation). */
+  simulationBaseZones: EffectZone[] | null;
   comparison: ScenarioComparison | null;
   comparisonBaseline: SimulationResult | null;
   status: Status;
@@ -44,6 +55,8 @@ interface ScenarioState {
   setWindSpeedKmh: (kmh: number) => void;
   setAirburstHeight: (height: AirburstHeight) => void;
   setTimelinePhase: (phase: number) => void;
+  /** Repaint map layers at fractional timeline without re-running the full model. */
+  previewTimelinePhase: (phase: number) => void;
   applyPreset: (yieldKt: number, burst: BurstType, presetId: string) => void;
   applyWeaponPreset: (presetId: string) => void;
   applyImportedConfig: (config: ScenarioConfig, result: SimulationResult | null) => void;
@@ -53,7 +66,7 @@ interface ScenarioState {
   setStatus: (status: Status) => void;
   setErrors: (errors: string[]) => void;
   clearErrors: () => void;
-  setResult: (result: SimulationResult | null) => void;
+  setResult: (result: SimulationResult | null, baseZones?: EffectZone[] | null) => void;
   setPopulationLoading: (v: boolean) => void;
   setMapCenter: (center: [number, number]) => void;
   saveForComparison: () => void;
@@ -70,6 +83,7 @@ function persist(config: ScenarioConfig) {
 export const useScenarioStore = create<ScenarioState>((set, get) => ({
   config: defaultScenario(),
   result: null,
+  simulationBaseZones: null,
   comparison: null,
   comparisonBaseline: null,
   status: "idle",
@@ -82,13 +96,13 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       const config = { ...s.config, mode };
       persist(config);
       saveCompareState({ comparisonBaseline: null, comparison: null });
-      return { config, result: null, comparison: null, comparisonBaseline: null };
+      return { config, result: null, simulationBaseZones: null, comparison: null, comparisonBaseline: null };
     }),
   setScientificModel: (scientificModelId) =>
     set((s) => {
       const config = { ...s.config, scientificModelId };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setYield: (yieldKt) =>
     set((s) => {
@@ -97,13 +111,13 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       );
       const config = { ...s.config, yieldKt: kt, presetId: undefined };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setBurst: (burst) =>
     set((s) => {
       const config = { ...s.config, burst };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setLocation: (location) =>
     set((s) => {
@@ -112,6 +126,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       return {
         config,
         result: null,
+        simulationBaseZones: null,
         mapCenter: location ? [location.lon, location.lat] : s.mapCenter,
       };
     }),
@@ -175,32 +190,40 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
       const deg = ((Math.round(windDirectionDeg) % 360) + 360) % 360;
       const config = { ...s.config, windDirectionDeg: deg };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setWindSpeedKmh: (windSpeedKmh) =>
     set((s) => {
       const config = { ...s.config, windSpeedKmh };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setAirburstHeight: (airburstHeight) =>
     set((s) => {
       const config = { ...s.config, airburstHeight };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   setTimelinePhase: (phase) => {
+    const snapped = Math.min(3, Math.max(0, Math.round(phase)));
     set((s) => {
-      const config = { ...s.config, timelinePhase: phase };
+      const config = { ...s.config, timelinePhase: snapped };
       persist(config);
       return { config };
     });
+  },
+  previewTimelinePhase: (phase) => {
+    const s = get();
+    if (!s.result || !s.simulationBaseZones?.length) return;
+    const clamped = Math.min(3, Math.max(0, phase));
+    const result = applyTimelineToResult(s.config, s.simulationBaseZones, s.result, clamped);
+    set({ result });
   },
   applyPreset: (yieldKt, burst, presetId) =>
     set((s) => {
       const config = { ...s.config, yieldKt, burst, presetId };
       persist(config);
-      return { config, result: null };
+      return { config, result: null, simulationBaseZones: null };
     }),
   applyWeaponPreset: (presetId) => {
     const weapon = REAL_WEAPON_BY_ID.get(presetId);
@@ -222,6 +245,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     set({
       config,
       result,
+      simulationBaseZones: null,
       mapCenter: config.location ? [config.location.lon, config.location.lat] : get().mapCenter,
       errors: [],
       status: "idle",
@@ -256,6 +280,7 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
     set({
       config: defaultScenario(),
       result: null,
+      simulationBaseZones: null,
       comparison: null,
       comparisonBaseline: null,
       status: "idle",
@@ -268,7 +293,12 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   setStatus: (status) => set({ status }),
   setErrors: (errors) => set({ errors }),
   clearErrors: () => set({ errors: [] }),
-  setResult: (result) => set({ result }),
+  setResult: (result, baseZones) =>
+    set((s) => ({
+      result,
+      simulationBaseZones:
+        baseZones === undefined ? (result ? s.simulationBaseZones : null) : baseZones,
+    })),
   setPopulationLoading: (populationLoading) => set({ populationLoading }),
   setMapCenter: (mapCenter) => set({ mapCenter }),
   clearPendingMapFlyZoom: () => set({ pendingMapFlyZoom: null }),
