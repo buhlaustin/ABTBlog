@@ -19,12 +19,9 @@ export default function RddPage() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-safe py-7 sm:py-12">
       <Reveal when="mount">
-        <p className="font-mono text-xs font-semibold tracking-widest text-accent uppercase">
-          Roast-Driven Development · Experimental
-        </p>
         {/* Lockup: triad mark + RDD wordmark. Both SVGs carry internal whitespace, so each is
             cropped to its ink bounds with an overflow-hidden frame for tight, even spacing. */}
-        <h1 className="mt-2 flex items-center gap-3 sm:gap-4">
+        <h1 className="flex items-center gap-3 sm:gap-4">
           <span
             className="relative block h-12 shrink-0 overflow-hidden sm:h-[4.5rem]"
             style={{ aspectRatio: "1349 / 1168" }}
