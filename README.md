@@ -41,7 +41,7 @@ Posts are Markdown files in `content/blog/` with frontmatter (`title`, `date`, `
 
 ## RDD chat (/rdd)
 
-"Rex: Your ideas. Under fire." is an experimental Roast-Driven Development chat (Rex = Roaster, Bob = Builder, Han = Judge).
+Roast-Driven Development (RDD), "Your ideas. Under fire.", is an experimental chat (Rex = Roaster, Bob = Builder, Han = Judge).
 
 - **Client:** src/app/(main)/rdd/page.tsx, src/components/rdd/, src/lib/rdd/ (routing, localStorage history, API client). History lives only in the browser's localStorage.
 - **Server:** the shared hos-narrative Lambda (kind rdd_turn, one agent per request) in infra/lambda/hos-narrative/rdd.mjs. Model is fixed to gpt-5.4-mini (RDD_OPENAI_MODEL); HOS/EER/Startup Sim stay on OPENAI_MODEL (gpt-4o-mini).

@@ -1,6 +1,7 @@
 # /rdd endpoint security notes
 
 The /rdd chat shares the `austinbuhltech-hos-narrative` Lambda with House of Strategy, Executive Email Roulette, and Startup Simulator. Its Function URL is `AuthType: NONE`, so anyone on the internet can POST to it directly. This document records what is enforced in code and what is a deliberate tradeoff.
+The /rdd page is the Roast-Driven Development (RDD) chat, featuring three equal participants: Rex (Roaster), Bob (Builder), and Han (Judge).
 
 ## Enforced
 

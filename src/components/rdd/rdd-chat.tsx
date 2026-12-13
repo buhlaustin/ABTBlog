@@ -79,10 +79,10 @@ function MessageRow({ message }: { message: RddMessage }) {
       <div className={"max-w-[85%] rounded-2xl rounded-tl-sm border bg-white px-4 py-3 " + agent.accentBorder}>
         <p className="flex items-baseline gap-2 text-sm">
           <span className={"font-display font-bold " + agent.accentText}>{agent.name}</span>
-          <span className="font-mono text-xs text-muted">{agent.role}</span>
+          <span className="font-mono text-xs text-zinc-600">{agent.role}</span>
         </p>
         <AgentMarkdown content={message.content} />
-        {message.note ? <p className="mt-1 text-xs text-muted italic">{message.note}</p> : null}
+        {message.note ? <p className="mt-1 text-xs text-zinc-600 italic">{message.note}</p> : null}
       </div>
     </li>
   );
@@ -136,7 +136,13 @@ export function RddChat() {
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (!el) return;
+    // Empty state: keep the heading at the top instead of scrolling past it on short viewports.
+    if (messages.length === 0 && !pending) {
+      el.scrollTo({ top: 0 });
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages.length, pending]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -243,21 +249,21 @@ export function RddChat() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="order-2 rounded-2xl border border-border bg-white p-3 lg:order-1 lg:self-start">
+      <aside className="order-2 rounded-2xl border border-[#82828c] bg-white p-3 lg:order-1 lg:self-start">
         <div className="flex items-center justify-between gap-2">
           <p className="font-display text-sm font-bold text-foreground">Your conversations</p>
           <button
             type="button"
             onClick={startNew}
             disabled={busy}
-            className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:bg-surface-raised disabled:opacity-50"
+            className="rounded-lg border border-[#82828c] px-2.5 py-1.5 text-xs font-semibold text-foreground transition hover:bg-surface-raised disabled:cursor-not-allowed"
           >
             + New
           </button>
         </div>
-        <p className="mt-1 text-xs text-muted">Saved only in this browser.</p>
+        <p className="mt-1 text-xs text-zinc-600">Saved only in this browser.</p>
         <ul className="mt-3 max-h-64 space-y-1 overflow-y-auto">
-          {saved.length === 0 ? <li className="px-2 py-1.5 text-xs text-muted">Nothing saved yet.</li> : null}
+          {saved.length === 0 ? <li className="px-2 py-1.5 text-xs text-zinc-600">Nothing saved yet.</li> : null}
           {saved.map((c) => (
             <li key={c.id}>
               <button
@@ -268,8 +274,8 @@ export function RddChat() {
                   setError(null);
                 }}
                 className={
-                  "w-full truncate rounded-lg px-2 py-1.5 text-left text-sm transition disabled:opacity-60 " +
-                  (c.id === active?.id ? "bg-surface-raised font-semibold text-foreground" : "text-muted hover:bg-surface")
+                  "w-full truncate rounded-lg px-2 py-1.5 text-left text-sm transition disabled:cursor-not-allowed " +
+                  (c.id === active?.id ? "bg-surface-raised font-semibold text-foreground" : "text-zinc-600 hover:bg-surface")
                 }
               >
                 {c.title}
@@ -281,14 +287,14 @@ export function RddChat() {
           type="button"
           onClick={clearHistory}
           disabled={busy || saved.length === 0}
-          className="mt-3 w-full rounded-lg px-2 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40"
+          className="mt-3 w-full rounded-lg px-2 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:text-zinc-600"
         >
           Clear history
         </button>
       </aside>
 
-      <section className="order-1 flex h-[min(82dvh,48rem)] min-h-[30rem] flex-col rounded-2xl border border-border bg-surface lg:order-2" aria-label="Rex chat">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-white px-4 py-3 rounded-t-2xl">
+      <section className={"order-1 flex flex-col rounded-2xl " + (messages.length === 0 ? "min-h-[min(82dvh,48rem)] " : "h-[min(82dvh,48rem)] min-h-[30rem] ") + " border border-[#82828c] bg-surface lg:order-2"} aria-label="Roast-Driven Development chat">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#82828c] bg-white px-4 py-3 rounded-t-2xl">
           <div className="flex -space-x-2">
             {RDD_AGENT_ORDER.map((id) => (
               <span key={id} className="rounded-full ring-2 ring-white">
@@ -303,7 +309,7 @@ export function RddChat() {
               onClick={() => setClean(false)}
               className={
                 "rounded-full px-3 py-1.5 text-xs font-semibold transition " +
-                (!clean ? "bg-zinc-900 text-white" : "border border-border text-muted hover:text-foreground")
+                (!clean ? "bg-zinc-900 text-white" : "border border-[#82828c] text-zinc-600 hover:text-foreground")
               }
             >
               Unfiltered
@@ -314,7 +320,7 @@ export function RddChat() {
               onClick={() => setClean(true)}
               className={
                 "rounded-full px-3 py-1.5 text-xs font-semibold transition " +
-                (clean ? "bg-zinc-900 text-white" : "border border-border text-muted hover:text-foreground")
+                (clean ? "bg-zinc-900 text-white" : "border border-[#82828c] text-zinc-600 hover:text-foreground")
               }
             >
               Clean / SFW
@@ -326,7 +332,7 @@ export function RddChat() {
           {messages.length === 0 ? (
             <div className="mx-auto max-w-xl py-6 text-center">
               <p className="font-display text-lg font-bold text-foreground">Pitch an idea. Defend it.</p>
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 text-sm text-zinc-600">
                 Rex roasts it, Bob fights for what&apos;s buildable, Han rules. Talk to one of them with @Rex, @Bob, or @Han.
               </p>
               <ul className="mt-5 grid gap-2 sm:grid-cols-2">
@@ -336,7 +342,7 @@ export function RddChat() {
                       type="button"
                       disabled={!hydrated || busy}
                       onClick={() => void send(s)}
-                      className="h-full w-full rounded-xl border border-border bg-white px-3 py-2.5 text-left text-sm text-foreground transition hover:border-zinc-400 hover:bg-surface-raised disabled:opacity-50"
+                      className="h-full w-full rounded-xl border border-[#82828c] bg-white px-3 py-2.5 text-left text-sm text-foreground transition hover:border-zinc-600 hover:bg-surface-raised disabled:cursor-not-allowed"
                     >
                       {s}
                     </button>
@@ -354,9 +360,9 @@ export function RddChat() {
               <li className="flex items-center gap-3" role="status">
                 <RddAvatar agent={pending} size={36} />
                 <p className={"text-sm font-medium " + RDD_AGENTS[pending].accentText}>
-                  <span className="inline-block animate-pulse">{RDD_AGENTS[pending].status}</span>
+                  <span className="inline-block">{RDD_AGENTS[pending].status}</span>
                   {queue.length ? (
-                    <span className="ml-2 font-mono text-xs text-muted">
+                    <span className="ml-2 font-mono text-xs text-zinc-600">
                       then {queue.map((q) => RDD_AGENTS[q].name).join(", ")}
                     </span>
                   ) : null}
@@ -372,7 +378,7 @@ export function RddChat() {
         </div>
 
         <form
-          className="border-t border-border bg-white p-3 rounded-b-2xl"
+          className="border-t border-[#82828c] bg-white p-3 rounded-b-2xl"
           onSubmit={(e) => {
             e.preventDefault();
             void send(input);
@@ -388,7 +394,7 @@ export function RddChat() {
                 onClick={() => setRecipient(r.id)}
                 className={
                   "rounded-full px-3 py-1 text-xs font-semibold transition " +
-                  (recipient === r.id ? "bg-accent text-white" : "border border-border text-muted hover:text-foreground")
+                  (recipient === r.id ? "bg-accent text-white" : "border border-[#82828c] text-zinc-600 hover:text-foreground")
                 }
               >
                 {r.label}
@@ -413,10 +419,10 @@ export function RddChat() {
             rows={3}
             disabled={!hydrated}
             placeholder="Pitch an idea, paste a plan, or push back on the panel…"
-            className="w-full resize-y rounded-xl border border-border bg-surface px-3 py-2.5 text-[15px] text-foreground outline-none focus:border-zinc-400 focus:bg-white"
+            className="w-full resize-y rounded-xl border border-[#82828c] bg-surface px-3 py-2.5 text-[15px] text-foreground outline-none placeholder:text-zinc-600 focus:border-zinc-700 focus:ring-2 focus:ring-zinc-700/30 focus:bg-white"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs text-muted">
+            <span className="font-mono text-xs text-zinc-600">
               {input.length}/{RDD_CLIENT_LIMITS.maxInputChars}
             </span>
             <div className="flex flex-wrap gap-2">
@@ -424,7 +430,7 @@ export function RddChat() {
                 <button
                   type="button"
                   onClick={stop}
-                  className="rounded-xl border border-red-300 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 transition hover:bg-red-100"
+                  className="rounded-xl border border-red-600 bg-red-50 px-4 py-2 text-sm font-semibold text-red-800 transition hover:bg-red-100"
                 >
                   Stop
                 </button>
@@ -434,14 +440,14 @@ export function RddChat() {
                     type="button"
                     onClick={fullDebate}
                     disabled={!hydrated || (!input.trim() && messages.length === 0)}
-                    className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-raised disabled:opacity-50"
+                    className="rounded-xl border border-[#82828c] px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-raised disabled:cursor-not-allowed"
                   >
                     {input.trim() || messages.length === 0 ? "Full Debate (Rex → Bob → Han)" : "Another round"}
                   </button>
                   <button
                     type="submit"
                     disabled={!hydrated || !input.trim()}
-                    className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-50"
+                    className="rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-600"
                   >
                     Send
                   </button>
@@ -450,7 +456,7 @@ export function RddChat() {
             </div>
           </div>
           {busy ? (
-            <p className="mt-2 text-xs text-muted" data-testid="rdd-stop-note">
+            <p className="mt-2 text-xs text-zinc-600" data-testid="rdd-stop-note">
               Stop ends the remaining turns in your browser. A reply that&apos;s already generating may still finish on
               the server and count toward usage.
             </p>
