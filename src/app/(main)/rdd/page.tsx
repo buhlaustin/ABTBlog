@@ -87,9 +87,7 @@ export default function RddPage() {
         <div className="rounded-2xl border border-[#82828c] bg-white p-4">
           <h2 className="font-display text-base font-bold text-foreground">Privacy</h2>
           <p className="mt-1">
-            I don&apos;t store your conversations on my server. Your chat history is saved only in this browser, and
-            you can clear it anytime. To generate replies, your messages are sent to Buhl AI, so don&apos;t paste passwords, keys, or anything confidential. Stop halts the replies
-            shown here, but a reply already being generated may still finish on the server.
+            RDD is powered by Buhl AI. Avoid sharing sensitive or confidential information. Stopping a debate cancels remaining turns, although a response already in progress may still finish processing.
           </p>
         </div>
       </section>
