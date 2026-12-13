@@ -10,6 +10,9 @@ tags:
   - knoxville
   - edtech
   - remote
+categories:
+  - "EdTech"
+  - "Entrepreneurship"
 ---
 
 I’m taking on a few select software consulting projects and retainers. If you need a senior engineer to build a product from scratch, untangle a messy codebase, or sanity-check your architecture, I have bandwidth to jump in—in person around Knoxville, TN, or remotely anywhere in the US.

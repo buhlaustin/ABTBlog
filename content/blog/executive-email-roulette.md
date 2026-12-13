@@ -6,6 +6,8 @@ description: A small Reigns-style game about being interim CEO—five urgent ema
 author: Austin Buhl
 tags:
   - games
+categories:
+  - "Games & Simulations"
 ---
 
 I added a new game to the site: [Executive Email Roulette](/work/eer/).

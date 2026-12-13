@@ -5,7 +5,14 @@ import { JsonLd } from "@/components/json-ld";
 import { BlogPlayableEmbed } from "@/components/blog-playable-embed";
 import { MarkdownContent } from "@/components/markdown-content";
 import { PostAuthorCard } from "@/components/post-author-card";
-import { formatBlogDate, getAllPostSlugs, getPostBySlug } from "@/lib/blog";
+import { CategoryChips } from "@/components/category-chips";
+import {
+  formatBlogDate,
+  getAllPostSlugs,
+  getPostBySlug,
+  getRelatedPosts,
+} from "@/lib/blog";
+import { getAllCaseStudies } from "@/lib/case-studies";
 import { articleJsonLd, pageMetadata } from "@/lib/seo";
 
 const EDTECH_CONVERSION_TAGS = [
@@ -55,7 +62,16 @@ export default async function BlogPostPage({ params }: PageProps) {
     path: `/blog/${post.slug}/`,
     datePublished: new Date(post.date).toISOString(),
     authorName: post.author,
+    categories: post.categories,
+    keywords: post.tags,
   });
+
+  const related = getRelatedPosts(post, 3);
+  const caseStudy = post.relatedCaseStudy
+    ? getAllCaseStudies().find((study) => study.slug === post.relatedCaseStudy)
+    : undefined;
+  const showsRddLinks = post.categories.includes("Research & Methodology");
+  const showsAiLinks = post.categories.includes("AI & Agentic Engineering");
 
   return (
     <>
@@ -77,7 +93,10 @@ export default async function BlogPostPage({ params }: PageProps) {
         <h1 className="font-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">
           {post.title}
         </h1>
-        <PostAuthorCard variant="byline" authorName={post.author} />
+        <CategoryChips categories={post.categories} />
+        <div className="mt-4">
+          <PostAuthorCard variant="byline" authorName={post.author} />
+        </div>
         <div className="mt-8">
           <MarkdownContent content={post.content} />
         </div>
@@ -103,6 +122,70 @@ export default async function BlogPostPage({ params }: PageProps) {
               </Link>
               <BookCallButton variant="secondary" />
             </div>
+          </aside>
+        ) : null}
+        {related.length || caseStudy || showsRddLinks || showsAiLinks ? (
+          <aside
+            aria-labelledby="keep-reading-heading"
+            className="mt-12 border-t border-border/80 pt-10"
+          >
+            <h2
+              id="keep-reading-heading"
+              className="font-display text-lg font-bold tracking-tight"
+            >
+              Keep reading
+            </h2>
+            {related.length ? (
+              <ul className="mt-4 list-none space-y-3 pl-0">
+                {related.map((item) => (
+                  <li key={item.slug}>
+                    <Link
+                      href={`/blog/${item.slug}/`}
+                      className="font-semibold text-accent hover:text-blue-700"
+                    >
+                      {item.title}
+                    </Link>
+                    <p className="mt-0.5 text-sm leading-relaxed text-muted">
+                      {item.description}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {caseStudy || showsRddLinks || showsAiLinks ? (
+              <ul className="mt-5 flex list-none flex-col gap-2 pl-0 text-sm font-semibold sm:flex-row sm:flex-wrap sm:gap-x-5">
+                {caseStudy ? (
+                  <li>
+                    <Link
+                      href={`/case-studies/${caseStudy.slug}/`}
+                      className="text-accent hover:text-blue-700"
+                    >
+                      Case study: {caseStudy.title} →
+                    </Link>
+                  </li>
+                ) : null}
+                {showsRddLinks ? (
+                  <li>
+                    <Link
+                      href="/rdd/"
+                      className="text-accent hover:text-blue-700"
+                    >
+                      Try the Roast-Driven Development demo →
+                    </Link>
+                  </li>
+                ) : null}
+                {showsAiLinks ? (
+                  <li>
+                    <Link
+                      href="/about/#philosophy"
+                      className="text-accent hover:text-blue-700"
+                    >
+                      How I build with AI →
+                    </Link>
+                  </li>
+                ) : null}
+              </ul>
+            ) : null}
           </aside>
         ) : null}
         <aside

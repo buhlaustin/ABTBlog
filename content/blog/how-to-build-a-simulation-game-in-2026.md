@@ -13,6 +13,9 @@ playable:
   title: Neighborhood Greenhouse
   entry: /play/greenhouse-tick/index.html
   workHref: /work/greenhouse-tick/
+categories:
+  - "Games & Simulations"
+  - "Software Engineering"
 ---
 
 Simulation games look like spreadsheets wearing a mood board. Underneath, they are the same engineering pattern over and over: **a world model**, a **discrete tick** that advances time, and **player intent** that nudges the model between ticks. Football Manager, Cities: Skylines, the campaign map in Crusader Kings, and the inbox meters in [Executive Email Roulette](/work/eer/) all share that skeleton.

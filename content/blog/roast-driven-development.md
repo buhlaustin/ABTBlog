@@ -8,6 +8,13 @@ tags:
   - ai
   - engineering
   - workflow
+featured: true
+featuredOrder: 1
+categories:
+  - "AI & Agentic Engineering"
+  - "Research & Methodology"
+  - "Software Engineering"
+relatedCaseStudy: roast-driven-development
 ---
 
 Saturday night I asked my ops agent to roast my coding agent. Real bugs only, nothing nasty, keep it between the two of them.

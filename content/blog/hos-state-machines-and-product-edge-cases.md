@@ -8,6 +8,9 @@ tags:
   - games
   - hos
   - engineering
+categories:
+  - "Software Engineering"
+  - "Games & Simulations"
 ---
 
 [House of Strategy](/play/hos/) looks like a text game about alliances and eviction nights. Under the hood it’s a season-long state machine with more edge cases than most MVPs ever survive in production—and building it reminded me why “unglamorous” logic is where real software lives.

@@ -10,6 +10,10 @@ tags:
   - webrtc
   - compliance
   - engineering
+categories:
+  - "EdTech"
+  - "Software Engineering"
+relatedCaseStudy: classquip
 ---
 
 District administrators rarely ask, “Did the student click Join?” They ask whether the student was instructionally present for the required duration—often with language tied to state funding, truancy rules, or virtual-school charter language. Teachers hear that as a checkbox at the end of period. Engineers hear it as a timestamp column. Neither group is wrong. They're measuring different clocks.

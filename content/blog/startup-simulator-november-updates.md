@@ -8,6 +8,8 @@ tags:
   - games
   - javascript
   - simulation
+categories:
+  - "Games & Simulations"
 ---
 
 If you played [Startup Simulator](/work/startup-sim/) when it first landed, fair warning: the last few days of updates weren’t polish-only. The game got heavier in places I’ve wanted to go since launch, and a couple of fixes were just “please stop showing me $20754.58B.”

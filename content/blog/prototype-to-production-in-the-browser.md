@@ -8,6 +8,9 @@ tags:
   - engineering
   - games
   - prototyping
+categories:
+  - "Software Engineering"
+  - "Games & Simulations"
 ---
 
 The best part about building browser-based games and simulations is removing the friction between an idea and a player. There is no App Store review queue, no Steam build pipeline, and no 2GB download. A user clicks a link, and within seconds, they are managing a cap table in [Startup Simulator](/work/startup-sim/) or surviving an inbox crisis in [Executive Email Roulette](/work/eer/).

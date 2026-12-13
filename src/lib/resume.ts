@@ -16,6 +16,26 @@ export type ResumeGroup = {
 
 export const focusAreas = [
   {
+    area: "AI-assisted engineering",
+    detail:
+      "Agents write and review code under human direction: I set the scope, own the architecture, and verify in a browser before changes ship",
+  },
+  {
+    area: "Agent orchestration",
+    detail:
+      "Coding, review, and operations agents with clear owners, budgets, and merge limits, so a person stays accountable for what ships",
+  },
+  {
+    area: "Adversarial review",
+    detail:
+      "Agents with different jobs challenge each other's work on shared evidence, so disagreements happen before release instead of after",
+  },
+  {
+    area: "Independent research",
+    detail:
+      "Roast-Driven Development: testing in the open whether adversarial agents help. Benchmark 001 is ongoing; no results are published yet",
+  },
+  {
     area: "Product",
     detail:
       "Teacher-first workflows, zero-friction engagement tools, district-ready safety",
@@ -36,7 +56,7 @@ export const focusAreas = [
       "K–12 live, hybrid, and remote instruction that keeps students participating",
   },
   {
-    area: "AI",
+    area: "Classroom AI",
     detail:
       "Practical classroom intelligence—engagement signals and teacher assistance, not gimmicks",
   },

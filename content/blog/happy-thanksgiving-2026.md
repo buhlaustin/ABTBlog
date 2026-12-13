@@ -7,6 +7,8 @@ author: Austin Buhl
 tags:
   - thanksgiving
   - personal
+categories:
+  - "Personal"
 ---
 
 Today is Thanksgiving in the United States. I’m stepping away from the keyboard for a bit—and if you’re reading this on a rare quiet minute between dishes and cousins, I hope you get a real breath too.

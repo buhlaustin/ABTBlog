@@ -13,6 +13,8 @@ playable:
   title: Ground Zero
   entry: /play/ground-zero/index.html
   workHref: /work/ground-zero/
+categories:
+  - "Games & Simulations"
 ---
 
 I shipped [Ground Zero](/work/ground-zero/) in late November and never wrote the post it deserves. Most of what I publish here is satire, tycoons, or inbox chaos. This one is different: a map-based tool for learning what nuclear detonation effects mean in space, not a forecast and not emergency software.

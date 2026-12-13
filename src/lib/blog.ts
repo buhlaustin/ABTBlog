@@ -2,10 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { authorCard } from "@/lib/profile";
+import { BLOG_CATEGORIES, type BlogCategory } from "@/lib/blog-categories";
 
 const blogDirectory = path.join(process.cwd(), "content", "blog");
 
 export const defaultBlogAuthor = authorCard.name;
+
+export { BLOG_CATEGORIES, type BlogCategory };
 
 export interface BlogPlayable {
   title: string;
@@ -50,9 +53,32 @@ export interface BlogPost {
   date: string;
   description: string;
   tags: string[];
+  /** One or more of BLOG_CATEGORIES, from `categories:` frontmatter. */
+  categories: BlogCategory[];
+  /** Curated "Featured writing" flag (`featured: true`) and its position (`featuredOrder`, ascending). */
+  featured: boolean;
+  featuredOrder?: number;
+  /** Slug of a case study under content/case-studies/ to link from the post (`relatedCaseStudy`). */
+  relatedCaseStudy?: string;
   author: string;
   content: string;
   playable?: BlogPlayable;
+}
+
+function parseCategories(value: unknown, slug: string): BlogCategory[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error(`Blog post "${slug}": categories must be a list.`);
+  }
+  return value.map((entry) => {
+    const name = String(entry);
+    if (!(BLOG_CATEGORIES as readonly string[]).includes(name)) {
+      throw new Error(
+        `Blog post "${slug}": unknown category "${name}". Allowed: ${BLOG_CATEGORIES.join(", ")}.`,
+      );
+    }
+    return name as BlogCategory;
+  });
 }
 
 export function getAllPosts(): BlogPost[] {
@@ -93,6 +119,14 @@ export function getAllPosts(): BlogPost[] {
         date: blogDateToIso(data.date),
         description: String(data.description ?? ""),
         tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+        categories: parseCategories(data.categories, slug),
+        featured: data.featured === true,
+        featuredOrder:
+          typeof data.featuredOrder === "number" ? data.featuredOrder : undefined,
+        relatedCaseStudy:
+          typeof data.relatedCaseStudy === "string" && data.relatedCaseStudy.trim()
+            ? data.relatedCaseStudy.trim()
+            : undefined,
         author: String(data.author ?? defaultBlogAuthor),
         content,
         playable,
@@ -100,6 +134,39 @@ export function getAllPosts(): BlogPost[] {
     })
     .filter((post) => post.date)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+/** Posts flagged `featured: true`, ordered by `featuredOrder` (then newest first). */
+export function getFeaturedPosts(): BlogPost[] {
+  return getAllPosts()
+    .filter((post) => post.featured)
+    .sort(
+      (a, b) =>
+        (a.featuredOrder ?? Number.MAX_SAFE_INTEGER) -
+        (b.featuredOrder ?? Number.MAX_SAFE_INTEGER),
+    );
+}
+
+/** Other posts that share categories (weighted) or tags with `post`, best match first. */
+export function getRelatedPosts(post: BlogPost, limit = 3): BlogPost[] {
+  const categories = new Set<string>(post.categories);
+  const tags = new Set(post.tags);
+  return getAllPosts()
+    .filter((other) => other.slug !== post.slug)
+    .map((other) => ({
+      other,
+      score:
+        other.categories.filter((c) => categories.has(c)).length * 2 +
+        other.tags.filter((t) => tags.has(t)).length,
+    }))
+    .filter((entry) => entry.score > 0)
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        new Date(b.other.date).getTime() - new Date(a.other.date).getTime(),
+    )
+    .slice(0, limit)
+    .map((entry) => entry.other);
 }
 
 export function getPostBySlug(slug: string): BlogPost | undefined {

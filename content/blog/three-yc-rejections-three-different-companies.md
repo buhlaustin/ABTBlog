@@ -8,6 +8,9 @@ tags:
   - founders
   - yc
   - startups
+categories:
+  - "Entrepreneurship"
+  - "Personal"
 ---
 
 Y Combinator sent the rejection email tonight. ClassQuip wasn't selected for an interview.
