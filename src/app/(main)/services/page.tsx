@@ -176,6 +176,17 @@ export default function ServicesPage() {
               integrations, real-time systems, APIs, and AWS. Browser
               prototypes are rare client work unless you ask for one.
             </p>
+            <p className="text-sm">
+              Want the background first? The{" "}
+              <Link
+                href="/about/"
+                className="font-semibold text-accent underline-offset-2 hover:underline"
+              >
+                About page
+              </Link>{" "}
+              covers my experience, how I build with AI-assisted engineering,
+              and my current ventures.
+            </p>
             <ul className="mt-4 flex flex-wrap gap-2">
               {serviceTechnologies.map((tech) => (
                 <li key={tech}>

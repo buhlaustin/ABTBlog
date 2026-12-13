@@ -6,6 +6,9 @@ description: A decade in K–12 edtech ops and real-time software—founding Cla
 author: Austin Buhl
 tags:
   - intro
+categories:
+  - "Software Engineering"
+  - "EdTech"
 ---
 
 I've spent the better part of a decade inside the mechanics of real-time software and K–12 education technology. Most of that time wasn't spent in an ivory tower looking at high-level abstractions—it was spent on the ground level. I've sat on support calls with IT directors at 7:00 AM, listened to virtual teachers navigate mid-lesson software crashes, and watched media streams choke on strict district firewalls and bargain-bin student Chromebooks.

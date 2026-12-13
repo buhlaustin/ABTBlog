@@ -9,6 +9,11 @@ tags:
   - ai
   - engineering
   - workflow
+featured: true
+featuredOrder: 3
+categories:
+  - "AI & Agentic Engineering"
+  - "Software Engineering"
 ---
 
 From November 9 through December 8, 2026, Cursor recorded about 2.364 billion tokens on my work. Over those 30 days that's about 78.8 million tokens a day. In the same stretch I personally wrote zero lines of code.

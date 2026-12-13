@@ -8,6 +8,9 @@ tags:
   - engineering
   - devops
   - prototyping
+categories:
+  - "AI & Agentic Engineering"
+  - "Software Engineering"
 ---
 
 Speed is the whole point of leaning on agents and autocomplete for a first cut. You can have a playable thing in a day. The part that still bites people is the gap between "runs on my laptop" and "someone else can open a link without you screen-sharing."

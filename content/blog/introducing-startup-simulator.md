@@ -8,6 +8,9 @@ tags:
   - games
   - javascript
   - simulation
+categories:
+  - "Games & Simulations"
+  - "Entrepreneurship"
 ---
 
 I just pushed a new browser game to the site: [Startup Simulator](/work/startup-sim/).

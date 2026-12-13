@@ -9,6 +9,11 @@ tags:
   - ai
   - engineering
   - security
+featured: true
+featuredOrder: 4
+categories:
+  - "AI & Agentic Engineering"
+  - "Software Engineering"
 ---
 
 In 2026, while I was running Salestrics, Cursor wiped out the secrets stored in AWS Secrets Manager. Salestrics production stopped working, because the app depended on those secrets.

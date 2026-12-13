@@ -71,30 +71,11 @@ export const profile = {
   } as const,
   /** About page header — longer than homepage hero. */
   about: {
-    tagline: "Software engineer & founder · Knoxville, TN",
-    headline:
-      "Co-Founder & CEO of ClassQuip and founder of Novux Games.",
-    intro:
-      "For nearly a decade, I've engineered real-time software inside the brutal constraints of K–12 edtech—solving 7 AM IT escalations, frozen mid-lesson tabs, and stream failures on district firewalls. That ground-level work shaped how I build:",
-    pillars: [
-      {
-        label: "ClassQuip",
-        body: "Custom classroom engine built from scratch using low-latency WebRTC on AWS, streamlined educator workflows, and full interoperability (LTI 1.3, OneRoster).",
-      },
-      {
-        label: "Consulting",
-        body: "Integration sprints, audits, and retainers for edtech teams.",
-        href: "/services/",
-      },
-      {
-        label: "Novux Games",
-        body: `${novuxFlagship.name} is live in Early Access on Google Play. It is a ${novuxFlagship.pitch} for ${novuxFlagship.platform}.`,
-        externalHref: novuxFlagship.storeUrl,
-      },
-      {
-        label: "Personal Lab",
-        body: "Independent browser experiments and open-source builds like House of Strategy and Startup Simulator—built independently of studio releases.",
-      },
+    tagline: "Knoxville, TN · Remote US",
+    headline: "Software Engineer, Founder & Independent AI Researcher",
+    intro: [
+      "I'm a software engineer and founder in Knoxville, Tennessee. I spent more than seven years in K–12 edtech at Stride/K12, in support and operations roles: 7 AM IT escalations, frozen mid-lesson tabs, streams that fail behind district firewalls. Then I started building software. That ground-level view still shapes how I work.",
+      "Today my work runs on four tracks. ClassQuip, my primary commercial venture, is a live virtual classroom for K–12 districts. Novux Games is my commercial game studio. Roast-Driven Development is my independent research on how AI agents can challenge each other's work. And my personal lab is where the browser games, simulations, and open-source experiments live. I build with AI agents throughout, and I decide what ships.",
     ],
   } as const,
 } as const;
@@ -109,7 +90,8 @@ export const quickFacts: QuickFact[] = [
   { label: "Born", value: "June 5, 1998" },
   {
     label: "Focus",
-    value: "Edtech integrations, web, Android (Studio/SDK), real-time",
+    value:
+      "AI-assisted engineering, agent orchestration, edtech integrations, web, Android, real-time",
   },
   {
     label: "Consulting",

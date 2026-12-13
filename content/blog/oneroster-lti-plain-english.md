@@ -9,6 +9,10 @@ tags:
   - lti
   - oneroster
   - integrations
+categories:
+  - "EdTech"
+  - "Software Engineering"
+relatedCaseStudy: classquip
 ---
 
 If you’ve skimmed the LTI 1.3 and OneRoster specs, you know the vocabulary: platforms, tools, deployments, NRPS, AGS, OAuth2, JWT claims, `sourcedId`, `role` vocabularies. What the specs don’t hand you is district reality—partial roster feeds, teachers who roster late, students who exist in the LMS but not in the SIS export you got at 2 a.m., and launch URLs copied from last semester’s course shell.

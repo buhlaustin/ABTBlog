@@ -13,6 +13,9 @@ playable:
   title: American Pong
   entry: /play/american-pong/index.html
   workHref: /work/american-pong/
+categories:
+  - "Games & Simulations"
+  - "Personal"
 ---
 
 Before [House of Strategy](/work/hos/), before [Startup Simulator](/work/startup-sim/), before any of the browser labs on this site, I shipped one small thing I still point to when people ask where the game dev itch started.

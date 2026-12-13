@@ -12,6 +12,8 @@ playable:
   title: Circuit Lap
   entry: /play/circuit-lap/index.html
   workHref: /work/circuit-lap/
+categories:
+  - "Games & Simulations"
 ---
 
 I shipped my first game where the whole loop is 3D: [Circuit Lap](/work/circuit-lap/).

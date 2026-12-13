@@ -9,6 +9,9 @@ tags:
   - games
   - dynasty
   - android
+categories:
+  - "Games & Simulations"
+  - "Entrepreneurship"
 ---
 
 Over the past few weeks, I’ve spent more focused time building games than in my previous year of casual dabbling. Paper designs, broken prototypes, discarding ideas that only worked in my head—the usual cycle. It finally pushed me to stop treating “studio” as a someday concept and put a real name on the work.

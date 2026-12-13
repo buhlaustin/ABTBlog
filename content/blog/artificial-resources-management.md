@@ -9,6 +9,11 @@ tags:
   - ai
   - agents
   - management
+featured: true
+featuredOrder: 2
+categories:
+  - "AI & Agentic Engineering"
+  - "Research & Methodology"
 ---
 
 Every company I've ever worked with has an HR function, even the tiny ones where it's just a founder and a shared folder. It exists because people show up, get access to things, make decisions, and eventually leave, and somebody has to keep track of all of it.

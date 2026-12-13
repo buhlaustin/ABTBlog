@@ -8,6 +8,9 @@ tags:
   - ai
   - engineering
   - workflow
+categories:
+  - "AI & Agentic Engineering"
+  - "Entrepreneurship"
 ---
 
 How I use several AI platforms to build software, run businesses, and manage my online presence.

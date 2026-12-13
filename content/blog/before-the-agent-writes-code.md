@@ -8,6 +8,12 @@ tags:
   - ai
   - engineering
   - workflow
+featured: true
+featuredOrder: 5
+categories:
+  - "AI & Agentic Engineering"
+  - "Research & Methodology"
+  - "Software Engineering"
 ---
 
 In [Tuesday's post](/blog/2-36-billion-tokens-zero-lines-of-code/), I wrote about how I direct coding agents and what I look for before I merge their work. The most useful thing I can put in a brief is often the last thing I expect to do. I write down what I'll try when the pull request comes back.

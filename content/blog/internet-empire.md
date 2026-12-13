@@ -11,6 +11,8 @@ playable:
   title: Internet Empire
   entry: /play/internet-empire/index.html
   workHref: /work/internet-empire/
+categories:
+  - "Games & Simulations"
 ---
 
 **Internet Empire** is a browser tycoon that asks one question: can you still matter when the calendar hits **December 2030**?

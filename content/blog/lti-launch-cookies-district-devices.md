@@ -10,6 +10,10 @@ tags:
   - integrations
   - security
   - engineering
+categories:
+  - "EdTech"
+  - "Software Engineering"
+relatedCaseStudy: classquip
 ---
 
 The ticket usually says "the tool won't load." Sometimes it says "it works for me but not for the kids." The vendor tests the launch from a developer's laptop in a Canvas sandbox, it works every time, and the ticket gets closed as "cannot reproduce." Then it comes back from a different school with the same screenshot: a blank iframe, or an error page that says the session is invalid.
