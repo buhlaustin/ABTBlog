@@ -60,11 +60,13 @@ for (const agent of ['rex', 'bob', 'han']) {
 check('rex unfiltered is naturally profane', /naturally profane/.test(rdd.buildRddSystemPrompt('rex', { clean: false })));
 check('rex is evidence-driven', /evidence-driven/.test(rdd.buildRddSystemPrompt('rex')));
 check('bob is not a blind defender', /NOT a blind defender/.test(rdd.buildRddSystemPrompt('bob')));
-check('bob occasionally swears (unfiltered)', /occasionally swear/.test(rdd.buildRddSystemPrompt('bob', { clean: false })));
+// RDD v2: Unfiltered is a real voice for all three ("Unfiltered language. Uncompromised reasoning."); v1 wording lives in rdd-prompts-v1.mjs.
+check('bob unfiltered: battle-hardened engineer who swears naturally', /battle-hardened engineer/.test(rdd.buildRddSystemPrompt('bob', { clean: false })) && /Swear naturally/.test(rdd.buildRddSystemPrompt('bob', { clean: false })));
 const hanP = rdd.buildRddSystemPrompt('han');
 check('han can declare an idea sound', /can declare an idea sound/.test(hanP));
 check('han avoids unnecessary changes', /do NOT recommend unnecessary changes/.test(hanP));
-check('han generally clean even unfiltered', /generally clean/.test(hanP));
+check('han unfiltered: zero patience, swears sparingly and pointedly', /zero patience for intellectual dishonesty/.test(hanP) && /Swear sparingly/.test(hanP));
+check('han clean: no profanity', /No profanity at all/.test(rdd.buildRddSystemPrompt('han', { clean: true })));
 check('han puts both in their place', /putting Rex or Bob in their place/.test(hanP));
 const hanVerdict = rdd.buildRddSystemPrompt('han', { mode: 'debate', sequence: ['rex', 'bob', 'han'] });
 check('han debate verdict line', /\*\*Verdict:\*\* Sound"/.test(hanVerdict) && /may have none/.test(hanVerdict));
@@ -474,7 +476,7 @@ check('viewerIp never reads X-Forwarded-For', !/['"]x-forwarded-for['"]/i.test(r
 const chatSrc = readFileSync(join(root, 'src/components/rdd/rdd-chat.tsx'), 'utf8');
 check('Stop note: remaining turns stop, in-flight reply may still finish', /rdd-stop-note/.test(chatSrc) && /may still finish/.test(chatSrc));
 const deploySh = readFileSync(join(root, 'scripts/deploy-hos-narrative-api.sh'), 'utf8');
-check('deploy zip includes rdd.mjs', /zip -qr "\$ZIP" index\.mjs rdd\.mjs node_modules/.test(deploySh));
+check('deploy zip includes rdd.mjs + the v2 debate core + frozen v1 prompts', /zip -qr "\$ZIP" index\.mjs rdd\.mjs rdd-debate\.mjs rdd-prompts-v1\.mjs node_modules/.test(deploySh));
 const cfn = readFileSync(join(root, 'infra/cloudformation/hos-narrative-api.yaml'), 'utf8');
 check('CFN: on-demand table with TTL', /HosNarrativeRddUsageTable:\s*\n\s*Type: AWS::DynamoDB::Table/.test(cfn) && /PAY_PER_REQUEST/.test(cfn) && /TimeToLiveSpecification/.test(cfn));
 check('CFN: role gets dynamodb:UpdateItem on that table only', /- dynamodb:UpdateItem\s*\n\s*Resource: !GetAtt HosNarrativeRddUsageTable\.Arn/.test(cfn) && (cfn.match(/dynamodb:/g) || []).length === 1);

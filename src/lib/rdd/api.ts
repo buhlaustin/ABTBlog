@@ -1,5 +1,5 @@
 import type { RddAgentId } from "./agents";
-import { RDD_CONTEXT_LIMITS, buildCompactRddContext, type RddTurnContext } from "./context";
+import { RDD_CONTEXT_LIMITS, buildCompactRddContext, type RddDebateFields, type RddTurnContext } from "./context";
 import type { RddMessage } from "./storage";
 
 /** Same-origin CloudFront proxy to the shared narrative Lambda (no API key ever reaches the browser). */
@@ -15,7 +15,8 @@ export const RDD_CLIENT_LIMITS = {
   maxRequestBytes: RDD_CONTEXT_LIMITS.maxRequestBytes,
 } as const;
 
-export type RddTurnRequest = {
+/** debateMode / turnIndex / cycle are the RDD v2 debate fields (see ./context and ./orchestrator). */
+export type RddTurnRequest = RddDebateFields & {
   agent: RddAgentId;
   clean: boolean;
   mode: "single" | "debate";

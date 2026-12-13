@@ -5,7 +5,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { RddAvatar, UserAvatar } from "@/components/rdd/rdd-avatar";
 import { RDD_AGENTS, RDD_AGENT_ORDER, type RddAgentId } from "@/lib/rdd/agents";
-import { RDD_CLIENT_LIMITS, requestRddTurn } from "@/lib/rdd/api";
+import { RDD_CLIENT_LIMITS, requestRddTurn, type RddTurnRequest } from "@/lib/rdd/api";
+import { detectDeliverablePrompt, type RddDebateMode } from "@/lib/rdd/debate";
+import { initialDebatePlan, runRddDebate, type RddDebatePlan } from "@/lib/rdd/orchestrator";
 import { describeRddFailure, resumeLabel, runRddRound } from "@/lib/rdd/round";
 import { routeMessage, type RddRecipient } from "@/lib/rdd/routing";
 import {
@@ -25,6 +27,7 @@ import {
   type RddConversation,
   type RddMessage,
   type RddResume,
+  type RddStopInfo,
 } from "@/lib/rdd/storage";
 
 const STARTERS = [
@@ -42,7 +45,43 @@ const RECIPIENTS: { id: RddRecipient; label: string }[] = [
   { id: "han", label: "@Han" },
 ];
 
+const DEBATE_MODES: { id: RddDebateMode; label: string; flow: string; about: string }[] = [
+  { id: "roast", label: "Roast", flow: "Rex → Bob → Han", about: "Rex roasts what you already have, Bob responds, Han rules." },
+  { id: "build", label: "Build", flow: "Bob → Rex → Bob → Han", about: "Bob builds it, Rex roasts the real thing, Bob fixes it, Han rules." },
+  { id: "iterative", label: "Iterative", flow: "Build + up to 2 fix rounds", about: "Like Build, plus up to 2 more fix rounds while big issues remain (10 turns max)." },
+];
+
+const DEBATE_BUTTON: Record<RddDebateMode, string> = {
+  roast: "Full Debate (Rex → Bob → Han)",
+  build: "Build (Bob → Rex → Bob → Han)",
+  iterative: "Iterate (up to 10 turns)",
+};
+
 const REQUEST_TIMEOUT_MS = 40_000;
+
+function StopBanner({ stop }: { stop: RddStopInfo }) {
+  const good = stop.reason === "COMPLETE";
+  return (
+    <div
+      data-testid="rdd-stop-reason"
+      role="status"
+      className={
+        "mt-4 rounded-xl border px-3 py-2 text-sm " +
+        (good ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900")
+      }
+    >
+      <p className="font-semibold">{stop.title}</p>
+      <p className="mt-0.5 text-xs">{stop.detail}</p>
+      {stop.warnings.length ? (
+        <ul className="mt-1 list-disc pl-4 text-xs">
+          {stop.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function AgentMarkdown({ content }: { content: string }) {
   return (
@@ -100,6 +139,7 @@ export function RddChat() {
   const [input, setInput] = useState("");
   const [recipient, setRecipient] = useState<RddRecipient>("auto");
   const [clean, setClean] = useState(false);
+  const [debateMode, setDebateMode] = useState<RddDebateMode>("roast");
   const [pending, setPending] = useState<RddAgentId | null>(null);
   const [queue, setQueue] = useState<RddAgentId[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +160,9 @@ export function RddChat() {
     const id = window.setTimeout(() => {
       setConversations(active ? list : [newConversation()]);
       setActiveId(active ? active.id : null);
-      setClean(loadPrefs().clean);
+      const prefs = loadPrefs();
+      setClean(prefs.clean);
+      setDebateMode(prefs.debateMode);
       setOwnerKey(loadOwnerKey());
       setHydrated(true);
     }, 0);
@@ -137,8 +179,8 @@ export function RddChat() {
   }, [activeId, hydrated]);
 
   useEffect(() => {
-    if (hydrated) savePrefs({ clean });
-  }, [clean, hydrated]);
+    if (hydrated) savePrefs({ clean, debateMode });
+  }, [clean, debateMode, hydrated]);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0] ?? null;
   const messages = active?.messages ?? [];
@@ -154,6 +196,82 @@ export function RddChat() {
     setConversations((list) => list.map((c) => (c.id === id ? fn(c) : c)));
   }, []);
 
+  /** One agent request with the per-turn timeout. timedOut is reported back so the banner can say why. */
+  const callTurn = useCallback(
+    async (req: RddTurnRequest, flags: { timedOut: boolean }) => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      flags.timedOut = false;
+      const timer = window.setTimeout(() => {
+        flags.timedOut = true;
+        controller.abort();
+      }, REQUEST_TIMEOUT_MS);
+      try {
+        const reply = await requestRddTurn(req, controller.signal, { ownerKey });
+        if (ownerKey) setOwnerStatus(reply.owner ? "accepted" : "rejected");
+        return reply.text;
+      } finally {
+        window.clearTimeout(timer);
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [ownerKey],
+  );
+
+  /** Full-panel debate (Roast / Build / Iterative). Replies are saved as they arrive; Stop or an error leaves a resume point. */
+  const runDebate = useCallback(
+    async (convoId: string, startThread: RddMessage[], plan: RddDebatePlan) => {
+      stoppedRef.current = false;
+      const completed: RddAgentId[] = [];
+      const flags = { timedOut: false };
+      const result = await runRddDebate({
+        thread: startThread,
+        plan,
+        clean,
+        isStopped: () => stoppedRef.current,
+        makeMessage: (agent, content) => ({ id: newId(), role: agent, content, ts: Date.now() }),
+        onPending: (agent, rest) => {
+          setPending(agent);
+          setQueue(rest);
+        },
+        onReply: (thread) => {
+          const last = thread[thread.length - 1];
+          if (last && last.role !== "user") completed.push(last.role);
+          updateConversation(convoId, (c) => ({ ...c, updatedAt: Date.now(), messages: thread, resume: undefined, stop: undefined }));
+        },
+        requestTurn: (agent, thread, meta) =>
+          callTurn(
+            { agent, clean, mode: "debate", sequence: meta.sequence, debateMode: meta.debateMode, turnIndex: meta.index, cycle: meta.cycle, messages: thread },
+            flags,
+          ),
+      });
+      if (result.failure) {
+        const f = result.failure;
+        const message = describeRddFailure(f, { completed, timedOut: flags.timedOut && !f.stopped });
+        const resume: RddResume = {
+          agents: f.remaining,
+          mode: "debate",
+          sequence: f.plan.sequence,
+          stopped: f.stopped,
+          message,
+          debateMode: f.plan.debateMode,
+          startIndex: f.plan.startIndex,
+          cycle: f.plan.cycle,
+          tokensUsed: f.plan.tokensUsed,
+        };
+        updateConversation(convoId, (c) => ({ ...c, messages: result.thread, resume }));
+        if (!f.stopped) setError(null);
+      } else if (result.stop) {
+        const stopInfo = result.stop;
+        updateConversation(convoId, (c) => ({ ...c, stop: stopInfo }));
+      }
+      setPending(null);
+      setQueue([]);
+      inputRef.current?.focus();
+    },
+    [callTurn, clean, updateConversation],
+  );
+
   /** Run agents in order; completed replies are saved as they arrive. A failure records what's left to resume. */
   const runAgents = useCallback(
     async (convoId: string, startThread: RddMessage[], agents: RddAgentId[], mode: "single" | "debate", sequence: RddAgentId[]) => {
@@ -161,7 +279,7 @@ export function RddChat() {
       const completed: RddAgentId[] = startThread.length
         ? sequence.filter((a) => !agents.includes(a) && sequence.indexOf(a) < sequence.indexOf(agents[0]))
         : [];
-      let timedOut = false;
+      const flags = { timedOut: false };
       const result = await runRddRound({
         thread: startThread,
         agents,
@@ -176,27 +294,11 @@ export function RddChat() {
           if (last && last.role !== "user") completed.push(last.role);
           updateConversation(convoId, (c) => ({ ...c, updatedAt: Date.now(), messages: thread, resume: undefined }));
         },
-        requestTurn: async (agent, thread) => {
-          const controller = new AbortController();
-          abortRef.current = controller;
-          timedOut = false;
-          const timer = window.setTimeout(() => {
-            timedOut = true;
-            controller.abort();
-          }, REQUEST_TIMEOUT_MS);
-          try {
-            const reply = await requestRddTurn({ agent, clean, mode, sequence, messages: thread }, controller.signal, { ownerKey });
-            if (ownerKey) setOwnerStatus(reply.owner ? "accepted" : "rejected");
-            return reply.text;
-          } finally {
-            window.clearTimeout(timer);
-            if (abortRef.current === controller) abortRef.current = null;
-          }
-        },
+        requestTurn: (agent, thread) => callTurn({ agent, clean, mode, sequence, messages: thread }, flags),
       });
       if (result.failure) {
         const f = result.failure;
-        const message = describeRddFailure(f, { completed, timedOut: timedOut && !f.stopped });
+        const message = describeRddFailure(f, { completed, timedOut: flags.timedOut && !f.stopped });
         const resume: RddResume = { agents: f.remaining, mode, sequence, stopped: f.stopped, message };
         updateConversation(convoId, (c) => ({ ...c, messages: result.thread, resume }));
         if (!f.stopped) setError(null);
@@ -205,7 +307,7 @@ export function RddChat() {
       setQueue([]);
       inputRef.current?.focus();
     },
-    [clean, ownerKey, updateConversation],
+    [callTurn, clean, updateConversation],
   );
 
   const send = useCallback(
@@ -214,7 +316,12 @@ export function RddChat() {
       if (!text || busy || !active) return;
       setError(null);
       const convoId = active.id;
-      const route = routeMessage(text, forced ?? recipient, active.messages);
+      let route = routeMessage(text, forced ?? recipient, active.messages);
+      // Build/Iterative are an explicit opt-in: in Auto, a deliverable prompt that would otherwise go to one
+      // conversational agent runs the full panel in the chosen mode. Selector picks and @mentions are untouched.
+      if (route.reason === "conversational" && debateMode !== "roast" && detectDeliverablePrompt(text)) {
+        route = { agents: ["rex", "bob", "han"], mode: "debate", reason: "debate-request" };
+      }
       const userMsg: RddMessage = { id: newId(), role: "user", content: text, ts: Date.now() };
       const thread: RddMessage[] = [...active.messages, userMsg];
       updateConversation(convoId, (c) => ({
@@ -223,12 +330,15 @@ export function RddChat() {
         updatedAt: Date.now(),
         messages: thread,
         resume: undefined,
+        stop: undefined,
       }));
       setActiveId(convoId);
       setInput("");
-      await runAgents(convoId, thread, route.agents, route.mode, route.agents);
+      // The full panel follows the selected debate mode; one agent (or two @mentions) keeps the simple path.
+      if (route.mode === "debate" && route.agents.length === 3) await runDebate(convoId, thread, initialDebatePlan(debateMode));
+      else await runAgents(convoId, thread, route.agents, route.mode, route.agents);
     },
-    [active, busy, recipient, runAgents, updateConversation],
+    [active, busy, debateMode, recipient, runAgents, runDebate, updateConversation],
   );
 
   /** Resume a partial round: only the agents still owed run (Rex is never re-run or re-billed). */
@@ -237,8 +347,18 @@ export function RddChat() {
     const r = active.resume;
     setError(null);
     updateConversation(active.id, (c) => ({ ...c, resume: undefined }));
-    await runAgents(active.id, active.messages, r.agents, r.mode, r.sequence);
-  }, [active, busy, runAgents, updateConversation]);
+    if (r.debateMode && typeof r.startIndex === "number") {
+      await runDebate(active.id, active.messages, {
+        debateMode: r.debateMode,
+        sequence: r.sequence,
+        startIndex: r.startIndex,
+        cycle: r.cycle ?? 0,
+        tokensUsed: r.tokensUsed ?? 0,
+      });
+    } else {
+      await runAgents(active.id, active.messages, r.agents, r.mode, r.sequence);
+    }
+  }, [active, busy, runAgents, runDebate, updateConversation]);
 
   const saveOwner = () => {
     const key = ownerDraft.trim();
@@ -285,6 +405,10 @@ export function RddChat() {
     const text = input.trim() || (messages.length ? "Another round: full debate on everything above." : "");
     if (text) void send(text, "debate");
   };
+
+  const modeInfo = DEBATE_MODES.find((m) => m.id === debateMode) ?? DEBATE_MODES[0];
+  const showBuildHint =
+    debateMode === "roast" && (recipient === "auto" || recipient === "debate") && input.trim().length > 0 && detectDeliverablePrompt(input);
 
   const saved = conversations.filter((c) => c.messages.length > 0).sort((a, b) => b.updatedAt - a.updatedAt);
 
@@ -499,6 +623,7 @@ export function RddChat() {
               </button>
             </div>
           ) : null}
+          {active?.stop && !active.resume && !busy ? <StopBanner stop={active.stop} /> : null}
         </div>
 
         <form
@@ -525,6 +650,41 @@ export function RddChat() {
               </button>
             ))}
           </div>
+          <div className="mb-2 flex flex-wrap items-center gap-1.5" data-testid="rdd-debate-mode">
+            <span id="rdd-debate-mode-label" className="mr-1 font-mono text-xs text-muted">
+              Panel mode
+            </span>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="rdd-debate-mode-label">
+              {DEBATE_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={debateMode === m.id}
+                  title={m.flow + ": " + m.about}
+                  disabled={busy}
+                  onClick={() => setDebateMode(m.id)}
+                  className={
+                    "rounded-full px-3 py-1 text-xs font-semibold transition disabled:opacity-60 " +
+                    (debateMode === m.id ? "bg-zinc-900 text-white" : "border border-border text-muted hover:text-foreground")
+                  }
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-xs text-muted">{modeInfo.about}</span>
+          </div>
+          {showBuildHint ? (
+            <button
+              type="button"
+              data-testid="rdd-build-hint"
+              onClick={() => setDebateMode("build")}
+              className="mb-2 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+            >
+              Deliverable prompt detected — try Build mode?
+            </button>
+          ) : null}
           <label htmlFor="rdd-input" className="sr-only">
             Message
           </label>
@@ -566,7 +726,7 @@ export function RddChat() {
                     disabled={!hydrated || (!input.trim() && messages.length === 0)}
                     className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-surface-raised disabled:opacity-50"
                   >
-                    {input.trim() || messages.length === 0 ? "Full Debate (Rex → Bob → Han)" : "Another round"}
+                    {input.trim() || messages.length === 0 ? DEBATE_BUTTON[debateMode] : "Another round"}
                   </button>
                   <button
                     type="submit"

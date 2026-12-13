@@ -1,4 +1,5 @@
 import type { RddAgentId, RddRole } from "./agents";
+import type { RddDebateMode, RddStopReason } from "./debate";
 
 export type RddMessage = {
   id: string;
@@ -16,6 +17,22 @@ export type RddResume = {
   sequence: RddAgentId[];
   stopped: boolean;
   message: string;
+  /** RDD v2: where in the debate plan to resume (full sequence above, index of the first agent still owed). */
+  debateMode?: RddDebateMode;
+  startIndex?: number;
+  cycle?: number;
+  tokensUsed?: number;
+};
+
+/** RDD v2: why the last debate ended (shown under the transcript). */
+export type RddStopInfo = {
+  reason: RddStopReason | "ROUND_COMPLETE";
+  title: string;
+  detail: string;
+  warnings: string[];
+  debateMode: RddDebateMode;
+  turns: number;
+  cycles: number;
 };
 
 export type RddConversation = {
@@ -25,6 +42,7 @@ export type RddConversation = {
   updatedAt: number;
   messages: RddMessage[];
   resume?: RddResume;
+  stop?: RddStopInfo;
 };
 
 const CONVERSATIONS_KEY = "rdd:v1:conversations";
@@ -37,7 +55,9 @@ export const OWNER_KEY_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 export const MAX_CONVERSATIONS = 30;
 export const MAX_MESSAGES_PER_CONVERSATION = 200;
 
-export type RddPrefs = { clean: boolean };
+export type RddPrefs = { clean: boolean; debateMode: RddDebateMode };
+
+const DEBATE_MODES: RddDebateMode[] = ["roast", "build", "iterative"];
 
 export function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -98,9 +118,9 @@ export function saveActiveId(id: string | null): void {
 }
 
 export function loadPrefs(): RddPrefs {
-  if (typeof window === "undefined") return { clean: false };
+  if (typeof window === "undefined") return { clean: false, debateMode: "roast" };
   const p = safeParse<Partial<RddPrefs>>(window.localStorage.getItem(PREFS_KEY), {});
-  return { clean: p.clean === true };
+  return { clean: p.clean === true, debateMode: DEBATE_MODES.includes(p.debateMode as RddDebateMode) ? (p.debateMode as RddDebateMode) : "roast" };
 }
 
 export function savePrefs(prefs: RddPrefs): void {

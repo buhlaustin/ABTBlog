@@ -1,0 +1,425 @@
+/**
+ * RDD v2 debate core: debate modes, requirement extraction, debate state, Han ruling parsing,
+ * and convergence / stopping rules. Pure, deterministic, dependency-free ESM shared by:
+ *  - the Lambda (infra/lambda/hos-narrative/rdd.mjs) to build each agent's prompt, and
+ *  - the browser (src/lib/rdd/debate.ts re-exports it) to orchestrate turns and explain stops.
+ * No Date, no randomness, no I/O. Never logs anything.
+ */
+
+export const RDD_DEBATE_MODES = ['roast', 'build', 'iterative'];
+
+/** Initial agent sequence per mode. Roast keeps the v1 order (Benchmark 001 baseline structure). */
+export const RDD_MODE_SEQUENCES = Object.freeze({
+  roast: Object.freeze(['rex', 'bob', 'han']),
+  build: Object.freeze(['bob', 'rex', 'bob', 'han']),
+  iterative: Object.freeze(['bob', 'rex', 'bob', 'han'])
+});
+
+/** One follow-up cycle in Iterative mode: Rex re-audits the latest version, Bob revises, Han rules. */
+export const RDD_FOLLOW_UP_CYCLE = Object.freeze(['rex', 'bob', 'han']);
+
+/**
+ * Hard caps for Iterative mode (per user message). 4 + 2 x 3 = 10 agent turns at most.
+ * maxEstimatedTokens is the browser-side cost safeguard (input + output, ~4 chars/token):
+ * a new cycle only starts if its projected cost still fits. The server's atomic per-IP and
+ * daily ceilings stay the real cost bound; nothing here relaxes them.
+ */
+export const RDD_ITERATIVE_LIMITS = Object.freeze({
+  maxExtraCycles: 2,
+  maxTurns: 10,
+  maxEstimatedTokens: 90000
+});
+
+/** Longest sequence the server accepts (Iterative mode's hard maximum). */
+export const RDD_MAX_SEQUENCE = 10;
+
+export const RDD_STOP_REASONS = ['COMPLETE', 'UNSALVAGEABLE', 'NEEDS_EXTERNAL_EVIDENCE', 'DIMINISHING_RETURNS', 'BUDGET_EXHAUSTED'];
+/** Han may also ask for another cycle (honored only in Iterative mode, and only when justified). */
+export const RDD_HAN_STOP_VALUES = ['COMPLETE', 'UNSALVAGEABLE', 'NEEDS_EXTERNAL_EVIDENCE', 'DIMINISHING_RETURNS', 'CONTINUE'];
+
+export const RDD_VERDICTS = ["Don't build it", 'Needs work', 'Sound with fixes', 'Sound'];
+
+export function normalizeDebateMode(mode) {
+  const m = String(mode || '').toLowerCase();
+  return RDD_DEBATE_MODES.includes(m) ? m : 'roast';
+}
+
+export function debateSequence(mode) {
+  return [...RDD_MODE_SEQUENCES[normalizeDebateMode(mode)]];
+}
+
+export function verdictRank(verdict) {
+  if (!verdict) return -1;
+  const v = String(verdict).toLowerCase().replace(/[’']/g, "'");
+  if (v.startsWith('sound with')) return 2;
+  if (v.startsWith('sound')) return 3;
+  if (v.startsWith('needs')) return 1;
+  if (v.startsWith("don't") || v.startsWith('dont') || v.startsWith('do not')) return 0;
+  return -1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Requirement extraction                                              */
+/* ------------------------------------------------------------------ */
+
+const CALC_RE = /\b(calculat\w*|comput\w*|weighted|work out the|tally|sum up|average|median|percentages?|ratio|margins?|roi|npv|irr|payback|break[- ]?even|unit economics|cac|ltv|arpu|cost per|per[- ]unit cost|expected value|how much (will|would|does)|how many)\b/i;
+const VERIFY_RE = /\b(independently|verify|double[- ]check|validate|sanity[- ]check|fact[- ]check|confirm (the|that|whether)|check (the|whether|that|my|our) (math|numbers|calculation|arithmetic|totals?|weights?))\b/i;
+const RUBRIC_RE = /\b(rubrics?|thresholds?|cut-?offs?|pass\/fail|pass-fail|acceptance criteria|success criteria|scoring (scheme|criteria|model|system)|grading scale|go\/no-go)\b/i;
+const DELIV_VERB_RE = /\b(write|draft|design|build|create|produce|define|specify|propose|give me|give us|provide|list|outline|develop|draw up|lay out|deliver|spell out|map out|sketch|plan out|set|establish|recommend a|pick|choose)\b/i;
+const DELIV_NOUN_RE = /\b(protocols?|spec(ification)?s?|rubrics?|plan|framework|thresholds?|procedures?|tests?|experiments?|schema|definitions?|checklists?|templates?|roadmap|budget|pricing|tiers?|migration|runbook|steps|criteria|policy|proposal|algorithm|formula|code|script|api|questions|survey|timeline|milestones?|metrics?|kpis?|sample size|parameters|weights|scores?|table|matrix|model|letter|email|post|article|essay|summary|report|memo|deck|copy|description)\b/i;
+const CONSTRAINT_RE = /\b(must not|must|mustn't|should not|shouldn't|do not|don't|never|always|at least|at most|no more than|no less than|within \d|under \$?\d|over \$?\d|without|required|requirements?|maximum|minimum|exactly|zero[- ]downtime|deadline|budget of|cap(ped)? at|limit(ed)? to)\b/i;
+const IMPERATIVE_START_RE = /^(please\s+)?(calculate|compute|write|draft|design|build|create|produce|define|specify|propose|give|provide|list|outline|develop|verify|validate|check|confirm|audit|explain|show|estimate|compare|rank|score|weigh|identify|tell|include|use|keep|make|set|establish|recommend|pick|choose|answer|evaluate|assess|review|roast|critique|challenge)\b/i;
+const CTA_ONLY_RE = /^(please\s+)?(roast|critique|debate|review|challenge|thoughts|tear (it|this) apart|poke holes( in it)?|go|discuss|weigh in)\b[\s\w,]{0,24}[.!?]?$/i;
+
+const KIND_PRIORITY = { calculation: 0, verification: 1, rubric: 2, deliverable: 3, constraint: 4, question: 5 };
+
+function clipText(text, max) {
+  const s = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
+}
+
+function segments(text) {
+  const out = [];
+  const lines = String(text || '').replace(/\r/g, '').split(/\n+/);
+  for (const line of lines) {
+    const l = line.replace(/^\s*([-*•]|\d{1,2}[.)])\s+/, '').trim();
+    if (!l) continue;
+    for (const part of l.split(/(?<=[.!?;])\s+(?=[A-Z0-9"'(])/)) {
+      const p = part.trim();
+      if (p.length >= 6) out.push(p);
+    }
+  }
+  return out;
+}
+
+function classify(seg) {
+  if (CTA_ONLY_RE.test(seg)) return null;
+  const directive = IMPERATIVE_START_RE.test(seg) || /\b(i need|we need|i want|we want|need you to|you must|you should|make sure|be sure to|required to|has to|have to)\b/i.test(seg) || /\?$/.test(seg);
+  if (CALC_RE.test(seg) && (directive || /\b(weighted|calculate|compute)\b/i.test(seg))) return 'calculation';
+  if (VERIFY_RE.test(seg)) return 'verification';
+  if (RUBRIC_RE.test(seg) && (directive || DELIV_VERB_RE.test(seg))) return 'rubric';
+  if (DELIV_VERB_RE.test(seg) && DELIV_NOUN_RE.test(seg) && directive) return 'deliverable';
+  if (CONSTRAINT_RE.test(seg) && (directive || /\b(must|never|always|required|at most|at least|no more than|zero[- ]downtime|deadline|budget of)\b/i.test(seg))) return 'constraint';
+  if (/\?$/.test(seg) && seg.length >= 12) return 'question';
+  return null;
+}
+
+/**
+ * Deterministic extraction of explicit, material requirements from a user message.
+ * Returns [{ id: 'Q1', kind, text, numeric }] in message order, at most max items (the most
+ * material kinds win when there are more). Never throws; empty input gives [].
+ */
+export function extractRequirements(text, { max = 8 } = {}) {
+  const seen = new Set();
+  const found = [];
+  segments(text).forEach((seg, pos) => {
+    const kind = classify(seg);
+    if (!kind) return;
+    const key = seg.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (seen.has(key)) return;
+    seen.add(key);
+    found.push({ kind, text: clipText(seg, 180), pos });
+  });
+  const kept = [...found].sort((a, b) => KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind] || a.pos - b.pos).slice(0, max);
+  return kept
+    .sort((a, b) => a.pos - b.pos)
+    .map((r, i) => ({ id: 'Q' + (i + 1), kind: r.kind, text: r.text, numeric: r.kind === 'calculation' || r.kind === 'verification' }));
+}
+
+/** True when the message asks for something to be produced or calculated (Build mode fits better than Roast). */
+export function detectDeliverablePrompt(text) {
+  return extractRequirements(text).some((r) => r.kind === 'deliverable' || r.kind === 'calculation' || r.kind === 'rubric');
+}
+
+/* ------------------------------------------------------------------ */
+/* Deferred-work ("consultant speak") detector                         */
+/* ------------------------------------------------------------------ */
+
+const DEFERRED_RE = /\b((we|you|i|the team|someone|they) (should|could|would|will|need to|needs to|must|might want to) (define|establish|develop|create|design|specify|determine|set|build|draft|write|come up with|work out|figure out|run|conduct|decide)|(need|needs|necessary|important|recommend|suggest|propose) (to )?(defining|establishing|developing|creating|designing|specifying|determining|setting|drafting) |(define|establish|develop|create|specify|determine|set) (a |the |clear |concrete |appropriate |explicit )?(rubric|thresholds?|criteria|parameters|metrics|protocol|framework|baseline|weights)s? (later|first|next|before|upfront|going forward)|further (work|research|analysis|study) (is|will be) (needed|required)|in a (future|follow-up|later) (round|iteration|phase|session)|let'?s (schedule|set up|reconvene|revisit)|tbd|to be determined|to be defined)\b/gi;
+
+/**
+ * Phrases where a reply promises or recommends work instead of doing it. Returns the matched
+ * phrases (deduplicated, at most 5). A match is a flag for Rex/Han to check, not a verdict:
+ * an "Open recommendations" section may legitimately contain some.
+ */
+export function detectDeferredWork(text) {
+  const s = String(text || '');
+  const out = [];
+  for (const m of s.matchAll(DEFERRED_RE)) {
+    const p = m[0].trim().toLowerCase();
+    if (!out.includes(p)) out.push(p);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+/** True when a reply contains concrete content: several numbers, a numbered/bulleted spec with numbers, or a formula. */
+export function hasConcreteContent(text) {
+  const s = String(text || '');
+  const numbers = (s.match(/\d+(\.\d+)?/g) || []).length;
+  const listItems = (s.match(/^\s*([-*]|\d{1,2}[.)])\s+\S/gm) || []).length;
+  const formula = /[=×*÷+−]\s*\d/.test(s);
+  return numbers >= 4 || (listItems >= 3 && numbers >= 1) || formula;
+}
+
+/* ------------------------------------------------------------------ */
+/* Profanity calibration (used by tests / live eval, never to filter) */
+/* ------------------------------------------------------------------ */
+
+const PROFANITY_RE = /\b(fuck\w*|shit\w*|bullshit|clusterfuck|goddamn\w*|damn\w*|ass(hole)?|half-assed|crap\w*|hell)\b/gi;
+
+/** Counts profanity and flags "forced" usage (quota-style repetition or a curse density above ~1 per 12 words). */
+export function profanityProfile(text) {
+  const s = String(text || '');
+  const words = (s.match(/\b[\w'’-]+\b/g) || []).length || 1;
+  const hits = (s.match(PROFANITY_RE) || []).map((w) => w.toLowerCase());
+  const sentences = s.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const stacked = sentences.some((x) => (x.match(PROFANITY_RE) || []).length >= 3);
+  const density = hits.length / words;
+  return { count: hits.length, words, density, stacked, forced: stacked || density > 1 / 12, natural: hits.length > 0 && !stacked && density <= 1 / 12 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Objection ledger + Han ruling parsing                               */
+/* ------------------------------------------------------------------ */
+
+const OBJ_NEW_RE = /\[(FATAL|MATERIAL|MINOR|REGRESSION)\s+(O\d{1,2})\]\**\s*[:\-—–]?\s*([^\n]*)/gi;
+const OBJ_REX_STATUS_RE = /\[(RESOLVED|STILL OPEN|WITHDRAWN)\s+(O\d{1,2})\]/gi;
+const OBJ_BOB_RE = /\b(O\d{1,2})\b\**\s*(?:→|->|—|–|:|-)\s*\**\s*(FIXED|DISPUTED|ACCEPTED|DEFERRED|CONCEDED|BLOCKED)\b/gi;
+const CONCESSION_RE = /\*\*Concession:\*\*|\bI concede the (whole|entire|core) (idea|concept|proposal|approach)\b/i;
+
+export function parseHanRuling(text) {
+  const s = String(text || '');
+  const vm = s.match(/\*\*Verdict:\*\*\s*\**\s*(Sound with fixes|Sound|Needs work|Don['’]t build it)/i);
+  const verdict = vm ? RDD_VERDICTS.find((v) => verdictRank(v) === verdictRank(vm[1])) || null : null;
+  const checklist = [];
+  for (const m of s.matchAll(/\b(Q\d{1,2})\b[^\n]{0,200}?\b(Satisfied|Partial|Missing)\b/gi)) {
+    if (!checklist.some((c) => c.id === m[1].toUpperCase())) {
+      checklist.push({ id: m[1].toUpperCase(), status: m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase() });
+    }
+  }
+  let openObjections = null;
+  const om = s.match(/\*\*Open objections:\*\*\s*([^\n]*)/i);
+  if (om) openObjections = [...om[1].matchAll(/\bO\d{1,2}\b/gi)].map((x) => x[0].toUpperCase());
+  const sm = s.match(/\*\*Stop:\*\*[\s\x60*]*([A-Za-z_ ]{4,40})/);
+  let stop = null;
+  if (sm) {
+    const v = sm[1].trim().toUpperCase().replace(/\s+/g, '_');
+    stop = RDD_HAN_STOP_VALUES.find((x) => v.startsWith(x)) || null;
+  }
+  const change = s.match(/\b(Downgraded|Upgraded) from\b/i);
+  return { verdict, rank: verdictRank(verdict), checklist, openObjections, stop, verdictChange: change ? change[1].toLowerCase() : null };
+}
+
+/** Seed lines for the digest: "O3 [MATERIAL] open: text". */
+export function formatObjectionSeed(o) {
+  return o.id + ' [' + o.severity + '] ' + o.status + ': ' + clipText(o.text, 160);
+}
+
+export function parseObjectionSeed(line) {
+  const m = String(line || '').match(/^(O\d{1,2}) \[(FATAL|MATERIAL|MINOR)\] (open|claimed_fixed|disputed|resolved|withdrawn|blocked): ?(.*)$/);
+  return m ? { id: m[1], severity: m[2], status: m[3], text: m[4], regression: false, round: 'earlier round' } : null;
+}
+
+function nextIdFrom(objections) {
+  const max = objections.reduce((n, o) => Math.max(n, Number(o.id.slice(1)) || 0), 0);
+  return 'O' + (max + 1);
+}
+
+const MATERIAL = new Set(['FATAL', 'MATERIAL']);
+const UNRESOLVED = new Set(['open', 'claimed_fixed', 'disputed', 'blocked']);
+
+export function openMaterialObjections(state) {
+  return state.objections.filter((o) => MATERIAL.has(o.severity) && UNRESOLVED.has(o.status));
+}
+
+/**
+ * Debate state derived from the transcript (oldest first). Only the user's latest message and the
+ * replies after it form the current round; earlier verbatim messages still feed the objection ledger
+ * and prior verdicts. seedObjections / digestVerdicts carry compacted older rounds.
+ */
+export function buildDebateState(messages, { debateMode = 'roast', seedObjections = [], digestVerdicts = [] } = {}) {
+  const msgs = (Array.isArray(messages) ? messages : []).filter((m) => m && typeof m.content === 'string');
+  let lastUser = -1;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].role === 'user') { lastUser = i; break; }
+  const latestUser = lastUser >= 0 ? msgs[lastUser].content : '';
+  let requirements = extractRequirements(latestUser);
+  let requirementSource = 'latest';
+  if (!requirements.length && latestUser.trim().length < 120) {
+    for (let i = lastUser - 1; i >= 0; i -= 1) {
+      if (msgs[i].role !== 'user') continue;
+      const prev = extractRequirements(msgs[i].content);
+      if (prev.length) { requirements = prev; requirementSource = 'previous'; }
+      break;
+    }
+  }
+
+  const objections = [];
+  for (const seed of seedObjections) {
+    const o = typeof seed === 'string' ? parseObjectionSeed(seed) : seed;
+    if (o && !objections.some((x) => x.id === o.id)) objections.push({ ...o });
+  }
+  const find = (id) => objections.find((o) => o.id === id.toUpperCase());
+  const artifacts = [];
+  const rulings = [];
+  const priorVerdicts = digestVerdicts
+    .map((v) => ({ source: 'earlier round', verdict: (String(v).match(/Verdict:\s*(Sound with fixes|Sound|Needs work|Don['’]t build it)/i) || [])[1] || null }))
+    .filter((v) => v.verdict)
+    .map((v) => ({ ...v, rank: verdictRank(v.verdict) }));
+  let conceded = false;
+  let deferredWork = [];
+
+  msgs.forEach((m, idx) => {
+    const inRound = idx > lastUser;
+    const roundLabel = inRound ? 'this round' : 'earlier round';
+    if (m.role === 'rex') {
+      for (const x of m.content.matchAll(OBJ_NEW_RE)) {
+        const id = x[2].toUpperCase();
+        const existing = find(id);
+        const kind = x[1].toUpperCase();
+        const severity = kind === 'REGRESSION' ? 'MATERIAL' : kind;
+        if (existing) { existing.status = 'open'; existing.severity = severity; }
+        else objections.push({ id, severity, status: 'open', text: clipText(x[3].replace(/\*\*/g, ''), 200), regression: kind === 'REGRESSION', round: roundLabel });
+      }
+      for (const x of m.content.matchAll(OBJ_REX_STATUS_RE)) {
+        const o = find(x[2]);
+        if (!o) continue;
+        const k = x[1].toUpperCase();
+        o.status = k === 'RESOLVED' ? 'resolved' : k === 'WITHDRAWN' ? 'withdrawn' : 'open';
+      }
+    } else if (m.role === 'bob') {
+      if (inRound) {
+        artifacts.push({ version: 'v' + (artifacts.length + 1), index: idx, chars: m.content.length });
+        deferredWork = detectDeferredWork(m.content);
+      }
+      for (const x of m.content.matchAll(OBJ_BOB_RE)) {
+        const o = find(x[1]);
+        if (!o || o.status === 'resolved' || o.status === 'withdrawn') continue;
+        const k = x[2].toUpperCase();
+        o.status = k === 'FIXED' ? 'claimed_fixed' : k === 'DISPUTED' ? 'disputed' : k === 'BLOCKED' ? 'blocked' : 'open';
+      }
+      if (inRound && CONCESSION_RE.test(m.content)) conceded = true;
+    } else if (m.role === 'han') {
+      const r = parseHanRuling(m.content);
+      if (r.openObjections) {
+        for (const o of objections) {
+          // Han upholds a listed objection: whatever Bob claimed (fixed / disputed), it is open again.
+          if (r.openObjections.includes(o.id)) { if (o.status === 'resolved' || o.status === 'claimed_fixed' || o.status === 'disputed') o.status = 'open'; }
+          else if (o.status === 'claimed_fixed' || o.status === 'disputed') o.status = 'resolved';
+        }
+      }
+      if (inRound) rulings.push(r);
+      if (r.verdict) priorVerdicts.push({ source: roundLabel, verdict: r.verdict, rank: r.rank });
+    }
+  });
+
+  const lastRuling = rulings[rulings.length - 1] || null;
+  const reqStatus = requirements.map((q) => {
+    const c = lastRuling ? lastRuling.checklist.find((x) => x.id === q.id) : null;
+    return { ...q, status: c ? c.status : 'Unchecked' };
+  });
+  return {
+    debateMode: normalizeDebateMode(debateMode),
+    requirements: reqStatus,
+    requirementSource,
+    artifacts,
+    latestArtifact: artifacts.length ? artifacts[artifacts.length - 1].version : null,
+    objections,
+    nextObjectionId: nextIdFrom(objections),
+    priorVerdicts: priorVerdicts.slice(-6),
+    rulings,
+    lastRuling,
+    cyclesCompleted: rulings.length,
+    conceded,
+    deferredWork
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Ruling audit + convergence                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Inconsistencies between Han's ruling and the tracked state (e.g. a "Sound" verdict while his own
+ * checklist marks a requirement Missing). Returns plain-language warnings; empty when consistent.
+ */
+export function auditRuling(state) {
+  const r = state.lastRuling;
+  if (!r) return [];
+  const warnings = [];
+  const unmet = state.requirements.filter((q) => q.status === 'Missing' || q.status === 'Partial');
+  const unchecked = state.requirements.filter((q) => q.status === 'Unchecked');
+  const openMat = openMaterialObjections(state);
+  if (r.rank >= 2 && unmet.length) warnings.push('Han rated it "' + r.verdict + '" while ' + unmet.map((q) => q.id).join(', ') + ' is not fully met.');
+  if (r.rank >= 3 && openMat.some((o) => o.severity === 'FATAL')) warnings.push('Han rated it "Sound" with a fatal objection still open.');
+  if (r.stop === 'COMPLETE' && (unmet.length || openMat.length)) {
+    warnings.push('Han called it complete, but ' + [unmet.length ? unmet.length + ' requirement(s) are unmet' : '', openMat.length ? openMat.length + ' major objection(s) are open' : ''].filter(Boolean).join(' and ') + '.');
+  }
+  if (unchecked.length) warnings.push('Han did not rule on ' + unchecked.map((q) => q.id).join(', ') + '.');
+  return warnings;
+}
+
+function summary(state) {
+  const met = state.requirements.filter((q) => q.status === 'Satisfied').length;
+  const openMat = openMaterialObjections(state).map((o) => o.id);
+  const parts = [];
+  if (state.requirements.length) parts.push('Requirements met: ' + met + ' of ' + state.requirements.length);
+  parts.push(openMat.length ? 'Open major objections: ' + openMat.join(', ') : 'No major objections open');
+  return parts.join(' · ');
+}
+
+/**
+ * Decide what happens after Han rules. Returns { action: 'continue' | 'stop', reason, detail, warnings }.
+ * reason is one of RDD_STOP_REASONS, or 'ROUND_COMPLETE' when a fixed-sequence mode (Roast/Build)
+ * finished while issues are still open. Iterative mode continues only when it is justified (open major
+ * objections or unmet requirements), Han did not call a terminal stop, progress was made, and the turn
+ * and token budgets allow one more full cycle. A "COMPLETE" that contradicts Han's own checklist or the
+ * open-objection ledger is not honored (no rubber stamps).
+ */
+export function decideNextStep({ debateMode, state, prevState = null, extraCyclesDone = 0, turnsUsed = 0, tokensUsed = 0, limits = RDD_ITERATIVE_LIMITS }) {
+  const mode = normalizeDebateMode(debateMode);
+  const r = state.lastRuling;
+  const warnings = auditRuling(state);
+  const unmet = state.requirements.filter((q) => q.status === 'Missing' || q.status === 'Partial');
+  const openMat = openMaterialObjections(state);
+  const justified = unmet.length > 0 || openMat.length > 0;
+  const base = summary(state);
+  const stop = (reason, why) => ({ action: 'stop', reason, detail: (why ? why + ' ' : '') + base + '.', warnings });
+
+  let requested = r && r.stop ? r.stop : null;
+  if (requested === 'COMPLETE' && justified) requested = 'CONTINUE';
+  if (state.conceded && !requested) requested = 'UNSALVAGEABLE';
+
+  if (requested && requested !== 'CONTINUE') return stop(requested, '');
+  if (mode !== 'iterative') {
+    return justified ? stop('ROUND_COMPLETE', 'The fixed sequence finished with issues still open.') : stop('COMPLETE', '');
+  }
+  if (!justified) return stop('COMPLETE', 'Nothing material is left to fix.');
+  const cycleTurns = RDD_FOLLOW_UP_CYCLE.length;
+  if (extraCyclesDone >= limits.maxExtraCycles || turnsUsed + cycleTurns > limits.maxTurns) {
+    return stop('BUDGET_EXHAUSTED', 'Hit the maximum of ' + limits.maxTurns + ' turns (' + (limits.maxExtraCycles + 1) + ' cycles).');
+  }
+  const perTurn = turnsUsed ? tokensUsed / turnsUsed : 0;
+  if (tokensUsed + perTurn * cycleTurns > limits.maxEstimatedTokens) {
+    return stop('BUDGET_EXHAUSTED', 'Another cycle would exceed the token budget (about ' + Math.round(tokensUsed / 1000) + 'K of ' + Math.round(limits.maxEstimatedTokens / 1000) + 'K used).');
+  }
+  if (prevState) {
+    const prevOpen = openMaterialObjections(prevState).length;
+    const prevMet = prevState.requirements.filter((q) => q.status === 'Satisfied').length;
+    const met = state.requirements.filter((q) => q.status === 'Satisfied').length;
+    const prevRank = prevState.lastRuling ? prevState.lastRuling.rank : -1;
+    const progressed = openMat.length < prevOpen || met > prevMet || (r ? r.rank : -1) > prevRank;
+    if (!progressed) return stop('DIMINISHING_RETURNS', 'The last cycle did not close objections, meet requirements, or improve the verdict.');
+  }
+  return { action: 'continue', reason: 'CONTINUE', detail: base + '.', warnings };
+}
+
+/** Plain-language titles for the stop banner (public UI copy). */
+export const RDD_STOP_TITLES = Object.freeze({
+  COMPLETE: 'Done: the requested work is complete and no major objections are open.',
+  UNSALVAGEABLE: 'Stopped: the core idea does not hold up, so more rounds would not save it.',
+  NEEDS_EXTERNAL_EVIDENCE: 'Paused: going further needs real data or your input.',
+  DIMINISHING_RETURNS: 'Stopped: another round was not improving the answer.',
+  BUDGET_EXHAUSTED: 'Stopped: reached the limit for one message.',
+  ROUND_COMPLETE: 'Round finished with issues still open. Try Iterative mode or send another round.'
+});

@@ -1,4 +1,5 @@
 import type { RddAgentId, RddRole } from "./agents";
+import { buildDebateState, formatObjectionSeed, type RddDebateMode } from "./debate";
 
 /**
  * Token/byte-aware context for one /rdd agent turn.
@@ -11,6 +12,10 @@ import type { RddAgentId, RddRole } from "./agents";
  *     request stays under RDD_CONTEXT_LIMITS.maxRequestBytes and 14 messages.
  *  3. Fold everything older into a structured digest (earlier pitches, stated constraints/facts,
  *     Han's verdicts, Rex/Bob positions), so nothing is dropped silently.
+ *  4. (RDD v2) Carry the objection ledger of compacted rounds in the digest, and when one long
+ *     Build/Iterative round alone exceeds the budget, compact superseded in-round turns down to their
+ *     structured lines (objection tags, fix/dispute lines, verdict/checklist/stop lines) while the latest
+ *     artifact and the newest turns stay verbatim.
  * Pure and deterministic: no Date/random, so tests can assert exact sizes.
  */
 
@@ -36,9 +41,20 @@ export type RddDigest = {
   constraints: string[];
   verdicts: string[];
   positions: string[];
+  /** RDD v2: objection ledger lines from compacted rounds ("O3 [MATERIAL] open: ..."). */
+  objections?: string[];
 };
 
-export type RddTurnContext = {
+/** RDD v2 debate fields (omitted for single-agent turns and legacy callers). */
+export type RddDebateFields = {
+  debateMode?: RddDebateMode;
+  /** Position of this agent in sequence (sequences can repeat an agent: Bob -> Rex -> Bob -> Han). */
+  turnIndex?: number;
+  /** Iterative mode: 0 for the first Bob -> Rex -> Bob -> Han cycle, then 1, 2. */
+  cycle?: number;
+};
+
+export type RddTurnContext = RddDebateFields & {
   agent: RddAgentId;
   clean: boolean;
   mode: "single" | "debate";
@@ -47,7 +63,7 @@ export type RddTurnContext = {
   digest?: RddDigest;
 };
 
-export type RddContextInput = {
+export type RddContextInput = RddDebateFields & {
   agent: RddAgentId;
   clean: boolean;
   mode: "single" | "debate";
@@ -151,6 +167,11 @@ export function buildRddDigest(older: RddContextMessage[], firstRound: number, m
     .map((c) => c.text);
   // Keep the original pitch plus the most recent ones; newest verdicts/positions.
   const keepPitches = pitches.length > cap ? [pitches[0], ...pitches.slice(-(cap - 1))] : pitches;
+  // Objection ledger of the compacted rounds: unresolved first, so the open ones survive shedding.
+  const ledger = buildDebateState(older.map((m) => ({ role: m.role, content: m.content }))).objections;
+  const objections = [...ledger.filter((o) => o.status !== "resolved" && o.status !== "withdrawn"), ...ledger.filter((o) => o.status === "resolved" || o.status === "withdrawn")]
+    .slice(0, cap)
+    .map(formatObjectionSeed);
   const digest: RddDigest = {
     omittedMessages: older.length,
     omittedRounds: rounds,
@@ -159,11 +180,13 @@ export function buildRddDigest(older: RddContextMessage[], firstRound: number, m
     verdicts: verdicts.slice(-cap),
     positions: positions.slice(-cap),
   };
-  const size = () => [...digest.pitches, ...digest.constraints, ...digest.verdicts, ...digest.positions].reduce((t, s) => t + s.length, 0);
+  if (objections.length) digest.objections = objections;
+  const size = () => [...digest.pitches, ...digest.constraints, ...digest.verdicts, ...digest.positions, ...(digest.objections ?? [])].reduce((t, s) => t + s.length, 0);
   // Shed the least decision-critical, oldest items first: positions, then middle pitches, then constraints, then verdicts.
   while (size() > maxChars && digest.positions.length) digest.positions.shift();
   while (size() > maxChars && digest.pitches.length > 2) digest.pitches.splice(1, 1);
   while (size() > maxChars && digest.constraints.length > 2) digest.constraints.splice(1, 1);
+  while (size() > maxChars && digest.objections && digest.objections.length > 2) digest.objections.pop();
   while (size() > maxChars && digest.verdicts.length > 1) digest.verdicts.shift();
   return digest;
 }
@@ -173,6 +196,20 @@ function clipMessage(m: RddContextMessage, isLatestUser: boolean): RddContextMes
   return { role: m.role, content: m.content.length > max ? m.content.slice(0, max) : m.content };
 }
 
+const STRUCTURED_LINE_RE =
+  /\[(FATAL|MATERIAL|MINOR|REGRESSION|RESOLVED|STILL OPEN|WITHDRAWN)\s+O\d{1,2}\]|\bO\d{1,2}\b\**\s*(→|->|—|–|:|-)\s*\**\s*(FIXED|DISPUTED|ACCEPTED|DEFERRED|CONCEDED|BLOCKED)\b|\*\*(Verdict|Checklist|Open objections|Stop|Concession|Completed work|Open recommendations):\*\*|\bQ\d{1,2}\b[^\n]{0,200}?\b(Satisfied|Partial|Missing)\b|\b(Downgraded|Upgraded) from\b/i;
+
+/**
+ * RDD v2: shrink a superseded in-round turn to its first sentence plus every structured line, so the
+ * server can still rebuild the objection ledger, verdicts, and checklist from it.
+ */
+export function compactRoundTurn(content: string): string {
+  if (content.startsWith("[compacted")) return content;
+  const lines = content.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const kept = lines.filter((l) => STRUCTURED_LINE_RE.test(l)).slice(0, 14).map((l) => (l.length > 220 ? l.slice(0, 219) + "…" : l));
+  return ["[compacted superseded turn; structured lines kept] " + firstSentence(content, 200), ...kept].join("\n");
+}
+
 /** Build the request context for one agent turn, plus size stats. Throws RddContextTooLargeError only above the hard cap. */
 export function buildCompactRddContext(req: RddContextInput): { context: RddTurnContext; stats: RddContextStats } {
   const msgs: RddContextMessage[] = req.messages
@@ -180,7 +217,12 @@ export function buildCompactRddContext(req: RddContextInput): { context: RddTurn
     .map((m) => ({ role: m.role, content: m.content }));
   let lastUser = -1;
   for (let i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].role === "user") { lastUser = i; break; }
-  const base = { agent: req.agent, clean: req.clean, mode: req.mode, sequence: req.sequence };
+  const base: Omit<RddTurnContext, "messages"> = { agent: req.agent, clean: req.clean, mode: req.mode, sequence: req.sequence };
+  if (req.mode === "debate" && req.debateMode) {
+    base.debateMode = req.debateMode;
+    if (typeof req.turnIndex === "number") base.turnIndex = req.turnIndex;
+    if (typeof req.cycle === "number") base.cycle = req.cycle;
+  }
   if (lastUser < 0) {
     const context: RddTurnContext = { ...base, messages: [] };
     return { context, stats: { bytes: serializedRddBytes(context), estimatedTokens: 0, verbatimMessages: 0, compactedMessages: 0, overTarget: false } };
@@ -188,7 +230,7 @@ export function buildCompactRddContext(req: RddContextInput): { context: RddTurn
 
   const maxVerbatim = RDD_CONTEXT_LIMITS.maxVerbatimMessages;
   const roundAll = msgs.slice(lastUser);
-  const round = [clipMessage(roundAll[0], true), ...roundAll.slice(1).slice(-(maxVerbatim - 1)).map((m) => clipMessage(m, false))];
+  let round = [clipMessage(roundAll[0], true), ...roundAll.slice(1).slice(-(maxVerbatim - 1)).map((m) => clipMessage(m, false))];
   const earlier = msgs.slice(0, lastUser).map((m) => clipMessage(m, false));
 
   // Candidate split points: start of each earlier round (user message), plus "none verbatim".
@@ -219,6 +261,18 @@ export function buildCompactRddContext(req: RddContextInput): { context: RddTurn
     while (serializedRddBytes(chosen) > RDD_CONTEXT_LIMITS.maxRequestBytes && digestChars > 600) {
       digestChars = Math.floor(digestChars / 2);
       chosen = make(earlier.length, digestChars);
+    }
+    // RDD v2: one long Build/Iterative round (up to 9 replies) can exceed the budget by itself. Compact
+    // superseded turns oldest first, keeping the latest artifact (Bob's newest reply) and the two newest
+    // replies verbatim, until it fits.
+    if (serializedRddBytes(chosen) > RDD_CONTEXT_LIMITS.maxRequestBytes && round.length > 4) {
+      let latestBob = -1;
+      for (let i = round.length - 1; i > 0; i -= 1) if (round[i].role === "bob") { latestBob = i; break; }
+      for (let i = 1; i < round.length - 2 && serializedRddBytes(chosen) > RDD_CONTEXT_LIMITS.maxRequestBytes; i += 1) {
+        if (i === latestBob) continue;
+        round = round.map((m, j) => (j === i ? { role: m.role, content: compactRoundTurn(m.content) } : m));
+        chosen = make(earlier.length, digestChars);
+      }
     }
   }
   const bytes = serializedRddBytes(chosen);

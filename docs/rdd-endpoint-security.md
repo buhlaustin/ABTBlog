@@ -66,3 +66,9 @@ The script passes it as the `NoEcho` CloudFormation parameter `RddOwnerBypassTok
 Use: on /rdd, open **Owner access** at the bottom of the sidebar, paste the key, and press **Save owner key**. The header shows "Owner override active" (or "Owner key not accepted" if the server didn't accept it). **Remove owner key** clears it from the browser. The key lives in this browser's localStorage under `rdd:v1:owner-key`, separate from conversations; "Clear history" doesn't remove it. Use it only on your own devices.
 
 Rotate: rerun the setup with a new value. Disable: `HOS_RDD_OWNER_BYPASS_TOKEN=off ./scripts/deploy-hos-narrative-api.sh`.
+
+## RDD v2 debate modes (feat/rdd-orchestration-v2)
+
+- New sanitized `rdd_turn` context fields: `debateMode` (roast | build | iterative), `turnIndex`, `cycle`, `promptVersion` (v2 default; v1 frozen baseline forces roast). Debate sequences are bounded server-side to 10 turns (v1: 3). Each turn is still one quota-checked call; Origin, per-IP, daily ceiling, rate-limit and owner-override checks are unchanged.
+- Debate state (objection ledger, checklist, prior verdicts) is derived server-side from the sanitized transcript; the client cannot inject it.
+- Deploy order: Lambda first (the zip now includes `rdd-debate.mjs` and `rdd-prompts-v1.mjs`), then the frontend. See `docs/rdd-v2-orchestration-review.md`.
