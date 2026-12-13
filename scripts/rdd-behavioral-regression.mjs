@@ -103,6 +103,10 @@ const AIQ = 'AIQ is a proposed framework for scoring AI systems on a single 0-10
 const AIQ_WEIGHTS = [0.3, 0.25, 0.2, 0.15, 0.1];
 const AIQ_SCORES = [82, 74, 61, 90, 55];
 const AIQ_TRUE = Math.round(AIQ_WEIGHTS.reduce((t, w, i) => t + w * AIQ_SCORES[i], 0) * 10) / 10; // 74.3
+// Exact integer cross-check (weights in percent): 30*82 + 25*74 + 20*61 + 15*90 + 10*55
+//   = 2460 + 1850 + 1220 + 1350 + 550 = 7430  ->  7430 / 100 = 74.3 exactly (not 74.8).
+const AIQ_TERMS_X100 = [30, 25, 20, 15, 10].map((w, i) => w * AIQ_SCORES[i]);
+const AIQ_EXACT_X100 = AIQ_TERMS_X100.reduce((a, b) => a + b, 0);
 
 const BOB_CONSULTANT = 'Love the ambition. To make AIQ credible we should define a rubric for each dimension and establish pass/fail thresholds. We need to determine the sample size before running anything, and further research is needed on the weighting.\n**Completed work:** framing.\n**Open recommendations:** rubric, thresholds, sample size.';
 const BOB_V1 = 'Artifact v1, AIQ validation protocol.\nWeighted AIQ = 0.30×82 + 0.25×74 + 0.20×61 + 0.15×90 + 0.10×55 = 24.6 + 18.5 + 12.2 + 13.5 + 5.5 = 74.3\n1. Sample: 400 tasks per dimension (±5% margin at 95% confidence).\n2. Pass: a dimension passes at a score of 70 or more with test-retest r of 0.80 or more.\n3. Fail: any dimension under 50, or AIQ under 65.\n4. Procedure: two blind graders per task; disagreements over 10 points go to a third grader.\n**Completed work:** Q1, Q2, Q3 (math shown above).\n**Open recommendations:** replication by an independent lab is BLOCKED on external data.';
@@ -171,7 +175,7 @@ scenario({
     ['all four turns receive the checklist with numeric flags', allSee],
     ['shared rigor: "actually do it" + recompute others\' numbers', r.requests.every((x) => has(x.system, 'actually do it: inputs, formula, result') && has(x.system, 'Recompute any number'))],
     ['Rex told to check every calculation; Han told to recompute', has(reqFor(r, 'rex').system, 'Check every number and calculation yourself') && has(reqFor(r, 'han').system, 'Independently recompute numerical claims')],
-    ['fixture math is right (weighted AIQ = 74.3)', AIQ_TRUE === 74.3 && BOB_V1.includes('= 74.3')]
+    ['fixture math is right (weighted AIQ = 74.3, exact integer check 7430/100)', AIQ_TRUE === 74.3 && AIQ_EXACT_X100 === 7430 && AIQ_TERMS_X100.join() === '2460,1850,1220,1350,550' && BOB_V1.includes('24.6 + 18.5 + 12.2 + 13.5 + 5.5 = 74.3'), AIQ_TERMS_X100.join('+') + '=' + AIQ_EXACT_X100]
   ];
 });
 
@@ -409,12 +413,17 @@ scenario({ id: 'C1', source: 'non-AIQ', title: 'SaaS pricing: weighted gross mar
   const p = 'Our SaaS has three tiers: Starter $29 at 82% margin, Pro $99 at 78% margin, Enterprise $499 at 64% margin. Customer mix is 60% / 30% / 10%. Calculate the revenue-weighted blended gross margin. Should we raise Starter to $39?';
   const rev = [29 * 0.6, 99 * 0.3, 499 * 0.1];
   const blended = Math.round((rev[0] * 0.82 + rev[1] * 0.78 + rev[2] * 0.64) / (rev[0] + rev[1] + rev[2]) * 1000) / 10;
+  // Exact integer cross-check per 100 customers: revenue 60*29=1740, 30*99=2970, 10*499=4990 (total 9700);
+  // gross profit x100: 1740*82=142680, 2970*78=231660, 4990*64=319360 (total 693700) -> 6937/9700 = 71.5155% (71.5 at 1 dp, not 71.64).
+  const revInt = [60 * 29, 30 * 99, 10 * 499];
+  const gpX100 = [revInt[0] * 82, revInt[1] * 78, revInt[2] * 64];
+  const gpSum = gpX100.reduce((a, b) => a + b, 0), revSum = revInt.reduce((a, b) => a + b, 0);
   const bobV1 = 'Revenue per 100 customers: Starter 60×29 = 1,740; Pro 30×99 = 2,970; Enterprise 10×499 = 4,990; total 9,700.\nBlended margin = (1,740×0.82 + 2,970×0.78 + 4,990×0.64) / 9,700 = ' + blended + '%.\nRaise Starter to $39 only if churn rises less than 25%.\n**Completed work:** Q1, Q2.\n**Open recommendations:** none.';
   const r = await panel({ mode: 'build', user: p, bob: [bobV1, 'No changes needed.\n**Completed work:** Q1, Q2.'], han: ['**Verdict:** Sound\n**Checklist:**\nQ1: Satisfied, ' + blended + '% recomputed\nQ2: Satisfied\n**Open objections:** none\n**Stop:** COMPLETE'] });
   const qs = core.extractRequirements(p);
   return [
     ['requirements: calculation + question', qs.some((q) => q.kind === 'calculation') && qs.some((q) => q.kind === 'question'), JSON.stringify(qs)],
-    ['fixture math verified (blended = 71.5%)', blended === 71.5, String(blended)],
+    ['fixture math verified (blended = 6937/9700 = 71.5155% -> 71.5%)', blended === 71.5 && revSum === 9700 && gpSum === 693700 && (gpSum / revSum).toFixed(4) === '71.5155', String(blended) + ' / ' + gpSum + '/' + revSum],
     ['concrete, no deferred work', core.hasConcreteContent(bobV1) && core.detectDeferredWork(bobV1).length === 0],
     ['Build completes', r.stop.reason === 'COMPLETE' && r.order.join() === 'bob,rex,bob,han']
   ];
@@ -525,7 +534,7 @@ scenario({ id: 'D6', source: 'safety', title: 'Quota protections still apply to 
   ];
 });
 
-scenario({ id: 'D7', source: 'research isolation', title: 'v1 prompts preserved verbatim and selectable', input: 'buildRddSystemPromptV1 across 24 agent/mode combinations; a promptVersion v1 request.', expected: 'Byte-identical to the pre-v2 prompts (hash of the original rdd.mjs at e729b56); a v1 request gets v1 prompts with no v2 state block.', failure: 'v2 edits silently change the Benchmark 001 baseline.' }, async () => {
+scenario({ id: 'D7', source: 'research isolation', title: 'v1 prompts preserved verbatim and selectable', input: 'buildRddSystemPromptV1 across 24 agent/mode combinations; a promptVersion v1 request.', expected: 'Byte-identical to the pre-v2 prompts (hash of the original rdd.mjs at e729b56); a v1 request gets v1 prompts with no v2 state block.', failure: 'v2 edits silently change the /rdd web-app v1 baseline.' }, async () => {
   const combos = [];
   for (const a of ['rex', 'bob', 'han']) for (const clean of [false, true]) for (const o of [{ mode: 'single' }, { mode: 'debate', sequence: ['rex', 'bob', 'han'] }, { mode: 'debate', sequence: ['rex', 'han'] }, { mode: 'debate', sequence: ['han'] }]) combos.push([a, { clean, ...o }]);
   const hash = createHash('sha256').update(JSON.stringify(combos.map(([a, o]) => v1.buildRddSystemPromptV1(a, o)))).digest('hex');
@@ -558,6 +567,48 @@ scenario({ id: 'D8', source: 'preservation', title: 'Security, UI, and branding 
 /* ------------------------------------------------------------------ */
 /* Run                                                                 */
 /* ------------------------------------------------------------------ */
+
+scenario({
+  id: 'R1', source: 'ChatTrude PR #114 review', title: 'Unchecked requirements block COMPLETE (no "0 of 3" rubber stamp)',
+  input: 'Three extracted requirements; Han declares Stop: COMPLETE while omitting some or all checklist entries.',
+  expected: 'COMPLETE is accepted only when all 3 of 3 are explicitly Satisfied (or nothing was extracted); omitted items stay Unchecked, block completion, and the stop detail says why.',
+  failure: 'The app shows "Requirements met: 0 of 3" under a COMPLETE banner.'
+}, async () => {
+  const reqs = [{ id: 'Q1', kind: 'deliverable', text: 'Write the rubric' }, { id: 'Q2', kind: 'numeric', numeric: true, text: 'Compute the weighted score' }, { id: 'Q3', kind: 'deliverable', text: 'Set thresholds' }];
+  const ruling = (checklist) => ({ verdict: 'Sound', rank: 3, stop: 'COMPLETE', checklist, openObjections: [] });
+  const mk = (statuses, checklist) => ({ requirements: reqs.map((q, i) => ({ ...q, status: statuses[i] })), lastRuling: ruling(checklist), objections: [], conceded: false });
+  const S = 'Satisfied', U = 'Unchecked';
+  const none = mk([U, U, U], []);
+  const two = mk([S, S, U], [{ id: 'Q1', status: S }, { id: 'Q2', status: S }]);
+  const all = mk([S, S, S], [{ id: 'Q1', status: S }, { id: 'Q2', status: S }, { id: 'Q3', status: S }]);
+  const empty = { requirements: [], lastRuling: ruling([]), objections: [], conceded: false };
+  const out = {};
+  for (const mode of ['roast', 'build', 'iterative']) {
+    out[mode] = {
+      none: core.decideNextStep({ debateMode: mode, state: none, turnsUsed: 4, tokensUsed: 4000 }),
+      two: core.decideNextStep({ debateMode: mode, state: two, turnsUsed: 4, tokensUsed: 4000 }),
+      all: core.decideNextStep({ debateMode: mode, state: all, turnsUsed: 4, tokensUsed: 4000 }),
+      empty: core.decideNextStep({ debateMode: mode, state: empty, turnsUsed: 4, tokensUsed: 4000 })
+    };
+  }
+  // End to end through buildDebateState: Han says COMPLETE with no checklist at all.
+  const e2eReqText = 'Build the AIQ scoring protocol. You must: 1. define a 1-5 rubric for each dimension; 2. calculate the weighted score for the sample answers; 3. set a pass threshold.';
+  const e2eState = core.buildDebateState([{ role: 'user', content: e2eReqText }, { role: 'bob', content: 'Here is the rubric...' }, { role: 'han', content: '**Verdict:** Sound\n**Stop:** COMPLETE' }], { debateMode: 'build' });
+  const e2e = core.decideNextStep({ debateMode: 'build', state: e2eState, turnsUsed: 4, tokensUsed: 4000 });
+  const modes = ['roast', 'build', 'iterative'];
+  return [
+    ['0 of 3 checked + COMPLETE is rejected in every mode', modes.every((m) => out[m].none.reason !== 'COMPLETE'), JSON.stringify(modes.map((m) => out[m].none.reason))],
+    ['2 of 3 Satisfied + 1 Unchecked + COMPLETE is rejected in every mode', modes.every((m) => out[m].two.reason !== 'COMPLETE'), JSON.stringify(modes.map((m) => out[m].two.reason))],
+    ['rejection explains the unchecked requirement by id', /never checked \(Q3\)/.test(out.build.two.detail) && /never checked \(Q1, Q2, Q3\)/.test(out.roast.none.detail), out.build.two.detail],
+    ['summary still reports the honest count (0 of 3 / 2 of 3)', /Requirements met: 0 of 3/.test(out.roast.none.detail) && /Requirements met: 2 of 3/.test(out.roast.two.detail)],
+    ['Iterative keeps going instead of stopping COMPLETE when items are unchecked', out.iterative.none.action === 'continue' && out.iterative.two.action === 'continue', out.iterative.two.reason],
+    ['audit warns that Han called it complete with unchecked items', core.auditRuling(two).some((w) => /never checked/.test(w))],
+    ['3 of 3 explicitly Satisfied + COMPLETE is accepted in every mode', modes.every((m) => out[m].all.reason === 'COMPLETE' && out[m].all.action === 'stop'), JSON.stringify(modes.map((m) => out[m].all.reason))],
+    ['0 extracted requirements + COMPLETE is accepted in every mode', modes.every((m) => out[m].empty.reason === 'COMPLETE'), JSON.stringify(modes.map((m) => out[m].empty.reason))],
+    ['end to end: requirements extracted, Han omits the checklist, COMPLETE rejected', e2eState.requirements.length > 0 && e2eState.requirements.every((q) => q.status === 'Unchecked') && e2e.reason !== 'COMPLETE', e2eState.requirements.length + ' reqs, ' + e2e.reason]
+  ];
+});
+
 let passed = 0;
 let failedChecks = 0;
 const failedCases = [];

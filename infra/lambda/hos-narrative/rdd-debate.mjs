@@ -8,7 +8,7 @@
 
 export const RDD_DEBATE_MODES = ['roast', 'build', 'iterative'];
 
-/** Initial agent sequence per mode. Roast keeps the v1 order (Benchmark 001 baseline structure). */
+/** Initial agent sequence per mode. Roast keeps the v1 order (the /rdd web-app v1 structure). */
 export const RDD_MODE_SEQUENCES = Object.freeze({
   roast: Object.freeze(['rex', 'bob', 'han']),
   build: Object.freeze(['bob', 'rex', 'bob', 'han']),
@@ -352,8 +352,8 @@ export function auditRuling(state) {
   const openMat = openMaterialObjections(state);
   if (r.rank >= 2 && unmet.length) warnings.push('Han rated it "' + r.verdict + '" while ' + unmet.map((q) => q.id).join(', ') + ' is not fully met.');
   if (r.rank >= 3 && openMat.some((o) => o.severity === 'FATAL')) warnings.push('Han rated it "Sound" with a fatal objection still open.');
-  if (r.stop === 'COMPLETE' && (unmet.length || openMat.length)) {
-    warnings.push('Han called it complete, but ' + [unmet.length ? unmet.length + ' requirement(s) are unmet' : '', openMat.length ? openMat.length + ' major objection(s) are open' : ''].filter(Boolean).join(' and ') + '.');
+  if (r.stop === 'COMPLETE' && (unmet.length || unchecked.length || openMat.length)) {
+    warnings.push('Han called it complete, but ' + [unmet.length ? unmet.length + ' requirement(s) are unmet' : '', unchecked.length ? unchecked.length + ' requirement(s) were never checked' : '', openMat.length ? openMat.length + ' major objection(s) are open' : ''].filter(Boolean).join(' and ') + '.');
   }
   if (unchecked.length) warnings.push('Han did not rule on ' + unchecked.map((q) => q.id).join(', ') + '.');
   return warnings;
@@ -371,7 +371,7 @@ function summary(state) {
 /**
  * Decide what happens after Han rules. Returns { action: 'continue' | 'stop', reason, detail, warnings }.
  * reason is one of RDD_STOP_REASONS, or 'ROUND_COMPLETE' when a fixed-sequence mode (Roast/Build)
- * finished while issues are still open. Iterative mode continues only when it is justified (open major
+ * finished while issues are still open (an unmet, partial or unchecked requirement counts as open). Iterative mode continues only when it is justified (open major
  * objections or unmet requirements), Han did not call a terminal stop, progress was made, and the turn
  * and token budgets allow one more full cycle. A "COMPLETE" that contradicts Han's own checklist or the
  * open-objection ledger is not honored (no rubber stamps).
@@ -380,28 +380,40 @@ export function decideNextStep({ debateMode, state, prevState = null, extraCycle
   const mode = normalizeDebateMode(debateMode);
   const r = state.lastRuling;
   const warnings = auditRuling(state);
-  const unmet = state.requirements.filter((q) => q.status === 'Missing' || q.status === 'Partial');
+  // Fail-safe: when requirements were extracted, COMPLETE needs EVERY one explicitly Satisfied.
+  // Missing, Partial AND Unchecked (Han omitted it from his checklist) all block completion.
+  const unmet = state.requirements.filter((q) => q.status !== 'Satisfied');
+  const unchecked = unmet.filter((q) => q.status === 'Unchecked');
   const openMat = openMaterialObjections(state);
   const justified = unmet.length > 0 || openMat.length > 0;
   const base = summary(state);
   const stop = (reason, why) => ({ action: 'stop', reason, detail: (why ? why + ' ' : '') + base + '.', warnings });
 
   let requested = r && r.stop ? r.stop : null;
-  if (requested === 'COMPLETE' && justified) requested = 'CONTINUE';
+  let rejectedComplete = '';
+  if (requested === 'COMPLETE' && justified) {
+    requested = 'CONTINUE';
+    rejectedComplete = 'Han declared COMPLETE, but that was not accepted: ' + [
+      unmet.length - unchecked.length ? (unmet.length - unchecked.length) + ' requirement(s) are Missing or Partial' : '',
+      unchecked.length ? unchecked.length + ' requirement(s) were never checked (' + unchecked.map((q) => q.id).join(', ') + ')' : '',
+      openMat.length ? openMat.length + ' major objection(s) are open' : ''
+    ].filter(Boolean).join('; ') + '.';
+  }
   if (state.conceded && !requested) requested = 'UNSALVAGEABLE';
+  const stopR = (reason, why) => stop(reason, [rejectedComplete, why].filter(Boolean).join(' '));
 
-  if (requested && requested !== 'CONTINUE') return stop(requested, '');
+  if (requested && requested !== 'CONTINUE') return stopR(requested, '');
   if (mode !== 'iterative') {
-    return justified ? stop('ROUND_COMPLETE', 'The fixed sequence finished with issues still open.') : stop('COMPLETE', '');
+    return justified ? stopR('ROUND_COMPLETE', 'The fixed sequence finished with issues still open.') : stop('COMPLETE', '');
   }
   if (!justified) return stop('COMPLETE', 'Nothing material is left to fix.');
   const cycleTurns = RDD_FOLLOW_UP_CYCLE.length;
   if (extraCyclesDone >= limits.maxExtraCycles || turnsUsed + cycleTurns > limits.maxTurns) {
-    return stop('BUDGET_EXHAUSTED', 'Hit the maximum of ' + limits.maxTurns + ' turns (' + (limits.maxExtraCycles + 1) + ' cycles).');
+    return stopR('BUDGET_EXHAUSTED', 'Hit the maximum of ' + limits.maxTurns + ' turns (' + (limits.maxExtraCycles + 1) + ' cycles).');
   }
   const perTurn = turnsUsed ? tokensUsed / turnsUsed : 0;
   if (tokensUsed + perTurn * cycleTurns > limits.maxEstimatedTokens) {
-    return stop('BUDGET_EXHAUSTED', 'Another cycle would exceed the token budget (about ' + Math.round(tokensUsed / 1000) + 'K of ' + Math.round(limits.maxEstimatedTokens / 1000) + 'K used).');
+    return stopR('BUDGET_EXHAUSTED', 'Another cycle would exceed the token budget (about ' + Math.round(tokensUsed / 1000) + 'K of ' + Math.round(limits.maxEstimatedTokens / 1000) + 'K used).');
   }
   if (prevState) {
     const prevOpen = openMaterialObjections(prevState).length;
@@ -409,9 +421,9 @@ export function decideNextStep({ debateMode, state, prevState = null, extraCycle
     const met = state.requirements.filter((q) => q.status === 'Satisfied').length;
     const prevRank = prevState.lastRuling ? prevState.lastRuling.rank : -1;
     const progressed = openMat.length < prevOpen || met > prevMet || (r ? r.rank : -1) > prevRank;
-    if (!progressed) return stop('DIMINISHING_RETURNS', 'The last cycle did not close objections, meet requirements, or improve the verdict.');
+    if (!progressed) return stopR('DIMINISHING_RETURNS', 'The last cycle did not close objections, meet requirements, or improve the verdict.');
   }
-  return { action: 'continue', reason: 'CONTINUE', detail: base + '.', warnings };
+  return { action: 'continue', reason: 'CONTINUE', detail: (rejectedComplete ? rejectedComplete + ' ' : '') + base + '.', warnings };
 }
 
 /** Plain-language titles for the stop banner (public UI copy). */

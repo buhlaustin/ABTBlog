@@ -5,7 +5,7 @@
  * RDD v2 (feat/rdd-orchestration-v2): three debate modes (Roast / Build / Iterative), requirement
  * checklist, transcript-derived debate state (artifact versions, objection ledger, prior verdicts),
  * structured stop reasons, and refined Rex/Bob/Han prompts. The v1 prompts live untouched in
- * rdd-prompts-v1.mjs as the Benchmark 001 baseline (context.promptVersion === 'v1').
+ * rdd-prompts-v1.mjs as the /rdd web-app v1 baseline (not Contlas/RDD-Bench Benchmark 001) (context.promptVersion === 'v1').
  *
  * Privacy: nothing in this module logs user messages, conversation history, or
  * model output. Only sanitized metadata (agent, status code, error name) may be logged.
@@ -236,7 +236,7 @@ function turnInstructions(agent, opts) {
   return prefix + spoke + hanTurn(st, debateMode, cycle);
 }
 
-/** System prompt for one agent turn (v2 unless promptVersion is 'v1', the frozen Benchmark 001 baseline). */
+/** System prompt for one agent turn (v2 unless promptVersion is 'v1', the frozen /rdd web-app v1 baseline). */
 export function buildRddSystemPrompt(agent, opts = {}) {
   const { clean = false, promptVersion = RDD_DEFAULT_PROMPT_VERSION } = opts;
   if (promptVersion === 'v1') return buildRddSystemPromptV1(agent, { clean, mode: opts.mode, sequence: opts.sequence });

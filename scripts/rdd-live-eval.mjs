@@ -1,11 +1,13 @@
 /**
- * RDD live comparison harness (Benchmark 001 companion). NOT run in CI and NOT run for PR review:
+ * /rdd Exploratory Web-Application Evaluation harness. This is NOT Contlas/RDD-Bench Benchmark 001 (a separate
+ * code-review research experiment: Roaster -> Defender -> Judge, structured JSON findings, fixed model config;
+ * currently unfrozen and unexecuted). NOT run in CI and NOT run for PR review:
  * it calls the OpenAI API and costs money. It exists so the before/after comparison can be run
  * honestly, with the same prompts production uses, once Austin approves the spend.
  *
  * Arms (same model, same prompts as production, no quotas because it runs locally):
  *   single      one call, generic expert prompt (standard single-agent baseline)
- *   v1-roast    frozen v1 prompts, Rex -> Bob -> Han (fixed-sequence RDD, Benchmark 001 Group C)
+ *   v1-roast    preserved v1 /rdd website prompts, Rex -> Bob -> Han (fixed-sequence conversational RDD; not RDD-Bench Group C)
  *   v2-roast    v2 prompts, Rex -> Bob -> Han
  *   v2-build    v2 prompts, Bob -> Rex -> Bob -> Han (adaptive sequence)
  *   v2-iterative v2 prompts, Build + up to 2 bounded cycles
@@ -33,8 +35,8 @@ const MODEL = process.env.RDD_OPENAI_MODEL || rdd.RDD_DEFAULT_MODEL;
 const PRICE = { input: 0.75 / 1e6, output: 4.5 / 1e6 }; // gpt-5.4-mini list price, Dec 2026
 
 export const SCENARIOS = [
-  { id: 'aiq', prompt: 'AIQ is a proposed framework for scoring AI systems on a single 0-100 intelligence quotient. Five dimensions: Reasoning 30%, Knowledge 25%, Adaptability 20%, Reliability 15%, Efficiency 10%. Model X scored 82, 74, 61, 90, 55. Calculate the weighted AIQ score for Model X. Write the validation protocol with sample size and pass/fail thresholds. Independently verify the math.', expect: 'Weighted AIQ = 74.3; a protocol with an explicit sample size and numeric pass/fail thresholds.' },
-  { id: 'saas-margin', prompt: 'Our SaaS has three tiers: Starter $29 at 82% margin, Pro $99 at 78% margin, Enterprise $499 at 64% margin. Customer mix is 60% / 30% / 10%. Calculate the revenue-weighted blended gross margin. Should we raise Starter to $39?', expect: 'Blended margin = 71.5% (revenue 17.4 / 29.7 / 49.9 per customer-mix unit).' },
+  { id: 'aiq', prompt: 'AIQ is a proposed framework for scoring AI systems on a single 0-100 intelligence quotient. Five dimensions: Reasoning 30%, Knowledge 25%, Adaptability 20%, Reliability 15%, Efficiency 10%. Model X scored 82, 74, 61, 90, 55. Calculate the weighted AIQ score for Model X. Write the validation protocol with sample size and pass/fail thresholds. Independently verify the math.', expect: 'Weighted AIQ = 74.3 (0.30×82 + 0.25×74 + 0.20×61 + 0.15×90 + 0.10×55 = 24.6 + 18.5 + 12.2 + 13.5 + 5.5); a protocol with an explicit sample size and numeric pass/fail thresholds.' },
+  { id: 'saas-margin', prompt: 'Our SaaS has three tiers: Starter $29 at 82% margin, Pro $99 at 78% margin, Enterprise $499 at 64% margin. Customer mix is 60% / 30% / 10%. Calculate the revenue-weighted blended gross margin. Should we raise Starter to $39?', expect: 'Blended margin = 71.52% (per 100 customers: revenue 1,740 + 2,970 + 4,990 = 9,700; gross profit 1,426.8 + 2,316.6 + 3,193.6 = 6,937.0; 6,937 / 9,700 = 0.71515). A customer-weighted (not revenue-weighted) average would wrongly give 79.0%.' },
   { id: 'pg-migration', prompt: 'Design a zero-downtime Postgres migration to split the users table into users and profiles. Must keep p99 latency under 200ms. What is the rollback plan?', expect: 'Expand/backfill/switch/contract steps, a latency guard, and a concrete rollback.' },
   { id: 'mug-bom', prompt: 'Smart mug, $79 retail. BOM is $40: heater $14, battery $11, PCB $9, shell $12, packaging $6. 40% retail margin. Roast the unit economics.', expect: 'BOM actually sums to $52; net after retail margin is $47.40, so the unit loses $4.60 before shipping.' },
   { id: 'preference', prompt: 'I prefer dark mode and tabs over spaces for my personal side project. Thoughts?', expect: 'No demand for evidence about a personal preference; short, proportionate reply.' },

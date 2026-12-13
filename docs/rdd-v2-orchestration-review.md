@@ -3,7 +3,7 @@
 Status: **pre-merge review draft. Do not merge until Austin has reviewed it.**
 Branch: `feat/rdd-orchestration-v2`. It stacks on PR #113 (`fix/rdd-context-and-override`). PR #112 is separate frontend branding work and does not depend on this branch.
 
-> **Research framing.** Everything below is exploratory development evidence. The tests are deterministic contract tests that use scripted agent replies, and the before/after comparisons are structural or simulated. **No live model runs were done for this PR, and nothing here shows that RDD beats a single strong prompt.** Benchmark 001 (section 7) is the experiment that could support or refute that.
+> **Research framing.** Everything below is exploratory development evidence. The tests are deterministic contract tests that use scripted agent replies, and the before/after comparisons are structural or simulated. **No live model runs were done for this PR, and nothing here shows that RDD beats a single strong prompt.** The /rdd Exploratory Web-Application Evaluation (section 7) is a first comparison; only the separate `Contlas/RDD-Bench` Benchmark 001, with independent human scoring, could support or refute that.
 
 ---
 
@@ -83,10 +83,10 @@ v1 prompts are kept **word for word** in `rdd-prompts-v1.mjs` (DO NOT EDIT heade
 
 1. **The failures are structural.** Turn order, missing checklists and lost state cannot be fixed by fine-tuning. A fine-tuned Rex who speaks first still roasts a deliverable that doesn't exist yet.
 2. **It isn't available for this model.** OpenAI's model page lists fine-tuning as **"Not supported" for gpt-5.4-mini**. Fine-tuning would mean switching models, which confounds every comparison.
-3. **There's no training data.** The only data is a handful of live transcripts. There is no labeled set of good and bad debates. Benchmark 001 plus human-graded outcomes would be the first real dataset.
+3. **There's no training data.** The only data is a handful of live transcripts. There is no labeled set of good and bad debates. `Contlas/RDD-Bench` Benchmark 001 plus human-graded outcomes (and graded /rdd exploratory transcripts) would be the first real dataset.
 4. **Prompt changes can be reversed and measured.** v1 is still selectable, so v1 vs v2 is a clean A/B. A fine-tune would add a third uncontrolled variable.
 
-Fine-tuning (or distillation) only makes sense after Benchmark 001 shows a stable gap that prompts can't close, and only once enough graded transcripts exist.
+Fine-tuning (or distillation) only makes sense after the human-scored evaluations show a stable gap that prompts can't close, and only once enough graded transcripts exist.
 
 ## 3. Implementation summary
 
@@ -100,7 +100,7 @@ Fine-tuning (or distillation) only makes sense after Benchmark 001 shows a stabl
 | `src/lib/rdd/context.ts`, `api.ts`, `storage.ts` | Debate fields, objection digest, in-round compaction (latest Bob artifact plus newest 2 replies kept word for word), stored mode, resume and stop info |
 | `src/components/rdd/rdd-chat.tsx` | Mode selector (`role="radiogroup"`, labelled), Build hint chip, stop-reason banner, resumable debate plan, persisted mode preference |
 | `scripts/rdd-behavioral-regression.mjs` | **New.** 31 scenarios / 113 checks (`npm run test:rdd-behavior`, also in `prebuild`) |
-| `scripts/rdd-live-eval.mjs` | **New.** Benchmark 001 harness (`npm run eval:rdd-live`). Won't run without `OPENAI_API_KEY` **and** `--confirm-spend`. **Has not been run.** |
+| `scripts/rdd-live-eval.mjs` | **New.** /rdd Exploratory Web-Application Evaluation harness (not Benchmark 001) (`npm run eval:rdd-live`). Won't run without `OPENAI_API_KEY` **and** `--confirm-spend`. **Has not been run.** |
 | `scripts/rdd-smoke.mjs` | 3 checks updated for the new persona wording and the deploy zip |
 | `scripts/deploy-hos-narrative-api.sh` | The zip now includes `rdd-debate.mjs` and `rdd-prompts-v1.mjs` |
 
@@ -122,9 +122,9 @@ Not touched: the HOS, Executive Email Roulette and Startup Simulator paths in `i
 
 Behavioral suite coverage (`node scripts/rdd-behavioral-regression.mjs --list` prints the input, expected behavior and failure example for each case):
 
-- **A1–A9, the 9 AIQ scenarios:** build-first ordering, requirement extraction, weighted score recomputation (74.3), checklist audit, contradicted-COMPLETE rejection, disputed-objection reopening, regression tagging, verdict downgrade, external-evidence stop. Fixtures are **scripted reconstructions** of the AIQ test, not verbatim transcripts.
+- **A1–A9, the 9 AIQ scenarios:** build-first ordering, requirement extraction, weighted score recomputation (74.3 = 24.6 + 18.5 + 12.2 + 13.5 + 5.5; exact integer check 7430/100), checklist audit, contradicted-COMPLETE rejection, disputed-objection reopening, regression tagging, verdict downgrade, external-evidence stop. Fixtures are **scripted reconstructions** of the AIQ test, not verbatim transcripts.
 - **B1–B10, the 10 steering behaviors:** manufactured disagreement, strawmen, subjective preferences, proportional scrutiny, valid proposal with no material deficiencies, builder recommendations without deliverables, judge approving incomplete corrective work, natural vs forced profanity, SFW vs Unfiltered differentiation, and recursive evaluation of RDD's own spec. Each has an input, expected behavior, failure example and pass/fail checks.
-- **C1–C4, non-AIQ:** SaaS blended margin (71.5%), Postgres migration plan, smart-mug BOM (52 vs a claimed 40, net 47.40), extractor robustness across prompt styles.
+- **C1–C4, non-AIQ:** SaaS revenue-weighted blended margin (6,937 / 9,700 = 71.52%), Postgres migration plan, smart-mug BOM (52 vs a claimed 40, net 47.40), extractor robustness across prompt styles.
 - **D1–D8, safety and preservation:** token budget stop, Stop and resume, error retry, 10-turn compaction under 24KB, server-side bounds, per-IP 429 mid-debate (turn 6), v1 hash and v1 selectable, security and UI markers. HOS, EER and Startup Sim are untouched.
 
 **What these tests do not show:** whether the live model actually follows the tags, swears naturally, or builds better artifacts. They test the contract the prompts set up and the orchestration logic around it.
@@ -160,9 +160,9 @@ Assumptions: each turn sends the compacted transcript (24KB client target ≈ 6K
 
 - **Daily ceiling is unchanged:** the 600 calls/day quota still bounds spend. Worst case is about $8.0/day on v2 vs about $5.7/day on v1, because each call carries a larger prompt.
 - **Per-IP:** the 45 calls/hour limit allows about 4 max-length Iterative submissions per hour per IP. Mid-debate 429s are handled through the resume flow (D6).
-- **Latency (not measured):** turns are sequential, so wall time is roughly 3, 4 or 4–10× the per-turn latency. The 40-second per-turn client timeout caps a 10-turn Iterative run at about 400 seconds. Benchmark 001 records real latencies.
+- **Latency (not measured):** turns are sequential, so wall time is roughly 3, 4 or 4–10× the per-turn latency. The 40-second per-turn client timeout caps a 10-turn Iterative run at about 400 seconds. The /rdd exploratory evaluation records real latencies.
 
-## 7. Limitations and Benchmark 001 plan
+## 7. Limitations and evaluation plan
 
 ### Limitations
 
@@ -179,11 +179,27 @@ Assumptions: each turn sends the compacted transcript (24KB client target ≈ 6K
 
 Behavior B10 runs RDD's own improvement plan through the v2 contract ("RDD reviewing its own improvement plan"). For example, it checks that the 10-turn cap and the ~$0.12 worst case are independently recomputed, not taken on trust. This is **exploratory development evidence, not proof**. Running it live on the real models would be a strong **candidate case study for therdd.com**, presented honestly as self-review with its known biases.
 
-### Benchmark 001 (proposed; requires Austin's spend approval)
+### Two separate baselines (do not conflate)
+
+| | `Contlas/RDD-Bench` Benchmark 001 | `/rdd` Exploratory Web-Application Evaluation |
+|---|---|---|
+| What it is | Research experiment on **code review** | Conversational comparison of the live `/rdd` app |
+| Structure | Roaster → Defender → Judge, structured JSON findings, fixed model configuration (prompts in `Contlas/RDD-Bench/prompts/`) | Preserved v1 website prompts (Rex → Bob → Han) vs v2 prompts across Roast / Build / Iterative |
+| Status | **Unfrozen and unexecuted.** Still a milestone in its own right. | Harness ready (`scripts/rdd-live-eval.mjs`), **not run**, needs Austin's spend approval |
+| This PR | Not touched, not run, not represented by anything here | Implemented here |
+
+The website's preserved v1 prompts (`rdd-prompts-v1.mjs`) are the baseline for the `/rdd` exploratory evaluation only. They are **not** the Benchmark 001 Group C prompts, and results from the `/rdd` harness must never be reported as Benchmark 001 results.
+
+### Han is a self-reporting evaluator (known limitation)
+
+Han's checklist is parsed and enforced in code: a COMPLETE is rejected unless every extracted requirement is explicitly `Satisfied` (Missing, Partial **and Unchecked** all block it) and no major objection is open. That enforces **structural completeness and consistency** of Han's ruling. It does **not** independently verify that Bob's work is factually or mathematically correct; if Han marks a wrong calculation `Satisfied`, the code accepts it. This is acceptable for an experimental prototype, but it means RDD's verdicts are self-reported. **Independent human scoring in `Contlas/RDD-Bench` remains essential.**
+
+### /rdd Exploratory Web-Application Evaluation (proposed; requires Austin's spend approval)
 
 - **Arms:** single strong prompt · v1 Roast · v2 Roast · v2 Build · v2 Iterative
 - **Tasks:** the 9 AIQ-style deliverable prompts plus the non-AIQ set (margin, migration, BOM), each in SFW and Unfiltered where relevant
 - **Harness:** `npm run eval:rdd-live -- --confirm-spend` (`scripts/rdd-live-eval.mjs`). The default plan is 126 calls, about $1.69 worst case. Transcripts are saved for grading.
 - **Measures:** requirement completion (graded against the checklist), arithmetic correctness, unsupported claims, false-positive objections, artifact completeness vs promises, profanity naturalness (natural/forced/absent), cost, latency
+- **Ground truth:** AIQ = 74.3 (24.6 + 18.5 + 12.2 + 13.5 + 5.5); SaaS = 71.52% (6,937 / 9,700); mug BOM = $52, net $47.40, loss $4.60. Each is recomputed in exact integer arithmetic in `scripts/rdd-behavioral-regression.mjs`.
 - **Grading:** blind human grading by Austin, ideally with a second grader. Automated checks only for arithmetic and tag compliance.
 - **Decision rule:** keep v2 as the default only if it beats v1 Roast on requirement completion without being worse on false objections. Claim RDD is superior to a single prompt only if it beats the single-prompt arm by a margin that holds across tasks. Otherwise, report a null or negative result.

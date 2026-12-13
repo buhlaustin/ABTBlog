@@ -6,6 +6,22 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>Artificial Resources Management: HR, for AI</title>
+      <link>https://austinbuhltech.com/blog/artificial-resources-management/</link>
+      <guid>https://austinbuhltech.com/blog/artificial-resources-management/</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Most AI agent failures I've had were management failures, not model failures. Agents need the HR paperwork: a manager, a job description, reviews, and an exit.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Three YC Rejections, Three Different Companies</title>
+      <link>https://austinbuhltech.com/blog/three-yc-rejections-three-different-companies/</link>
+      <guid>https://austinbuhltech.com/blog/three-yc-rejections-three-different-companies/</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Y Combinator passed on ClassQuip—my third application, and my third different company. Here's what actually changed between swings.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>Before the Agent Writes Code, Decide What You’ll Test</title>
       <link>https://austinbuhltech.com/blog/before-the-agent-writes-code/</link>
       <guid>https://austinbuhltech.com/blog/before-the-agent-writes-code/</guid>
@@ -54,19 +70,19 @@
       <author>Austin Buhl</author>
     </item>
     <item>
-      <title>I'm Not Just Using AI. I'm Running an AI Workforce.</title>
-      <link>https://austinbuhltech.com/blog/running-an-ai-workforce/</link>
-      <guid>https://austinbuhltech.com/blog/running-an-ai-workforce/</guid>
-      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
-      <description>How I use several AI platforms to build software, run businesses, and manage my online presence.</description>
-      <author>Austin Buhl</author>
-    </item>
-    <item>
       <title>My First Game Was American Pong</title>
       <link>https://austinbuhltech.com/blog/my-first-game-american-pong/</link>
       <guid>https://austinbuhltech.com/blog/my-first-game-american-pong/</guid>
       <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
       <description>The first game I ever built was a patriotic Pong for America’s 250th—a single Google Apps Script file. It’s back, hosted here in the browser.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>I'm Not Just Using AI. I'm Running an AI Workforce.</title>
+      <link>https://austinbuhltech.com/blog/running-an-ai-workforce/</link>
+      <guid>https://austinbuhltech.com/blog/running-an-ai-workforce/</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>How I use several AI platforms to build software, run businesses, and manage my online presence.</description>
       <author>Austin Buhl</author>
     </item>
     <item>

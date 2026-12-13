@@ -1,10 +1,12 @@
 /**
- * RDD v1 experimental prompts, preserved VERBATIM as the Benchmark 001 baseline (research isolation).
+ * RDD v1 experimental prompts, preserved VERBATIM as the /rdd web-app v1 baseline (research isolation).
+ * NOT the Contlas/RDD-Bench Benchmark 001 baseline: that is a separate code-review experiment
+ * (Roaster -> Defender -> Judge, structured JSON findings, fixed model config) with its own prompts.
  *
  * Copied unchanged from infra/lambda/hos-narrative/rdd.mjs at commit e729b56 (PR #113 head, before RDD v2).
  * Only two mechanical edits: the export is renamed buildRddSystemPromptV1, and the agent list is a local
  * constant so this file has no imports. DO NOT EDIT the prompt text: any change invalidates comparisons
- * against RDD Benchmark 001 (Group C, "RDD v1: Roaster -> Defender -> Judge"). New behavior goes in rdd.mjs (v2).
+ * in the /rdd Exploratory Web-Application Evaluation. New behavior goes in rdd.mjs (v2).
  *
  * The live /rdd page uses v2. A request with context.promptVersion === "v1" (Roast mode only) is answered
  * with these prompts so v1 stays selectable for side-by-side comparison under the same quotas.
