@@ -1,4 +1,5 @@
-import type { RddRole } from "./agents";
+import type { RddAgentId, RddRole } from "./agents";
+import type { RddDebateMode, RddStopReason } from "./debate";
 
 export type RddMessage = {
   id: string;
@@ -9,21 +10,54 @@ export type RddMessage = {
   note?: string;
 };
 
+/** A round that stopped part-way (error or Stop). Lets the UI resume with only the agents still owed. */
+export type RddResume = {
+  agents: RddAgentId[];
+  mode: "single" | "debate";
+  sequence: RddAgentId[];
+  stopped: boolean;
+  message: string;
+  /** RDD v2: where in the debate plan to resume (full sequence above, index of the first agent still owed). */
+  debateMode?: RddDebateMode;
+  startIndex?: number;
+  cycle?: number;
+  tokensUsed?: number;
+};
+
+/** RDD v2: why the last debate ended (shown under the transcript). */
+export type RddStopInfo = {
+  reason: RddStopReason | "ROUND_COMPLETE";
+  title: string;
+  detail: string;
+  warnings: string[];
+  debateMode: RddDebateMode;
+  turns: number;
+  cycles: number;
+};
+
 export type RddConversation = {
   id: string;
   title: string;
   createdAt: number;
   updatedAt: number;
   messages: RddMessage[];
+  resume?: RddResume;
+  stop?: RddStopInfo;
 };
 
 const CONVERSATIONS_KEY = "rdd:v1:conversations";
 const ACTIVE_KEY = "rdd:v1:active";
 const PREFS_KEY = "rdd:v1:prefs";
+/** Owner rate-limit override key. Kept apart from conversations; "Clear history" never touches it. */
+export const OWNER_KEY_STORAGE = "rdd:v1:owner-key";
+/** Same shape the Lambda's RddOwnerBypassToken parameter accepts. */
+export const OWNER_KEY_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 export const MAX_CONVERSATIONS = 30;
 export const MAX_MESSAGES_PER_CONVERSATION = 200;
 
-export type RddPrefs = { clean: boolean };
+export type RddPrefs = { clean: boolean; debateMode: RddDebateMode };
+
+const DEBATE_MODES: RddDebateMode[] = ["roast", "build", "iterative"];
 
 export function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
@@ -84,9 +118,9 @@ export function saveActiveId(id: string | null): void {
 }
 
 export function loadPrefs(): RddPrefs {
-  if (typeof window === "undefined") return { clean: false };
+  if (typeof window === "undefined") return { clean: false, debateMode: "roast" };
   const p = safeParse<Partial<RddPrefs>>(window.localStorage.getItem(PREFS_KEY), {});
-  return { clean: p.clean === true };
+  return { clean: p.clean === true, debateMode: DEBATE_MODES.includes(p.debateMode as RddDebateMode) ? (p.debateMode as RddDebateMode) : "roast" };
 }
 
 export function savePrefs(prefs: RddPrefs): void {
@@ -102,4 +136,24 @@ export function clearAllConversations(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(CONVERSATIONS_KEY);
   window.localStorage.removeItem(ACTIVE_KEY);
+}
+
+export function loadOwnerKey(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(OWNER_KEY_STORAGE);
+    return v && OWNER_KEY_PATTERN.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveOwnerKey(key: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (key && OWNER_KEY_PATTERN.test(key)) window.localStorage.setItem(OWNER_KEY_STORAGE, key);
+    else window.localStorage.removeItem(OWNER_KEY_STORAGE);
+  } catch {
+    /* ignore */
+  }
 }

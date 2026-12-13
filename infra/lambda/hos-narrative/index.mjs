@@ -4,10 +4,12 @@ import {
 } from '@aws-sdk/client-secrets-manager';
 import {
   RDD_DEFAULT_MODEL,
+  RDD_MAX_BODY_BYTES,
   RddLimitError,
   callRddOpenAI,
   createDynamoCounterStore,
   hasValidOriginVerify,
+  hasValidOwnerKey,
   headerValue,
   rddLogMeta,
   reserveRddCall,
@@ -73,8 +75,15 @@ async function getRddStore() {
 }
 
 const RDD_LIMIT_MESSAGES = {
-  rdd_ip_limit: 'You have hit the hourly limit. Give Rex a breather and try again later.',
-  rdd_daily_limit: 'Rex has hit today\'s usage ceiling. Come back tomorrow.'
+  rdd_ip_limit: 'You have hit the hourly limit. Give the panel a breather and try again later.',
+  rdd_daily_limit: 'Roast-Driven Development has hit today\'s usage ceiling. Come back tomorrow.'
+};
+
+const RDD_PAYLOAD_TOO_LARGE = {
+  error:
+    'This conversation is too long to send in one request. Start a new conversation to keep going; your saved history stays in this browser.',
+  code: 'rdd_payload_too_large',
+  type: 'rdd_error'
 };
 
 async function handleRddTurn(event, context, lambdaContext) {
@@ -100,6 +109,15 @@ async function handleRddTurn(event, context, lambdaContext) {
   }
   const value = parsed.value;
 
+  // Owner override (fail closed: an empty/short RDD_OWNER_BYPASS_TOKEN never matches). Only the
+  // usage ceilings are skipped; Origin, origin-verify, body cap and validation already ran above.
+  const ownerKeySent = Boolean(headerValue(event, 'x-rdd-owner-key'));
+  const ownerBypass = ownerKeySent && hasValidOwnerKey(event, process.env.RDD_OWNER_BYPASS_TOKEN || '');
+  if (ownerKeySent) {
+    console.info(rddLogMeta({ msg: ownerBypass ? 'rdd_owner_bypass' : 'rdd_owner_key_rejected', ownerBypass }));
+  }
+
+  if (!ownerBypass) {
   try {
     const salt = process.env.RDD_IP_SALT || '';
     if (!salt && !rddTestHooks.store) throw new RddConfigError('rdd_ip_salt_missing');
@@ -121,7 +139,8 @@ async function handleRddTurn(event, context, lambdaContext) {
     console.error(
       rddLogMeta({ msg: err instanceof RddConfigError ? 'rdd_config_missing' : 'rdd_usage_store_error', name: err?.name, code: err instanceof RddConfigError ? err.code : undefined })
     );
-    return json(503, { error: 'Rex is temporarily unavailable.', code: 'rdd_unavailable', type: 'rdd_error' }, event);
+    return json(503, { error: 'Roast-Driven Development is temporarily unavailable.', code: 'rdd_unavailable', type: 'rdd_error' }, event);
+  }
   }
 
   try {
@@ -129,7 +148,7 @@ async function handleRddTurn(event, context, lambdaContext) {
     const text = await callRddOpenAI(apiKey, value, {
       model: process.env.RDD_OPENAI_MODEL || RDD_DEFAULT_MODEL
     });
-    return json(200, { type: 'rdd_turn', agent: value.agent, text }, event);
+    return json(200, { type: 'rdd_turn', agent: value.agent, text, ...(ownerBypass ? { owner: true } : {}) }, event);
   } catch (err) {
     const requestId = correlationId(lambdaContext);
     console.error(
@@ -595,18 +614,27 @@ export async function handler(event, lambdaContext) {
   }
 
   const bodyRaw = event.body || '';
-  if (Buffer.byteLength(bodyRaw, 'utf8') > MAX_BODY_BYTES) {
-    return json(413, { error: 'Payload too large' }, event);
+  const bodyBytes = Buffer.byteLength(bodyRaw, 'utf8');
+  // Legacy kinds keep the 12 KB cap. Only rdd_turn may go up to RDD_MAX_BODY_BYTES (64 KiB), which
+  // is still a hard DoS bound; nothing larger is ever parsed.
+  if (bodyBytes > RDD_MAX_BODY_BYTES) {
+    const looksRdd = /"kind"\s*:\s*"rdd_turn"/.test(bodyRaw.slice(0, 64));
+    return json(413, looksRdd ? RDD_PAYLOAD_TOO_LARGE : { error: 'Payload too large' }, event);
   }
 
   let payload;
   try {
     payload = JSON.parse(event.isBase64Encoded ? Buffer.from(bodyRaw, 'base64').toString('utf8') : bodyRaw);
   } catch {
+    if (bodyBytes > MAX_BODY_BYTES) return json(413, { error: 'Payload too large' }, event);
     return json(400, { error: 'Invalid JSON body' }, event);
   }
+  if (!payload || typeof payload !== 'object') payload = {};
 
   const kind = payload.kind || 'daily_beat';
+  if (bodyBytes > MAX_BODY_BYTES && kind !== 'rdd_turn') {
+    return json(413, { error: 'Payload too large' }, event);
+  }
   const context = payload.context;
   if (!context || typeof context !== 'object') {
     return json(400, { error: 'Missing context object' }, event);
