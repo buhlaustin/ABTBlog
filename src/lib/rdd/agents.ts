@@ -23,7 +23,7 @@ export const RDD_AGENTS: Record<RddAgentId, RddAgent> = {
     tagline: "Sarcastic, evidence-obsessed, zero patience for fluff.",
     status: "Rex is sharpening the knives…",
     accentText: "text-red-700",
-    accentBorder: "border-red-200",
+    accentBorder: "border-red-500",
     accentBg: "bg-red-50",
   },
   bob: {
@@ -32,8 +32,8 @@ export const RDD_AGENTS: Record<RddAgentId, RddAgent> = {
     role: "Builder",
     tagline: "Practical. Fights for what can actually ship.",
     status: "Bob is checking what's actually buildable…",
-    accentText: "text-amber-700",
-    accentBorder: "border-amber-200",
+    accentText: "text-amber-800",
+    accentBorder: "border-amber-600",
     accentBg: "bg-amber-50",
   },
   han: {
@@ -43,7 +43,7 @@ export const RDD_AGENTS: Record<RddAgentId, RddAgent> = {
     tagline: "Composed, witty, and the final word.",
     status: "Han is weighing the evidence…",
     accentText: "text-indigo-700",
-    accentBorder: "border-indigo-200",
+    accentBorder: "border-indigo-500",
     accentBg: "bg-indigo-50",
   },
 };

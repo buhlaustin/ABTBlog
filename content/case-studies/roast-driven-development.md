@@ -70,4 +70,4 @@ Roast-Driven Development is an emerging engineering practice, not yet a validate
 
 ## Try it
 
-[Rex](/rdd/) is an experimental Roast-Driven Development chat on this site. Pitch an idea and three AI agents take it apart: Rex roasts it, Bob argues for what can actually ship, and Han rules on it. Like the original night, it's an experiment, not a scientifically validated methodology.
+[Roast-Driven Development (RDD)](/rdd/) is an experimental Roast-Driven Development chat on this site. Pitch an idea and three AI agents take it apart: Rex roasts it, Bob argues for what can actually ship, and Han rules on it. Like the original night, it's an experiment, not a scientifically validated methodology.

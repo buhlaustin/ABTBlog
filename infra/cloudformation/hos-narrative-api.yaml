@@ -36,6 +36,15 @@ Parameters:
       Shared value CloudFront sends as x-abt-origin-verify on /play/hos/narrate (static-site.yaml
       HosOriginVerifySecret). When set, /rdd rejects direct Function URL requests and trusts
       CloudFront-Viewer-Address for per-IP limits. Empty = /rdd uses the connection source IP only.
+  RddOwnerBypassToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    AllowedPattern: "^$|^[A-Za-z0-9_-]{32,128}$"
+    Description: >-
+      Optional owner override for /rdd usage ceilings. A request whose x-rdd-owner-key header matches
+      (constant-time) skips the per-IP hourly and global daily limits; Origin, origin-verify, body
+      cap and validation still apply. Empty = no override (fail closed). Never logged.
   LambdaMemoryMb:
     Type: Number
     Default: 256
@@ -119,6 +128,7 @@ Resources:
           RDD_PER_IP_HOURLY_LIMIT: !Ref RddPerIpHourlyLimit
           RDD_IP_SALT: !Select [2, !Split ["/", !Ref AWS::StackId]]
           ORIGIN_VERIFY_SECRET: !Ref OriginVerifySecret
+          RDD_OWNER_BYPASS_TOKEN: !Ref RddOwnerBypassToken
 
   HosNarrativeFunctionUrl:
     Type: AWS::Lambda::Url
@@ -133,6 +143,7 @@ Resources:
           - POST
         AllowHeaders:
           - content-type
+          - x-rdd-owner-key
         MaxAge: 86400
 
   HosNarrativeUrlPermission:
