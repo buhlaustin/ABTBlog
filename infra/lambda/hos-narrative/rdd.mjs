@@ -483,12 +483,59 @@ export function buildRddRequestBody(value, model = RDD_DEFAULT_MODEL, limits = R
 }
 
 export class RddUpstreamError extends Error {
-  constructor(status, code) {
+  constructor(status, code, diag = null) {
     super('OpenAI request failed');
     this.name = 'RddUpstreamError';
     this.status = status;
     this.code = code;
+    /** Sanitized numeric/enum diagnostics only (finish_reason, token counts); never prompt or model text. */
+    this.diag = diag;
   }
+}
+
+/** Codes for a 200 response from the model API that carried no usable text. */
+export const RDD_EMPTY_CODES = Object.freeze(['empty', 'empty_length', 'empty_refusal']);
+
+const safeCount = (n) => (Number.isFinite(n) && n >= 0 ? Math.min(Math.round(n), 1e7) : null);
+
+/** Diagnostics from an upstream response that returned no text. Only whitelisted shapes survive. */
+export function emptyReplyDiag(data) {
+  const choice = data?.choices?.[0];
+  const fr = choice?.finish_reason;
+  return {
+    finishReason: typeof fr === 'string' && /^[a-z_]{1,30}$/.test(fr) ? fr : null,
+    completionTokens: safeCount(data?.usage?.completion_tokens),
+    reasoningTokens: safeCount(data?.usage?.completion_tokens_details?.reasoning_tokens),
+    refusal: typeof choice?.message?.refusal === 'string' && choice.message.refusal.length > 0
+  };
+}
+
+/**
+ * Client response for an empty model reply. A 5xx would NOT work here: the CloudFront distribution replaces
+ * every 502/503 body with /404.html (CustomErrorResponses in static-site.yaml), so the browser could never see
+ * the reason. 422 passes through intact. Static text plus numbers only, never model or prompt text.
+ */
+export function rddEmptyReplyBody(err, agent, requestId) {
+  const name = agent === 'rex' ? 'Rex' : agent === 'bob' ? 'Bob' : agent === 'han' ? 'Han' : 'The agent';
+  const d = err?.diag || {};
+  const why = err?.code === 'empty_length'
+    ? 'the model used its whole output budget on internal reasoning before it wrote any text'
+    : err?.code === 'empty_refusal'
+      ? 'the model withheld the reply (refusal or content filter)'
+      : 'the model returned no text';
+  const detail = [
+    d.finishReason ? 'finish_reason=' + d.finishReason : '',
+    d.completionTokens != null ? 'completion_tokens=' + d.completionTokens : '',
+    d.reasoningTokens != null ? 'reasoning_tokens=' + d.reasoningTokens : ''
+  ].filter(Boolean).join('; ');
+  return {
+    error: name + '\'s reply came back empty: ' + why + '. Nothing was shown as a reply. Retry this turn.',
+    code: 'rdd_empty_reply',
+    type: 'rdd_error',
+    retryable: true,
+    ...(detail ? { detail } : {}),
+    requestId
+  };
 }
 
 export async function callRddOpenAI(apiKey, value, { fetchImpl = fetch, model } = {}) {
@@ -512,7 +559,9 @@ export async function callRddOpenAI(apiKey, value, { fetchImpl = fetch, model } 
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) {
-    throw new RddUpstreamError(502, data?.choices?.[0]?.finish_reason === 'length' ? 'empty_length' : 'empty');
+    const diag = emptyReplyDiag(data);
+    const code = diag.finishReason === 'length' ? 'empty_length' : diag.refusal || diag.finishReason === 'content_filter' ? 'empty_refusal' : 'empty';
+    throw new RddUpstreamError(502, code, diag);
   }
   return text.trim().replace(/^\**(rex|bob|han)\**\s*:\s*/i, '').slice(0, 4000);
 }

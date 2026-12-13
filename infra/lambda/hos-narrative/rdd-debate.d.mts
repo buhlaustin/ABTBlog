@@ -36,6 +36,8 @@ export type RddDebateState = {
 export type RddStepDecision = {
   action: 'continue' | 'stop';
   reason: RddStopReason | 'ROUND_COMPLETE' | 'CONTINUE';
+  /** COMPLETE only: 'checklist' (all extracted requirements Satisfied) or 'none' (empty ledger = unverified process stop); null otherwise. */
+  basis: 'checklist' | 'none' | null;
   detail: string;
   warnings: string[];
 };
@@ -50,6 +52,10 @@ export const RDD_STOP_REASONS: RddStopReason[];
 export const RDD_HAN_STOP_VALUES: RddHanStop[];
 export const RDD_VERDICTS: string[];
 export const RDD_STOP_TITLES: Readonly<Record<RddStopReason | 'ROUND_COMPLETE', string>>;
+export const RDD_UNVERIFIED_COMPLETE_TITLE: string;
+export const RDD_UNVERIFIED_DETAIL: string;
+export const RDD_UNVERIFIED_WARNING: string;
+export function rddStopTitle(reason: RddStopReason | 'ROUND_COMPLETE', basis?: 'checklist' | 'none' | null): string;
 export function normalizeDebateMode(mode: unknown): RddDebateMode;
 export function debateSequence(mode: unknown): RddAgentName[];
 export function verdictRank(verdict: string | null | undefined): number;

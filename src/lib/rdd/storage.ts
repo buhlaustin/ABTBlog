@@ -27,6 +27,8 @@ export type RddResume = {
 /** RDD v2: why the last debate ended (shown under the transcript). */
 export type RddStopInfo = {
   reason: RddStopReason | "ROUND_COMPLETE";
+  /** COMPLETE only: "checklist" = every extracted requirement was Satisfied; "none" = nothing was extracted (unverified process stop). */
+  basis?: "checklist" | "none";
   title: string;
   detail: string;
   warnings: string[];

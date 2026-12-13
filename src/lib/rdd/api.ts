@@ -43,7 +43,10 @@ export function buildRddContext(req: RddTurnRequest): RddTurnContext {
 }
 
 /** Plain-language message for an HTTP failure (never a bare "Payload too large"). */
-export function rddErrorMessage(status: number, data: { error?: string; code?: string }): string {
+export function rddErrorMessage(status: number, data: { error?: string; code?: string; detail?: string }): string {
+  if (data.code === "rdd_empty_reply") {
+    return (data.error || "The reply came back empty. Retry this turn.") + (data.detail ? " (" + data.detail + ")" : "");
+  }
   if (status === 413 || data.code === "rdd_payload_too_large") {
     return "This conversation is too long to send in one request. Start a new conversation to keep going; your saved history stays in this browser.";
   }
@@ -70,11 +73,15 @@ export async function requestRddTurn(
     body: JSON.stringify({ kind: "rdd_turn", context }),
     signal,
   });
-  let data: { text?: string; error?: string; code?: string; owner?: boolean } = {};
+  let data: { text?: string; error?: string; code?: string; detail?: string; owner?: boolean } = {};
   try {
     data = await res.json();
   } catch {
     /* non-JSON error page */
+  }
+  // A blank/whitespace reply is never a turn: it becomes a retryable error instead of an empty bubble.
+  if (res.ok && typeof data.text === "string" && !data.text.trim()) {
+    throw new RddApiError(rddErrorMessage(res.status, { error: "The reply came back empty. Nothing was shown as a reply. Retry this turn.", code: "rdd_empty_reply" }), 502, "rdd_empty_reply");
   }
   if (!res.ok || typeof data.text !== "string") {
     throw new RddApiError(rddErrorMessage(res.status, data), res.status, data.code);

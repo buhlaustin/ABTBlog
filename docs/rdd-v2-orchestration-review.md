@@ -141,6 +141,7 @@ Behavioral suite coverage (`node scripts/rdd-behavioral-regression.mjs --list` p
 | Objection memory | text only, lost when compacted | tagged ledger, kept in the digest |
 | Stop reasons | none (round ends) | 5 reasons plus ROUND_COMPLETE, shown in the UI |
 | Contradicted "COMPLETE" | accepted | rejected by `decideNextStep` |
+| COMPLETE with no extracted checklist | shown as done | shown as an unverified process stop (amber, warning) |
 | Unfiltered voice guidance | permission only ("occasionally swear") | motto, persona anchors, natural/forced calibration |
 | System prompt size | ~2.5–2.75K chars (~680 tokens) | ~6.0–6.9K chars (~1,730 tokens) |
 
@@ -189,6 +190,23 @@ Behavior B10 runs RDD's own improvement plan through the v2 contract ("RDD revie
 | This PR | Not touched, not run, not represented by anything here | Implemented here |
 
 The website's preserved v1 prompts (`rdd-prompts-v1.mjs`) are the baseline for the `/rdd` exploratory evaluation only. They are **not** the Benchmark 001 Group C prompts, and results from the `/rdd` harness must never be reported as Benchmark 001 results.
+
+### COMPLETE is a process stop, not a certification (added after the Clean live eval)
+
+The Clean live exploratory eval (`/workspace` run, one run per cell, not Benchmark 001) showed v2-iterative reaching COMPLETE on a wrong $40 smart-mug BOM (the parts sum to $52) because no requirements were extracted from a roast-only prompt, so nothing could block COMPLETE. The fix is to be honest about what the stop means, not to pretend Han can verify truth:
+
+- `decideNextStep` now returns `basis` on every stop. `COMPLETE` has basis `checklist` when requirements were extracted and every one is explicitly `Satisfied`, or basis `none` when nothing was extracted.
+- Basis `checklist` title: "Process stop: every checklist requirement was marked addressed and no major objection is open. This is not independent verification of the numbers or facts." (green banner).
+- Basis `none` title: "Process stop, unverified: no checklist requirements were extracted, so nothing was checked against a list. Numbers and facts are not independently verified." plus a warning telling the reader to re-check numbers and claims themselves (amber banner).
+- The raw eval results were not edited or re-run. This change does not make v2 more accurate; it stops v2 from implying it verified something it did not. Accuracy comparisons still belong to Contlas/RDD-Bench Benchmark 001.
+
+### Empty model replies (added after the Clean live eval)
+
+2 of 120 Clean-eval outputs were blank (`single` pg-migration: 2,400 completion tokens = the 2,400 cap, no text, so the reasoning budget consumed the reply; a Rex turn in v2-build saas-margin: blank text, cause unrecorded because the harness did not log `finish_reason`). Production already refused to render a blank turn (`callRddOpenAI` throws), but the user only saw a generic "panel is unavailable". Now:
+
+- The Lambda classifies the empty reply (`empty_length` = finish_reason length, `empty_refusal`, `empty`), logs finish_reason and token counts (numbers and a whitelisted enum only), and answers **422** `rdd_empty_reply` with a plain reason, `retryable: true` and `detail` such as `finish_reason=length; completion_tokens=1000; reasoning_tokens=1000`. It is deliberately not a 5xx: `static-site.yaml` has CustomErrorResponses for 502/503 that replace the response body with `/404.html`, so a 5xx body (and any reason in it) never reaches the browser. (That also means the existing generic 503 JSON bodies are not visible to users either; changing the distribution is an infra change left out of this pass.)
+- The client also rejects a 200 whose text is blank or whitespace, so an empty bubble can never be saved. The failed agent is offered "Retry from <agent>" and earlier replies stay saved.
+- `scripts/rdd-live-eval.mjs` now records per call `finishReason`, `completionTokens`, `reasoningTokens`, `cap`, `refusal`, `contentIsNull` and `empty` (and `emptyCalls` per result) so the next run can name the cause.
 
 ### Han is a self-reporting evaluator (known limitation)
 

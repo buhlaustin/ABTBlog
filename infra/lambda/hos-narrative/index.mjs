@@ -4,6 +4,7 @@ import {
 } from '@aws-sdk/client-secrets-manager';
 import {
   RDD_DEFAULT_MODEL,
+  RDD_EMPTY_CODES,
   RDD_MAX_BODY_BYTES,
   RddLimitError,
   callRddOpenAI,
@@ -12,6 +13,7 @@ import {
   hasValidOwnerKey,
   headerValue,
   rddLogMeta,
+  rddEmptyReplyBody,
   reserveRddCall,
   sanitizeRddContext,
   viewerIp
@@ -152,8 +154,20 @@ async function handleRddTurn(event, context, lambdaContext) {
   } catch (err) {
     const requestId = correlationId(lambdaContext);
     console.error(
-      rddLogMeta({ msg: 'rdd_generation_error', agent: value.agent, name: err?.name, status: err?.status, code: err?.code, requestId })
+      rddLogMeta({
+        msg: 'rdd_generation_error',
+        agent: value.agent,
+        name: err?.name,
+        status: err?.status,
+        code: err?.code,
+        finishReason: err?.diag?.finishReason,
+        completionTokens: err?.diag?.completionTokens,
+        reasoningTokens: err?.diag?.reasoningTokens,
+        requestId
+      })
     );
+    // An empty model reply is retryable and explainable: say so (422 so CloudFront does not swap the body for 404.html).
+    if (RDD_EMPTY_CODES.includes(err?.code)) return json(422, rddEmptyReplyBody(err, value.agent, requestId), event);
     return json(
       503,
       { error: 'The panel is unavailable right now. Try again in a minute.', code: 'rdd_unavailable', type: 'rdd_error', requestId },

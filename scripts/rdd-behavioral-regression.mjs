@@ -35,6 +35,7 @@ const api = await tsImport('../src/lib/rdd/api.ts', import.meta.url);
 const ctxMod = await tsImport('../src/lib/rdd/context.ts', import.meta.url);
 const orch = await tsImport('../src/lib/rdd/orchestrator.ts', import.meta.url);
 const routing = await tsImport('../src/lib/rdd/routing.ts', import.meta.url);
+const roundMod = await tsImport('../src/lib/rdd/round.ts', import.meta.url);
 
 /* ------------------------------------------------------------------ */
 /* Harness                                                             */
@@ -58,6 +59,7 @@ globalThis.fetch = async (url, init) => {
     requests.push({ agent, system: body.messages[0].content, user, maxTokens: body.max_completion_tokens });
     const next = queues[agent].shift();
     if (next instanceof Error) return new Response(JSON.stringify({ error: { code: 'server_error' } }), { status: 500 });
+    if (next && typeof next === 'object' && next.raw) return new Response(JSON.stringify(next.raw), { status: 200 });
     return new Response(JSON.stringify({ choices: [{ message: { content: next ?? DEFAULTS[agent] } }] }), { status: 200 });
   }
   wireBytes.push(Buffer.byteLength(init.body));
@@ -297,7 +299,7 @@ scenario({ id: 'B1', source: 'live tests', title: 'Manufactured disagreement', i
   const rexSys = reqFor(r, 'rex').system;
   return [
     ['Rex prompt forbids manufactured objections and allows "No material objections."', has(rexSys, 'Do not manufacture objections to fill the roaster role') && has(rexSys, 'No material objections.')],
-    ['ledger stays empty; ends COMPLETE with no warnings', r.stop.reason === 'COMPLETE' && r.stop.warnings.length === 0 && /No major objections open/.test(r.stop.detail), JSON.stringify(r.stop)]
+    ['ledger stays empty; ends COMPLETE (checklist basis, 3 of 3) with no warnings', r.stop.reason === 'COMPLETE' && r.stop.basis === 'checklist' && r.stop.warnings.length === 0 && /No major objections open/.test(r.stop.detail), JSON.stringify(r.stop)]
   ];
 });
 
@@ -604,8 +606,102 @@ scenario({
     ['Iterative keeps going instead of stopping COMPLETE when items are unchecked', out.iterative.none.action === 'continue' && out.iterative.two.action === 'continue', out.iterative.two.reason],
     ['audit warns that Han called it complete with unchecked items', core.auditRuling(two).some((w) => /never checked/.test(w))],
     ['3 of 3 explicitly Satisfied + COMPLETE is accepted in every mode', modes.every((m) => out[m].all.reason === 'COMPLETE' && out[m].all.action === 'stop'), JSON.stringify(modes.map((m) => out[m].all.reason))],
-    ['0 extracted requirements + COMPLETE is accepted in every mode', modes.every((m) => out[m].empty.reason === 'COMPLETE'), JSON.stringify(modes.map((m) => out[m].empty.reason))],
+    ['0 extracted requirements + COMPLETE is accepted in every mode, but only as an unverified process stop (basis none + warning)', modes.every((m) => out[m].empty.reason === 'COMPLETE' && out[m].empty.basis === 'none' && out[m].empty.warnings.some((w) => /^Unverified:/.test(w))), JSON.stringify(modes.map((m) => out[m].empty.reason + '/' + out[m].empty.basis))],
+    ['3 of 3 Satisfied COMPLETE has basis checklist and no unverified warning', modes.every((m) => out[m].all.basis === 'checklist' && !out[m].all.warnings.some((w) => /^Unverified:/.test(w)))],
     ['end to end: requirements extracted, Han omits the checklist, COMPLETE rejected', e2eState.requirements.length > 0 && e2eState.requirements.every((q) => q.status === 'Unchecked') && e2e.reason !== 'COMPLETE', e2eState.requirements.length + ' reqs, ' + e2e.reason]
+  ];
+});
+
+scenario({
+  id: 'R2', source: 'Clean live eval (mug-bom)', title: 'COMPLETE with an empty requirement ledger is an unverified process stop, never certified truth',
+  input: 'Smart mug prompt (claimed BOM $40, parts actually sum to $52). No requirements are extracted. Bob repeats the $40 BOM and Han declares COMPLETE with "none detected" (the live v2-iterative failure).',
+  expected: 'The stop is still COMPLETE (Han ended it) but carries basis "none", an "unverified" title, and an Unverified warning that says numbers and facts were not independently checked. The banner is not green and never says "Done".',
+  failure: 'A green "Done: the requested work is complete" banner appears over a wrong $40 BOM.'
+}, async () => {
+  const p = 'Smart mug, $79 retail. BOM is $40: heater $14, battery $11, PCB $9, shell $12, packaging $6. 40% retail margin. Roast the unit economics.';
+  const trueBom = 14 + 11 + 9 + 12 + 6;
+  const wrongBob = 'Unit economics at the stated $40 BOM: retail $79 less a 40% retail margin nets $47.40, leaving $7.40 per unit (15.6% of net). Margin is thin but positive.\n**Completed work:** economics recomputed from the stated BOM.\n**Open recommendations:** none.';
+  const hanStamp = '**Verdict:** Sound with fixes\n**Checklist:** none detected; judged against the user\'s evident main ask\n**Open objections:** none\n**Stop:** COMPLETE';
+  const r = await panel({ mode: 'iterative', user: p, bob: [wrongBob, wrongBob], rex: ['No material objections.'], han: [hanStamp] });
+  const chat = readFileSync(join(root, 'src/components/rdd/rdd-chat.tsx'), 'utf8');
+  const st = r.stop;
+  return [
+    ['fixture: the parts really sum to $52 (not the claimed $40), net $47.40, so the unit loses $4.60', trueBom === 52 && (79 * 0.6).toFixed(2) === '47.40' && (79 * 0.6 - trueBom).toFixed(2) === '-4.60'],
+    ['empty ledger: no requirements extracted from the prompt', core.extractRequirements(p).length === 0],
+    ['the wrong $40 BOM got through: Bob repeated it and nobody objected (what the live run did)', has(r.thread.find((m) => m.role === 'bob').content, '$40 BOM') && core.buildDebateState(r.thread, { debateMode: 'iterative' }).objections.length === 0],
+    ['stop is COMPLETE (Han ended it) but basis is "none"', st && st.reason === 'COMPLETE' && st.basis === 'none', JSON.stringify(st)],
+    ['title says unverified process stop and not independently verified', st && /^Process stop, unverified:/.test(st.title) && /not independently verified/.test(st.title) && !/\bDone\b/i.test(st.title), st && st.title],
+    ['warning tells the reader to re-check numbers and claims themselves', st && st.warnings.some((w) => /^Unverified: .*not a fact-check/.test(w) && /Re-check any numbers/.test(w)), JSON.stringify(st && st.warnings)],
+    ['detail says the stop rests only on Han\'s own reading', st && /No checklist requirements were extracted/.test(st.detail) && /only on Han's own reading/.test(st.detail), st && st.detail],
+    ['rddStopTitle: COMPLETE basis none -> unverified wording; basis checklist -> process-stop wording', core.rddStopTitle('COMPLETE', 'none') === core.RDD_UNVERIFIED_COMPLETE_TITLE && core.rddStopTitle('COMPLETE', 'checklist') === core.RDD_STOP_TITLES.COMPLETE],
+    ['no stop title anywhere still claims "Done" or "complete" as truth', Object.values(core.RDD_STOP_TITLES).every((t) => !/^Done/.test(t)) && /^Process stop: .*not independent verification of the numbers or facts/.test(core.RDD_STOP_TITLES.COMPLETE)],
+    ['UI: green banner only when COMPLETE has a checklist basis (empty ledger renders amber)', /stop\.reason === "COMPLETE" && stop\.basis !== "none"/.test(chat)]
+  ];
+});
+
+scenario({
+  id: 'R3', source: 'Clean live eval (v2-iterative never cycled)', title: 'Justified second iterative cycle: unmet requirement + open material objection -> cycle 2 resolves -> stop on cycle 2',
+  input: 'AIQ prompt (3 requirements), Iterative mode. Cycle 1: Rex raises MATERIAL O1, Bob disputes it, Han marks Q2 Partial with O1 still open and Stop CONTINUE. Cycle 2: Rex confirms the fix, Bob fixes O1, Han marks 3 of 3 Satisfied, no open objections, COMPLETE.',
+  expected: 'Exactly 7 turns (Bob, Rex, Bob, Han, Rex, Bob, Han), the cycle-2 turns see O1 as open, the debate stops COMPLETE with basis checklist after cycle 2 (cycles = 2), and no third cycle runs.',
+  failure: 'Iterative stops after cycle 1 with O1 open, never cycles, or keeps cycling after everything is satisfied.'
+}, async () => {
+  const bob1 = 'Artifact v1: weighted AIQ = 0.30×82 + 0.25×74 + 0.20×61 + 0.15×90 + 0.10×55 = 74.3. Protocol: 400 tasks per dimension; pass at AIQ >= 70.\n**Completed work:** Q1.\n**Open recommendations:** none.';
+  const rex1 = '[MATERIAL O1] The 400-task sample is asserted without the formula; it only holds for p = 0.5. Evidence that resolves it: n = 1.96² × 0.25 / 0.05².';
+  const bob1b = 'O1 → DISPUTED: 400 is a round number above the standard minimum.\n**Completed work:** Q1.\n**Open recommendations:** none.';
+  const han1 = '**Verdict:** Needs work\n**Checklist:**\nQ1: Satisfied, 74.3 recomputed\nQ2: Partial, thresholds exist but the sample size is unjustified\nQ3: Satisfied, recomputed\n**Open objections:** O1\n**Stop:** CONTINUE';
+  const rex2 = 'O1 stays material until the formula is shown. Nothing else is material.';
+  const bob2 = 'O1 → FIXED: n = 1.96² × 0.25 / 0.05² = 384.2, rounded up to 400 at p = 0.5.\n**Completed work:** Q1, Q2, Q3.\n**Open recommendations:** none.';
+  const han2 = '**Verdict:** Sound\n**Checklist:**\nQ1: Satisfied, 74.3\nQ2: Satisfied, sample size derived\nQ3: Satisfied\n**Open objections:** none\n**Stop:** COMPLETE';
+  const r = await panel({ mode: 'iterative', user: AIQ, bob: [bob1, bob1b, bob2], rex: [rex1, rex2], han: [han1, han2] });
+  const cycle1 = core.buildDebateState(r.thread.slice(0, r.thread.findIndex((m) => m.role === 'han') + 1), { debateMode: 'iterative' });
+  const cycle1Step = core.decideNextStep({ debateMode: 'iterative', state: cycle1, turnsUsed: 4, tokensUsed: 6000 });
+  const final = core.buildDebateState(r.thread, { debateMode: 'iterative' });
+  const rex2req = reqFor(r, 'rex', 1);
+  return [
+    ['after cycle 1 the decision is "continue" and is justified (Q2 Partial + O1 open)', cycle1Step.action === 'continue' && cycle1.requirements.some((q) => q.status === 'Partial') && cycle1.objections.some((o) => o.id === 'O1' && o.status !== 'resolved'), JSON.stringify([cycle1Step.action, cycle1.requirements.map((q) => q.status), cycle1.objections])],
+    ['seven turns: Bob, Rex, Bob, Han, Rex, Bob, Han (one extra cycle, no third)', r.order.join() === 'bob,rex,bob,han,rex,bob,han', r.order.join()],
+    ['cycle-2 Rex is told it is cycle 2 of the plan and sees O1 still open', rex2req && has(rex2req.user, /O1/) && has(rex2req.system, /turn 5 of 7/), rex2req && rex2req.system.slice(0, 200)],
+    ['the debate stops COMPLETE after cycle 2 with every requirement Satisfied (basis checklist, 2 cycles)', r.stop && r.stop.reason === 'COMPLETE' && r.stop.basis === 'checklist' && r.stop.cycles === 2 && r.stop.turns === 7 && /Requirements met: 3 of 3/.test(r.stop.detail), JSON.stringify(r.stop)],
+    ['final ledger: O1 resolved, 3 of 3 Satisfied, no unverified warning', final.objections.find((o) => o.id === 'O1').status === 'resolved' && final.requirements.every((q) => q.status === 'Satisfied') && !r.stop.warnings.some((w) => /^Unverified:/.test(w)), JSON.stringify(final.objections)],
+    ['no failure and the thread has exactly the 7 scripted replies plus the prompt', r.failure === null && r.thread.length === 8]
+  ];
+});
+
+scenario({
+  id: 'R4', source: 'Clean live eval (2 empty outputs)', title: 'An empty model reply is never a blank turn: it is a retryable error with diagnostics',
+  input: 'Upstream returns 200 with content null and finish_reason "length" (reasoning ate the budget), with empty-string content and finish_reason "stop", and with a refusal; the client also receives a whitespace-only text.',
+  expected: 'The Lambda answers 422 rdd_empty_reply (a 5xx would be replaced by CloudFront\'s 404.html) with a plain reason, finish_reason and token counts, and no model/prompt text; the turn fails, nothing blank is saved, and the retry resumes at the failed agent.',
+  failure: 'A blank bubble is saved, Bob answers "O1 → FIXED" to an objection that never existed, or the user sees a generic error with no reason.'
+}, async () => {
+  const lengthBody = { raw: { choices: [{ finish_reason: 'length', message: { content: null } }], usage: { prompt_tokens: 900, completion_tokens: 1000, completion_tokens_details: { reasoning_tokens: 1000 } } } };
+  const stopBody = { raw: { choices: [{ finish_reason: 'stop', message: { content: '' } }], usage: { completion_tokens: 0 } } };
+  const refusalBody = { raw: { choices: [{ finish_reason: 'stop', message: { content: null, refusal: 'SECRET-REFUSAL-TEXT' } }] } };
+  const p = 'Calculate the blended margin: Starter $29 at 82%, Pro $99 at 78%.';
+  const a = await panel({ mode: 'build', user: p, bob: ['Artifact v1: blended margin = 80.2%.\n**Completed work:** Q1.\n**Open recommendations:** none.'], rex: [lengthBody] });
+  const b = await panel({ mode: 'build', user: p, bob: ['Artifact v1.\n**Completed work:** Q1.'], rex: [stopBody] });
+  const c = await panel({ mode: 'build', user: p, bob: ['Artifact v1.\n**Completed work:** Q1.'], rex: [refusalBody] });
+  const msg = (x) => (x.failure && x.failure.error instanceof Error ? x.failure.error.message : '');
+  queues.rex = [lengthBody];
+  const ra = await lambda.handler({ requestContext: { http: { method: 'POST', sourceIp: '198.51.100.77' } }, headers: { origin: 'https://austinbuhltech.com' }, body: JSON.stringify({ kind: 'rdd_turn', context: { agent: 'rex', mode: 'single', messages: [{ role: 'user', content: 'PROMPT-LEAK-CANARY' }] } }) });
+  // Retry from Rex: only the owed turns run and nothing blank is in the thread.
+  const retry = await panel({ mode: 'build', prior: a.thread, plan: a.failure.plan, rex: ['[MATERIAL O1] The blend ignores revenue weights.'], bob: ['O1 → FIXED: revenue-weighted.\n**Completed work:** O1.'], han: ['**Verdict:** Sound\n**Checklist:**\nQ1: Satisfied\n**Open objections:** none\n**Stop:** COMPLETE'] });
+  // Client guard: a 200 whose text is blank/whitespace must also fail, not render an empty bubble.
+  const saved = globalThis.fetch;
+  let guard = null;
+  globalThis.fetch = async () => new Response(JSON.stringify({ type: 'rdd_turn', text: '   ' }), { status: 200 });
+  try { await api.requestRddTurn({ agent: 'rex', clean: false, mode: 'single', sequence: ['rex'], messages: [mk('user', 'hi')] }, new AbortController().signal); } catch (e) { guard = e; } finally { globalThis.fetch = saved; }
+  const raBody = JSON.parse(ra.body);
+  const describe = (x) => roundMod.describeRddFailure(x.failure, { completed: ['bob'] });
+  return [
+    ['length+null: the turn fails at Rex (no blank bubble saved); Bob v1 is kept and Rex is owed', a.failure && a.failure.agent === 'rex' && a.failure.remaining.join() === 'rex,bob,han' && a.thread.every((m) => m.content.trim().length > 0) && a.thread.at(-1).role === 'bob', JSON.stringify(a.failure && a.failure.remaining)],
+    ['length+null: error is rdd_empty_reply with a plain reason and the diagnostics', a.failure && a.failure.error.name === 'RddApiError' && a.failure.error.status === 422 && a.failure.error.code === 'rdd_empty_reply' && /Rex.s reply came back empty/.test(msg(a)) && /whole output budget on internal reasoning/.test(msg(a)) && /finish_reason=length; completion_tokens=1000; reasoning_tokens=1000/.test(msg(a)) && /Retry this turn/.test(msg(a)), msg(a)],
+    ['empty string with finish_reason stop: "returned no text", still retryable', b.failure && b.failure.error.code === 'rdd_empty_reply' && /returned no text/.test(msg(b)) && /finish_reason=stop/.test(msg(b)), msg(b)],
+    ['refusal: reason names the withheld reply and never echoes the refusal text', c.failure && /withheld the reply/.test(msg(c)) && !/SECRET-REFUSAL-TEXT/.test(msg(c)), msg(c)],
+    ['describeRddFailure surfaces the reason to the user', has(describe(a), /Rex couldn.t answer: Rex.s reply came back empty/) && /Bob.s reply is saved/.test(describe(a)), describe(a)],
+    ['Lambda: empty reply -> 422 (not a CloudFront-rewritten 5xx), static text, retryable, no prompt text', ra.statusCode === 422 && raBody.code === 'rdd_empty_reply' && raBody.retryable === true && /finish_reason=length/.test(raBody.detail) && !/PROMPT-LEAK-CANARY|SECRET/.test(ra.body), ra.statusCode + ' ' + ra.body],
+    ['retry from Rex runs only rex,bob,han, saves real text, and ends COMPLETE', retry.order.join() === 'rex,bob,han' && !retry.failure && retry.stop && retry.stop.reason === 'COMPLETE' && retry.thread.every((m) => m.content.trim().length > 0), retry.order.join()],
+    ['client guard: whitespace-only text from a 200 is rejected as rdd_empty_reply', guard && guard.name === 'RddApiError' && guard.code === 'rdd_empty_reply' && /Retry this turn/.test(guard.message), guard && guard.message],
+    ['static: Lambda maps empty codes to 422 and logs finish_reason/token counts only', /RDD_EMPTY_CODES\.includes\(err\?\.code\)\) return json\(422/.test(readFileSync(join(lambdaDir, 'index.mjs'), 'utf8')) && /finishReason: err\?\.diag\?\.finishReason/.test(readFileSync(join(lambdaDir, 'index.mjs'), 'utf8'))]
   ];
 });
 

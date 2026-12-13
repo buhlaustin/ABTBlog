@@ -14,6 +14,10 @@
  * Scores per run (deterministic, from rdd-debate.mjs): requirement checklist coverage as judged by the
  * final turn, deferred-work phrases in the final builder output, concrete content, open major objections,
  * stop reason, turns, prompt/completion tokens (from the API usage field), wall-clock latency.
+ * Per call it also records finish_reason, completion + reasoning tokens, the token cap, and whether the text was
+ * empty ("calls" and "emptyCalls" in each result), so a blank turn is diagnosable: finish_reason "length" with
+ * reasoning_tokens close to the cap means the reasoning budget ate the reply; "stop" with no text or a refusal
+ * means something else. (Added after the Clean run, where 2 of 120 outputs were blank and this was not recorded.)
  * Factual accuracy is NOT auto-scored: the expected numbers per scenario are printed for a human grader.
  *
  * Usage: OPENAI_API_KEY=... node scripts/rdd-live-eval.mjs --confirm-spend [--arms v1-roast,v2-build] [--runs 3] [--unfiltered] [--out results.json]
@@ -48,7 +52,18 @@ async function chat(body) {
   const res = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error('OpenAI ' + res.status + ' ' + (data?.error?.code || ''));
-  return { text: String(data.choices?.[0]?.message?.content || '').trim(), usage: data.usage || {}, ms: Date.now() - t0 };
+  const choice = data.choices?.[0] || {};
+  const text = String(choice.message?.content || '').trim();
+  const diag = {
+    finishReason: typeof choice.finish_reason === 'string' ? choice.finish_reason : null,
+    completionTokens: data.usage?.completion_tokens ?? null,
+    reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens ?? null,
+    cap: body.max_completion_tokens ?? null,
+    refusal: typeof choice.message?.refusal === 'string' && choice.message.refusal.length > 0,
+    contentIsNull: choice.message?.content == null,
+    empty: !text
+  };
+  return { text, usage: data.usage || {}, ms: Date.now() - t0, diag };
 }
 
 async function runPanel(arm, prompt) {
@@ -57,6 +72,7 @@ async function runPanel(arm, prompt) {
   let sequence = core.debateSequence(debateMode);
   const messages = [{ role: 'user', content: prompt }];
   const totals = { prompt: 0, completion: 0, ms: 0 };
+  const calls = [];
   let cycle = 0;
   let prev = null;
   let stop = null;
@@ -65,6 +81,8 @@ async function runPanel(arm, prompt) {
     const parsed = rdd.sanitizeRddContext({ agent, clean: CLEAN, mode: 'debate', debateMode, sequence, turnIndex: i, cycle, promptVersion, messages });
     const r = await chat(rdd.buildRddRequestBody(parsed.value, MODEL));
     messages.push({ role: agent, content: r.text.slice(0, 4000) });
+    calls.push({ agent, ...r.diag });
+    if (r.diag.empty) console.warn('EMPTY TURN: ' + agent + ' ' + JSON.stringify(r.diag));
     totals.prompt += r.usage.prompt_tokens || 0; totals.completion += r.usage.completion_tokens || 0; totals.ms += r.ms;
     if (agent === 'han' && i === sequence.length - 1) {
       const state = core.buildDebateState(messages, { debateMode });
@@ -73,7 +91,7 @@ async function runPanel(arm, prompt) {
       stop = d.reason;
     }
   }
-  return { messages, totals, stop };
+  return { messages, totals, stop, calls };
 }
 
 function score(prompt, messages, stop, totals) {
@@ -116,13 +134,17 @@ for (const s of SCENARIOS) {
         const r = await chat({ model: MODEL, reasoning_effort: 'low', max_completion_tokens: 2400, store: false, messages: [{ role: 'system', content: 'You are a careful expert reviewer. Answer the user\'s request completely and accurately. Do every calculation they ask for and show it.' }, { role: 'user', content: s.prompt }] });
         out = score(s.prompt, [{ role: 'user', content: s.prompt }, { role: 'assistant', content: r.text }], null, { prompt: r.usage.prompt_tokens || 0, completion: r.usage.completion_tokens || 0, ms: r.ms });
         out.transcript = [r.text];
+        out.calls = [{ agent: 'single', ...r.diag }];
+        if (r.diag.empty) console.warn('EMPTY TURN: single ' + JSON.stringify(r.diag));
       } else {
         const r = await runPanel(arm, s.prompt);
         out = score(s.prompt, r.messages, r.stop, r.totals);
         out.transcript = r.messages.slice(1).map((m) => m.role + ': ' + m.content);
+        out.calls = r.calls;
       }
+      out.emptyCalls = out.calls.filter((c) => c.empty).length;
       results.push({ scenario: s.id, expected: s.expect, arm, run, clean: CLEAN, model: MODEL, ...out });
-      console.log([s.id, arm, 'run ' + run, 'turns ' + out.turns, 'stop ' + out.stop, 'judge-satisfied ' + out.satisfiedPerJudge + '/' + out.requirements, 'deferred ' + out.deferredWork, '$' + out.costUsd, out.latencyMs + 'ms'].join(' | '));
+      console.log([s.id, arm, 'run ' + run, 'turns ' + out.turns, 'stop ' + out.stop, 'judge-satisfied ' + out.satisfiedPerJudge + '/' + out.requirements, 'deferred ' + out.deferredWork, '$' + out.costUsd, out.latencyMs + 'ms', 'empty ' + out.emptyCalls].join(' | '));
     }
   }
 }

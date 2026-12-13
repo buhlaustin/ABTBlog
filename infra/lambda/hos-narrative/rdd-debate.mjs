@@ -387,7 +387,20 @@ export function decideNextStep({ debateMode, state, prevState = null, extraCycle
   const openMat = openMaterialObjections(state);
   const justified = unmet.length > 0 || openMat.length > 0;
   const base = summary(state);
-  const stop = (reason, why) => ({ action: 'stop', reason, detail: (why ? why + ' ' : '') + base + '.', warnings });
+  // COMPLETE is a PROCESS stop, never a certification of truth. basis says what the stop rests on:
+  // 'checklist' (extracted requirements, every one explicitly Satisfied) or 'none' (nothing was extracted, so
+  // the stop rests only on Han's own reading and the UI must say so).
+  const stop = (reason, why) => {
+    const basis = reason === 'COMPLETE' ? (state.requirements.length ? 'checklist' : 'none') : null;
+    const unverified = basis === 'none';
+    return {
+      action: 'stop',
+      reason,
+      basis,
+      detail: (why ? why + ' ' : '') + (unverified ? RDD_UNVERIFIED_DETAIL + ' ' : '') + base + '.',
+      warnings: unverified ? [...warnings, RDD_UNVERIFIED_WARNING] : warnings
+    };
+  };
 
   let requested = r && r.stop ? r.stop : null;
   let rejectedComplete = '';
@@ -423,15 +436,26 @@ export function decideNextStep({ debateMode, state, prevState = null, extraCycle
     const progressed = openMat.length < prevOpen || met > prevMet || (r ? r.rank : -1) > prevRank;
     if (!progressed) return stopR('DIMINISHING_RETURNS', 'The last cycle did not close objections, meet requirements, or improve the verdict.');
   }
-  return { action: 'continue', reason: 'CONTINUE', detail: (rejectedComplete ? rejectedComplete + ' ' : '') + base + '.', warnings };
+  return { action: 'continue', reason: 'CONTINUE', basis: null, detail: (rejectedComplete ? rejectedComplete + ' ' : '') + base + '.', warnings };
 }
 
-/** Plain-language titles for the stop banner (public UI copy). */
+/** COMPLETE with an empty requirement ledger: nothing was checked against a list, so say so plainly. */
+export const RDD_UNVERIFIED_COMPLETE_TITLE = 'Process stop, unverified: no checklist requirements were extracted, so nothing was checked against a list. Numbers and facts are not independently verified.';
+export const RDD_UNVERIFIED_DETAIL = 'No checklist requirements were extracted from your message, so this stop rests only on Han\'s own reading of it.';
+export const RDD_UNVERIFIED_WARNING = 'Unverified: Han\'s COMPLETE is a process stop, not a fact-check. Re-check any numbers or claims in your message and in the answer yourself.';
+
+/** Plain-language titles for the stop banner (public UI copy). basis comes from decideNextStep. */
 export const RDD_STOP_TITLES = Object.freeze({
-  COMPLETE: 'Done: the requested work is complete and no major objections are open.',
+  COMPLETE: 'Process stop: every checklist requirement was marked addressed and no major objection is open. This is not independent verification of the numbers or facts.',
   UNSALVAGEABLE: 'Stopped: the core idea does not hold up, so more rounds would not save it.',
   NEEDS_EXTERNAL_EVIDENCE: 'Paused: going further needs real data or your input.',
   DIMINISHING_RETURNS: 'Stopped: another round was not improving the answer.',
   BUDGET_EXHAUSTED: 'Stopped: reached the limit for one message.',
   ROUND_COMPLETE: 'Round finished with issues still open. Try Iterative mode or send another round.'
 });
+
+/** Banner title for a stop. COMPLETE with basis 'none' (empty requirement ledger) gets the unverified wording. */
+export function rddStopTitle(reason, basis = null) {
+  if (reason === 'COMPLETE' && basis === 'none') return RDD_UNVERIFIED_COMPLETE_TITLE;
+  return RDD_STOP_TITLES[reason];
+}

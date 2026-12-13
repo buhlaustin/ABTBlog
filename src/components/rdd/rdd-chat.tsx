@@ -60,7 +60,8 @@ const DEBATE_BUTTON: Record<RddDebateMode, string> = {
 const REQUEST_TIMEOUT_MS = 40_000;
 
 function StopBanner({ stop }: { stop: RddStopInfo }) {
-  const good = stop.reason === "COMPLETE";
+  // Green only for a COMPLETE backed by a checklist. An empty-ledger COMPLETE is an unverified process stop (amber).
+  const good = stop.reason === "COMPLETE" && stop.basis !== "none";
   return (
     <div
       data-testid="rdd-stop-reason"
