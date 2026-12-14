@@ -1,5 +1,6 @@
 import type { RddAgentId, RddRole } from "./agents";
 import { buildDebateState, formatObjectionSeed, type RddDebateMode } from "./debate";
+import { RDD_CLIENT_PROMPT_VERSION, rddCore } from "./version";
 
 /**
  * Token/byte-aware context for one /rdd agent turn.
@@ -61,6 +62,8 @@ export type RddTurnContext = RddDebateFields & {
   sequence: RddAgentId[];
   messages: RddContextMessage[];
   digest?: RddDigest;
+  /** Which RDD implementation answers this turn (v3 by default; v2 for comparisons). */
+  promptVersion?: "v2" | "v3";
 };
 
 export type RddContextInput = RddDebateFields & {
@@ -168,12 +171,12 @@ export function buildRddDigest(older: RddContextMessage[], firstRound: number, m
   // Keep the original pitch plus the most recent ones; newest verdicts/positions.
   const keepPitches = pitches.length > cap ? [pitches[0], ...pitches.slice(-(cap - 1))] : pitches;
   // Objection ledger of the compacted rounds: unresolved first, so the open ones survive shedding.
-  const ledger = buildDebateState(older.map((m) => ({ role: m.role, content: m.content }))).objections;
+  const ledger = rddCore.buildDebateState(older.map((m) => ({ role: m.role, content: m.content }))).objections as unknown as { status: string }[];
   // Retired objections (the user moved on) never travel in the digest; they would only be dragged back into later turns.
   const live = ledger.filter((o) => o.status !== "retired");
   const objections = [...live.filter((o) => o.status !== "resolved" && o.status !== "withdrawn"), ...live.filter((o) => o.status === "resolved" || o.status === "withdrawn")]
     .slice(0, cap)
-    .map(formatObjectionSeed);
+    .map((o) => formatObjectionSeed(o as Parameters<typeof formatObjectionSeed>[0]));
   const digest: RddDigest = {
     omittedMessages: older.length,
     omittedRounds: rounds,
@@ -219,7 +222,7 @@ export function buildCompactRddContext(req: RddContextInput): { context: RddTurn
     .map((m) => ({ role: m.role, content: m.content }));
   let lastUser = -1;
   for (let i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].role === "user") { lastUser = i; break; }
-  const base: Omit<RddTurnContext, "messages"> = { agent: req.agent, clean: req.clean, mode: req.mode, sequence: req.sequence };
+  const base: Omit<RddTurnContext, "messages"> = { agent: req.agent, clean: req.clean, mode: req.mode, sequence: req.sequence, promptVersion: RDD_CLIENT_PROMPT_VERSION };
   if (req.mode === "debate" && req.debateMode) {
     base.debateMode = req.debateMode;
     if (typeof req.turnIndex === "number") base.turnIndex = req.turnIndex;

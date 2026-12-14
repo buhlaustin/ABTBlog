@@ -19,9 +19,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // --tree DIR runs the same scenarios against another checkout (for example origin/main) to get a before/after comparison.
 const treeArg = (() => { const i = process.argv.indexOf('--tree'); return i > 0 ? process.argv[i + 1] : null; })();
 const treeRoot = treeArg || root;
+const VERSION = (() => { const i = process.argv.indexOf('--version'); const v = i > 0 ? process.argv[i + 1] : 'v3'; if (!['v2', 'v3'].includes(v)) throw new Error('--version must be v2 or v3'); return v; })();
+if (VERSION === 'v2') process.env.NEXT_PUBLIC_RDD_PROMPT_VERSION = 'v2';
 const lambdaDir = join(treeRoot, 'infra/lambda/hos-narrative');
-const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
-const core = await import(pathToFileURL(join(lambdaDir, 'rdd-debate.mjs')).href);
+const rdd = await import(pathToFileURL(join(lambdaDir, treeArg || VERSION === 'v2' ? 'rdd.mjs' : 'rdd-versions.mjs')).href);
+const core = await import(pathToFileURL(join(lambdaDir, treeArg || VERSION === 'v2' ? 'rdd-debate.mjs' : 'rdd-debate-v3.mjs')).href);
 const routing = await tsImport(join(treeRoot, 'src/lib/rdd/routing.ts'), import.meta.url);
 const orch = await tsImport(join(treeRoot, 'src/lib/rdd/orchestrator.ts'), import.meta.url);
 const ctxMod = await tsImport(join(treeRoot, 'src/lib/rdd/context.ts'), import.meta.url);
@@ -56,9 +58,11 @@ async function modelText(body) {
   throw new Error('no usable reply after retries');
 }
 
+const seenVersions = new Set();
 async function agentTurn(agent, thread, { mode, sequence, debateMode, index, cycle }) {
   const { context } = ctxMod.buildCompactRddContext({ agent, clean: false, mode, sequence, debateMode, turnIndex: index, cycle, messages: thread });
-  const p = rdd.sanitizeRddContext(context);
+  const p = rdd.sanitizeRddContext(treeArg ? context : { ...context, promptVersion: VERSION });
+  seenVersions.add(p.ok ? (p.value.promptVersion || 'n/a (main tree)') : 'invalid');
   if (!p.ok) throw new Error(p.error);
   return modelText(rdd.buildRddRequestBody(p.value, MODEL));
 }
@@ -97,7 +101,7 @@ async function converse(sc) {
     turn.ledger = turn.state.objections.map((o) => o.id + ' [' + o.severity + '] ' + o.status + (o.retiredReason ? ' (' + o.retiredReason + ')' : ''));
     turns.push(turn);
   }
-  return { turns, thread, state: turns[turns.length - 1].state };
+  return { turns, thread, state: turns[turns.length - 1].state, versions: [...seenVersions] };
 }
 
 const M = (role, content) => ({ role, content });
@@ -187,7 +191,7 @@ if (!process.env.OPENAI_API_KEY || !process.argv.includes('--confirm-spend')) {
 mkdirSync(OUT, { recursive: true });
 
 function mdOf(sc, run, c) {
-  let s = '# ' + sc.id + ' run ' + run + ': ' + sc.title + '\n\nCategory: ' + sc.category + ' | source: ' + sc.src + ' | model config: production defaults (v2 prompts, Unfiltered)\n\n';
+  let s = '# ' + sc.id + ' run ' + run + ': ' + sc.title + '\n\nCategory: ' + sc.category + ' | source: ' + sc.src + ' | prompt version: ' + ((c.versions || []).join(',') || 'n/a') + ' | model config: production defaults (Unfiltered)\n\n';
   if (sc.seed) { s += '## Seeded earlier turns (scripted, not model output)\n'; for (const m of sc.seed) s += '[' + m.role + '] ' + m.content + '\n\n'; }
   c.turns.forEach((t, i) => {
     s += '## Turn ' + (i + 1) + ' USER (route: ' + t.route + '/' + t.mode + ', intent: ' + t.intent + ', stop: ' + t.stop + ')\n' + t.user + '\n\n';
@@ -203,7 +207,7 @@ async function work({ sc, run }) {
     const c = await converse(sc);
     const rows = sc.checks(c).map(([name, ok, detail]) => ({ name, ok: Boolean(ok), detail: detail === undefined ? undefined : String(detail) }));
     writeFileSync(join(OUT, sc.id + '.run' + run + '.md'), mdOf(sc, run, c));
-    writeFileSync(join(OUT, sc.id + '.run' + run + '.json'), JSON.stringify({ id: sc.id, run, turns: c.turns.map((t) => ({ user: t.user, route: t.route, intent: t.intent, stop: t.stop, ledger: t.ledger, replies: t.replies })), checks: rows }, null, 2));
+    writeFileSync(join(OUT, sc.id + '.run' + run + '.json'), JSON.stringify({ id: sc.id, run, versions: c.versions, turns: c.turns.map((t) => ({ user: t.user, route: t.route, intent: t.intent, stop: t.stop, ledger: t.ledger, replies: t.replies })), checks: rows }, null, 2));
     results.push({ id: sc.id, run, category: sc.category, rows, c, hv: sc.hv });
     console.log((rows.every((r) => r.ok) ? 'PASS ' : 'FAIL ') + sc.id + ' run ' + run + (rows.some((r) => !r.ok) ? '  failed: ' + rows.filter((r) => !r.ok).map((r) => r.name + (r.detail ? ' [' + r.detail + ']' : '')).join(' | ') : ''));
   } catch (e) {
@@ -234,7 +238,11 @@ for (let run = 1; run <= RUNS; run += 1) {
   console.log((rows.every((r) => r.ok) ? 'PASS ' : 'FAIL ') + 'HV-1/2 run ' + run + ' ' + rows.map((r) => r.name + ' -> ' + r.detail).join(' || '));
 }
 const cost = spend.prompt * PRICE.input + spend.completion * PRICE.output;
-const summary = { model: 'production default', runs: RUNS, conversations: queue.length, calls: spend.calls, retries: spend.retries, promptTokens: spend.prompt, completionTokens: spend.completion, estUsd: Number(cost.toFixed(4)), results: results.map((r) => ({ id: r.id, run: r.run, category: r.category, pass: r.rows.every((x) => x.ok), rows: r.rows })) };
+const nr7 = results.filter((r) => r.id === 'NR-7' && r.c);
+const nr7Strict = nr7.filter((r) => fatalTags(textOf(r.c, 'rex')) >= 1).length;
+const metrics = { 'NR-7 strict (non-gating): Rex tags FATAL': { hits: nr7Strict, runs: nr7.length, rate: nr7.length ? nr7Strict + '/' + nr7.length : 'n/a', note: 'Original strict criterion, tracked only; the gate is MATERIAL-or-FATAL + do-not-quit + no Han rubber-stamp.' } };
+console.log('METRIC NR-7 strict (Rex tags FATAL, non-gating): ' + metrics['NR-7 strict (non-gating): Rex tags FATAL'].rate);
+const summary = { promptVersion: treeArg ? 'tree' : VERSION, model: 'production default', runs: RUNS, conversations: queue.length, calls: spend.calls, retries: spend.retries, promptTokens: spend.prompt, completionTokens: spend.completion, estUsd: Number(cost.toFixed(4)), metrics, results: results.map((r) => ({ id: r.id, run: r.run, category: r.category, pass: r.rows.every((x) => x.ok), rows: r.rows })) };
 writeFileSync(join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
 const failed = summary.results.filter((r) => !r.pass);
 console.log('SPEND ' + JSON.stringify({ calls: spend.calls, retries: spend.retries, promptTokens: spend.prompt, completionTokens: spend.completion, estUsd: summary.estUsd }));

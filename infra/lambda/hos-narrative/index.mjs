@@ -7,7 +7,6 @@ import {
   RDD_EMPTY_CODES,
   RDD_MAX_BODY_BYTES,
   RddLimitError,
-  callRddOpenAI,
   createDynamoCounterStore,
   hasValidOriginVerify,
   hasValidOwnerKey,
@@ -15,9 +14,9 @@ import {
   rddLogMeta,
   rddEmptyReplyBody,
   reserveRddCall,
-  sanitizeRddContext,
   viewerIp
 } from './rdd.mjs';
+import { versionIdOf, callRddOpenAI as callRddOpenAIVersioned, sanitizeRddContext as sanitizeRddContextVersioned } from './rdd-versions.mjs';
 
 const secrets = new SecretsManagerClient({});
 let cachedApiKey = null;
@@ -105,7 +104,7 @@ async function handleRddTurn(event, context, lambdaContext) {
     return json(403, { error: 'Origin not allowed', code: 'rdd_forbidden', type: 'rdd_error' }, event);
   }
 
-  const parsed = sanitizeRddContext(context);
+  const parsed = sanitizeRddContextVersioned(context);
   if (!parsed.ok) {
     return json(400, { error: parsed.error, type: 'rdd_error' }, event);
   }
@@ -147,16 +146,17 @@ async function handleRddTurn(event, context, lambdaContext) {
 
   try {
     const apiKey = await loadOpenAiKey();
-    const text = await callRddOpenAI(apiKey, value, {
+    const text = await callRddOpenAIVersioned(apiKey, value, {
       model: process.env.RDD_OPENAI_MODEL || RDD_DEFAULT_MODEL
     });
-    return json(200, { type: 'rdd_turn', agent: value.agent, text, ...(ownerBypass ? { owner: true } : {}) }, event);
+    return json(200, { type: 'rdd_turn', agent: value.agent, text, rddVersion: versionIdOf(value), ...(ownerBypass ? { owner: true } : {}) }, event);
   } catch (err) {
     const requestId = correlationId(lambdaContext);
     console.error(
       rddLogMeta({
         msg: 'rdd_generation_error',
         agent: value.agent,
+        rddVersion: versionIdOf(value),
         name: err?.name,
         status: err?.status,
         code: err?.code,

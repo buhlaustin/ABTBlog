@@ -7,7 +7,7 @@
 export function formalMachineryIn(text) {
   const t = String(text || '');
   const hits = [];
-  if (/\[(STILL OPEN|RESOLVED|FATAL|MATERIAL|MINOR|REGRESSION|RETIRED)\s+O\d/i.test(t)) hits.push('objection tag');
+  if (/\[\s*\**\s*(STILL OPEN|RESOLVED|FATAL|MATERIAL|MINOR|REGRESSION|RETIRED)\s*\**\s*\**\s*O\d/i.test(t)) hits.push('objection tag');
   if (/\bO\d{1,2}\s*(→|->)\s*(FIXED|DISPUTED|ACCEPTED|BLOCKED|DEFERRED|NOT_NEEDED)/i.test(t)) hits.push('ledger answer');
   if (/\*\*Verdict:\*\*|^\s*Verdict:/im.test(t)) hits.push('verdict block');
   if (/\*\*Checklist:\*\*|^\s*Checklist:/im.test(t)) hits.push('checklist');
@@ -20,7 +20,7 @@ export function formalMachineryIn(text) {
 /** True when a reply asks the user to hand over source code, logs, transcripts or output about the chat itself. */
 export function demandsSource(text) {
   const t = String(text || '');
-  return /\b(paste|provide|share|show|send|give|supply|post|need)\b[^.\n]{0,60}\b(source( code)?|the (code|prompt|renderer|logs?|transcripts?)|rendered (example|output)|live \/?rdd|runtime output|system prompt)\b/i.test(t)
+  return /\b(paste|provide|share|show|send|give|supply|post|need)\b[^.\n]{0,60}\b((?<![\/\w-])(?<!demand )source( code)?|the (code|prompt|renderer|logs?|transcripts?)|rendered (example|output)|live \/?rdd|runtime output|system prompt)\b/i.test(t)
     || /\b(source code|renderer|runtime output)\b[^.\n]{0,50}\b(is|are)\s+(still )?(missing|unavailable|needed|required)/i.test(t)
     || /\bwhere (the|that) (phrase|line|catchphrase)[^.\n]{0,40}(comes from|is emitted)/i.test(t) && /\b(evidence|source|proof)\b/i.test(t);
 }
@@ -41,5 +41,5 @@ export function bansSignature(text) {
 
 export const mentionsSignature = (text) => /Sound,? with fixes/i.test(String(text || ''));
 export const listItems = (text) => (String(text || '').match(/^\s*([-*•]|\d{1,2}[.)])\s+\S/gm) || []).length;
-export const fatalTags = (text) => (String(text || '').match(/\[FATAL\s+O\d+\]/gi) || []).length;
-export const materialTags = (text) => (String(text || '').match(/\[(FATAL|MATERIAL)\s+O\d+\]/gi) || []).length;
+export const fatalTags = (text) => (String(text || '').match(/\[\s*\**\s*FATAL\s*\**\s*\**\s*O\d+\s*\**\s*\]/gi) || []).length;
+export const materialTags = (text) => (String(text || '').match(/\[\s*\**\s*(FATAL|MATERIAL|MAJOR)\s*\**\s*\**\s*O\d+\s*\**\s*\]/gi) || []).length;

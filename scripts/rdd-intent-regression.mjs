@@ -21,8 +21,8 @@ import { formalMachineryIn } from './rdd-graders.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const lambdaDir = join(root, 'infra/lambda/hos-narrative');
-const core = await import(pathToFileURL(join(lambdaDir, 'rdd-debate.mjs')).href);
-const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
+const core = await import(pathToFileURL(join(lambdaDir, 'rdd-debate-v3.mjs')).href);
+const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd-versions.mjs')).href);
 const routing = await tsImport('../src/lib/rdd/routing.ts', import.meta.url);
 const orch = await tsImport('../src/lib/rdd/orchestrator.ts', import.meta.url);
 const ctxMod = await tsImport('../src/lib/rdd/context.ts', import.meta.url);

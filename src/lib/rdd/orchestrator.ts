@@ -10,9 +10,10 @@ import {
   estimateReplyTokens,
   rddStopTitle,
   type RddDebateMode,
-  type RddDebateState,
   type RddIterativeLimits,
 } from "./debate";
+import { rddCore } from "./version";
+import type { RddDebateState } from "../../../infra/lambda/hos-narrative/rdd-debate-v3.mjs";
 import { runRddRound, type RddRoundFailure } from "./round";
 import type { RddMessage, RddStopInfo } from "./storage";
 
@@ -64,7 +65,7 @@ export function estimateTurnTokens(agent: RddAgentId, thread: RddMessage[], plan
 }
 
 function stateOf(thread: RddMessage[], debateMode: RddDebateMode): RddDebateState {
-  return buildDebateState(thread.map((m) => ({ role: m.role, content: m.content })), { debateMode });
+  return rddCore.buildDebateState(thread.map((m) => ({ role: m.role, content: m.content })), { debateMode }) as RddDebateState;
 }
 
 /** State as of the previous Han ruling in this round (for the progress check). */
@@ -115,7 +116,7 @@ export async function runRddDebate(opts: {
       return { thread, failure: { ...res.failure, plan: { ...plan, startIndex: offset + ran } }, stop: null };
     }
     const state = stateOf(thread, plan.debateMode);
-    const decision = decideNextStep({
+    const decision = rddCore.decideNextStep({
       debateMode: plan.debateMode,
       state,
       prevState: stateBeforeLastRuling(thread, plan.debateMode),

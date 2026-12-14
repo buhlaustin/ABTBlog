@@ -1,5 +1,6 @@
 import { RDD_AGENT_ORDER, type RddAgentId, type RddRole } from "./agents";
-import { analyzeIntent } from "./debate";
+import { analyzeIntent } from "../../../infra/lambda/hos-narrative/rdd-debate-v3.mjs";
+import { RDD_INTENT_AWARE } from "./version";
 
 export type RddRecipient = "auto" | "debate" | RddAgentId;
 
@@ -72,7 +73,7 @@ export function routeMessage(
     ...history.filter((m): m is { role: RddRole; content: string } => typeof m.content === "string"),
     { role: "user", content: trimmed },
   ]).latest;
-  if (intent.intent === "casual") {
+  if (RDD_INTENT_AWARE && intent.intent === "casual") {
     if (intent.closing) return { agents: [...RDD_AGENT_ORDER], mode: "debate", reason: "group" };
     return { agents: [pickConversationalAgent(trimmed, lastAgent)], mode: "single", reason: "conversational" };
   }

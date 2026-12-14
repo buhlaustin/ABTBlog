@@ -238,3 +238,20 @@ What changed (one layer, no new user-facing modes):
 - **Rigor is unchanged where it matters:** reviews and verification keep real objections, FATAL where warranted, evidence demands for unverifiable "it shipped and tests pass" claims, and recomputed math.
 
 Tests: `npm run test:rdd-intent` (offline, deterministic, in the prebuild chain) covers the real failure transcript (RT-1), conversational intent, humor, changing requirements, objection retirement, personality consistency and non-regression rigor. `npm run eval:rdd-live-behavior` is the live multi-turn suite (costs API money, never in CI); it writes transcripts and a summary and uses a call ceiling as a runaway safeguard. Its deterministic checks do not grade humor or voice; those are read from the transcripts by a person.
+
+
+## 9. Versioning: v3 is a separate implementation (added after review of PR #117)
+
+The first commit of this branch edited the v2 prompts in place. Review asked for a clearly versioned v3 so future comparisons can tell the implementations apart. Now:
+
+| Version | Files | Status |
+|---|---|---|
+| v1 | `rdd-prompts-v1.mjs` | frozen baseline, unchanged |
+| v2 | `rdd.mjs`, `rdd-debate.mjs`, `rdd-debate.d.mts` | restored byte-identical to origin/main |
+| v3 | `rdd-prompts-v3.mjs` (prompt text, version id `v3`), `rdd-debate-v3.mjs` + `.d.mts` (intent layer) | new |
+
+- `rdd-versions.mjs` routes each request: `context.promptVersion` `v1` or `v2` selects that version; missing, `v3` or unknown gets the production default, v3. `index.mjs` uses the router, and every /rdd response and generation-error log carries `rddVersion` (v1, v2 or v3).
+- Browser: `src/lib/rdd/version.ts` runs the v3 client behavior by default and sends `promptVersion: 'v3'`. Building with `NEXT_PUBLIC_RDD_PROMPT_VERSION=v2` runs the unchanged v2 client behavior and asks the server for v2.
+- `scripts/rdd-version-regression.mjs` (`npm run test:rdd-versions`, in prebuild) checks byte identity with origin/main (git diff and pinned SHA-256), the routing, and that v2 messages equal v2-module messages.
+- The live harness records the prompt version in each transcript and accepts `--version v2` to exercise the v2 selection.
+- v3 parser tolerance: objection tags written as `[**FATAL O1**]`, `[ FATAL O1 ]` or `[MAJOR O1]` (MAJOR = MATERIAL) are read by the ledger. Found in live output, where such tags left the ledger empty.

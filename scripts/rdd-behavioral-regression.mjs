@@ -26,7 +26,8 @@ const lambdaDir = join(root, 'infra/lambda/hos-narrative');
 for (const k of ['RDD_USAGE_TABLE', 'ALLOWED_ORIGIN', 'OPENAI_MODEL', 'AWS_LAMBDA_FUNCTION_NAME', 'ORIGIN_VERIFY_SECRET', 'RDD_IP_SALT', 'RDD_PER_IP_HOURLY_LIMIT', 'RDD_DAILY_LIMIT', 'OPENAI_SECRET_ARN', 'OPENAI_SECRET_NAME', 'RDD_OPENAI_MODEL', 'RDD_OWNER_BYPASS_TOKEN']) delete process.env[k];
 process.env.ALLOWED_ORIGINS = 'https://austinbuhltech.com';
 
-const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
+const rddV2 = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
+const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd-versions.mjs')).href); // production default = v3
 const core = await import(pathToFileURL(join(lambdaDir, 'rdd-debate.mjs')).href);
 const v1 = await import(pathToFileURL(join(lambdaDir, 'rdd-prompts-v1.mjs')).href);
 const lambda = await import(pathToFileURL(join(lambdaDir, 'index.mjs')).href);
@@ -548,7 +549,7 @@ scenario({ id: 'D7', source: 'research isolation', title: 'v1 prompts preserved 
     ['v1 prompt hash unchanged (d373e739…)', hash === 'd373e739ecaa7a3fb86585492b28e0a3d38b2b00eba23c083b061e55b1280596', hash],
     ['v1 file is marked DO NOT EDIT', /DO NOT EDIT the prompt text/.test(readFileSync(join(lambdaDir, 'rdd-prompts-v1.mjs'), 'utf8'))],
     ['v1 request -> v1 system prompt, no v2 state block', res.statusCode === 200 && req.system === v1.buildRddSystemPromptV1('rex', { clean: false, mode: 'debate', sequence: ['rex', 'bob', 'han'] }) && !req.user.includes('Debate state')],
-    ['default (no promptVersion) is v2', rdd.buildRddSystemPrompt('rex', {}).includes('Rigor (everyone)')]
+    ['rdd.mjs (v2 module) default is still v2', rddV2.buildRddSystemPrompt('rex', {}).includes('Rigor (everyone)')]
   ];
 });
 
