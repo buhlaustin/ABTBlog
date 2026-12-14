@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getAllPosts } from "@/lib/blog";
 import { getAllCaseStudies } from "@/lib/case-studies";
-import { getAllServiceOfferSlugs } from "@/lib/services";
 import { siteConfig } from "@/lib/site";
 import { workItems } from "@/lib/work-registry";
 
@@ -13,12 +12,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${siteConfig.url}/`, lastModified, changeFrequency: "weekly", priority: 1 },
     { url: `${siteConfig.url}/about/`, lastModified, changeFrequency: "monthly", priority: 0.8 },
-    {
-      url: `${siteConfig.url}/services/`,
-      lastModified,
-      changeFrequency: "weekly",
-      priority: 1,
-    },
     {
       url: `${siteConfig.url}/contact/`,
       lastModified,
@@ -35,15 +28,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteConfig.url}/work/`, lastModified, changeFrequency: "weekly", priority: 0.9 },
     { url: `${siteConfig.url}/rdd/`, lastModified, changeFrequency: "monthly", priority: 0.8 },
   ];
-
-  const offerPages: MetadataRoute.Sitemap = getAllServiceOfferSlugs().map(
-    (slug) => ({
-      url: `${siteConfig.url}/services/${slug}/`,
-      lastModified,
-      changeFrequency: "monthly" as const,
-      priority: 0.9,
-    }),
-  );
 
   const caseStudies: MetadataRoute.Sitemap = getAllCaseStudies().map(
     (study) => ({
@@ -70,7 +54,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     ...staticRoutes,
-    ...offerPages,
     ...caseStudies,
     ...posts,
     ...work,

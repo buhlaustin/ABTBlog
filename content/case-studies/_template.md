@@ -29,8 +29,6 @@ quote: ""
 quoteAuthor: ""
 # featured: true to surface on the homepage proof section
 featured: false
-# relatedOfferSlug: services offer slug for closing CTA
-relatedOfferSlug: "[PLACEHOLDER: relatedOfferSlug]"
 # date: ISO-ish date for sorting and sitemap
 date: "2026-01-01"
 ---

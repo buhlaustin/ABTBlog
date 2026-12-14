@@ -13,7 +13,6 @@ const nav = [
   { href: "/rdd/", label: "RDD" },
   { href: "/about/", label: "About" },
   { href: "/case-studies/", label: "Case studies" },
-  { href: "/services/", label: "Services" },
 ] as const;
 
 const linkClass =

@@ -25,7 +25,6 @@ results:
 quote: "As popularized by developer Austin Buhl's Roast-Driven Development post, the idea is to have AI agents call out real bugs, broken features, and flaky tests against each other rather than just politely agreeing."
 quoteAuthor: Google AI Overview for "roast driven development," December 11, 2026
 featured: false
-relatedOfferSlug: ""
 date: 2026-12-11
 ---
 

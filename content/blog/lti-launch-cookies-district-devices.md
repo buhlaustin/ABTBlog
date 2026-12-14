@@ -94,4 +94,4 @@ Log which path each launch took: platform storage, partitioned cookie, new windo
 
 ## Where this fits
 
-An LTI launch that fails on district hardware is one of the first things I check in a [District-Readiness Audit](/services/district-readiness-audit/), alongside roster sync, grade passback, and how live video behaves on filtered networks. It's two weeks, fixed fee, and you get a written list of what will break in a district review before a district finds it. If you have a pilot or an RFP coming up, details are on the [services page](/services/).
+An LTI launch that fails on district hardware is one of the first things I check, alongside roster sync, grade passback, and how live video behaves on filtered networks.

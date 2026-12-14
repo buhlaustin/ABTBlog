@@ -93,10 +93,6 @@ export const quickFacts: QuickFact[] = [
     value:
       "AI-assisted engineering, agent orchestration, edtech integrations, web, Android, real-time",
   },
-  {
-    label: "Consulting",
-    value: "Sprints and retainers—edtech, SaaS, mobile; remote US",
-  },
   { label: "ClassQuip", value: ventures.classQuip.role },
   { label: "Novux Games", value: ventures.novuxGames.role },
 ];
