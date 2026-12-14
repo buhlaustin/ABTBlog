@@ -65,7 +65,7 @@ rm -f "$ZIP"
 (
   cd "$LAMBDA_DIR"
   npm ci --omit=dev 2>/dev/null || npm install --omit=dev
-  zip -qr "$ZIP" index.mjs rdd.mjs rdd-debate.mjs rdd-prompts-v1.mjs node_modules
+  zip -qr "$ZIP" index.mjs rdd.mjs rdd-debate.mjs rdd-prompts-v1.mjs rdd-versions.mjs rdd-prompts-v3.mjs rdd-debate-v3.mjs node_modules
 )
 
 echo "Uploading Lambda code: $FUNC_NAME"

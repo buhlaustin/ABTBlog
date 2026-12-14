@@ -13,3 +13,6 @@ export const RDD_PROMPT_OVERHEAD_TOKENS = 2200;
 export function estimateReplyTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
+
+/** RDD v3 debate core (intent layer on top of the unchanged v2 core). */
+export * as rddCoreV3 from "../../../infra/lambda/hos-narrative/rdd-debate-v3.mjs";

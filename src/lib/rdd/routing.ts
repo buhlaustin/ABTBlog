@@ -1,4 +1,6 @@
 import { RDD_AGENT_ORDER, type RddAgentId, type RddRole } from "./agents";
+import { analyzeIntent } from "../../../infra/lambda/hos-narrative/rdd-debate-v3.mjs";
+import { RDD_INTENT_AWARE } from "./version";
 
 export type RddRecipient = "auto" | "debate" | RddAgentId;
 
@@ -26,6 +28,9 @@ export function parseMentions(text: string): RddAgentId[] {
 
 function pickConversationalAgent(text: string, lastAgent?: RddAgentId): RddAgentId {
   const t = text.toLowerCase();
+  // A message about one of the three (a joke about Han, a question for Bob) goes to that one.
+  const named = RDD_AGENT_ORDER.filter((a) => new RegExp("\\b" + a + "\\b", "i").test(text));
+  if (named.length === 1) return named[0];
   if (/\b(verdict|decide|final (call|word)|who('?s| is) right|is it sound|score|rule on)\b/.test(t)) return "han";
   if (/\b(build|ship|mvp|scope|stack|timeline|cost|implement|first version|how (do|would|should) i)\b/.test(t)) return "bob";
   if (/\b(evidence|prove|proof|wrong|flaw|risk|bullshit|why not|weak|data)\b/.test(t)) return "rex";
@@ -40,7 +45,7 @@ function pickConversationalAgent(text: string, lastAgent?: RddAgentId): RddAgent
 export function routeMessage(
   text: string,
   recipient: RddRecipient = "auto",
-  history: { role: RddRole }[] = [],
+  history: { role: RddRole; content?: string }[] = [],
 ): RddRoute {
   if (recipient === "debate") {
     return { agents: [...RDD_AGENT_ORDER], mode: "debate", reason: "recipient" };
@@ -61,6 +66,17 @@ export function routeMessage(
   }
 
   const trimmed = text.trim();
+  const lastAgent = [...history].reverse().find((m) => m.role !== "user")?.role as RddAgentId | undefined;
+  // What the user is doing decides the shape: banter and goodbyes are not audits. A goodbye or a process
+  // complaint gets one short line from each of the three; any other casual message gets one agent.
+  const intent = analyzeIntent([
+    ...history.filter((m): m is { role: RddRole; content: string } => typeof m.content === "string"),
+    { role: "user", content: trimmed },
+  ]).latest;
+  if (RDD_INTENT_AWARE && intent.intent === "casual") {
+    if (intent.closing) return { agents: [...RDD_AGENT_ORDER], mode: "debate", reason: "group" };
+    return { agents: [pickConversationalAgent(trimmed, lastAgent)], mode: "single", reason: "conversational" };
+  }
   if (DEBATE_RE.test(trimmed)) {
     return { agents: [...RDD_AGENT_ORDER], mode: "debate", reason: "debate-request" };
   }
@@ -69,6 +85,5 @@ export function routeMessage(
     return { agents: [...RDD_AGENT_ORDER], mode: "debate", reason: "substantive" };
   }
 
-  const lastAgent = [...history].reverse().find((m) => m.role !== "user")?.role as RddAgentId | undefined;
   return { agents: [pickConversationalAgent(trimmed, lastAgent)], mode: "single", reason: "conversational" };
 }

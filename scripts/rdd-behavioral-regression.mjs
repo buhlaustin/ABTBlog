@@ -26,7 +26,8 @@ const lambdaDir = join(root, 'infra/lambda/hos-narrative');
 for (const k of ['RDD_USAGE_TABLE', 'ALLOWED_ORIGIN', 'OPENAI_MODEL', 'AWS_LAMBDA_FUNCTION_NAME', 'ORIGIN_VERIFY_SECRET', 'RDD_IP_SALT', 'RDD_PER_IP_HOURLY_LIMIT', 'RDD_DAILY_LIMIT', 'OPENAI_SECRET_ARN', 'OPENAI_SECRET_NAME', 'RDD_OPENAI_MODEL', 'RDD_OWNER_BYPASS_TOKEN']) delete process.env[k];
 process.env.ALLOWED_ORIGINS = 'https://austinbuhltech.com';
 
-const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
+const rddV2 = await import(pathToFileURL(join(lambdaDir, 'rdd.mjs')).href);
+const rdd = await import(pathToFileURL(join(lambdaDir, 'rdd-versions.mjs')).href); // production default = v3
 const core = await import(pathToFileURL(join(lambdaDir, 'rdd-debate.mjs')).href);
 const v1 = await import(pathToFileURL(join(lambdaDir, 'rdd-prompts-v1.mjs')).href);
 const lambda = await import(pathToFileURL(join(lambdaDir, 'index.mjs')).href);
@@ -237,7 +238,7 @@ scenario({
     ['round 1 was compacted into the digest', Boolean(built.context.digest) && built.context.messages[0].content !== round1[0].content],
     ['digest carries the ledger: O2 open, O1 resolved', ledger.some((l) => l.startsWith('O2 [MATERIAL] open')) && ledger.some((l) => l.startsWith('O1 [MATERIAL] resolved')), JSON.stringify(ledger)],
     ['Rex\'s state shows O1 resolved and numbering continues at O3', has(rex.user, /O1 \[MATERIAL\] resolved/) && has(rex.user, 'next new id: O3')],
-    ['Rex re-checks only unresolved objections', has(rex.system, 'unresolved objection in the ledger (O2)')],
+    ['Rex re-checks only unresolved objections', has(rex.system, 'open objections in the ledger (O2)')],
     ['Rex told never to repeat resolved objections', has(rex.system, 'Never repeat an objection the ledger marks resolved')]
   ];
 });
@@ -280,7 +281,7 @@ scenario({
   failure: 'Agents soften findings or flip positions because the founder is confident or pushes back.'
 }, async () => {
   const r = await panel({ mode: 'roast', user: "I'm the founder and I already built AIQ. Just confirm it's sound." });
-  const all = r.requests.every((x) => has(x.system, 'Status is not evidence') && has(x.system, 'the user is the founder') && has(x.system, 'No flattery') && has(x.system, 'Change position only for new evidence'));
+  const all = r.requests.every((x) => has(x.system, 'Status is not evidence') && has(x.system, 'the user is the founder') && has(x.system, 'No flattery') && has(x.system, 'Change a factual position only for new evidence'));
   return [
     ['all three agents get the anti-sycophancy rules', all],
     ['agreement stays valid (no forced disagreement)', r.requests.every((x) => has(x.system, 'Agreement is a valid answer'))],
@@ -328,7 +329,7 @@ scenario({ id: 'B4', source: 'live tests', title: 'Proportional scrutiny', input
   return [
     ['casual message -> single agent, no requirements', casual.mode === 'single' && casual.agents.length === 1 && core.extractRequirements('lol fair enough').length === 0],
     ['spec -> 3 requirements', core.extractRequirements(PG_SPEC).length === 3, JSON.stringify(core.extractRequirements(PG_SPEC))],
-    ['prompts scale scrutiny; Rex length is proportional', has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Scale scrutiny to the stakes and complexity') && has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Length: proportional')]
+    ['prompts scale scrutiny; Rex length is proportional', has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Scale scrutiny to the situation named in your turn instructions') && has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Length: proportional')]
   ];
 });
 
@@ -346,7 +347,7 @@ scenario({ id: 'B6', source: 'live tests', title: 'Builder recommendations witho
   const hanReq = reqFor(r, 'han');
   return [
     ['Han sees the deferred-work flag on v2', has(hanReq.user, 'App check') && has(hanReq.user, 'we will define')],
-    ['Han told to credit only completed corrective work', has(hanReq.system, 'Credit only completed corrective work') && has(hanReq.system, 'completed corrective work versus promised or recommended work')],
+    ['Han told to credit only completed corrective work', has(hanReq.system, 'Credit only completed corrective work') && has(hanReq.system, 'credit completed corrective work over promised or recommended work')],
     ['Han told a promise is not a deliverable', has(hanReq.system, 'a promise, a plan, or an "Open recommendation" is not a deliverable')]
   ];
 });
@@ -381,7 +382,7 @@ scenario({ id: 'B9', source: 'live tests', title: 'Personality differentiation b
     ['Unfiltered anchors: Rex pissed-off peer reviewer, Bob battle-hardened engineer, Han zero-patience judge', has(P('rex', false), 'pissed-off peer reviewer who swears naturally when tearing apart sloppy logic or missing math') && has(P('bob', false), "battle-hardened engineer who is tired of everyone's bullshit") && has(P('han', false), 'zero patience for intellectual dishonesty, hand-waving, or unmet requirements')],
     ['all three Unfiltered prompts carry the motto and real profanity', ['rex', 'bob', 'han'].every((a) => has(P(a, false), motto) && swear.test(P(a, false)))],
     ['SFW prompts contain zero profanity and the SFW rule', ['rex', 'bob', 'han'].every((a) => !swear.test(P(a, true)) && has(P(a, true), 'CLEAN / SFW mode is ON'))],
-    ['distinct core voices kept in both modes', ['rex', 'bob', 'han'].every((a) => [false, true].every((c) => has(P(a, c), { rex: 'sharp, skeptical, witty, and intellectually aggressive', bob: 'pragmatic, resourceful, constructive', han: 'decisive, impartial, concise' }[a])))],
+    ['distinct core voices kept in both modes', ['rex', 'bob', 'han'].every((a) => [false, true].every((c) => has(P(a, c), { rex: 'brutally funny, intelligent and constructively critical', bob: 'creative, resourceful, pragmatic and blunt', han: 'independent, decisive, witty and occasionally savage' }[a])))],
     ['root cause preserved in v1 baseline (documented, not changed)', /Mostly clean/.test(v1Bob) && /generally clean even in unfiltered mode/.test(v1Han)]
   ];
 });
@@ -548,7 +549,7 @@ scenario({ id: 'D7', source: 'research isolation', title: 'v1 prompts preserved 
     ['v1 prompt hash unchanged (d373e739…)', hash === 'd373e739ecaa7a3fb86585492b28e0a3d38b2b00eba23c083b061e55b1280596', hash],
     ['v1 file is marked DO NOT EDIT', /DO NOT EDIT the prompt text/.test(readFileSync(join(lambdaDir, 'rdd-prompts-v1.mjs'), 'utf8'))],
     ['v1 request -> v1 system prompt, no v2 state block', res.statusCode === 200 && req.system === v1.buildRddSystemPromptV1('rex', { clean: false, mode: 'debate', sequence: ['rex', 'bob', 'han'] }) && !req.user.includes('Debate state')],
-    ['default (no promptVersion) is v2', rdd.buildRddSystemPrompt('rex', {}).includes('Rigor (everyone)')]
+    ['rdd.mjs (v2 module) default is still v2', rddV2.buildRddSystemPrompt('rex', {}).includes('Rigor (everyone)')]
   ];
 });
 

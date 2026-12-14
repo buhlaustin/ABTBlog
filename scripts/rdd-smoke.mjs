@@ -476,7 +476,7 @@ check('viewerIp never reads X-Forwarded-For', !/['"]x-forwarded-for['"]/i.test(r
 const chatSrc = readFileSync(join(root, 'src/components/rdd/rdd-chat.tsx'), 'utf8');
 check('Stop note: remaining turns stop, in-flight reply may still finish', /rdd-stop-note/.test(chatSrc) && /may still finish/.test(chatSrc));
 const deploySh = readFileSync(join(root, 'scripts/deploy-hos-narrative-api.sh'), 'utf8');
-check('deploy zip includes rdd.mjs + the v2 debate core + frozen v1 prompts', /zip -qr "\$ZIP" index\.mjs rdd\.mjs rdd-debate\.mjs rdd-prompts-v1\.mjs node_modules/.test(deploySh));
+check('deploy zip includes rdd.mjs + the v2 debate core + frozen v1 prompts + the v3 router and v3 files', /zip -qr "\$ZIP" index\.mjs rdd\.mjs rdd-debate\.mjs rdd-prompts-v1\.mjs rdd-versions\.mjs rdd-prompts-v3\.mjs rdd-debate-v3\.mjs node_modules/.test(deploySh));
 const cfn = readFileSync(join(root, 'infra/cloudformation/hos-narrative-api.yaml'), 'utf8');
 check('CFN: on-demand table with TTL', /HosNarrativeRddUsageTable:\s*\n\s*Type: AWS::DynamoDB::Table/.test(cfn) && /PAY_PER_REQUEST/.test(cfn) && /TimeToLiveSpecification/.test(cfn));
 check('CFN: role gets dynamodb:UpdateItem on that table only', /- dynamodb:UpdateItem\s*\n\s*Resource: !GetAtt HosNarrativeRddUsageTable\.Arn/.test(cfn) && (cfn.match(/dynamodb:/g) || []).length === 1);
