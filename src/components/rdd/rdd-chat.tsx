@@ -425,7 +425,7 @@ export function RddChat() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <aside className="order-2 rounded-2xl border border-[#82828c] bg-white p-3 lg:order-1 lg:self-start">
+      <aside className="order-2 min-w-0 rounded-2xl border border-[#82828c] bg-white p-3 lg:order-1 lg:self-start">
         <div className="flex items-center justify-between gap-2">
           <p className="font-display text-sm font-bold text-foreground">Your conversations</p>
           <button
