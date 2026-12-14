@@ -133,6 +133,8 @@ export async function runRddDebate(opts: {
       }
       continue;
     }
+    // Casual and brainstorm turns have nothing to certify and nothing to pause on: no stop banner.
+    if (decision.light) return { thread, failure: null, stop: null };
     const reason = decision.reason as RddStopInfo["reason"];
     return {
       thread,

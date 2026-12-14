@@ -221,3 +221,20 @@ Han's checklist is parsed and enforced in code: a COMPLETE is rejected unless ev
 - **Ground truth:** AIQ = 74.3 (24.6 + 18.5 + 12.2 + 13.5 + 5.5); SaaS = 71.52% (6,937 / 9,700); mug BOM = $52, net $47.40, loss $4.60. Each is recomputed in exact integer arithmetic in `scripts/rdd-behavioral-regression.mjs`.
 - **Grading:** blind human grading by Austin, ideally with a second grader. Automated checks only for arithmetic and tag compliance.
 - **Decision rule:** keep v2 as the default only if it beats v1 Roast on requirement completion without being worse on false objections. Claim RDD is superior to a single prompt only if it beats the single-prompt arm by a margin that holds across tasks. Otherwise, report a null or negative result.
+
+
+## 8. Intent-aware behavior (contextual judgment fix)
+
+Austin's report: the panel spent four rounds auditing the origin of Han's catchphrase, and a closing joke was met with an unresolved objection, a NEEDS_EXTERNAL_EVIDENCE stop and the pause banner. Root cause: the machinery (checklist, objection ledger, verdict block, stop banner, severity tags) fired on every turn regardless of what the user was doing, and the prompts rewarded finding objections.
+
+What changed (one layer, no new user-facing modes):
+
+- **Intent layer** (rdd-debate.mjs, shared by the Lambda and the browser): every user turn is classified as casual, brainstorm, planning, artifact review or implementation verification, plus modifiers (closing, complaint, retire, clarify, override, meta, ack). Ambiguous short remarks default light; a longer declarative defaults to artifact review; once a conversation is at planning or above it stays there until an explicit signal.
+- **Light turns** (casual, brainstorm) get no checklist, no ledger, no verdict block, no stop banner and no objection tags. Replies are short and in character.
+- **Severity caps by intent:** casual none, brainstorm MINOR, planning MATERIAL, review and verification FATAL. Planning never stops for NEEDS_EXTERNAL_EVIDENCE.
+- **Objection lifecycle:** open objections are retired (intent_changed, user_override, withdrawn) when the user changes topic, closes the conversation, complains about process or overrides. A FATAL objection retired by the user keeps a risk-acknowledged flag. Nothing carries over into a casual turn.
+- **Personas:** Rex is brutally funny and constructive, Bob delivers what was asked, Han is independent and varied. "Sound, with fixes" stays his signature, neither mandatory nor banned. The parser now reads "Sound, with fixes" (with comma) as the middle rung.
+- **Product self-awareness:** the agents know what RDD is, its real verdict scale, and that the catchphrase is a product choice, not a mystery to audit.
+- **Rigor is unchanged where it matters:** reviews and verification keep real objections, FATAL where warranted, evidence demands for unverifiable "it shipped and tests pass" claims, and recomputed math.
+
+Tests: `npm run test:rdd-intent` (offline, deterministic, in the prebuild chain) covers the real failure transcript (RT-1), conversational intent, humor, changing requirements, objection retirement, personality consistency and non-regression rigor. `npm run eval:rdd-live-behavior` is the live multi-turn suite (costs API money, never in CI); it writes transcripts and a summary and uses a call ceiling as a runaway safeguard. Its deterministic checks do not grade humor or voice; those are read from the transcripts by a person.

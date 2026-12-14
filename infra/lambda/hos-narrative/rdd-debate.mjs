@@ -4,6 +4,11 @@
  *  - the Lambda (infra/lambda/hos-narrative/rdd.mjs) to build each agent's prompt, and
  *  - the browser (src/lib/rdd/debate.ts re-exports it) to orchestrate turns and explain stops.
  * No Date, no randomness, no I/O. Never logs anything.
+ *
+ * Intent layer (RDD behavior update): classifyIntent decides whether the user's latest message is casual,
+ * a brainstorm, a planning ask, an artifact review or an implementation verification. The formal machinery
+ * below (objection IDs, verdict blocks, evidence stops, the pause banner) only runs when it serves that intent,
+ * and objections retire when the user's intent changes (see buildDebateState).
  */
 
 export const RDD_DEBATE_MODES = ['roast', 'build', 'iterative'];
@@ -50,7 +55,7 @@ export function debateSequence(mode) {
 
 export function verdictRank(verdict) {
   if (!verdict) return -1;
-  const v = String(verdict).toLowerCase().replace(/[’']/g, "'");
+  const v = String(verdict).toLowerCase().replace(/[’']/g, "'").replace(/,/g, '');
   if (v.startsWith('sound with')) return 2;
   if (v.startsWith('sound')) return 3;
   if (v.startsWith('needs')) return 1;
@@ -180,17 +185,129 @@ export function profanityProfile(text) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Intent: what is the user doing right now?                           */
+/* ------------------------------------------------------------------ */
+
+export const RDD_INTENTS = Object.freeze(['casual', 'brainstorm', 'planning', 'artifact_review', 'implementation_verification']);
+/** Rigor tier per intent: 0-1 are light (no formal structure), 2 planning, 3-4 full adversarial rigor. */
+export const RDD_INTENT_TIER = Object.freeze({ casual: 0, brainstorm: 1, planning: 2, artifact_review: 3, implementation_verification: 4 });
+/** Highest objection severity an intent allows. casual allows no objections at all. */
+export const RDD_SEVERITY_CAP = Object.freeze({ casual: null, brainstorm: 'MINOR', planning: 'MATERIAL', artifact_review: 'FATAL', implementation_verification: 'FATAL' });
+const SEV_RANK = { MINOR: 0, MATERIAL: 1, FATAL: 2 };
+
+const JOKE_RE = /\b(lol|lmao|lmfao|rofl|haha+|hehe+|jk|just kidding|kidding)\b|[\u{1F602}\u{1F923}\u{1F605}\u{1F480}\u{1F62D}\u{1F608}\u{1F643}\u{1F60F}\u{1F61C}]/iu;
+const CLOSING_RE = /\b(good ?night|goodbye|bye|see (you|ya)|talk (to you )?later|last (few )?(moments?|words?|day)|signing off|that'?s (all|it) for (now|today|tonight)|thanks?( you| a lot)?|thx|appreciate it|cheers|enjoy your|farewell|(starting|running|pushing|deploying|shipping) (an |the )?(update|upgrade|patch|rewrite) (on|to|for) you|shutting (you|this) down|retiring you|replacing you)\b/i;
+const COMPLAINT_RE = /\b(congressional hearing|bureaucra\w*|paperwork|red tape|stop (auditing|interrogating|demanding|asking for)|not (a|an) (audit|hearing|trial|deposition|interrogation)|supposed to be (a |an )?roast|lighten up|chill out)\b/i;
+const RETIRE_RE = /\b(forget (that|it|about (that|it))|never ?mind|scratch that|drop (that|it)|moving on|different idea|new idea|ignore (that|the above)|that was just (a )?(joke|brainstorm|idea|vibes)|changed my mind|let'?s (move on|switch))\b/i;
+const CLARIFY_RE = /\b(i'?m not asking (for|you to|where|about|why)|i (just|only) (want|need|asked)|just (propose|give me|draft|write|tell me|list|show me)|not asking (for )?(a |an )?(review|audit|roast|verdict|evidence|proof|source)|that'?s not the point|no need (for|to) (evidence|proof|audit)|it'?s a (product|design|creative|business) decision|not what i asked|(stop|quit) (asking|demanding))\b/i;
+const OVERRIDE_RE = /\b(i'?m the owner|i decided|it'?s decided|my call|my decision|ship it anyway|i('?ll| will) take (the|that) risk|i accept (the|that) risk)\b/i;
+const META_RE = /\b(han|rex|bob)\b[^.?!]{0,70}\b(personality|catchphrase|voice|persona|behaviou?r|prompt|tone|signature|keeps? saying|always says?|sounds? like)\b|\b(your|their) (personality|catchphrase|voice|prompt|behaviou?r)\b|\b(give|giving) (han|rex|bob) (more )?(personality|voice)/i;
+const BRAINSTORM_RE = /\b(brainstorm\w*|vibes?|just (exploring|thinking|spitballing|riffing|curious)|still (just )?exploring|spitball\w*|riff\w*|what if|no spec( yet)?|rough idea|half-baked|napkin|thought experiment|hypothetically|ideas? for|any ideas)\b/i;
+const ACK_RE = /^\s*(ok(ay)?|nice|cool|got it|sure|yep|yeah|yes|no|nope|fair|true|right|makes sense|great|good|fine|alright|ha|wow|damn|lol|hm+)\b[\s\w,.!']{0,24}[.!?]*\s*$/i;
+const ROUND_RE = /\b(another round|round (two|2|three|3)|go again|keep going|continue|next round|rematch|run it again)\b/i;
+const VERIFY_INTENT_RE = /\b(verify|validate|double[- ]check|fact[- ]check|sanity[- ]check|recompute|tests? (pass|passed|are green)|before i ship|going to (prod|production)|to production|deploy(ing|ed)?|i (built|implemented|wrote|merged|shipped)|it'?s shipped)\b/i;
+const STAKES_RE = /\b(production|prod|security|passwords?|payments?|billing|legal|compliance|hipaa|ferpa|gdpr|customer data|launch(es|ing)? (tonight|tomorrow|today))\b/i;
+const REVIEW_WORDS_RE = /\b(roast|tear (it|this) apart|poke holes|challenge|critique|review|audit|stress[- ]test|pitch|proposal|business plan|should i (build|launch|ship|do|pivot|quit|raise|hire)|is this (a )?good idea)\b/i;
+const EVAL_ASK_RE = /\b(good plan|good idea|sound plan|will (this|it) work|does (this|it) (make sense|work|hold up)|is (this|that|it) (right|sound|ok(ay)?|fine|reasonable)|am i (missing|wrong)|thoughts on (this|my) (plan|design|approach))\b/i;
+const CLAIM_RE = /\b(because|so that|we will|we'll|i will|i'll|our plan|the plan is|we are going to|we're going to)\b/i;
+const PLAN_NOUN_RE = /\b(guidelines?|contract|options?|ideas|voice|persona|prompt|outline|strategy|approach|playbook)\b/i;
+const CODE_LINE_RE = /[;{}]\s*$|=>|\b(function|const|let|var|return|import|SELECT|INSERT|UPDATE|DELETE|def|class)\b[\s(]/;
+
+/**
+ * Deterministic read of what the user is doing in one message. previous = the previous message's intent
+ * (used only so a bare "ok" or "another round" doesn't reset the situation). Never throws.
+ * Returns { intent, tier, light, closing, complaint, retire, clarify, override, meta, ack, artifact, signals }.
+ */
+export function classifyIntent(text, { previous = null } = {}) {
+  const t = String(text || '').trim();
+  const signals = [];
+  const flag = (name, re) => { const hit = re.test(t); if (hit) signals.push(name); return hit; };
+  const joke = flag('joke', JOKE_RE);
+  const closingWord = flag('closing', CLOSING_RE);
+  const complaint = flag('process-complaint', COMPLAINT_RE);
+  const retire = flag('retire', RETIRE_RE);
+  const clarify = flag('clarify', CLARIFY_RE);
+  const override = flag('override', OVERRIDE_RE);
+  const meta = flag('meta', META_RE);
+  const brainstormWord = flag('brainstorm', BRAINSTORM_RE);
+  const verifyWord = flag('verify', VERIFY_INTENT_RE);
+  const stakes = STAKES_RE.test(t);
+  const reviewWord = REVIEW_WORDS_RE.test(t) || EVAL_ASK_RE.test(t) || (t.length >= 150 && CLAIM_RE.test(t) && !brainstormWord && !joke);
+  const roundAsk = ROUND_RE.test(t);
+  const lines = t.split(/\n+/).filter((l) => l.trim());
+  const codeLines = lines.filter((l) => CODE_LINE_RE.test(l)).length;
+  const artifact = /\x60\x60\x60/.test(t) || codeLines >= 3 || (t.length >= 600 && (reviewWord || lines.length >= 6));
+  if (artifact) signals.push('artifact');
+  const reqs = extractRequirements(t);
+  const calc = reqs.some((r) => r.kind === 'calculation' || r.kind === 'verification');
+  const deliverable = (DELIV_VERB_RE.test(t) && (DELIV_NOUN_RE.test(t) || PLAN_NOUN_RE.test(t))) && !brainstormWord;
+  if (deliverable) signals.push('deliverable');
+  const short = t.length <= 220;
+  const ack = ACK_RE.test(t) && t.length <= 40;
+  const closing = (closingWord && !deliverable && short) || (complaint && short);
+  const retires = closing || retire || complaint;
+
+  let intent;
+  if (artifact) intent = (verifyWord || (stakes && /\b(ship|deploy|prod|production|tonight|launch)/i.test(t))) ? 'implementation_verification' : 'artifact_review';
+  else if (closing || (joke && short && !deliverable && !calc)) intent = 'casual';
+  else if (ack) intent = 'casual';
+  else if (roundAsk && previous) intent = previous;
+  else if (brainstormWord || (meta && !deliverable && !calc)) intent = 'brainstorm';
+  else if (verifyWord || calc) intent = 'implementation_verification';
+  else if (deliverable) intent = 'planning';
+  else if (reviewWord || t.length >= 280 || lines.length >= 4) intent = 'artifact_review';
+  else if (clarify || retire) intent = 'brainstorm';
+  // Ambiguous: stay at the conversation's current level once it is a plan or an audit (dropping to a light intent
+  // needs an explicit signal: a joke, a closing, a brainstorm word, a clarification). A fresh conversation starts light
+  // for questions and short remarks, but a declarative pitch is the artifact: that is what the panel is for.
+  else intent = previous && RDD_INTENT_TIER[previous] >= 2 ? previous : (/\?\s*$/.test(t) || t.length < 40 ? 'brainstorm' : 'artifact_review');
+  if (meta && !artifact && RDD_INTENT_TIER[intent] > 2) intent = deliverable ? 'planning' : 'brainstorm';
+  signals.push('intent:' + intent);
+  const tier = RDD_INTENT_TIER[intent];
+  return { intent, tier, light: tier <= 1, closing: Boolean(closing), complaint, retire: retires, clarify, override, meta, ack, artifact, signals };
+}
+
+/** Intent of every user message in order, plus the latest. Pure; used by prompts, state and routing alike. */
+export function analyzeIntent(messages) {
+  const msgs = Array.isArray(messages) ? messages : [];
+  const byIndex = new Map();
+  let prev = null;
+  let latest = null;
+  msgs.forEach((m, i) => {
+    if (m && m.role === 'user' && typeof m.content === 'string') {
+      latest = classifyIntent(m.content, { previous: prev });
+      byIndex.set(i, latest);
+      prev = latest.intent;
+    }
+  });
+  return { latest: latest || classifyIntent('', {}), byIndex };
+}
+
+/** First prose sentence of Han's last rulings (labels stripped), newest last, so the next ruling can open differently. */
+export function recentHanOpeners(messages, n = 3) {
+  const out = [];
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || m.role !== 'han' || typeof m.content !== 'string') continue;
+    const line = m.content.split(/\n+/).map((l) => l.trim()).find((l) => l && !/^\*{0,2}(Verdict|Checklist|Open objections|Stop)\b/i.test(l) && !/^Q\d{1,2}\b/i.test(l));
+    if (!line) continue;
+    const first = (line.match(/^.+?[.!?](\s|$)/) || [line])[0].replace(/\*\*/g, '').trim();
+    out.push(clipText(first, 90));
+  }
+  return out.slice(-n);
+}
+
+/* ------------------------------------------------------------------ */
 /* Objection ledger + Han ruling parsing                               */
 /* ------------------------------------------------------------------ */
 
 const OBJ_NEW_RE = /\[(FATAL|MATERIAL|MINOR|REGRESSION)\s+(O\d{1,2})\]\**\s*[:\-—–]?\s*([^\n]*)/gi;
-const OBJ_REX_STATUS_RE = /\[(RESOLVED|STILL OPEN|WITHDRAWN)\s+(O\d{1,2})\]/gi;
-const OBJ_BOB_RE = /\b(O\d{1,2})\b\**\s*(?:→|->|—|–|:|-)\s*\**\s*(FIXED|DISPUTED|ACCEPTED|DEFERRED|CONCEDED|BLOCKED)\b/gi;
+const OBJ_REX_STATUS_RE = /\[(RESOLVED|STILL OPEN|WITHDRAWN|RETIRED)\s+(O\d{1,2})\]/gi;
+const OBJ_BOB_RE = /\b(O\d{1,2})\b\**\s*(?:→|->|—|–|:|-)\s*\**\s*(FIXED|DISPUTED|ACCEPTED|DEFERRED|CONCEDED|BLOCKED|NOT[_ ]NEEDED)\b/gi;
 const CONCESSION_RE = /\*\*Concession:\*\*|\bI concede the (whole|entire|core) (idea|concept|proposal|approach)\b/i;
 
 export function parseHanRuling(text) {
   const s = String(text || '');
-  const vm = s.match(/\*\*Verdict:\*\*\s*\**\s*(Sound with fixes|Sound|Needs work|Don['’]t build it)/i);
+  const vm = s.match(/\*\*Verdict:\*\*\s*\**\s*(Sound,? with fixes|Sound|Needs work|Don['’]t build it)/i);
   const verdict = vm ? RDD_VERDICTS.find((v) => verdictRank(v) === verdictRank(vm[1])) || null : null;
   const checklist = [];
   for (const m of s.matchAll(/\b(Q\d{1,2})\b[^\n]{0,200}?\b(Satisfied|Partial|Missing)\b/gi)) {
@@ -229,6 +346,29 @@ function nextIdFrom(objections) {
 const MATERIAL = new Set(['FATAL', 'MATERIAL']);
 const UNRESOLVED = new Set(['open', 'claimed_fixed', 'disputed', 'blocked']);
 
+
+const RETIRE_REASONS = ['intent_changed', 'user_clarified', 'user_override', 'not_needed', 'not_applicable'];
+export const RDD_RETIRE_REASONS = Object.freeze([...RETIRE_REASONS]);
+
+/**
+ * Retire objections that the user's latest message made obsolete. Retired is not resolved: the history stays,
+ * a FATAL one keeps a risk flag so the owner's call is on the record, and Rex may raise a new objection
+ * (new ID) if the problem still applies to the new ask.
+ */
+function retireForUser(objections, info) {
+  for (const o of objections) {
+    if (!UNRESOLVED.has(o.status)) continue;
+    let reason = null;
+    if (info.override) reason = 'user_override';
+    else if (info.retire) reason = 'intent_changed';
+    else if (info.clarify && o.severity !== 'FATAL') reason = 'user_clarified';
+    if (!reason) continue;
+    o.status = 'retired';
+    o.retiredReason = reason;
+    if (o.severity === 'FATAL') o.riskAcknowledged = true;
+  }
+}
+
 export function openMaterialObjections(state) {
   return state.objections.filter((o) => MATERIAL.has(o.severity) && UNRESOLVED.has(o.status));
 }
@@ -243,9 +383,12 @@ export function buildDebateState(messages, { debateMode = 'roast', seedObjection
   let lastUser = -1;
   for (let i = msgs.length - 1; i >= 0; i -= 1) if (msgs[i].role === 'user') { lastUser = i; break; }
   const latestUser = lastUser >= 0 ? msgs[lastUser].content : '';
-  let requirements = extractRequirements(latestUser);
+  const intents = analyzeIntent(msgs);
+  const latestIntent = intents.latest;
+  // Light intents (casual, brainstorm) get no checklist: a joke or a brainstorm is not an audit.
+  let requirements = latestIntent.light ? [] : extractRequirements(latestUser);
   let requirementSource = 'latest';
-  if (!requirements.length && latestUser.trim().length < 120) {
+  if (!latestIntent.light && !latestIntent.retire && !latestIntent.clarify && !latestIntent.ack && !requirements.length && latestUser.trim().length < 120) {
     for (let i = lastUser - 1; i >= 0; i -= 1) {
       if (msgs[i].role !== 'user') continue;
       const prev = extractRequirements(msgs[i].content);
@@ -263,29 +406,41 @@ export function buildDebateState(messages, { debateMode = 'roast', seedObjection
   const artifacts = [];
   const rulings = [];
   const priorVerdicts = digestVerdicts
-    .map((v) => ({ source: 'earlier round', verdict: (String(v).match(/Verdict:\s*(Sound with fixes|Sound|Needs work|Don['’]t build it)/i) || [])[1] || null }))
+    .map((v) => ({ source: 'earlier round', verdict: (String(v).match(/Verdict:\s*(Sound,? with fixes|Sound|Needs work|Don['’]t build it)/i) || [])[1] || null }))
     .filter((v) => v.verdict)
     .map((v) => ({ ...v, rank: verdictRank(v.verdict) }));
   let conceded = false;
   let deferredWork = [];
 
+  let curInfo = null;
   msgs.forEach((m, idx) => {
     const inRound = idx > lastUser;
     const roundLabel = inRound ? 'this round' : 'earlier round';
-    if (m.role === 'rex') {
+    if (m.role === 'user') {
+      curInfo = intents.byIndex.get(idx) || null;
+      if (curInfo) retireForUser(objections, curInfo);
+    } else if (m.role === 'rex') {
+      const cap = curInfo ? RDD_SEVERITY_CAP[curInfo.intent] : 'FATAL';
       for (const x of m.content.matchAll(OBJ_NEW_RE)) {
         const id = x[2].toUpperCase();
         const existing = find(id);
         const kind = x[1].toUpperCase();
-        const severity = kind === 'REGRESSION' ? 'MATERIAL' : kind;
-        if (existing) { existing.status = 'open'; existing.severity = severity; }
-        else objections.push({ id, severity, status: 'open', text: clipText(x[3].replace(/\*\*/g, ''), 200), regression: kind === 'REGRESSION', round: roundLabel });
+        let severity = kind === 'REGRESSION' ? 'MATERIAL' : kind;
+        let status = 'open';
+        let clamped = false;
+        let retiredReason;
+        // Severity is capped by what the user is doing: a joke has no objections, a brainstorm has no more than MINOR.
+        if (cap === null) { status = 'retired'; retiredReason = 'not_applicable'; }
+        else if (SEV_RANK[severity] > SEV_RANK[cap]) { severity = cap; clamped = true; }
+        if (existing) { existing.status = status; existing.severity = severity; if (retiredReason) existing.retiredReason = retiredReason; else delete existing.retiredReason; if (clamped) existing.clamped = true; }
+        else objections.push({ id, severity, status, text: clipText(x[3].replace(/\*\*/g, ''), 200), regression: kind === 'REGRESSION', round: roundLabel, ...(clamped ? { clamped: true } : {}), ...(retiredReason ? { retiredReason } : {}) });
       }
       for (const x of m.content.matchAll(OBJ_REX_STATUS_RE)) {
         const o = find(x[2]);
         if (!o) continue;
         const k = x[1].toUpperCase();
-        o.status = k === 'RESOLVED' ? 'resolved' : k === 'WITHDRAWN' ? 'withdrawn' : 'open';
+        o.status = k === 'RESOLVED' ? 'resolved' : k === 'WITHDRAWN' ? 'withdrawn' : k === 'RETIRED' ? 'retired' : 'open';
+        if (k === 'RETIRED') o.retiredReason = 'not_needed';
       }
     } else if (m.role === 'bob') {
       if (inRound) {
@@ -294,8 +449,9 @@ export function buildDebateState(messages, { debateMode = 'roast', seedObjection
       }
       for (const x of m.content.matchAll(OBJ_BOB_RE)) {
         const o = find(x[1]);
-        if (!o || o.status === 'resolved' || o.status === 'withdrawn') continue;
-        const k = x[2].toUpperCase();
+        if (!o || o.status === 'resolved' || o.status === 'withdrawn' || o.status === 'retired') continue;
+        const k = x[2].toUpperCase().replace(' ', '_');
+        if (k === 'NOT_NEEDED') { o.status = 'retired'; o.retiredReason = 'not_needed'; continue; }
         o.status = k === 'FIXED' ? 'claimed_fixed' : k === 'DISPUTED' ? 'disputed' : k === 'BLOCKED' ? 'blocked' : 'open';
       }
       if (inRound && CONCESSION_RE.test(m.content)) conceded = true;
@@ -331,7 +487,12 @@ export function buildDebateState(messages, { debateMode = 'roast', seedObjection
     lastRuling,
     cyclesCompleted: rulings.length,
     conceded,
-    deferredWork
+    deferredWork,
+    intent: latestIntent.intent,
+    intentInfo: latestIntent,
+    tier: latestIntent.tier,
+    light: latestIntent.light,
+    hanOpeners: recentHanOpeners(msgs)
   };
 }
 
@@ -402,7 +563,12 @@ export function decideNextStep({ debateMode, state, prevState = null, extraCycle
     };
   };
 
+  // Light intents (casual, brainstorm): nothing to certify, nothing to pause on. No stop banner at all.
+  const tier = Number.isFinite(state.tier) ? state.tier : 3;
+  if (tier <= 1) return { action: 'stop', reason: 'COMPLETE', basis: null, light: true, detail: '', warnings: [] };
   let requested = r && r.stop ? r.stop : null;
+  // Planning: missing implementation evidence is an assumption to state, never a reason to pause the user.
+  if (tier === 2 && requested === 'NEEDS_EXTERNAL_EVIDENCE') requested = 'CONTINUE';
   let rejectedComplete = '';
   if (requested === 'COMPLETE' && justified) {
     requested = 'CONTINUE';

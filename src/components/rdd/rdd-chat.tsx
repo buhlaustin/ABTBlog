@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { RddAvatar, UserAvatar } from "@/components/rdd/rdd-avatar";
 import { RDD_AGENTS, RDD_AGENT_ORDER, type RddAgentId } from "@/lib/rdd/agents";
 import { RDD_CLIENT_LIMITS, requestRddTurn, type RddTurnRequest } from "@/lib/rdd/api";
-import { detectDeliverablePrompt, type RddDebateMode } from "@/lib/rdd/debate";
+import { analyzeIntent, detectDeliverablePrompt, type RddDebateMode } from "@/lib/rdd/debate";
 import { initialDebatePlan, runRddDebate, type RddDebatePlan } from "@/lib/rdd/orchestrator";
 import { describeRddFailure, resumeLabel, runRddRound } from "@/lib/rdd/round";
 import { routeMessage, type RddRecipient } from "@/lib/rdd/routing";
@@ -342,7 +342,9 @@ export function RddChat() {
       setActiveId(convoId);
       setInput("");
       // The full panel follows the selected debate mode; one agent (or two @mentions) keeps the simple path.
-      if (route.mode === "debate" && route.agents.length === 3) await runDebate(convoId, thread, initialDebatePlan(debateMode));
+      // A light turn (banter, a goodbye, a brainstorm) is one short Rex -> Bob -> Han pass, whatever the selected mode.
+      const light = analyzeIntent(thread.map((m) => ({ role: m.role, content: m.content }))).latest.light;
+      if (route.mode === "debate" && route.agents.length === 3) await runDebate(convoId, thread, initialDebatePlan(light ? "roast" : debateMode));
       else await runAgents(convoId, thread, route.agents, route.mode, route.agents);
     },
     [active, busy, debateMode, recipient, runAgents, runDebate, updateConversation],

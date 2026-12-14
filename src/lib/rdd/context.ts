@@ -169,7 +169,9 @@ export function buildRddDigest(older: RddContextMessage[], firstRound: number, m
   const keepPitches = pitches.length > cap ? [pitches[0], ...pitches.slice(-(cap - 1))] : pitches;
   // Objection ledger of the compacted rounds: unresolved first, so the open ones survive shedding.
   const ledger = buildDebateState(older.map((m) => ({ role: m.role, content: m.content }))).objections;
-  const objections = [...ledger.filter((o) => o.status !== "resolved" && o.status !== "withdrawn"), ...ledger.filter((o) => o.status === "resolved" || o.status === "withdrawn")]
+  // Retired objections (the user moved on) never travel in the digest; they would only be dragged back into later turns.
+  const live = ledger.filter((o) => o.status !== "retired");
+  const objections = [...live.filter((o) => o.status !== "resolved" && o.status !== "withdrawn"), ...live.filter((o) => o.status === "resolved" || o.status === "withdrawn")]
     .slice(0, cap)
     .map(formatObjectionSeed);
   const digest: RddDigest = {

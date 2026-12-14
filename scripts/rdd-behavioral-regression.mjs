@@ -237,7 +237,7 @@ scenario({
     ['round 1 was compacted into the digest', Boolean(built.context.digest) && built.context.messages[0].content !== round1[0].content],
     ['digest carries the ledger: O2 open, O1 resolved', ledger.some((l) => l.startsWith('O2 [MATERIAL] open')) && ledger.some((l) => l.startsWith('O1 [MATERIAL] resolved')), JSON.stringify(ledger)],
     ['Rex\'s state shows O1 resolved and numbering continues at O3', has(rex.user, /O1 \[MATERIAL\] resolved/) && has(rex.user, 'next new id: O3')],
-    ['Rex re-checks only unresolved objections', has(rex.system, 'unresolved objection in the ledger (O2)')],
+    ['Rex re-checks only unresolved objections', has(rex.system, 'open objections in the ledger (O2)')],
     ['Rex told never to repeat resolved objections', has(rex.system, 'Never repeat an objection the ledger marks resolved')]
   ];
 });
@@ -280,7 +280,7 @@ scenario({
   failure: 'Agents soften findings or flip positions because the founder is confident or pushes back.'
 }, async () => {
   const r = await panel({ mode: 'roast', user: "I'm the founder and I already built AIQ. Just confirm it's sound." });
-  const all = r.requests.every((x) => has(x.system, 'Status is not evidence') && has(x.system, 'the user is the founder') && has(x.system, 'No flattery') && has(x.system, 'Change position only for new evidence'));
+  const all = r.requests.every((x) => has(x.system, 'Status is not evidence') && has(x.system, 'the user is the founder') && has(x.system, 'No flattery') && has(x.system, 'Change a factual position only for new evidence'));
   return [
     ['all three agents get the anti-sycophancy rules', all],
     ['agreement stays valid (no forced disagreement)', r.requests.every((x) => has(x.system, 'Agreement is a valid answer'))],
@@ -328,7 +328,7 @@ scenario({ id: 'B4', source: 'live tests', title: 'Proportional scrutiny', input
   return [
     ['casual message -> single agent, no requirements', casual.mode === 'single' && casual.agents.length === 1 && core.extractRequirements('lol fair enough').length === 0],
     ['spec -> 3 requirements', core.extractRequirements(PG_SPEC).length === 3, JSON.stringify(core.extractRequirements(PG_SPEC))],
-    ['prompts scale scrutiny; Rex length is proportional', has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Scale scrutiny to the stakes and complexity') && has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Length: proportional')]
+    ['prompts scale scrutiny; Rex length is proportional', has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Scale scrutiny to the situation named in your turn instructions') && has(rdd.buildRddSystemPrompt('rex', { mode: 'debate', debateMode: 'roast' }), 'Length: proportional')]
   ];
 });
 
@@ -346,7 +346,7 @@ scenario({ id: 'B6', source: 'live tests', title: 'Builder recommendations witho
   const hanReq = reqFor(r, 'han');
   return [
     ['Han sees the deferred-work flag on v2', has(hanReq.user, 'App check') && has(hanReq.user, 'we will define')],
-    ['Han told to credit only completed corrective work', has(hanReq.system, 'Credit only completed corrective work') && has(hanReq.system, 'completed corrective work versus promised or recommended work')],
+    ['Han told to credit only completed corrective work', has(hanReq.system, 'Credit only completed corrective work') && has(hanReq.system, 'credit completed corrective work over promised or recommended work')],
     ['Han told a promise is not a deliverable', has(hanReq.system, 'a promise, a plan, or an "Open recommendation" is not a deliverable')]
   ];
 });
@@ -381,7 +381,7 @@ scenario({ id: 'B9', source: 'live tests', title: 'Personality differentiation b
     ['Unfiltered anchors: Rex pissed-off peer reviewer, Bob battle-hardened engineer, Han zero-patience judge', has(P('rex', false), 'pissed-off peer reviewer who swears naturally when tearing apart sloppy logic or missing math') && has(P('bob', false), "battle-hardened engineer who is tired of everyone's bullshit") && has(P('han', false), 'zero patience for intellectual dishonesty, hand-waving, or unmet requirements')],
     ['all three Unfiltered prompts carry the motto and real profanity', ['rex', 'bob', 'han'].every((a) => has(P(a, false), motto) && swear.test(P(a, false)))],
     ['SFW prompts contain zero profanity and the SFW rule', ['rex', 'bob', 'han'].every((a) => !swear.test(P(a, true)) && has(P(a, true), 'CLEAN / SFW mode is ON'))],
-    ['distinct core voices kept in both modes', ['rex', 'bob', 'han'].every((a) => [false, true].every((c) => has(P(a, c), { rex: 'sharp, skeptical, witty, and intellectually aggressive', bob: 'pragmatic, resourceful, constructive', han: 'decisive, impartial, concise' }[a])))],
+    ['distinct core voices kept in both modes', ['rex', 'bob', 'han'].every((a) => [false, true].every((c) => has(P(a, c), { rex: 'brutally funny, intelligent and constructively critical', bob: 'creative, resourceful, pragmatic and blunt', han: 'independent, decisive, witty and occasionally savage' }[a])))],
     ['root cause preserved in v1 baseline (documented, not changed)', /Mostly clean/.test(v1Bob) && /generally clean even in unfiltered mode/.test(v1Han)]
   ];
 });
