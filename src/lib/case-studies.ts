@@ -21,7 +21,6 @@ export interface CaseStudy {
   quote: string;
   quoteAuthor: string;
   featured: boolean;
-  relatedOfferSlug: string;
   content: string;
 }
 
@@ -64,7 +63,6 @@ export function getAllCaseStudies(): CaseStudy[] {
         quote: String(data.quote ?? ""),
         quoteAuthor: String(data.quoteAuthor ?? ""),
         featured: Boolean(data.featured),
-        relatedOfferSlug: String(data.relatedOfferSlug ?? ""),
         content,
       };
     })

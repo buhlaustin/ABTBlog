@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { profile } from "@/lib/profile";
-import { servicesContact } from "@/lib/services";
 import { siteConfig } from "@/lib/site";
 
 export function SiteFooter() {
@@ -11,14 +10,6 @@ export function SiteFooter() {
           © {new Date().getFullYear()} {siteConfig.name}
         </p>
         <p className="flex flex-wrap gap-x-4 gap-y-2 sm:gap-x-5 sm:gap-y-1">
-          <a
-            href={servicesContact.bookingUrl}
-            className="transition hover:text-accent"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Book a call
-          </a>
           <Link href="/contact/" className="transition hover:text-accent">
             Contact
           </Link>

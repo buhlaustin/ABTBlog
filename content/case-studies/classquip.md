@@ -22,6 +22,5 @@ results:
 quote: ""
 quoteAuthor: ""
 featured: true
-relatedOfferSlug: lti-oneroster-integration-sprint
 date: 2026-11-01
 ---

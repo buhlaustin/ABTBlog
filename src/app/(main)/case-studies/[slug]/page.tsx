@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookCallButton } from "@/components/book-call-button";
 import { JsonLd } from "@/components/json-ld";
 import { MarkdownContent } from "@/components/markdown-content";
 import {
@@ -134,12 +133,6 @@ export default async function CaseStudyPage({ params }: PageProps) {
             ) : null}
           </blockquote>
         ) : null}
-
-        <section className="lift-card mt-12 rounded-2xl border border-border bg-surface-raised px-6 py-8 text-center sm:px-10">
-          <div className="cta-mobile-stack mt-4 justify-center">
-            <BookCallButton className="mx-auto" />
-          </div>
-        </section>
       </main>
     </>
   );

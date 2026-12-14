@@ -1,12 +1,11 @@
-import { BookCallButton } from "@/components/book-call-button";
 import { Reveal } from "@/components/reveal";
-import { servicesContact, servicesPageSeo } from "@/lib/services";
+import { contactDetails } from "@/lib/contact";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: "Contact",
   description:
-    "Book a call or email Austin Buhl about LTI 1.3, OneRoster, and WebRTC integrations for edtech teams. Knoxville, TN; remote across the US.",
+    "Get in touch with Austin Buhl by email or phone. Based in Knoxville, TN.",
   path: "/contact/",
 });
 
@@ -20,35 +19,29 @@ export default function ContactPage() {
       </Reveal>
       <Reveal when="mount" delayMs={80}>
         <p className="mt-2 font-mono text-sm text-muted">
-          {servicesPageSeo.locationLine}
+          {contactDetails.locationLine}
         </p>
       </Reveal>
-      <Reveal when="mount" delayMs={140} className="mt-8">
-        <BookCallButton />
-      </Reveal>
-      <Reveal when="mount" delayMs={200} className="mt-8 space-y-6 text-base leading-relaxed text-muted">
+      <Reveal when="mount" delayMs={140} className="mt-8 space-y-6 text-base leading-relaxed text-muted">
         <p>
-          Or email{" "}
+          Email{" "}
           <a
-            href={`mailto:${servicesContact.email}`}
+            href={`mailto:${contactDetails.email}`}
             className="text-accent hover:underline"
           >
-            {servicesContact.email}
-          </a>{" "}
-          with three things: what you&apos;re building, where the integration is
-          stuck, and when you need it working.
+            {contactDetails.email}
+          </a>
+          .
         </p>
         <p>
           <a
-            href={`tel:${servicesContact.phoneTel}`}
+            href={`tel:${contactDetails.phoneTel}`}
             className="text-foreground hover:text-accent"
           >
-            {servicesContact.phoneDisplay}
+            {contactDetails.phoneDisplay}
           </a>
         </p>
-        <p>
-          Based in Knoxville, TN. I work with teams across the US, Eastern time.
-        </p>
+        <p>Based in Knoxville, TN.</p>
       </Reveal>
     </main>
   );

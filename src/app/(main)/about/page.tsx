@@ -11,7 +11,6 @@ import {
   novuxFlagship,
   ventures,
 } from "@/lib/profile";
-import { BookCallButton } from "@/components/book-call-button";
 import {
   EARLIER_COMMUNITY_GROUP_NAME,
   focusAreas,
@@ -577,9 +576,6 @@ export default function AboutPage() {
           </AboutSection>
 
           <AboutSection title="Contact">
-            <div className="not-prose mb-4">
-              <BookCallButton />
-            </div>
             <p>
               <a href={`mailto:${profile.email}`} className="font-medium text-accent underline-offset-2 hover:underline">
                 {profile.email}
