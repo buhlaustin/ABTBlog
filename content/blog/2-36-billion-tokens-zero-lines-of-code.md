@@ -56,7 +56,7 @@ Review is a pull request, a proposed change I can read before it goes live. I re
 
 Verification happens in the browser before the merge. I drive the karts in Circuit Lap, click through a week of House of Strategy, or pick a place on Ground Zero and read the map. A script can pass while the screen is wrong. I've merged on the script before, which is why the rules in [Roast-Driven Development](/blog/roast-driven-development/) exist: if a change alters what a person sees or how a game ends, someone watches it work first. When I need to be sure, that someone is me.
 
-Product decisions stay mine. An agent can lay the options out. The tone of a game, the shape of a classroom flow, and whether a feature should exist are calls I keep, because speed multiplies a bad one. The same habit is what I offer other teams on the [services](/services/) page: a written scope, a review, and a check against the thing a person actually touches.
+Product decisions stay mine. An agent can lay the options out. The tone of a game, the shape of a classroom flow, and whether a feature should exist are calls I keep, because speed multiplies a bad one.
 
 The Grok Bot assistant sits beside the engineering as project manager and ops lead. It holds the operational picture I asked it to hold: what is in flight, what is stuck, and the chores I already defined. I still use ChatGPT and Gemini. Their usage sits outside this number, and they don't merge code.
 

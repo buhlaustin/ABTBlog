@@ -340,20 +340,6 @@ export default function HomePage() {
               ))}
             </div>
           </section>
-
-          <Reveal>
-            <section className="flex flex-col gap-4 rounded-2xl border border-border bg-surface px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-              <p className="text-sm leading-relaxed text-muted">
-                <span className="font-semibold text-foreground">
-                  I also take on some consulting work.
-                </span>{" "}
-                Details are on the services page.
-              </p>
-              <Link href="/services/" className={secondaryButton}>
-                Services
-              </Link>
-            </section>
-          </Reveal>
         </div>
       </main>
     </>

@@ -284,14 +284,6 @@ export default function AboutPage() {
                 </p>
               </VentureCard>
             </ul>
-            <p className="text-sm">
-              I also take on edtech integration and engineering consulting
-              through{" "}
-              <Link href={aboutRoutes.services} className={textLink}>
-                Services
-              </Link>
-              .
-            </p>
           </AboutSection>
 
           <AboutSection id="rdd" title="Roast-Driven Development (RDD)">

@@ -11,7 +11,6 @@ export const aboutRoutes = {
   classQuipCaseStudy: "/case-studies/classquip/",
   novuxPost: "/blog/launching-novux-games/",
   work: "/work/",
-  services: "/services/",
 } as const;
 
 /** Blog posts that explain how I build with AI agents (all published under /blog/). */

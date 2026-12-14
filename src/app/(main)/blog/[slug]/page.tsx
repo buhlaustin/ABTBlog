@@ -114,12 +114,6 @@ export default async function BlogPostPage({ params }: PageProps) {
               as fixed-scope sprints and monthly retainers.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-4">
-              <Link
-                href="/services/lti-oneroster-integration-sprint/"
-                className="text-sm font-semibold text-accent hover:text-blue-700"
-              >
-                LTI 1.3 + OneRoster Integration Sprint →
-              </Link>
               <BookCallButton variant="secondary" />
             </div>
           </aside>

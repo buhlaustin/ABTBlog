@@ -7,7 +7,6 @@ import {
   getAllCaseStudySlugs,
   getCaseStudyBySlug,
 } from "@/lib/case-studies";
-import { getServiceOfferBySlug } from "@/lib/services";
 import { siteConfig } from "@/lib/site";
 import {
   articleJsonLd,
@@ -41,10 +40,6 @@ export default async function CaseStudyPage({ params }: PageProps) {
   const { slug } = await params;
   const study = getCaseStudyBySlug(slug);
   if (!study) notFound();
-
-  const relatedOffer = study.relatedOfferSlug
-    ? getServiceOfferBySlug(study.relatedOfferSlug)
-    : undefined;
 
   const path = `/case-studies/${study.slug}/`;
 
@@ -141,16 +136,6 @@ export default async function CaseStudyPage({ params }: PageProps) {
         ) : null}
 
         <section className="lift-card mt-12 rounded-2xl border border-border bg-surface-raised px-6 py-8 text-center sm:px-10">
-          {relatedOffer ? (
-            <p className="text-sm text-muted">
-              <Link
-                href={`/services/${relatedOffer.slug}/`}
-                className="font-semibold text-accent hover:text-blue-700"
-              >
-                {relatedOffer.name} →
-              </Link>
-            </p>
-          ) : null}
           <div className="cta-mobile-stack mt-4 justify-center">
             <BookCallButton className="mx-auto" />
           </div>

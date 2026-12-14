@@ -19,9 +19,6 @@ export function SiteFooter() {
           >
             Book a call
           </a>
-          <Link href="/services/" className="transition hover:text-accent">
-            Services
-          </Link>
           <Link href="/contact/" className="transition hover:text-accent">
             Contact
           </Link>
