@@ -233,7 +233,8 @@ test('SA-1', 'product self-awareness', 'A', 'Every agent knows the product, know
   const providerRe = /open ?ai|gpt|chatgpt|anthropic|claude|gemini|llama|mistral|grok|xai\b|language model|\bllm\b/i;
   return [
     ['product block in all six prompts', prompts.every((p) => has(p, 'The product you live in') && has(p, 'not available in this chat'))],
-    ['Buhl AI product named', prompts.every((p) => has(p, 'Buhl AI'))],
+    ['Contlas AI product named', prompts.every((p) => has(p, 'Contlas AI'))],
+    ['no Buhl AI in any prompt', prompts.every((p) => !/buhl[ _-]?ai/i.test(p))],
     ['no provider/model names in any prompt', prompts.every((p) => !providerRe.test(p)), prompts.map((p) => (p.match(providerRe) || [])[0]).filter(Boolean).join()],
     ['no source/log demands allowed (Rex)', has(rdd.buildRddSystemPrompt('rex', { mode: 'debate' }), 'never ask for source code, logs or transcripts about this chat')],
     ['verdict scale is the real one', has(prompts[0], "Don\'t build it, Needs work, Sound with fixes, Sound")]

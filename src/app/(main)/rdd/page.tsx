@@ -87,7 +87,7 @@ export default function RddPage() {
         <div className="rounded-2xl border border-[#82828c] bg-white p-4">
           <h2 className="font-display text-base font-bold text-foreground">Privacy</h2>
           <p className="mt-1">
-            RDD is powered by Buhl AI. Avoid sharing sensitive or confidential information. Stopping a debate cancels remaining turns, although a response already in progress may still finish processing.
+            RDD is powered by Contlas AI. Avoid sharing sensitive or confidential information. Stopping a debate cancels remaining turns, although a response already in progress may still finish processing.
           </p>
         </div>
       </section>

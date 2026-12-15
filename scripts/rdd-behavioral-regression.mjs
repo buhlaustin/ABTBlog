@@ -553,7 +553,7 @@ scenario({ id: 'D7', source: 'research isolation', title: 'v1 prompts preserved 
   ];
 });
 
-scenario({ id: 'D8', source: 'preservation', title: 'Security, UI, and branding preserved', input: 'Static + handler checks.', expected: 'Origin gate, 64 KiB cap, owner override header, RDD branding, Buhl AI name untouched; UI has mode selector, hint, and stop banner.', failure: 'v2 weakens a production safeguard.' }, async () => {
+scenario({ id: 'D8', source: 'preservation', title: 'Security, UI, and branding preserved', input: 'Static + handler checks.', expected: 'Origin gate, 64 KiB cap, owner override header, RDD branding, Contlas AI name untouched; UI has mode selector, hint, and stop banner.', failure: 'v2 weakens a production safeguard.' }, async () => {
   const bad = await lambda.handler({ requestContext: { http: { method: 'POST', sourceIp: '198.51.100.41' } }, headers: { origin: 'https://evil.example' }, body: JSON.stringify({ kind: 'rdd_turn', context: { agent: 'rex', messages: [{ role: 'user', content: 'x' }] } }) });
   const chat = readFileSync(join(root, 'src/components/rdd/rdd-chat.tsx'), 'utf8');
   const idx = readFileSync(join(lambdaDir, 'index.mjs'), 'utf8');
