@@ -8,7 +8,6 @@ import {
   profile,
   quickFacts,
   siteConfig,
-  novuxFlagship,
   ventures,
 } from "@/lib/profile";
 import {
@@ -189,15 +188,38 @@ export default function AboutPage() {
         <div className="mt-14">
           <AboutSection id="ventures" title="Current ventures & projects">
             <p>
-              Four separate tracks, each with its own purpose. ClassQuip is my
-              primary commercial venture.
+              Four separate tracks, each with its own purpose. Contlas is what
+              I&apos;m focused on now.
             </p>
             <ul className="mt-2 grid list-none gap-4 pl-0 sm:grid-cols-2">
               <VentureCard
+                label="AI agent accountability"
+                name="Contlas"
+                badge="Current focus"
+                primary
+              >
+                <p>
+                  Shared context and accountability for teams running multiple
+                  AI agents. Agents connect over MCP, each with its own
+                  credential, and work from one shared record of what was
+                  decided, who owns what, what each agent is allowed to settle
+                  on its own, and what happened.
+                </p>
+                <p>
+                  <a
+                    href={ventures.contlas.url}
+                    className={textLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    contlas.com
+                  </a>
+                </p>
+              </VentureCard>
+              <VentureCard
                 label="Education technology"
                 name="ClassQuip"
-                badge="Primary commercial venture"
-                primary
+                badge="Co-founded company"
               >
                 <p>
                   A live virtual classroom for K–12 districts: a custom engine
@@ -220,37 +242,13 @@ export default function AboutPage() {
                 </p>
               </VentureCard>
               <VentureCard
-                label="Commercial game development"
-                name="Novux Games"
-                badge="Commercial studio"
-              >
-                <p>
-                  {novuxFlagship.name} is live in Early Access on Google Play: a{" "}
-                  {novuxFlagship.pitch} for {novuxFlagship.platform}.
-                </p>
-                <p>
-                  <a
-                    href={novuxFlagship.storeUrl}
-                    className={textLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Google Play
-                  </a>
-                  {" · "}
-                  <Link href={aboutRoutes.novuxPost} className={textLink}>
-                    Launch post
-                  </Link>
-                </p>
-              </VentureCard>
-              <VentureCard
                 label="Independent AI research"
                 name="Roast-Driven Development"
                 badge="Research project, not a company"
               >
                 <p>
                   Research on adversarial multi-agent collaboration. It is not
-                  a third startup competing with ClassQuip or Novux for roadmap
+                  a startup competing with Contlas or ClassQuip for roadmap
                   or revenue.
                 </p>
                 <p>
@@ -511,17 +509,8 @@ export default function AboutPage() {
 
           <AboutSection id="personal-lab" title="Personal Lab: side projects & open source">
             <p>
-              Browser games and simulators on this site are personal projects.
-              Commercial game work runs through{" "}
-              <a
-                href={ventures.novuxGames.url}
-                className={textLink}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Novux Games
-              </a>
-              . I also ship devtools on GitHub when an idea won&apos;t leave me
+              Browser games and simulators on this site are personal projects. I
+              also ship devtools on GitHub when an idea won&apos;t leave me
               alone.
             </p>
             <ul className="list-none space-y-6 pl-0">
@@ -609,12 +598,12 @@ export default function AboutPage() {
               </a>
               {" · "}
               <a
-                href={ventures.novuxGames.url}
+                href={ventures.contlas.url}
                 className="font-medium text-accent underline-offset-2 hover:underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Novux Games
+                Contlas
               </a>
             </p>
           </AboutSection>

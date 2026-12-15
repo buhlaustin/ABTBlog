@@ -122,7 +122,7 @@ function personEntity() {
     image: profile.avatarUrl,
     jobTitle: "Software Engineer, Founder & Independent AI Researcher",
     description:
-      "Knoxville software engineer, founder, and independent AI researcher. Co-Founder & CEO of ClassQuip, founder of Novux Games, and the creator of Roast-Driven Development, an independent research project on adversarial multi-agent collaboration.",
+      "Knoxville software engineer, founder, and independent AI researcher, building Contlas, shared context and accountability for teams running multiple AI agents, Co-Founder & CEO of ClassQuip, and the creator of Roast-Driven Development, an independent research project on adversarial multi-agent collaboration.",
     knowsAbout: [
       "AI-assisted software engineering",
       "AI agent orchestration",
@@ -143,13 +143,13 @@ function personEntity() {
     worksFor: [
       {
         "@type": "Organization",
-        name: ventures.classQuip.name,
-        url: ventures.classQuip.url,
+        name: ventures.contlas.name,
+        url: ventures.contlas.url,
       },
       {
         "@type": "Organization",
-        name: ventures.novuxGames.name,
-        url: ventures.novuxGames.url,
+        name: ventures.classQuip.name,
+        url: ventures.classQuip.url,
       },
     ],
     sameAs: [
@@ -220,7 +220,7 @@ export function aboutPageJsonLd() {
 export const aboutPageSeo = {
   title: "About Austin Buhl · Software Engineer, Founder & Independent AI Researcher",
   description:
-    "Knoxville software engineer, founder, and independent AI researcher. ClassQuip, Novux Games, Roast-Driven Development, and how Austin Buhl ships with AI agents.",
+    "Knoxville software engineer, founder, and independent AI researcher. Contlas, ClassQuip, Roast-Driven Development, and how Austin Buhl ships with AI agents.",
 } as const;
 
 export function faqPageJsonLd(

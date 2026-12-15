@@ -5,7 +5,7 @@ import { siteConfig } from "@/lib/site";
 export const authorCard = {
   name: "Austin Buhl",
   shortBio:
-    "Co-Founder & CEO of ClassQuip and founder of Novux Games in Knoxville. K–12 classroom software by day; Dynasty: College Basketball on Android at Novux; browser toys and open source when I can't help myself.",
+    "Software engineer and founder in Knoxville, building Contlas, shared context and accountability for teams running multiple AI agents. Co-Founder & CEO of ClassQuip; browser toys and open source when I can't help myself.",
 } as const;
 
 export type Venture = {
@@ -29,6 +29,12 @@ export const ventures = {
     role: "Founder & Game Director",
     founded: "November 2026",
   },
+  contlas: {
+    name: "Contlas",
+    url: "https://contlas.com",
+    role: "Founder",
+    founded: "",
+  },
 } satisfies Record<string, Venture>;
 
 /** Novux’s flagship. Live in Early Access on Google Play. */
@@ -40,15 +46,15 @@ export const novuxFlagship = {
   storeUrl: "https://play.google.com/store/apps/details?id=com.dynasty.cbb",
 } as const;
 
-/** Founder roles in display order (newest venture first). */
+/** Founder roles in display order (current focus first). */
 export const founderVentures: Venture[] = [
-  ventures.novuxGames,
+  ventures.contlas,
   ventures.classQuip,
 ];
 
 /** Single-line summary for bylines, hero asides, and quick scanning. */
 export const profileWorkLine =
-  "Co-Founder & CEO, ClassQuip · Founder & Game Director, Novux Games";
+  "Building Contlas · Co-Founder & CEO, ClassQuip";
 
 export const profile = {
   role: "Software Engineer & Builder",
@@ -65,9 +71,9 @@ export const profile = {
   /** Homepage hero only. */
   hero: {
     tagline: "Builder · Knoxville, TN · Vols on Saturdays",
-    cardSubtitle: "Software & Game Developer · Knoxville, TN",
+    cardSubtitle: "Software Engineer & Founder · Knoxville, TN",
     headline: "I build the things I wish existed.",
-    lead: "I'm Austin, a builder in Knoxville. I make the games I want to play, like Dynasty: College Basketball, now in Early Access, and I run ClassQuip, which helps teachers run live online classes. Everything I'm building, breaking and learning ends up here.",
+    lead: "I'm Austin, a builder in Knoxville. Right now I'm building Contlas, one shared record of decisions and accountability for teams running multiple AI agents. I also run ClassQuip, which helps teachers run live online classes. Everything I'm building, breaking and learning ends up here.",
   } as const,
   /** About page header — longer than homepage hero. */
   about: {
@@ -75,7 +81,7 @@ export const profile = {
     headline: "Software Engineer, Founder & Independent AI Researcher",
     intro: [
       "I'm a software engineer and founder in Knoxville, Tennessee. I spent more than seven years in K–12 edtech at Stride/K12, in support and operations roles: 7 AM IT escalations, frozen mid-lesson tabs, streams that fail behind district firewalls. Then I started building software. That ground-level view still shapes how I work.",
-      "Today my work runs on four tracks. ClassQuip, my primary commercial venture, is a live virtual classroom for K–12 districts. Novux Games is my commercial game studio. Roast-Driven Development is my independent research on how AI agents can challenge each other's work. And my personal lab is where the browser games, simulations, and open-source experiments live. I build with AI agents throughout, and I decide what ships.",
+      "Right now my focus is Contlas, one shared record of what was decided, who owns what, what each agent is allowed to settle on its own, and what happened, for teams running multiple AI agents. ClassQuip, the live virtual classroom I co-founded for K–12 districts, is still part of my work. Roast-Driven Development is my independent research on how AI agents can challenge each other's work. And my personal lab is where the browser games, simulations, and open-source experiments live. I build with AI agents throughout, and I decide what ships.",
     ],
   } as const,
 } as const;
@@ -93,8 +99,8 @@ export const quickFacts: QuickFact[] = [
     value:
       "AI-assisted engineering, agent orchestration, edtech integrations, web, Android, real-time",
   },
+  { label: "Contlas", value: "Current focus" },
   { label: "ClassQuip", value: ventures.classQuip.role },
-  { label: "Novux Games", value: ventures.novuxGames.role },
 ];
 
 export type OpenSourceHighlight = {

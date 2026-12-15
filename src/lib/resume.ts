@@ -69,17 +69,6 @@ export const resumeGroups: ResumeGroup[] = [
     name: "Executive & founder leadership",
     roles: [
       {
-        title: "Founder & CEO",
-        organization: "Novux Games",
-        organizationUrl: "https://novux.dev",
-        period: "Nov 2026 – Present",
-        location: "Knoxville, TN",
-        highlights: [
-          "Indie studio. Dynasty: College Basketball, a text-based sports management sim for Android, is live in Early Access on Google Play.",
-          "Product, engineering, and publishing for Novux-owned games, separate from ClassQuip and from personal browser experiments hosted on austinbuhltech.com.",
-        ],
-      },
-      {
         title: "Co-Founder, CEO & Chief Architect",
         organization: "ClassQuip",
         organizationUrl: "https://classquip.com",
