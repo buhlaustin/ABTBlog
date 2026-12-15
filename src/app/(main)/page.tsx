@@ -4,14 +4,14 @@ import { JsonLd } from "@/components/json-ld";
 import { Reveal } from "@/components/reveal";
 import { WorkCard } from "@/components/work-card";
 import { formatBlogDate, getAllPosts } from "@/lib/blog";
-import { novuxFlagship, profile, siteConfig, ventures } from "@/lib/profile";
+import { profile, siteConfig, ventures } from "@/lib/profile";
 import { pageMetadata, personJsonLd } from "@/lib/seo";
 import { workItems } from "@/lib/work-registry";
 
 export const metadata = pageMetadata({
-  title: "Austin Buhl · Games and classroom software",
+  title: "Austin Buhl · Building Contlas",
   description:
-    "Austin Buhl builds games and classroom software in Knoxville. Dynasty: College Basketball is in Early Access, ClassQuip is the company, and this site holds the browser projects and the writing.",
+    "Austin Buhl is a software engineer and founder in Knoxville building Contlas, shared context and accountability for teams running multiple AI agents. ClassQuip, the browser projects and the writing live here too.",
   path: "/",
   absoluteTitle: true,
 });
@@ -51,17 +51,18 @@ export default function HomePage() {
               </Reveal>
               <Reveal when="mount" delayMs={120}>
                 <p className="mt-4 max-w-2xl text-base leading-relaxed text-foreground sm:mt-6 sm:text-lg">
-                  I&apos;m Austin, a builder in Knoxville. I make the games I
-                  want to play, like{" "}
+                  I&apos;m Austin, a builder in Knoxville. Right now I&apos;m
+                  building{" "}
                   <a
-                    href={novuxFlagship.storeUrl}
+                    href={ventures.contlas.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-accent underline-offset-2 hover:text-blue-700 hover:underline"
                   >
-                    Dynasty: College Basketball
+                    Contlas
                   </a>
-                  , now in Early Access, and I run{" "}
+                  , one shared record of decisions and accountability for teams
+                  running multiple AI agents. I also run{" "}
                   <a
                     href={ventures.classQuip.url}
                     target="_blank"
@@ -87,12 +88,12 @@ export default function HomePage() {
               <ul className="mt-5 flex flex-wrap gap-2 lg:hidden">
                 <li>
                   <a
-                    href={novuxFlagship.storeUrl}
+                    href={ventures.contlas.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-10 items-center rounded-full border border-border bg-surface px-3.5 text-xs font-semibold text-foreground"
                   >
-                    Dynasty on Google Play
+                    Contlas
                   </a>
                 </li>
                 <li>
@@ -127,12 +128,12 @@ export default function HomePage() {
               </Reveal>
               <Reveal when="mount" delayMs={240}>
                 <a
-                  href={novuxFlagship.storeUrl}
+                  href={ventures.contlas.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lift-card flex min-h-11 items-center rounded-2xl border border-border bg-surface px-4 py-3 text-sm font-semibold text-foreground transition hover:border-zinc-300 hover:bg-surface-raised"
                 >
-                  Dynasty on Google Play →
+                  Contlas →
                 </a>
               </Reveal>
               <Reveal when="mount" delayMs={300}>
@@ -157,17 +158,18 @@ export default function HomePage() {
             <div className="mt-4 grid grid-cols-1 gap-3 sm:mt-6 sm:grid-cols-3 sm:gap-4">
               <Reveal>
                 <a
-                  href={novuxFlagship.storeUrl}
+                  href={ventures.contlas.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lift-card flex h-full flex-col rounded-2xl border border-border bg-surface p-4 sm:p-6"
                 >
                   <h3 className="font-display text-base font-bold tracking-tight text-foreground sm:text-lg">
-                    {novuxFlagship.name}
+                    {ventures.contlas.name}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    Early Access on Google Play. Novux Games. You run a college
-                    basketball program on your phone.
+                    What I&apos;m building now. One shared record of what was
+                    decided, who owns what, and what happened, for teams
+                    running multiple AI agents.
                   </p>
                 </a>
               </Reveal>
@@ -256,8 +258,8 @@ export default function HomePage() {
                   Work
                 </h2>
                 <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
-                  The company, the phone game, and the browser projects I build
-                  for myself.
+                  Contlas, ClassQuip, and the browser projects I build for
+                  myself.
                 </p>
               </div>
               <Link
@@ -271,32 +273,26 @@ export default function HomePage() {
               <Reveal className="lg:col-span-2">
                 <article className="lift-card flex h-full flex-col rounded-2xl border border-border bg-white p-5 shadow-sm sm:p-8">
                   <p className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
-                    Novux Games · Early Access
+                    Current focus
                   </p>
                   <h3 className="font-display mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-                    {novuxFlagship.name}
+                    {ventures.contlas.name}
                   </h3>
                   <p className="mt-3 max-w-xl flex-1 text-sm leading-relaxed text-muted sm:text-base">
-                    You take over a college basketball program. Recruit, play
-                    the season, and find out if the roster holds up next year.
-                    It&apos;s on your phone, and it&apos;s live.
+                    When you run several AI agents, you end up as the messenger
+                    between them. Contlas gives them one shared record of what
+                    was decided, who owns what, what each agent is allowed to
+                    settle on its own, and what happened, so you stay the
+                    decision-maker instead of the copy-paste layer.
                   </p>
                   <div className="cta-mobile-stack mt-5">
                     <a
-                      href={novuxFlagship.storeUrl}
+                      href={ventures.contlas.url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={primaryButton}
                     >
-                      Google Play
-                    </a>
-                    <a
-                      href={ventures.novuxGames.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={secondaryButton}
-                    >
-                      Novux Games
+                      Visit contlas.com
                     </a>
                   </div>
                 </article>
