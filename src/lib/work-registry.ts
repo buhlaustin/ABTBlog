@@ -4,6 +4,8 @@ export type WorkStatus = "live" | "wip" | "archived";
 export interface WorkItem {
   slug: string;
   title: string;
+  /** Optional distinct <title> when the plain title duplicates another page. */
+  seoTitle?: string;
   summary: string;
   kind: WorkKind;
   status: WorkStatus;
@@ -18,6 +20,7 @@ export const workItems: WorkItem[] = [
   {
     slug: "eer",
     title: "Executive Email Roulette",
+    seoTitle: "Executive Email Roulette: Play the Browser Game",
     summary:
       "Reigns-style corporate inbox triage: five urgent emails a day, two replies each. Balance stock, board, morale, and cash—or get ousted.",
     kind: "hosted",

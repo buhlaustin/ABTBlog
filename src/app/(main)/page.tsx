@@ -9,9 +9,9 @@ import { pageMetadata, personJsonLd } from "@/lib/seo";
 import { workItems } from "@/lib/work-registry";
 
 export const metadata = pageMetadata({
-  title: "Austin Buhl · Building Contlas",
+  title: "Austin Buhl - Software Developer",
   description:
-    "Austin Buhl is a software engineer and founder in Knoxville building Contlas, shared context and accountability for teams running multiple AI agents. ClassQuip, the browser projects and the writing live here too.",
+    "Software developer Austin Buhl founded Contlas (accountability layer for teams running multiple AI agents) and co-founded ClassQuip (K–12 virtual classroom).",
   path: "/",
   absoluteTitle: true,
 });

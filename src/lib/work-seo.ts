@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export function workPageMetadata(item: WorkItem) {
   return pageMetadata({
-    title: item.title,
+    title: item.seoTitle ?? item.title,
     description: item.summary,
     path: `/work/${item.slug}/`,
     noIndex: item.status !== "live",
