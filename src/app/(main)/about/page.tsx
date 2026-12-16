@@ -187,10 +187,6 @@ export default function AboutPage() {
 
         <div className="mt-14">
           <AboutSection id="ventures" title="Current ventures & projects">
-            <p>
-              Four separate tracks, each with its own purpose. Contlas is what
-              I&apos;m focused on now.
-            </p>
             <ul className="mt-2 grid list-none gap-4 pl-0 sm:grid-cols-2">
               <VentureCard
                 label="AI agent accountability"
@@ -247,9 +243,7 @@ export default function AboutPage() {
                 badge="Research project, not a company"
               >
                 <p>
-                  Research on adversarial multi-agent collaboration. It is not
-                  a startup competing with Contlas or ClassQuip for roadmap
-                  or revenue.
+                  Research on adversarial multi-agent collaboration.
                 </p>
                 <p>
                   <a href="#rdd" className={textLink}>
@@ -267,8 +261,7 @@ export default function AboutPage() {
                 badge="Games, simulations, open source"
               >
                 <p>
-                  Browser games, simulations, and open-source builds made for
-                  curiosity, separate from studio releases and client work.
+                  A collection of browser-based games, interactive simulations, and experimental software projects.
                 </p>
                 <p>
                   <a href="#personal-lab" className={textLink}>

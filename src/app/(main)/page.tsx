@@ -167,9 +167,7 @@ export default function HomePage() {
                     {ventures.contlas.name}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    What I&apos;m building now. One shared record of what was
-                    decided, who owns what, and what happened, for teams
-                    running multiple AI agents.
+                    The accountability layer for teams running multiple AI agents, connecting them through shared context, decisions, ownership, and delegated authority.
                   </p>
                 </a>
               </Reveal>
@@ -184,8 +182,7 @@ export default function HomePage() {
                     {ventures.classQuip.name}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    The classroom company. I started it, and I still build the
-                    product.
+                    A virtual classroom platform designed specifically for K–12 education, enabling teachers to deliver interactive live instruction online.
                   </p>
                 </a>
               </Reveal>
@@ -198,8 +195,7 @@ export default function HomePage() {
                     The lab
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    Browser games you can open from this site. Startup
-                    Simulator, House of Strategy, and the rest.
+                    A collection of browser-based games, interactive simulations, and experimental software projects.
                   </p>
                 </Link>
               </Reveal>
@@ -279,11 +275,7 @@ export default function HomePage() {
                     {ventures.contlas.name}
                   </h3>
                   <p className="mt-3 max-w-xl flex-1 text-sm leading-relaxed text-muted sm:text-base">
-                    When you run several AI agents, you end up as the messenger
-                    between them. Contlas gives them one shared record of what
-                    was decided, who owns what, what each agent is allowed to
-                    settle on its own, and what happened, so you stay the
-                    decision-maker instead of the copy-paste layer.
+                    The accountability layer for teams running multiple AI agents, connecting them through shared context, decisions, ownership, and delegated authority.
                   </p>
                   <div className="cta-mobile-stack mt-5">
                     <a
@@ -306,8 +298,7 @@ export default function HomePage() {
                     {ventures.classQuip.name}
                   </h3>
                   <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">
-                    Classroom software I started and still build. Knoxville
-                    company, schools on the other end of it.
+                    A virtual classroom platform designed specifically for K–12 education, enabling teachers to deliver interactive live instruction online.
                   </p>
                   <div className="mt-4 flex flex-col gap-2 text-sm font-semibold">
                     <a
