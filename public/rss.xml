@@ -6,6 +6,46 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>Contlas Is Live: Why I Built a Shared Brain for My AI Agents</title>
+      <link>https://austinbuhltech.com/blog/contlas-is-live/</link>
+      <guid>https://austinbuhltech.com/blog/contlas-is-live/</guid>
+      <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Contlas launched today on Product Hunt. Here's why running ChatGPT, Codex, Grok, Claude, Gemini and Grok Build side by side pushed me to build one shared record for all of them.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>An Off Switch That Doesn't Take the Product With It</title>
+      <link>https://austinbuhltech.com/blog/school-ai-off-switch-google-settlement/</link>
+      <guid>https://austinbuhltech.com/blog/school-ai-off-switch-google-settlement/</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Google will let schools keep Search and turn off its AI features after a $1B FTC settlement. What edtech builders should learn about defaults and off switches.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Post-Quantum Crypto for a WebRTC App: What to Check This Week</title>
+      <link>https://austinbuhltech.com/blog/post-quantum-webrtc-app-checklist/</link>
+      <guid>https://austinbuhltech.com/blog/post-quantum-webrtc-app-checklist/</guid>
+      <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+      <description>The NSA and big platforms want everyone on post-quantum crypto. For a WebRTC app, the first week is a short inventory: TLS, DTLS and signing keys.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Artificial Resources Management: HR, for AI</title>
+      <link>https://austinbuhltech.com/blog/artificial-resources-management/</link>
+      <guid>https://austinbuhltech.com/blog/artificial-resources-management/</guid>
+      <pubDate>Sat, 12 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Most AI agent failures I've had were management failures, not model failures. Agents need the HR paperwork: a manager, a job description, reviews, and an exit.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>Three YC Rejections, Three Different Companies</title>
+      <link>https://austinbuhltech.com/blog/three-yc-rejections-three-different-companies/</link>
+      <guid>https://austinbuhltech.com/blog/three-yc-rejections-three-different-companies/</guid>
+      <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Y Combinator passed on ClassQuip—my third application, and my third different company. Here's what actually changed between swings.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>Before the Agent Writes Code, Decide What You’ll Test</title>
       <link>https://austinbuhltech.com/blog/before-the-agent-writes-code/</link>
       <guid>https://austinbuhltech.com/blog/before-the-agent-writes-code/</guid>
@@ -54,19 +94,19 @@
       <author>Austin Buhl</author>
     </item>
     <item>
-      <title>I'm Not Just Using AI. I'm Running an AI Workforce.</title>
-      <link>https://austinbuhltech.com/blog/running-an-ai-workforce/</link>
-      <guid>https://austinbuhltech.com/blog/running-an-ai-workforce/</guid>
-      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
-      <description>How I use several AI platforms to build software, run businesses, and manage my online presence.</description>
-      <author>Austin Buhl</author>
-    </item>
-    <item>
       <title>My First Game Was American Pong</title>
       <link>https://austinbuhltech.com/blog/my-first-game-american-pong/</link>
       <guid>https://austinbuhltech.com/blog/my-first-game-american-pong/</guid>
       <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
       <description>The first game I ever built was a patriotic Pong for America’s 250th—a single Google Apps Script file. It’s back, hosted here in the browser.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
+      <title>I'm Not Just Using AI. I'm Running an AI Workforce.</title>
+      <link>https://austinbuhltech.com/blog/running-an-ai-workforce/</link>
+      <guid>https://austinbuhltech.com/blog/running-an-ai-workforce/</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>How I use several AI platforms to build software, run businesses, and manage my online presence.</description>
       <author>Austin Buhl</author>
     </item>
     <item>
