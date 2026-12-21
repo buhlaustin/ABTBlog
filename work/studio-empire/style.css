@@ -383,3 +383,22 @@ td form {
 [hidden] {
   display: none !important;
 }
+.start:has([name="scenario"]) {
+  grid-template-columns: 32% 68%;
+}
+.start details {
+  grid-column: 1/-1;
+}
+.start details label,
+.desk details label {
+  margin: 8px 0;
+}
+.start article,
+.desk form > * {
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .start:has([name="scenario"]) {
+    display: block;
+  }
+}

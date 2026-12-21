@@ -1,3 +1,13 @@
+import {
+  sandboxUI,
+  applyPreset,
+  managePreset,
+  ballotOptions,
+} from "./sandbox-ui.js";
+import { convert } from "./sandbox.js";
+let sandboxSetup = false;
+const boxUI = () => sandboxUI(s, { esc, field, select, btn, panel, form, go });
+const auto = () => (s?.rules ? 4 : 0);
 import { screens } from "./industry-ui.js";
 import { create, date, genres, sum } from "./world.js";
 import {
@@ -36,6 +46,7 @@ const pages = [
   "Records & Statistics",
   "Roadmaps & Characters",
   "Licensing",
+  "Sandbox Controls",
 ];
 let s,
   page = 0,
@@ -103,17 +114,22 @@ function read(i) {
   }
 }
 function slots() {
-  return [0, 1, 2, 3]
+  return [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => {
       const x = read(i);
+      if (!x && (!s || i < auto() || i >= auto() + 4)) return "";
       return (
         '<div class="row"><strong>' +
-        (i ? "Slot " + i : "Autosave") +
+        (i >= 4 ? "Sandbox · " : "") +
+        (i % 4 ? "Slot " + (i % 4) : "Autosave") +
         "</strong> " +
         (x ? esc(x.studio) + " · " + date(x) : "Empty") +
         "<span>" +
         (x ? btn("Load", "load", i) + btn("Delete", "delete", i) : "") +
-        (i && s ? btn("Save", "save", i) : "") +
+        (x && i < 4 ? btn("Copy to Sandbox", "convert", i) : "") +
+        (i % 4 && s && i >= auto() && i < auto() + 4
+          ? btn("Save", "save", i)
+          : "") +
         "</span></div>"
       );
     })
@@ -121,27 +137,32 @@ function slots() {
 }
 const logo = '<div class="logo"><i>✦</i> Studio Empire</div>';
 function setup() {
-  return `<main class="start"><div class="poster"><small>INDEPENDENT PICTURES</small><h1>Studio<br><em>Empire</em></h1><p>From first draft to opening night.</p><div class="city">${[36, 52, 28, 72, 44, 62, 95, 60, 38, 75, 42, 58, 30].map((h) => '<i style="height:' + h + '%"></i>').join("")}</div></div><article><small>PRODUCER’S OFFICE</small><h2>Found your studio</h2>${form(
-    "new",
-    field("Studio name", "studio", "Meridian Pictures") +
-      field("Producer", "producer", "Alex West") +
-      field("Starting year", "year", 2026, 1900, 2200) +
-      field("Capital ($k)", "cash", 10000, 1000, 200000) +
-      select(
-        "Difficulty",
-        "level",
-        [
-          [0, "Easy · +25% cash"],
-          [1, "Standard"],
-          [2, "Hard · −25% cash"],
-        ],
-        1,
-      ),
-    "Open studio →",
-  )}<p>All budgets in thousands of dollars. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3].some((i) => read(i)) ? slots() : ""}</article></main>`;
+  return `<main class="start"><div class="poster"><small>INDEPENDENT PICTURES</small><h1>Studio<br><em>Empire</em></h1><p>From first draft to opening night.</p><div class="city">${[36, 52, 28, 72, 44, 62, 95, 60, 38, 75, 42, 58, 30].map((h) => '<i style="height:' + h + '%"></i>').join("")}</div></div><article><small>PRODUCER’S OFFICE</small><h2>Found your studio</h2>${btn("Career Mode", "mode", 0, !sandboxSetup ? "gold" : "")}${btn("Sandbox Mode", "mode", 1, sandboxSetup ? "gold" : "")}${
+    sandboxSetup
+      ? boxUI().setup()
+      : form(
+          "new",
+          field("Studio name", "studio", "Meridian Pictures") +
+            field("Producer", "producer", "Alex West") +
+            field("Starting year", "year", 2026, 1900, 2200) +
+            field("Capital ($k)", "cash", 10000, 1000, 200000) +
+            select(
+              "Difficulty",
+              "level",
+              [
+                [0, "Easy · +25% cash"],
+                [1, "Standard"],
+                [2, "Hard · −25% cash"],
+              ],
+              1,
+            ),
+          "Open studio →",
+        )
+  }<p>All budgets in thousands of dollars. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}</article></main>`;
 }
 const person = (id) => esc(s.people[id].name);
-const filmLink = (f) => btn(esc(f.title), "film", f.id, "link");
+const filmLink = (f) =>
+  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link");
 const franchises = () => s.brands.map((b) => [b.id, b.title]);
 const attach = (f) =>
   !f.distributionOnly &&
@@ -284,7 +305,13 @@ function newFilm() {
         field("Premise", "premise") +
         select("Audience", "audience", ["Adults", "Teens", "Families"]) +
         select("Rating", "rating", ["G", "PG", "PG-13", "R"]) +
-        field("Budget ($k)", "budget", 1800, 200) +
+        field(
+          "Budget ($k)",
+          "budget",
+          1800,
+          200,
+          s.rules ? 100000000 : 100000,
+        ) +
         select("Franchise", "brand", [["", "Standalone"], ...franchises()]) +
         select("Installment", "kind", [
           "Original",
@@ -558,14 +585,35 @@ function controls(f) {
       );
     case "Casting": {
       const actors = pool("Actor");
+      const plan = s.plans.find((r) => r.film === f.id);
+      const preferred = (slot) =>
+        s.characters.find(
+          (c) =>
+            c.preferred != null &&
+            c.parts.some((p) => p.plan === plan?.id && p.slot === slot),
+        )?.preferred;
       return panel(
         "Pre-production",
         submit(
           "shoot",
           select("Director", "director", pool("Director")) +
-            select("Lead", "lead", actors) +
-            select("Supporting", "support", actors, actors[1]?.[0]) +
-            field("Shoot budget ($k)", "budget", f.budget, 200) +
+            select("Lead", "lead", actors, preferred(1)) +
+            select(
+              "Supporting",
+              "support",
+              actors,
+              preferred(2) ??
+                actors.find(
+                  (x) => x[0] !== (preferred(1) ?? actors[0]?.[0]),
+                )?.[0],
+            ) +
+            field(
+              "Shoot budget ($k)",
+              "budget",
+              f.budget,
+              200,
+              s.rules ? 100000000 : 100000,
+            ) +
             field("Filming weeks", "weeks", 7, 3, 52) +
             contractFields() +
             '<label><input type="checkbox" name="multi"> Three-picture deals · 30% premium locks two more fees</label><output></output>',
@@ -747,6 +795,7 @@ function report(f) {
 function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
+    if (sandboxSetup) applyPreset(app.querySelector("form"), 0);
     return;
   }
   const f = s.films.find((x) => x.id === focus);
@@ -804,13 +853,16 @@ function render() {
       ),
     () => panel("Local saves", slots() + btn("New game", "newGame")),
     ...industry.views,
+    () => boxUI().controls(),
   ];
   app.innerHTML = `<aside>${logo}<nav>${pages
     .slice(0, 12)
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
-    .join("")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
- <main class="desk"><header><strong>${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${page >= 11 || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+    .join(
+      "",
+    )}${s.rules ? go(18) : ""}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
+ <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
+ <h2>${pages[page]}</h2>${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${slate()
    .filter((x) => x.event)
    .map((x) =>
@@ -863,7 +915,27 @@ function dispatch(a, d) {
   try {
     const id = +d.id;
     switch (a) {
+      case "preset":
+        managePreset(d.id, app.querySelector("form"));
+        return;
+      case "mode":
+        sandboxSetup = !!id;
+        break;
+      case "convert": {
+        if (
+          !confirm(
+            "Create a Sandbox copy and replace only the Sandbox autosave?",
+          )
+        )
+          return;
+        const copy = convert(load(id));
+        save(4, copy);
+        s = copy;
+        navigate(0);
+        break;
+      }
       case "newGame":
+        sandboxSetup = false;
         navigate(-1);
         break;
       case "page":
@@ -897,10 +969,13 @@ function dispatch(a, d) {
           navigate(0);
         } else if (a === "new") {
           if (
-            read(0) &&
+            read(d.mode === "Sandbox" ? 4 : 0) &&
             !confirm("Replace the autosave? Manual saves will remain.")
           )
             return;
+          if (d.mode === "Sandbox")
+            d.preset =
+              app.querySelector("[name=scenario]").selectedOptions[0].text;
           s = create(d);
           scheduleRivals(s);
           navigate(0);
@@ -914,7 +989,23 @@ function dispatch(a, d) {
             d.choice = a;
             a = "resolve";
           }
+          if (
+            [
+              "sbSkip",
+              "sbFilm",
+              "sbCanon",
+              "sbBallot",
+              "sbOutcome",
+              "sbMoney",
+              "sbTalent",
+              "sbCharacter",
+              "sbStudio",
+            ].includes(a) &&
+            !confirm("Apply this Sandbox change to the current game?")
+          )
+            return;
           s = command(s, a, d);
+          if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire"].includes(a)) {
             navigate(1);
             focus = s.films.at(-1).id;
@@ -925,7 +1016,7 @@ function dispatch(a, d) {
           }
         }
         try {
-          save(0, s);
+          save(auto(), s);
         } catch {
           notify("Autosave failed. Check browser storage.");
         }
@@ -987,6 +1078,19 @@ app.onsubmit = (e) => {
 };
 app.oninput = (e) => {
   const { name, value } = e.target;
+  if (name === "scenario") {
+    applyPreset(e.target.form, value);
+    return;
+  }
+  if (name === "editTalent") {
+    app.querySelector("#professional").innerHTML =
+      value === "" ? "" : boxUI().talent(s.people[value]);
+    return;
+  }
+  if (name === "show") {
+    ballotOptions(e.target);
+    return;
+  }
   if (name === "filter") {
     for (const row of app.querySelectorAll("#schedule tbody tr"))
       row.hidden = value !== "All" && row.cells[0].textContent !== value;

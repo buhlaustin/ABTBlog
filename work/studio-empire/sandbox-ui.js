@@ -1,0 +1,435 @@
+import { genres, check, name } from "./world.js";
+import { presets, defaults, groups, sliders } from "./sandbox.js";
+import { shows } from "./calendar.js";
+import { categories } from "./season.js";
+import { groups as arcs } from "./studio.js";
+
+const key = "studio-empire:scenarios";
+const custom = () => JSON.parse(localStorage.getItem(key) || "[]");
+const choices = () => [
+  ...Object.entries(presets).map(([title, data]) => ({ title, data })),
+  ...custom(),
+];
+export function applyPreset(form, index) {
+  const p = choices()[index];
+  if (!p) return;
+  for (const input of form.elements) {
+    const k = input.name;
+    if (!k || ["mode", "studio", "producer", "scenario"].includes(k)) continue;
+    if (input.type === "checkbox") input.checked = !!p.data[k];
+    else input.value = p.data[k] ?? defaults[k] ?? 100;
+  }
+}
+export function managePreset(action, form) {
+  const list = custom(),
+    select = form.elements.scenario,
+    index = +select.value - Object.keys(presets).length;
+  const old = list[index],
+    data = Object.fromEntries(new FormData(form));
+  if (action === "delete") {
+    check(old, "Choose a custom preset");
+    if (!confirm("Delete this scenario?")) return;
+    list.splice(index, 1);
+  } else {
+    if (action === "rename") check(old, "Choose a custom preset");
+    const title = prompt(
+      "Scenario name",
+      action === "rename" ? old.title : "My Hollywood",
+    );
+    if (!title) return;
+    check(
+      !choices().some((p) => p.title === title.trim()),
+      "Use a unique name",
+    );
+    if (action === "rename") old.title = name(title);
+    else
+      list.push({
+        title: name(title),
+        data: action === "duplicate" ? choices()[+select.value].data : data,
+      });
+  }
+  localStorage.setItem(key, JSON.stringify(list));
+  select.replaceChildren(...choices().map((p, i) => new Option(p.title, i)));
+  select.value =
+    action === "delete"
+      ? 0
+      : action === "rename"
+        ? index + Object.keys(presets).length
+        : choices().length - 1;
+  if (action !== "create") applyPreset(form, select.value);
+}
+export function sandboxUI(s, h) {
+  const { esc, field, select, btn, panel, form, go } = h;
+  const box = (k, t, v) =>
+    '<label><input type="checkbox" name="' +
+    k +
+    '" ' +
+    (v ? "checked" : "") +
+    "> " +
+    esc(t) +
+    "</label>";
+  const details = (t, b) =>
+    "<details><summary>" + esc(t) + "</summary>" + b + "</details>";
+  const pct = (t, k, n) => field(t, k, n ?? 0, 0, 100);
+  const settings = (x) =>
+    select(
+      "Difficulty",
+      "level",
+      [
+        [0, "Easy"],
+        [1, "Standard"],
+        [2, "Hard"],
+      ],
+      x.level,
+    ) +
+    pct("Reputation", "rep", x.rep) +
+    pct("Prestige", "prestige", x.prestige) +
+    pct("Audience confidence", "trust", x.trust ?? 50) +
+    details(
+      "Economy & pacing · %",
+      Object.entries(sliders)
+        .map(([k, v]) =>
+          field(v, k, x.rules?.[k] ?? 100, k === "frequency" ? 0 : 10, 300),
+        )
+        .join(""),
+    ) +
+    Object.entries(groups)
+      .map(([g, flags]) =>
+        details(
+          g + " modifiers",
+          Object.entries(flags)
+            .map(([k, v]) => box(k, v, x.rules?.[k]))
+            .join(""),
+        ),
+      )
+      .join("");
+  function setup() {
+    return form(
+      "new",
+      '<input type="hidden" name="mode" value="Sandbox">' +
+        select(
+          "Scenario",
+          "scenario",
+          choices().map((p, i) => [i, p.title]),
+        ) +
+        "<div>" +
+        ["create", "rename", "duplicate", "delete"]
+          .map((a) => btn(a === "create" ? "Save preset" : a, "preset", a))
+          .join("") +
+        "</div>" +
+        field("Studio name", "studio", "Meridian Pictures") +
+        field("Producer", "producer", "Alex West") +
+        field("Starting year", "year", 2026, 1900, 2200) +
+        field("Capital ($k)", "cash", 10000, 0, 100000000) +
+        field("Talent population", "population", 80, 4, 240) +
+        field("Studios", "rivals", 5, 0, 16) +
+        settings(defaults),
+      "Start Sandbox",
+    );
+  }
+  function talent(p) {
+    return form(
+      "sbTalent",
+      '<input type="hidden" name="person" value="' +
+        (p?.id ?? "") +
+        '">' +
+        field("Name", "title", p?.name) +
+        select("Profession", "role", ["Actor", "Director", "Writer"], p?.role) +
+        select(
+          "Acting category",
+          "category",
+          ["Actor", "Actress"],
+          p?.category,
+        ) +
+        field("Age", "age", p?.age ?? 28, 18, 110) +
+        field("Biography", "bio", p?.bio || "New discovery") +
+        field("Prior credits", "experience", p?.experience ?? 0, 0) +
+        select("Specialty", "genre", genres, p?.genre) +
+        pct("Skill", "skill", p?.skill ?? 70) +
+        pct("Popularity", "pop", p?.pop ?? 25) +
+        pct("Reputation", "rep", p?.rep ?? 25) +
+        pct("Reliability", "reliable", p?.reliable ?? 90) +
+        field("Salary ($k)", "fee", p?.fee ?? 120, 1, 1000000) +
+        field(
+          "Weeks unavailable",
+          "wait",
+          p ? Math.max(0, p.until - s.week) : 0,
+          0,
+        ) +
+        field("Retire at", "retireAt", p?.retireAt ?? 72, 18, 120) +
+        box("retired", "Retired", p?.retired),
+      p ? "Update talent" : "Create talent",
+    );
+  }
+  function studio(c, i) {
+    return form(
+      "sbStudio",
+      '<input type="hidden" name="company" value="' +
+        (i ?? "") +
+        '">' +
+        field("Name", "title", c?.label) +
+        field("Capital ($k)", "capital", c?.capital ?? 20000, 0, 100000000) +
+        pct("Reputation", "rep", c?.rep ?? 30) +
+        pct("Prestige", "prestige", c?.prestige ?? 30) +
+        select("Preferred genre", "genre", ["", ...genres], c?.genre) +
+        select(
+          "Strategy",
+          "focus",
+          [
+            "Variety",
+            "Blockbusters",
+            "Prestige",
+            "Horror",
+            "Franchises",
+            "Action",
+          ],
+          c?.focus,
+        ) +
+        field(
+          "Release interval (weeks)",
+          "interval",
+          c?.interval ?? 10,
+          2,
+          104,
+        ) +
+        pct("Franchise preference", "franchise", c?.franchise ?? 40) +
+        field("Competition (%)", "intensity", c?.intensity ?? 100, 10, 300),
+      c ? "Update competitor" : "Create studio",
+    );
+  }
+  function outcome(f) {
+    const enable = box(
+      "enable",
+      "Enable manual outcomes for this entry",
+      false,
+    );
+    const optional = (k, v) =>
+      "<label>" +
+      v +
+      '<input type="number" name="' +
+      k +
+      '" min="0" placeholder="Simulated"></label>';
+    return details(
+      "Advanced outcome editor · " + f.title,
+      "<p>Set future results only. Leave fields blank for simulation. Amounts in $k. Directed records carry †.</p>" +
+        (!["Library", "Cancelled"].includes(f.stage)
+          ? form(
+              "sbOutcome",
+              enable +
+                (f.weekly.length
+                  ? ""
+                  : optional("quality", "Quality") +
+                    optional("critics", "Critics") +
+                    optional("audienceScore", "Audience") +
+                    optional("opening", "Opening gross") +
+                    select("Festival decision", "selection", [
+                      "",
+                      "Accept",
+                      "Reject",
+                    ])) +
+                '<label>Next weekly grosses ($k)<input name="weekly" placeholder="800,500,300"></label>' +
+                optional("total", "Final theatrical gross"),
+              "Direct results",
+              f.id,
+            )
+          : "") +
+        (f.entered && Math.floor(f.release / 52) === Math.floor(s.week / 52)
+          ? form(
+              "sbBallot",
+              enable +
+                select(
+                  "Ceremony",
+                  "show",
+                  shows.map(([t], i) => [i, t]),
+                ) +
+                select("Category", "category", categories[0]) +
+                select("Vote", "result", ["Nominate", "Win", "Exclude"]),
+              "Direct ballot",
+              f.id,
+            )
+          : "<p>Enter this year’s release for awards before directing eligible votes.</p>") +
+        "<p>" +
+        esc(JSON.stringify({ ...f.override, ...f.ballot })) +
+        "</p>",
+    );
+  }
+  function film(f) {
+    return details(
+      f.title + " · " + f.stage,
+      ([
+        "Development",
+        "Writing",
+        "Review",
+        "Casting",
+        "Filming",
+        "Post",
+        "Finishing",
+      ].includes(f.stage)
+        ? form(
+            "sbSkip",
+            select("Advance to", "target", [
+              ["", "Complete stage"],
+              ...["Review", "Casting", "Filming", "Post", "Marketing"],
+            ]),
+            "Advance production",
+            f.id,
+          )
+        : "") +
+        form(
+          "sbFilm",
+          field("Title", "title", f.title) +
+            select("Genre", "genre", genres, f.genre) +
+            field("Premise", "premise", f.premise) +
+            pct("Anticipation", "anticipation", f.anticipation) +
+            select("Affiliation", "brand", [
+              ["keep", "Keep current"],
+              ["", "Standalone"],
+              ...s.brands.map((b) => [b.id, b.title]),
+            ]) +
+            (f.stage === "Scheduled"
+              ? field("Weeks to release", "wait", f.left, 1, 5200)
+              : ""),
+          "Update film",
+          f.id,
+        ),
+    );
+  }
+  function controls() {
+    const status = ["Active", "Dead", "Retired", "Missing"];
+    return (
+      panel(
+        "Sandbox · " + esc(s.preset),
+        "<p>All amounts in $k. Unlimited funds cover shortfalls while retaining costs and profits. Auto-casting hires the lowest-fee available team. Changes apply to future decisions.</p>" +
+          form(
+            "sbMoney",
+            field(
+              "Add or remove funds",
+              "amount",
+              10000,
+              -100000000,
+              100000000,
+            ),
+            "Adjust cash",
+          ) +
+          details(
+            "Simulation settings",
+            form("sbSettings", settings(s), "Apply settings"),
+          ),
+      ) +
+      panel(
+        "Talent & studios",
+        details("New professional", talent()) +
+          select("Edit professional", "editTalent", [
+            ["", "Choose talent"],
+            ...s.people.map((p) => [p.id, p.name]),
+          ]) +
+          '<div id="professional"></div>' +
+          details("New competing studio", studio()) +
+          s.companies.map((c, i) => details(c.label, studio(c, i))).join(""),
+      ) +
+      panel(
+        "Projects & franchises",
+        go(4) +
+          go(16) +
+          "<p>Fast-forward uses normal contracts and expenses with automatic choices for missing steps. Resolve incidents first.</p>" +
+          s.films
+            .filter(
+              (f) => !["Library", "Cancelled", "In theaters"].includes(f.stage),
+            )
+            .map(film)
+            .join("") +
+          s.brands
+            .map((b) =>
+              details(
+                b.title,
+                form(
+                  "sbBrand",
+                  pct("Recognition", "recognition", b.recognition) +
+                    pct("Loyalty", "loyalty", b.loyalty) +
+                    pct("Fatigue", "fatigue", b.fatigue),
+                  "Update brand",
+                  b.id,
+                ),
+              ),
+            )
+            .join("") +
+          s.plans
+            .filter((r) => !r.closed)
+            .map((r) =>
+              details(
+                "Plan · " + r.title,
+                form(
+                  "sbPlan",
+                  field("Title", "title", r.title) +
+                    select("Group", "group", arcs, r.group) +
+                    field("Saga or phase", "arc", r.arc) +
+                    field(
+                      "Weeks to target",
+                      "wait",
+                      Math.max(1, r.due - s.week),
+                      1,
+                      5200,
+                    ),
+                  "Update plan",
+                  r.id,
+                ),
+              ),
+            )
+            .join("") +
+          s.characters
+            .map((c) =>
+              details(
+                c.name,
+                form(
+                  "sbCharacter",
+                  field("Name", "title", c.name) +
+                    field("Description", "description", c.description) +
+                    select("Status", "status", status, c.status) +
+                    select(
+                      "Preferred actor for future shoots",
+                      "actor",
+                      [
+                        ["", "Open"],
+                        ...s.people
+                          .filter((p) => p.role === "Actor")
+                          .map((p) => [p.id, p.name]),
+                      ],
+                      c.preferred,
+                    ),
+                  "Update character",
+                  c.id,
+                ),
+              ),
+            )
+            .join("") +
+          s.canon
+            .map((c, i) =>
+              details(
+                "Canon · " + c.text,
+                form(
+                  "sbCanon",
+                  field("Event", "text", c.text) +
+                    select("Status", "status", status, c.status),
+                  "Update canon",
+                  i,
+                ),
+              ),
+            )
+            .join(""),
+      ) +
+      panel(
+        "Advanced outcomes · off by default",
+        s.films
+          .filter((f) => f.stage !== "Cancelled")
+          .map(outcome)
+          .join(""),
+      )
+    );
+  }
+  return { setup, controls, talent };
+}
+export function ballotOptions(input) {
+  input.form.elements.category.replaceChildren(
+    ...categories[input.value].map((t) => new Option(t, t)),
+  );
+}

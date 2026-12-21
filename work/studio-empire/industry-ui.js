@@ -20,7 +20,7 @@ export function screens(s, h) {
     person,
     filmLink,
   } = h;
-  const label = (f) => esc(f.title);
+  const label = (f) => esc(f.title) + (f.manual ? " †" : "");
   const choice = (key, text) =>
     '<label><input type="checkbox" name="' +
     key +
@@ -415,7 +415,7 @@ export function screens(s, h) {
               "Reboot",
               "Crossover",
             ]) +
-            field("Weeks until target", "wait", 26, 1, 520),
+            field("Weeks until target", "wait", 26, 1, s.rules ? 5200 : 520),
           "Add concept",
         ) +
           s.plans
@@ -453,7 +453,7 @@ export function screens(s, h) {
                           "wait",
                           Math.max(1, r.due - s.week),
                           1,
-                          520,
+                          s.rules ? 5200 : 520,
                         ),
                         "Set plan",
                         r.id,

@@ -45,6 +45,8 @@ export function load(i) {
   return migrate(JSON.parse(unpack(localStorage.getItem(key(i)))));
 }
 export function save(i, s) {
+  if ((s.mode === "Sandbox") !== Number(i) >= 4)
+    throw Error("Choose a matching save mode");
   localStorage.setItem(key(i), pack(JSON.stringify(s)));
 }
 export function remove(i) {

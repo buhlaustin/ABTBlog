@@ -89,16 +89,24 @@ export function seasonCommand(s, f, a, d, pay) {
   }
   return true;
 }
+function playerGuaranteed(s, f) {
+  return f.company == null && s.rules?.festivals;
+}
 function festival(s, [label, , prestige, genre, max], pay) {
   let stop = false;
   const entries = all(s).filter(
-    (f) => f.entry?.week === s.week && f.entry.label === label,
+    (f) =>
+      !(s.rules?.noStudios && f.company != null) &&
+      f.entry?.week === s.week &&
+      f.entry.label === label,
   );
   for (const f of entries) {
     delete f.entry;
-    const accepted =
-      f.quality + roll(s, 60) + (f.genre === genre ? 18 : 0) >
-      64 + prestige * 0.35;
+    const accepted = f.override?.selection
+      ? f.override.selection === "Accept"
+      : playerGuaranteed(s, f) ||
+        f.quality + roll(s, 60) + (f.genre === genre ? 18 : 0) >
+          64 + prestige * 0.35;
     const player = f.company == null;
     stop ||= player;
     if (!accepted) {
@@ -148,7 +156,10 @@ function festival(s, [label, , prestige, genre, max], pay) {
       end: s.week + 4,
       title: title(s),
       genre: i === 0 ? genre : genres[roll(s, genres.length)],
-      seller: i === 1 ? s.companies[1].label : "Independent",
+      seller:
+        i === 1 && !s.rules?.noStudios
+          ? (s.companies[1]?.label ?? "Independent")
+          : "Independent",
       budget: 250 + roll(s, Math.min(max, 4800) - 249),
       quality,
       review,
@@ -168,6 +179,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
   const x = s.markets.at(-3);
   if (!x || x.end !== s.week + 4) return stop;
   const buyer = s.companies[0];
+  if (!buyer || s.rules?.noStudios || s.rules?.noReleases) return stop;
   x.sold = buyer.label;
   s.competition.push({
     id: -1 - s.competition.length,
@@ -192,7 +204,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
   news(s, label + " · " + buyer.label + " buys " + x.title);
   return stop;
 }
-const categories = [
+export const categories = [
   [
     "Best Picture",
     "Best Director",
@@ -251,7 +263,7 @@ function vote(s, f, cat, i) {
     cat.includes("Original") !== (!f.kind || f.kind === "Original")
   )
     return;
-  const prestige = s.companies[f.company]?.prestige ?? s.rep;
+  const prestige = s.companies[f.company]?.prestige ?? s.prestige ?? s.rep;
   const art = (f.quality + f.critics) / 2,
     performance = p ? p.skill * 0.55 + art * 0.45 : art;
   const craft = cat.includes("Effects")
@@ -282,7 +294,16 @@ function vote(s, f, cat, i) {
         Math.min(7, (craft || 0) / 40) +
         (p?.loyalty || 0) * 0.035) +
     roll(s, 27);
-  return { film: f.id, person, score };
+  const override = f.ballot?.[i + "-" + cat];
+  if (override === "Exclude") return;
+  return {
+    film: f.id,
+    person,
+    score:
+      score + (override === "Win" ? 2000 : override === "Nominate" ? 1000 : 0),
+    baseScore: score,
+    override,
+  };
 }
 function honor(s, c, cat, n, win) {
   const f =
@@ -293,7 +314,14 @@ function honor(s, c, cat, n, win) {
     bad = c.index === 4,
     delta = (bad ? -1 : 1) * (win ? 3 : 1);
   const studio = s.companies[f.company] || s;
-  const item = { week: c.week, show: c.label, category: cat, film: f.id, win };
+  const item = {
+    week: c.week,
+    show: c.label,
+    category: cat,
+    film: f.id,
+    win,
+    manual: !!f.ballot?.[c.index + "-" + cat],
+  };
   if (!bad) {
     const key = win ? "honors" : "nods";
     f[key] = (f[key] || 0) + 1;
@@ -304,8 +332,10 @@ function honor(s, c, cat, n, win) {
     p.rep = clamp(p.rep + delta);
     p.fee = Math.max(20, Math.round(p.fee * (1 + delta * 0.02)));
   }
-  if (studio === s) s.rep = clamp(s.rep + delta);
-  else studio.prestige = clamp(studio.prestige + delta);
+  if (studio === s) {
+    s.rep = clamp(s.rep + delta);
+    if (s.prestige != null) s.prestige = clamp(s.prestige + delta);
+  } else studio.prestige = clamp(studio.prestige + delta);
 }
 function nominate(s, i, label) {
   const year = Math.floor(s.week / 52) - 1;
@@ -332,7 +362,10 @@ function nominate(s, i, label) {
     if (!nominees.length) continue;
     for (const n of nominees) honor(s, c, cat, n, false);
     const winner = nominees
-      .map((n) => ({ ...n, v: n.score + roll(s, 30) }))
+      .map((n) => ({
+        ...n,
+        v: n.baseScore + roll(s, 30) + (n.override === "Win" ? 2000 : 0),
+      }))
       .sort((a, b) => b.v - a.v)[0].film;
     c.categories.push({ cat, nominees: nominees.map((n) => n.film), winner });
   }

@@ -11,6 +11,7 @@ export function rankings(s, year) {
     if (!groups.has(k))
       groups.set(k, { type, id, label, gross: 0, net: 0, wins: 0 });
     const g = groups.get(k);
+    if (f.manual && !g.label.endsWith(" †")) g.label += " †";
     g.gross += f.dom + f.int;
     g.net += f.revenue - f.cost;
     g.wins += awards;
@@ -23,7 +24,7 @@ export function rankings(s, year) {
       continue;
     const gross = f.dom + f.int,
       net = f.revenue - f.cost,
-      label = f.title + " · " + studio(s, f);
+      label = f.title + (f.manual ? " †" : "") + " · " + studio(s, f);
     for (const [key, value] of Object.entries({
       Worldwide: gross,
       Domestic: f.dom,

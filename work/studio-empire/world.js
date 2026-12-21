@@ -1,3 +1,4 @@
+import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
 export const genres = [
   "Drama",
@@ -117,7 +118,10 @@ export const title = (s) =>
   ]);
 export function create(o, seed = Date.now() >>> 0) {
   const level = num(o.level, 0, 2),
-    cash = Math.round(num(o.cash, 1000, 200000) * [1.25, 1, 0.75][level]);
+    cash =
+      o.mode === "Sandbox"
+        ? num(o.cash, 0, 100000000)
+        : Math.round(num(o.cash, 1000, 200000) * [1.25, 1, 0.75][level]);
   const s = {
     version: 1,
     seed,
@@ -171,5 +175,7 @@ export function create(o, seed = Date.now() >>> 0) {
   }
   refresh(s);
   news(s, "Rights market open. New scripts every eight weeks.");
-  return migrate(s);
+  s.mode = "Career";
+  migrate(s);
+  return o.mode === "Sandbox" ? configure(s, o) : s;
 }

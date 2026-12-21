@@ -29,6 +29,7 @@ export function warning(s, c) {
 }
 export const planFilm = (s, r) => s.films.find((x) => x.id === r.film);
 function trust(s, r, delta) {
+  if (s.rules?.promises && delta < 0) return;
   s.trust = clamp(s.trust + delta);
   s.rep = clamp(s.rep + Math.sign(delta) * 2);
   const b = s.brands[r.brand];
@@ -48,7 +49,7 @@ export function studioAction(s, f, a, d, pay) {
         group: name(d.group),
         arc: name(d.arc),
         kind: name(d.kind),
-        due: s.week + num(d.wait, 1, 520),
+        due: s.week + num(d.wait, 1, s.rules ? 5200 : 520),
         status: "Concept",
       });
       break;
@@ -100,7 +101,7 @@ export function studioAction(s, f, a, d, pay) {
         if (r.public) trust(s, r, -12);
       }
       if (a === "revisePlan") {
-        const due = s.week + num(d.wait, 1, 520);
+        const due = s.week + num(d.wait, 1, s.rules ? 5200 : 520);
         if (r.public && due > r.due) {
           trust(s, r, -6);
           r.status = "Delayed";
@@ -388,7 +389,7 @@ export function settle(s, f, pay) {
 }
 export function collaborate(s, f) {
   const ids = participants(f),
-    delta = f.revenue > f.cost ? 7 : -4;
+    delta = f.revenue > f.cost ? 7 : s.rules?.friendly ? 0 : -4;
   for (const i of ids) {
     const p = s.people[i];
     if (!p) continue;
@@ -439,7 +440,7 @@ export function retire(s) {
   for (const p of s.people.slice())
     if (
       !p.retired &&
-      p.age >= 72 &&
+      p.age >= (p.retireAt ?? 72) &&
       !p.options &&
       !p.job &&
       p.until <= s.week &&

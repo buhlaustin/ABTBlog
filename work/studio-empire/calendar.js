@@ -65,6 +65,7 @@ export function agenda(s) {
   return rows.filter((x) => x.week >= s.week).sort((a, b) => a.week - b.week);
 }
 export function migrate(s) {
+  if (s) s.mode ??= "Career";
   if (!s || s.version === 2) return s;
   if (s.version !== 1) throw Error("Incompatible save");
   Object.assign(s, {
