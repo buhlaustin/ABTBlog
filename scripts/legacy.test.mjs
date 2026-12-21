@@ -80,8 +80,8 @@ test("historical releases, foundation, fictional and old saves", () => {
   s.timeline = "fictional";
   assert.deepEqual(board(s), []);
   const rows = board(start());
-  assert.equal(rows.length, 750);
-  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 750);
+  assert.equal(rows.length, 790);
+  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 790);
   assert.ok(rows.every((x) => x.gross >= x.dom && x.dom >= 0));
 });
 test("top ten achievements survive a rival passing the studio", () => {
@@ -110,7 +110,9 @@ test("custom benchmarks require Sandbox and valid receipts", () => {
   const s = start({ mode: "Sandbox" });
   assert.throws(() => command(s, "sbBenchmark", { ...data, dom: 4000000 }));
   const updated = command(s, "sbBenchmark", data);
-  assert.equal(board(updated, "International")[0].value, 2200000);
+  const international = board(updated, "International");
+  assert.equal(international[0].title, "Ne Zha 2");
+  assert.equal(international[1].value, 2200000);
   assert.equal(board(updated)[0].origin, "Custom");
 });
 test("a century passes without an end date", () => {
@@ -124,4 +126,33 @@ test("a century passes without an end date", () => {
     s = command(s, "advance", { weeks: Math.min(103, 5201 - s.week) });
   assert.equal(s.legacy.wins["100 years in business"], 5200);
   assert.equal(s.week, 5201);
+});
+
+test("July 2026 archive preserves saved identities and calendar boundaries", () => {
+  const s = start({ year: 2024, timeline: "historical" });
+  const find = (title) => board(s).find((x) => x.title === title);
+  assert.equal(find("Inside Out 2").gross, 1698864);
+  assert.equal(find("Ne Zha 2"), undefined);
+  s.week = 52;
+  assert.equal(find("Ne Zha 2").gross, 2267446);
+  assert.equal(find("Toy Story 5"), undefined);
+  s.week = 104;
+  const rows = board(s);
+  assert.equal(rows.length, 812);
+  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 812);
+  assert.equal(find("Toy Story 5").gross, 1032404);
+  assert.equal(find("Toy Story 5").dom, 457196);
+  assert.equal(find("The Odyssey").gross, 652000);
+  assert.equal(find("Michael").reported, "May 2026");
+  assert.equal(find("Titanic").id, "history3");
+  assert.deepEqual(board(s, "Worldwide", 10), rows.slice(0, 10));
+  assert.ok(
+    rows.every(
+      (x, i) =>
+        x.year <= 2026 &&
+        x.dom >= 0 &&
+        x.dom <= x.gross &&
+        (!i || rows[i - 1].gross >= x.gross),
+    ),
+  );
 });

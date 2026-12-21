@@ -1,7 +1,8 @@
-// Selected films through 2023. Title, year, worldwide and domestic ($ thousands).
+// Selected films through July 2026. Title, year, worldwide and domestic ($ thousands).
 // https://github.com/tedronoh-14/movie-studio-insights/blob/HEAD/tn.movie_budgets.csv (through 2014)
 // https://github.com/sfalconna/M2.851_PRACT_2/blob/HEAD/dataset/boxoffice_dataset2.csv (2015–23)
 // Including reissues for Avatar and Titanic per https://www.boxofficemojo.com/chart/ww_top_lifetime_gross/
+// Append only. Saves identify historical films by their original position.
 export const benchmarks = [
   ["Avatar", 2009, 2923706, 785222],
   ["Avengers: Endgame", 2019, 2799439, 858373],
@@ -753,4 +754,72 @@ export const benchmarks = [
   ["Big Daddy", 1999, 228641, 163480],
   ["Goodbye Mr. Loser", 2015, 228123, 1294],
   ["Chicken Run", 2000, 227794, 106794],
+  // https://github.com/vthomaz-p/cinema-historic-vt/tree/71c05f0e7e0de9a83273bd5f10dbad8bd8fbadcf/data/raw
+  // bom_world_2024.json through bom_world_2026.json, archived in May 2026.
+  ["Inside Out 2", 2024, 1698864, 652980],
+  ["Deadpool & Wolverine", 2024, 1338074, 636746],
+  ["Moana 2", 2024, 1059242, 460405],
+  ["Despicable Me 4", 2024, 972021, 361004],
+  ["Wicked", 2024, 758827, 474984],
+  ["Mufasa: The Lion King", 2024, 722632, 254568],
+  ["Dune: Part Two", 2024, 714844, 282144],
+  ["Godzilla x Kong: The New Empire", 2024, 572050, 196350],
+  ["Kung Fu Panda 4", 2024, 547946, 193591],
+  ["Sonic the Hedgehog 3", 2024, 492163, 236115],
+  ["Venom: The Last Dance", 2024, 478938, 139756],
+  ["Gladiator II", 2024, 462181, 172438],
+  ["Beetlejuice Beetlejuice", 2024, 452000, 294100],
+  ["YOLO", 2024, 433606, 2002],
+  ["Successor", 2024, 422307, 0],
+  ["Bad Boys: Ride or Die", 2024, 404550, 193573],
+  ["Kingdom of the Planet of the Apes", 2024, 397378, 171130],
+  ["Twisters", 2024, 372262, 267762],
+  ["It Ends with Us", 2024, 351441, 148518],
+  ["Alien: Romulus", 2024, 350885, 105676],
+  ["Ne Zha 2", 2025, 2267446, 23308],
+  ["Zootopia 2", 2025, 1866648, 428130],
+  ["Avatar: Fire and Ash", 2025, 1486000, 404340],
+  ["Lilo & Stitch", 2025, 1038028, 423779],
+  ["A Minecraft Movie", 2025, 960388, 424088],
+  ["Jurassic World: Rebirth", 2025, 869146, 339640],
+  ["Demon Slayer: Kimetsu no Yaiba Infinity Castle", 2025, 742180, 136950],
+  ["How to Train Your Dragon", 2025, 636856, 262958],
+  ["F1: The Movie", 2025, 634142, 189642],
+  ["Superman", 2025, 618724, 354224],
+  ["Mission: Impossible - The Final Reckoning", 2025, 598767, 197414],
+  ["Wicked: For Good", 2025, 540766, 342915],
+  ["The Fantastic Four: First Steps", 2025, 521859, 274287],
+  ["Detective Chinatown 1900", 2025, 500282, 2230],
+  ["The Conjuring: Last Rites", 2025, 499256, 177756],
+  ["Dead to Rights", 2025, 422788, 0],
+  ["Captain America: Brave New World", 2025, 415102, 200500],
+  ["The Housemaid", 2025, 399645, 126432],
+  ["Thunderbolts*", 2025, 382437, 190274],
+  ["Sinners", 2025, 370290, 279990],
+  ["The Super Mario Galaxy Movie", 2026, 983742, 424728, "May 2026"],
+  ["Michael", 2026, 795169, 321310, "May 2026"],
+  ["Project Hail Mary", 2026, 675871, 340471, "May 2026"],
+  ["Pegasus 3", 2026, 653960, 1375, "May 2026"],
+  ["The Devil Wears Prada 2", 2026, 607780, 199780, "May 2026"],
+  ["Hoppers", 2026, 371942, 165942, "May 2026"],
+  ["Wuthering Heights", 2026, 241601, 84001, "May 2026"],
+  ["Blades of the Guardians", 2026, 215364, 1607, "May 2026"],
+  ["Scream 7", 2026, 207999, 121936, "May 2026"],
+  ["Scare Out", 2026, 200371, 0, "May 2026"],
+  ["GOAT", 2026, 193948, 103317, "May 2026"],
+  ["Star Wars: The Mandalorian and Grogu", 2026, 161092, 98092, "May 2026"],
+  ["Dhurandhar: The Revenge", 2026, 152901, 28101, "May 2026"],
+  ["Boonie Bears: The Hidden Protector", 2026, 139300, 0, "May 2026"],
+  ["The Drama", 2026, 128391, 48062, "May 2026"],
+  ["Mortal Kombat II", 2026, 120143, 74243, "May 2026"],
+  ["The King's Warden", 2026, 112370, 3575, "May 2026"],
+  ["Send Help", 2026, 94041, 64735, "May 2026"],
+  ["Lee Cronin's The Mummy", 2026, 89543, 29143, "May 2026"],
+  ["Reminders of Him", 2026, 88970, 48559, "May 2026"],
+  // https://github.com/shinbeeD/toy-story-5-box-office/blob/b2de26c8d36daa3ce2dc18223f63e6bb8c9de192/data.js
+  // Reported through July 31, 2026.
+  ["Toy Story 5", 2026, 1032404, 457196, "July 2026"],
+  // Two weekends, compiled July 31. Figures rounded to millions.
+  // https://github.com/armanddomalewski/comms_for_data_science/blob/f690a7d33586237b31a985e50d409af6ff832b5b/src/odyssey_viz/data.py
+  ["The Odyssey", 2026, 652000, 289000, "July 2026"],
 ];

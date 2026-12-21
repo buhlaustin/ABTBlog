@@ -24,7 +24,7 @@ export function applyPreset(form, index) {
     if (input.type === "checkbox") input.checked = !!p.data[k];
     else
       input.value =
-        p.data[k] ?? defaults[k] ?? (k === "timeline" ? "foundation" : 100);
+        p.data[k] ?? defaults[k] ?? (k === "timeline" ? "historical" : 100);
   }
 }
 export function managePreset(action, form) {
@@ -127,7 +127,7 @@ export function sandboxUI(s, h) {
         field("Studio name", "studio", "Meridian Pictures") +
         field("Producer", "producer", "Alex West") +
         field("Starting year", "year", 2026, 1900, 2200) +
-        select("Film history", "timeline", timelines, "foundation") +
+        select("Film history", "timeline", timelines, "historical") +
         field("Capital ($k)", "cash", 10000, 0, 100000000) +
         field("Talent population", "population", 80, 4, 240) +
         field("Studios", "rivals", 5, 0, 16) +

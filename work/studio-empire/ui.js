@@ -158,7 +158,7 @@ function setup() {
           field("Studio name", "studio", "Meridian Pictures") +
             field("Producer", "producer", "Alex West") +
             field("Starting year", "year", 2026, 1900, 2200) +
-            select("Film history", "timeline", timelines, "foundation") +
+            select("Film history", "timeline", timelines, "historical") +
             field("Capital ($k)", "cash", 10000, 1000, 200000) +
             select(
               "Difficulty",
@@ -360,7 +360,7 @@ function legacyPage() {
         ) +
         " · " +
         rows.filter((x) => x.origin === "Historical").length +
-        " benchmarks. Selected lifetime grosses through 2023, rounded to $1,000. Historical mode adds full totals each January. † Manual results.</p>" +
+        " benchmarks. Selected grosses through July 2026, rounded to $1,000. The source column dates partial 2026 totals. Historical mode adds each year’s films in January. † Manual results.</p>" +
         select("Chart", "legacy_metric", metrics, metric) +
         select(
           "Show",
@@ -393,7 +393,7 @@ function legacyPage() {
                 ? btn(esc(x.title), "film", x.id, "gold")
                 : esc(x.title),
               x.year,
-              esc(x.studio ?? x.origin),
+              esc(x.studio ?? x.origin) + (x.reported ? " · " + esc(x.reported) : ""),
               metric === "Estimated admissions"
                 ? x.value.toLocaleString()
                 : dollars(x.value ?? x.gross),

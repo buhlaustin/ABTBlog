@@ -14,14 +14,17 @@ export const metrics = [
   "Adjusted worldwide",
   "Estimated admissions",
 ];
-const archive = benchmarks.map(([title, year, gross, dom], i) => ({
-  id: "history" + i,
-  title,
-  year,
-  gross,
-  dom,
-  origin: "Historical",
-}));
+const archive = benchmarks
+  .map(([title, year, gross, dom, reported], i) => ({
+    id: "history" + i,
+    title,
+    year,
+    gross,
+    dom,
+    origin: "Historical",
+    reported,
+  }))
+  .sort((a, b) => b.gross - a.gross);
 export const dollars = (n) => "$" + (n * 1000).toLocaleString("en-US");
 const cutoff = (s, w) =>
   s.timeline === "fictional"

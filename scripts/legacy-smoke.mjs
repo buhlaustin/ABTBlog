@@ -23,6 +23,11 @@ try {
   await click("Studio Legacy");
   const first = p.locator("tbody tr").first();
   assert.match(await first.innerText(), /Avatar.*2,923,706,000/s);
+  await input("legacy_offset").selectOption("50");
+  assert.match(
+    await p.locator("tbody").first().innerText(),
+    /Toy Story 5.*July 2026/s,
+  );
   await input("legacy_metric").selectOption("Domestic");
   assert.match(await first.innerText(), /Force Awakens/);
   await input("legacy_decade").selectOption("1990s");
