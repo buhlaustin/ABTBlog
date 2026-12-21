@@ -249,20 +249,36 @@ function credit(f, cat) {
   if (/Actor|Actress/.test(cat)) return ids[cat.includes("Supporting") ? 3 : 2];
   return null;
 }
+export function eligible(s, f, cat, i) {
+  if (!categories[i]?.includes(cat)) return false;
+  const p = s.people[credit(f, cat)];
+  if (/Actor|Actress/.test(cat))
+    return (
+      p?.role === "Actor" &&
+      cat.includes("Actress") === (p.category === "Actress")
+    );
+  if (cat.includes("Director")) return p?.role === "Director";
+  if (cat.includes("Screenplay"))
+    return (
+      p?.role === "Writer" &&
+      cat.includes("Original") === (!f.kind || f.kind === "Original")
+    );
+  return true;
+}
+export function eligibleShow(f, i) {
+  return [
+    true,
+    f.critics >= 45,
+    f.audienceScore >= 40,
+    participants(f).length >= 4,
+    f.critics < 55,
+    f.strategy !== "Streaming",
+  ][i];
+}
 function vote(s, f, cat, i) {
+  if (!eligible(s, f, cat, i)) return;
   const person = credit(f, cat),
     p = s.people[person];
-  if (/Actor|Actress|Director|Screenplay/.test(cat) && !p) return;
-  if (
-    p?.role === "Actor" &&
-    cat.includes("Actress") !== (p.category === "Actress")
-  )
-    return;
-  if (
-    cat.includes("Screenplay") &&
-    cat.includes("Original") !== (!f.kind || f.kind === "Original")
-  )
-    return;
   const prestige = s.companies[f.company]?.prestige ?? s.prestige ?? s.rep;
   const art = (f.quality + f.critics) / 2,
     performance = p ? p.skill * 0.55 + art * 0.45 : art;
@@ -343,14 +359,7 @@ function nominate(s, i, label) {
     (f) =>
       Math.floor(f.release / 52) === year &&
       (f.entered || f.company != null) &&
-      [
-        true,
-        f.critics >= 45,
-        f.audienceScore >= 40,
-        participants(f).length >= 4,
-        f.critics < 55,
-        f.strategy !== "Streaming",
-      ][i],
+      eligibleShow(f, i),
   );
   const c = { index: i, label, week: s.week + 1, visible: 0, categories: [] };
   for (const cat of categories[i]) {

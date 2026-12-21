@@ -5,7 +5,11 @@ import { categories } from "./season.js";
 import { groups as arcs } from "./studio.js";
 
 const key = "studio-empire:scenarios";
-const custom = () => JSON.parse(localStorage.getItem(key) || "[]");
+function custom() {
+  const rows = JSON.parse(localStorage.getItem(key) || "[]");
+  check(Array.isArray(rows), "Cannot read presets");
+  return rows;
+}
 const choices = () => [
   ...Object.entries(presets).map(([title, data]) => ({ title, data })),
   ...custom(),
@@ -249,7 +253,17 @@ export function sandboxUI(s, h) {
             )
           : "<p>Enter this year’s release for awards before directing eligible votes.</p>") +
         "<p>" +
-        esc(JSON.stringify({ ...f.override, ...f.ballot })) +
+        esc(
+          Object.entries({ ...f.override, ...f.ballot })
+            .filter(([k]) => k !== "start")
+            .map(
+              ([k, v]) =>
+                k.replace(/^(\d+)-/, (_, idx) => shows[idx][0] + " · ") +
+                " · " +
+                v,
+            )
+            .join(" / "),
+        ) +
         "</p>",
     );
   }

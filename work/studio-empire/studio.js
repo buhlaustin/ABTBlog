@@ -320,14 +320,20 @@ export function roadmapWeek(s, events = true) {
           c.pop = clamp(c.pop * 0.55 + f.audienceScore * 0.55);
         }
       }
-    } else if (r.public && s.week > r.due && (s.week - r.due) % 13 === 1) {
+    } else if (
+      events &&
+      r.public &&
+      s.week > r.due &&
+      (s.week - r.due) % 13 === 1
+    ) {
       trust(s, r, -5);
       r.status = "Delayed";
       news(s, r.title + " misses its announced window");
     }
   }
   if (events && conventions.some((x) => x[1] === s.week % 52)) {
-    const rival = s.competition.find((x) => x.release > s.week);
+    const rival =
+      !s.rules?.noStudios && s.competition.find((x) => x.release > s.week);
     if (rival) {
       rival.power = Math.round(rival.power * 1.06);
       news(
@@ -379,7 +385,12 @@ export function settle(s, f, pay) {
   const pool = Math.max(0, Math.min(base, f.revenue - f.cost + (f.paid || 0)));
   for (const t of f.contracts)
     if (t.backend) {
-      const due = Math.floor((pool * t.backend) / 100) - (t.paid || 0);
+      const due =
+        Math.floor((pool * t.backend) / 100) - (t.paid || 0) - (t.waived || 0);
+      if (s.rules?.noPenalties && due > 0) {
+        t.waived = (t.waived || 0) + due;
+        continue;
+      }
       if (due > 0) {
         pay(s, f, "Backend · " + s.people[t.id].name, -due, true);
         t.paid = (t.paid || 0) + due;
@@ -410,8 +421,8 @@ export function collaborate(s, f) {
   }
 }
 export function rivalPlan(s, f, c) {
-  if (c.focus === "Horror") f.genre = "Horror";
-  if (c.focus === "Prestige") f.genre = "Drama";
+  if (!c.genre && ["Horror", "Action"].includes(c.focus)) f.genre = c.focus;
+  if (!c.genre && c.focus === "Prestige") f.genre = "Drama";
   if (c.focus === "Blockbusters") f.power = Math.round(f.power * 1.2);
   f.campaign = c.focus === "Prestige" ? 650 : 100;
   f.spots = [
@@ -452,7 +463,10 @@ export function retire(s) {
       s.people.push({
         ...p,
         id,
-        name: "J. " + p.name.split(" ")[1] + " " + id,
+        name: "J. " + p.name.split(" ").at(-1) + " " + id,
+        bio: "",
+        experience: 0,
+        retireAt: 72,
         age: 22,
         skill: 35 + roll(s, 45),
         pop: 5,

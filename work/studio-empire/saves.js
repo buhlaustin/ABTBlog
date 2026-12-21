@@ -42,7 +42,16 @@ function unpack(raw) {
   return new TextDecoder().decode(data);
 }
 export function load(i) {
-  return migrate(JSON.parse(unpack(localStorage.getItem(key(i)))));
+  const state = migrate(JSON.parse(unpack(localStorage.getItem(key(i)))));
+  if (
+    state &&
+    ((state.mode === "Sandbox") !== Number(i) >= 4 ||
+      !Array.isArray(state.films) ||
+      !Array.isArray(state.ledger) ||
+      !Array.isArray(state.people))
+  )
+    throw Error("Invalid save slot");
+  return state;
 }
 export function save(i, s) {
   if ((s.mode === "Sandbox") !== Number(i) >= 4)

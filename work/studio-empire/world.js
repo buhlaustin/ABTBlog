@@ -48,8 +48,8 @@ export function news(s, text) {
   s.news.length = Math.min(s.news.length, 150);
 }
 export function refresh(s) {
-  s.market = Array.from({ length: 7 }, () => {
-    const writers = s.people.filter((p) => p.role === "Writer" && !p.retired);
+  const writers = s.people.filter((p) => p.role === "Writer" && !p.retired);
+  s.market = Array.from({ length: writers.length ? 7 : 0 }, () => {
     const writer = writers[roll(s, writers.length)].id,
       genre = pick(s, genres),
       budget = 500 + roll(s, 8) * 500 + genres.indexOf(genre) ** 2 * 200;

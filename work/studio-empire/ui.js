@@ -1,3 +1,4 @@
+import { releases } from "./calendar.js";
 import {
   sandboxUI,
   applyPreset,
@@ -110,13 +111,23 @@ function read(i) {
   try {
     return load(i);
   } catch {
-    return null;
+    return { invalid: true };
   }
 }
 function slots() {
   return [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => {
       const x = read(i);
+      if (x?.invalid)
+        return (
+          '<div class="row">Unreadable ' +
+          (i >= 4 ? "Sandbox" : "Career") +
+          " save " +
+          (i % 4) +
+          " " +
+          btn("Delete", "delete", i) +
+          "</div>"
+        );
       if (!x && (!s || i < auto() || i >= auto() + 4)) return "";
       return (
         '<div class="row"><strong>' +
@@ -219,7 +230,7 @@ const feed = (n) =>
     )
     .join("");
 function calendar(n) {
-  const items = [...s.competition, ...s.films]
+  const items = releases(s)
     .filter((x) => x.release > s.week)
     .sort((a, b) => a.release - b.release);
   return table(
@@ -229,7 +240,7 @@ function calendar(n) {
       .map((x) => [
         date(s, x.release),
         x.company == null ? filmLink(x) : esc(x.title),
-        s.companies[x.company]?.label || esc(s.studio),
+        esc(s.companies[x.company]?.label || s.studio),
         x.genre,
       ]),
   );
@@ -351,7 +362,7 @@ function talent() {
           "<p>Age " +
             p.age +
             " · " +
-            p.credits.length +
+            (p.credits.length + (p.experience || 0)) +
             " credits · " +
             money(p.gross) +
             " worldwide · " +
@@ -359,6 +370,7 @@ function talent() {
             " awards · " +
             p.options +
             " pictures under option</p>" +
+            (p.bio ? "<p>" + esc(p.bio) + "</p>" : "") +
             esc(p.credits.join(" · ")) +
             industry.career(p),
         )
@@ -376,7 +388,7 @@ function talent() {
           p.rep,
           p.reliable,
           money(fee(p)),
-          p.retired
+          p.retired && !s.rules?.available
             ? "Retired"
             : free(s, p)
               ? "Now"
@@ -453,7 +465,7 @@ function brands() {
 function box() {
   const data = [
       [esc(s.studio), sum(s.films, gross)],
-      ...s.companies.map((c) => [c.label, c.gross]),
+      ...s.companies.map((c) => [esc(c.label), c.gross]),
     ],
     total = sum(data, (x) => x[1]) || 1;
   return (
@@ -538,24 +550,37 @@ function controls(f) {
   if (f.event)
     return panel(
       esc(f.event.text),
-      btn("Pay " + money(f.event.price), "pay", f.id) +
-        btn("Delay two weeks", "delay", f.id) +
+      btn(
+        s.rules?.noOverrun
+          ? "Resolve without overrun"
+          : "Pay " + money(f.event.price),
+        "pay",
+        f.id,
+      ) +
+        btn(
+          s.rules?.noDelay ? "Keep schedule" : "Delay two weeks",
+          "delay",
+          f.id,
+        ) +
         (f.contracts.some((x) => x.control)
           ? " Creative control · no cuts "
           : btn("Cut quality", "cut", f.id)) +
-        (f.event.text === "Lead threatens to walk"
+        (!s.rules?.noExit && f.event.text === "Lead threatens to walk"
           ? submit(
               "resolve",
               select("New lead", "actor", pool("Actor")) +
                 '<input type="hidden" name="choice" value="replace">',
-              "Recast · +2 weeks",
+              s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
             )
           : ""),
     );
   if (f.hold) return button("Resume", "hold");
   switch (f.stage) {
     case "Development":
-    case "Review":
+    case "Review": {
+      const writers = pool("Writer");
+      const selected =
+        writers.find(([id]) => id === f.writer)?.[0] ?? writers[0]?.[0];
       return (
         (f.stage === "Review" ? button("Approve screenplay", "approve") : "") +
         button("Put on hold", "hold") +
@@ -565,16 +590,13 @@ function controls(f) {
             : "Request revision or change writer",
           submit(
             "write",
-            select("Writer", "writer", pool("Writer"), f.writer) +
+            select("Writer", "writer", writers, selected) +
               field(
                 "Offer ($k)",
                 "price",
-                f.writer == null
-                  ? pool("Writer").length
-                    ? fee(s.people[pool("Writer")[0][0]])
-                    : 0
-                  : fee(s.people[f.writer]),
+                selected == null ? 1 : fee(s.people[selected]),
                 1,
+                1000000,
               ) +
               field("Writing weeks", "weeks", 6, 2, 24) +
               contractFields(true),
@@ -583,6 +605,7 @@ function controls(f) {
             "<p>Short deadlines under five weeks command a premium. Genre specialists improve the draft.</p>",
         )
       );
+    }
     case "Casting": {
       const actors = pool("Actor");
       const plan = s.plans.find((r) => r.film === f.id);
@@ -827,10 +850,10 @@ function render() {
         "Rival productions",
         table(
           "Studio|Title|Talent",
-          s.competition
+          (s.rules?.noStudios ? [] : s.competition)
             .filter((x) => x.release > s.week)
             .map((x) => [
-              s.companies[x.company].label,
+              esc(s.companies[x.company].label),
               esc(x.title),
               x.crew.map(person).join(" · "),
             ]),
@@ -964,7 +987,11 @@ function dispatch(a, d) {
         break;
       default:
         if (a === "load") {
-          if (s && !confirm("Load this game and replace autosave?")) return;
+          if (
+            (s || (id % 4 && read(id >= 4 ? 4 : 0))) &&
+            !confirm("Load this game and replace autosave?")
+          )
+            return;
           s = load(id);
           navigate(0);
         } else if (a === "new") {
@@ -1018,7 +1045,7 @@ function dispatch(a, d) {
         try {
           save(auto(), s);
         } catch {
-          notify("Autosave failed. Check browser storage.");
+          notify("Autosave failed. Free browser storage before closing.");
         }
     }
     if (
@@ -1039,7 +1066,8 @@ function dispatch(a, d) {
         "revisePlan",
         "present",
         "partner",
-      ].includes(a)
+      ].includes(a) &&
+      !toast.textContent.startsWith("Autosave failed")
     )
       notify(
         {

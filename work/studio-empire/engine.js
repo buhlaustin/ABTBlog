@@ -1,3 +1,4 @@
+import { releases } from "./calendar.js";
 import { guard, edit, scale } from "./sandbox.js";
 import { media } from "./commerce.js";
 import { milestones } from "./records.js";
@@ -80,7 +81,7 @@ function pay(s, f, type, n, forced = false) {
       ].includes(type)
     )
       n = Math.round(n * scale(s, "costs"));
-    if (r.unlimited && available(s) + n < 0)
+    if (r.unlimited && type !== "Sandbox adjustment" && available(s) + n < 0)
       pay(s, null, "Sandbox capital", -n - available(s));
   }
   if (n === 0) return;
@@ -238,7 +239,7 @@ function releasePower(s, f) {
       x.fatigue * 0.012
     );
   });
-  const competition = [...s.competition, ...s.films].filter(
+  const competition = releases(s).filter(
     (x) => x !== f && Math.abs(x.release - f.release) < 2,
   ).length;
   const demand = s.demand[genres.indexOf(f.genre)] / 100;
@@ -323,8 +324,20 @@ function autoCast(s, f) {
     s.people
       .filter((p) => p.role === role && free(s, p))
       .sort((a, b) => fee(a) - fee(b));
-  const [lead, support] = pool("Actor"),
+  const actors = pool("Actor"),
     director = pool("Director")[0];
+  const plan = s.plans.find((r) => r.film === f.id);
+  const preferred = (slot) =>
+    actors.find((p) =>
+      s.characters.some(
+        (c) =>
+          c.preferred === p.id &&
+          c.parts.some((x) => x.plan === plan?.id && x.slot === slot),
+      ),
+    );
+  const pick = preferred(2);
+  const lead = preferred(1) ?? actors.find((p) => p !== pick);
+  const support = pick && pick !== lead ? pick : actors.find((p) => p !== lead);
   check(
     lead && support && director,
     "Hire or create a director and two available actors",
@@ -338,6 +351,23 @@ function autoCast(s, f) {
     weeks: 7,
   });
 }
+// A sandbox can allow concurrent jobs and later turn conflicts back on.
+function releaseJob(s, f, p) {
+  const other = s.films.find(
+    (x) => x !== f && x.stage === "Filming" && x.cast.includes(p.id),
+  );
+  p.job = other?.id || 0;
+}
+function releaseWriter(s, f) {
+  const p = s.people[f.writer];
+  p.until = Math.max(
+    s.week,
+    f.previousUntil || 0,
+    ...s.films
+      .filter((x) => x !== f && x.stage === "Writing" && x.writer === p.id)
+      .map((x) => s.week + x.left),
+  );
+}
 function finish(s, f) {
   check(
     f &&
@@ -346,7 +376,7 @@ function finish(s, f) {
       ["Writing", "Filming", "Finishing"].includes(f.stage),
     "Resolve pending decisions before skipping",
   );
-  if (f.stage === "Writing") s.people[f.writer].until = s.week;
+  if (f.stage === "Writing") releaseWriter(s, f);
   f.left = 1;
   tick(s, f);
 }
@@ -404,6 +434,8 @@ function perform(state, action, d = {}) {
     check(s.mode === "Sandbox", "Sandbox only");
     if (action === "sbSkip") return skip(s, f, d.target);
     edit(s, f, action, d, pay);
+    if (action === "sbFilm" && f?.stage === "Scheduled")
+      f.estimate = releasePower(s, f);
     if (s.rules.solvent || s.rules.unlimited || s.cash >= reserve(s))
       s.bankrupt = false;
     return s;
@@ -513,7 +545,7 @@ function perform(state, action, d = {}) {
       at("Review", "Development");
       const p = s.people[d.writer],
         weeks = num(d.weeks, 2, 24),
-        price = num(d.price, 1);
+        price = num(d.price, 1, s.rules ? 1000000 : 100000);
       check(
         p?.role === "Writer" &&
           (s.rules?.accept ||
@@ -529,6 +561,7 @@ function perform(state, action, d = {}) {
               )),
         "Offer rejected. Try a higher fee or allow more time.",
       );
+      f.previousUntil = p.until;
       hire(s, f, p, false, s.rules?.freeCast ? 0 : price, weeks);
       signTerms(s, f, p, d);
       if (f.stage === "Review") f.revisions++;
@@ -547,8 +580,8 @@ function perform(state, action, d = {}) {
       break;
     case "cancel": {
       check(f && active(f) && !f.release);
-      for (const p of s.people) if (p.job === f.id) p.job = 0;
-      if (f.stage === "Writing") s.people[f.writer].until = s.week;
+      for (const p of s.people) if (p.job === f.id) releaseJob(s, f, p);
+      if (f.stage === "Writing") releaseWriter(s, f);
       f.remaining = 0;
       delete f.entry;
       f.event = null;
@@ -597,7 +630,7 @@ function perform(state, action, d = {}) {
         check(p?.role === "Actor");
         hire(s, f, p, false, fee(p), 0);
         const departed = s.people[f.cast[1]];
-        departed.job = 0;
+        releaseJob(s, f, departed);
         departed.loyalty = clamp((departed.loyalty || 0) - 10);
         news(s, departed.name + " leaves " + f.title);
         f.cast[1] = p.id;
@@ -665,13 +698,18 @@ function perform(state, action, d = {}) {
       const cost = Math.ceil(f.budget * 0.15);
       pay(s, f, "Additional photography", -cost);
       f.extra = true;
-      f.quality = clamp(f.quality + roll(s, 10) + 1);
+      f.quality = f.override?.quality ?? clamp(f.quality + roll(s, 10) + 1);
       stage(s, f, "Finishing", 3);
       break;
     }
     case "market": {
       at("Marketing");
       check(!f.entry, "Wait for festival selection");
+      check(
+        d.strategy !== "Streaming" ||
+          !["opening", "weekly", "total"].some((k) => f.override?.[k] != null),
+        "Choose a theatrical release for directed grosses",
+      );
       Object.assign(f, forecast(s, f, d));
       pay(s, f, "Marketing", -f.ads);
       pay(s, f, "Distribution", -f.distribution);
@@ -746,16 +784,22 @@ function careers(s, f, ids, delta) {
 }
 function rivalsTick(s) {
   scheduleRivals(s);
+  // Defer unopened titles. Already released films keep their original
+  // calendar and finish their runs without missing weekly receipts.
   if (s.rules?.noStudios || s.rules?.noReleases) {
     for (const x of s.competition)
       if (x.release >= s.week) {
         x.release++;
         for (const spot of x.spots || []) spot.week++;
       }
-    return;
   }
   for (const x of s.competition) {
-    if (x.spots?.[0]?.week === s.week) x.power = Math.round(x.power * 1.08);
+    if (
+      !s.rules?.noStudios &&
+      !s.rules?.noReleases &&
+      x.spots?.[0]?.week === s.week
+    )
+      x.power = Math.round(x.power * 1.08);
     if (x.release > s.week || x.done) continue;
     const n = Math.round(x.power * 0.57 ** x.weekly.length),
       c = s.companies[x.company];
@@ -840,9 +884,7 @@ function run(s, f) {
       if (o.total != null) {
         const left = o.total - gross(f);
         n =
-          i === 31 ||
-          (!n && i >= 1) ||
-          i >= Math.max(1, (o.weekly?.length || 0) + (o.start || 0))
+          i === 31 || i >= Math.max(1, (o.weekly?.length || 0) + (o.start || 0))
             ? left
             : Math.min(left, n);
       }
@@ -899,7 +941,7 @@ function tick(s, f) {
       f.remaining -= bill;
       pay(s, f, "Photography", -bill, true);
       if (!--f.left) {
-        cast.forEach((x) => (x.job = 0));
+        cast.forEach((x) => releaseJob(s, f, x));
         f.cut =
           0.34 * f.script +
           0.28 * cast[0].skill +
@@ -991,7 +1033,7 @@ function advance(s, n) {
     }
     if (s.week % 8 === 0) {
       refresh(s);
-      news(s, "New screenplays listed");
+      if (s.market.length) news(s, "New screenplays listed");
       s.demand = s.demand.map(() => 70 + roll(s, 61));
       news(
         s,

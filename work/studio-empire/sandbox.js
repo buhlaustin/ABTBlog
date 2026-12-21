@@ -1,3 +1,4 @@
+import { eligible, eligibleShow } from "./season.js";
 import { check, name, num, genres, refresh, news, roll } from "./world.js";
 export const groups = {
   Finance: {
@@ -187,6 +188,10 @@ export function edit(s, f, a, d, pay) {
       if (p && p.role !== d.role)
         check(
           !p.job &&
+            !s.markets.some(
+              (x) => x.writer === p.id || x.cast.includes(p.id),
+            ) &&
+            !s.characters.some((c) => c.preferred === p.id) &&
             !p.options &&
             !p.credits.length &&
             !s.films.some((x) => x.writer === p.id || x.cast?.includes(p.id)) &&
@@ -212,7 +217,26 @@ export function edit(s, f, a, d, pay) {
         retired: !!d.retired,
       };
       if (p) {
-        check(!p.job || !t.retired, "Finish current work before retirement");
+        const writing = s.films.filter(
+          (f) => f.stage === "Writing" && f.writer === p.id,
+        );
+        check(
+          !t.retired ||
+            (!p.job &&
+              !writing.length &&
+              !p.options &&
+              !(p.exclusive > s.week)),
+          "Finish current work before retirement",
+        );
+        check(
+          !writing.some((f) => s.week + f.left > t.until),
+          "Cannot shorten an active writing contract",
+        );
+        if (p.role === "Actor" && p.category !== t.category)
+          check(
+            !s.films.some((x) => x.entered && x.cast?.includes(p.id)),
+            "Awards category locked by submitted credits",
+          );
         Object.assign(p, t);
       } else
         s.people.push({
@@ -226,6 +250,7 @@ export function edit(s, f, a, d, pay) {
       break;
     }
     case "sbStudio": {
+      check(!d.genre || genres.includes(d.genre));
       const x = {
         label: name(d.title),
         capital: num(d.capital, 0, 100000000),
@@ -252,7 +277,7 @@ export function edit(s, f, a, d, pay) {
       const b = s.brands[d.id];
       check(b);
       b.recognition = num(d.recognition, 0, 100);
-      b.fatigue = num(d.fatigue, 0, 100);
+      b.fatigue = s.rules.fresh ? 0 : num(d.fatigue, 0, 100);
       b.loyalty = num(d.loyalty, 0, 100);
       break;
     }
@@ -296,6 +321,19 @@ export function edit(s, f, a, d, pay) {
       f.anticipation = num(d.anticipation, 0, 100);
       if (d.brand !== "keep") {
         check(!f.distributionOnly && (d.brand === "" || s.brands[d.brand]));
+        const linked = s.plans.find((r) => r.film === f.id);
+        if (linked) {
+          check(
+            !s.characters.some(
+              (c) =>
+                c.parts.some((x) => x.plan === linked.id) &&
+                c.brand !== +d.brand &&
+                linked.kind !== "Crossover",
+            ),
+            "Resolve character affiliations first",
+          );
+          linked.brand = d.brand === "" ? null : +d.brand;
+        }
         f.brands = d.brand === "" ? [] : [+d.brand];
       }
       if (f.stage === "Scheduled") {
@@ -304,6 +342,15 @@ export function edit(s, f, a, d, pay) {
         for (const x of f.spots || [])
           if (x.week > s.week) {
             x.week += delta;
+            check(
+              x.kind !== "Super Bowl" || x.week % 52 === 5,
+              "Super Bowl ads must stay in week 6",
+            );
+            check(
+              x.kind !== "Convention appearance" ||
+                [14, 28, 40].includes(x.week % 52),
+              "A scheduled appearance needs a convention",
+            );
             check(x.week > s.week, "A campaign would move into the past");
           }
         f.release = s.week + wait;
@@ -316,6 +363,18 @@ export function edit(s, f, a, d, pay) {
       check(
         f && d.enable && !["Cancelled", "Library"].includes(f.stage),
         "Enable overrides before settlement",
+      );
+      check(
+        [
+          "weekly",
+          "opening",
+          "total",
+          "quality",
+          "critics",
+          "audienceScore",
+          "selection",
+        ].some((k) => d[k] != null && d[k] !== ""),
+        "Choose a result to direct",
       );
       const o = (f.override ??= {});
       for (const k of [
@@ -331,7 +390,10 @@ export function edit(s, f, a, d, pay) {
           o.weekly = String(d[k])
             .split(",")
             .map((n) => num(n, 0, 100000000));
-          check(o.weekly.length <= 32);
+          check(
+            o.weekly.length + f.weekly.length <= 32,
+            "A run lasts at most 32 weeks",
+          );
           o.start = f.weekly.length;
           continue;
         }
@@ -346,13 +408,34 @@ export function edit(s, f, a, d, pay) {
         );
       }
       if (d.selection) {
-        check(!f.premiere);
+        check(["Accept", "Reject"].includes(d.selection));
+        check(!f.premiere && !f.release, "Festival selection has closed");
         o.selection = d.selection;
       }
       check(
         o.total == null ||
           o.total >= f.dom + f.int + (f.weekly.length ? 0 : o.opening || 0),
         "Final gross below existing receipts or opening",
+      );
+      check(
+        f.strategy !== "Streaming" ||
+          [o.opening, o.weekly, o.total].every((x) => x == null),
+        "Streaming has no theatrical gross",
+      );
+      const pending =
+        o.weekly?.slice(Math.max(0, f.weekly.length - o.start)) || [];
+      if (!f.weekly.length && o.opening != null && pending.length)
+        check(
+          o.opening === pending[0],
+          "The first weekly amount must match opening weekend",
+        );
+      const committed = f.dom + f.int + pending.reduce((a, b) => a + b, 0);
+      check(
+        o.total == null ||
+          (o.total >= committed &&
+            ((o.start || 0) + (o.weekly?.length || 0) < 32 ||
+              o.total === committed)),
+        "Final gross must cover weekly amounts",
       );
       if (o.quality != null) f.quality = o.quality;
       f.manual = true;
@@ -366,6 +449,10 @@ export function edit(s, f, a, d, pay) {
           f.entered &&
           Math.floor(f.release / 52) === Math.floor(s.week / 52),
         "Enter the film before directing a vote",
+      );
+      check(
+        eligibleShow(f, +d.show) && eligible(s, f, d.category, +d.show),
+        "This title or performer is ineligible for that category",
       );
       check(["Nominate", "Win", "Exclude"].includes(d.result));
       const key = d.show + "-" + d.category;

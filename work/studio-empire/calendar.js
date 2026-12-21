@@ -47,13 +47,18 @@ export function annual(year) {
     add("Season", label, w);
   return rows.sort((a, b) => a.week - b.week);
 }
+export function releases(s) {
+  return s.rules?.noReleases || s.rules?.noStudios
+    ? s.films
+    : [...s.films, ...s.competition];
+}
 export function agenda(s) {
   const y = Math.floor(s.week / 52),
     rows = [...annual(y), ...annual(y + 1)];
   function add(type, label, week) {
     if (week >= s.week) rows.push({ type, label, week });
   }
-  for (const f of [...s.films, ...s.competition]) {
+  for (const f of releases(s)) {
     add("Release", f.title, f.release);
     if (f.left) add("Production", f.title + " · " + f.stage, f.left + s.week);
     for (const a of f.spots || [])

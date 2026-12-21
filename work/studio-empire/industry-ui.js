@@ -663,7 +663,8 @@ export function screens(s, h) {
             " · " +
             a.category +
             " · " +
-            (a.win ? "Winner" : "Nominee"),
+            (a.win ? "Winner" : "Nominee") +
+            (a.manual ? " †" : ""),
         ),
       )
     );
@@ -687,7 +688,7 @@ export function screens(s, h) {
         (p.retired ? "Retired" : "Active") +
         " · " +
         Object.entries(p.rivals || {})
-          .map(([i, v]) => s.companies[i].label + " " + v)
+          .map(([i, v]) => esc(s.companies[i].label) + " " + v)
           .join(" · ") +
         lines(
           Object.entries(s.ties)
