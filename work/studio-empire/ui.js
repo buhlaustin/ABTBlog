@@ -1,3 +1,7 @@
+import { edition } from "./editor.js";
+import { journal } from "./press-ui.js";
+let paper = {};
+const publication = () => journal(s, paper, { btn, esc, select });
 import {
   roles,
   deals,
@@ -466,7 +470,18 @@ function dashboard() {
     ) +
     '<div class="grid">' +
     panel("Upcoming releases", calendar(5)) +
-    panel("Studio wire", feed(5)) +
+    panel(
+      "Studio wire",
+      feed(5) +
+        detailBox(
+          "Internal archive",
+          s.archive
+            .slice(-100)
+            .reverse()
+            .map((x) => "<p>" + date(s, x.week) + " · " + esc(x.text) + "</p>")
+            .join("") + feed(150),
+        ),
+    ) +
     "</div>" +
     industry.brief() +
     panel("Weekly box office", rankings(5))
@@ -1507,19 +1522,14 @@ function render() {
     () =>
       go(17) + panel("Filmography", list(s.films.filter((x) => !active(x)))),
     finance,
-    () =>
-      panel(
-        "Industry news",
-        '<input name="archive" placeholder="Search the archive" aria-label="Search archive"><div id="archive">' +
-          feed(100) +
-          "</div>",
-      ),
+    publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
     ...industry.views,
     () => boxUI().controls(),
     legacyPage,
     contracts,
   ];
+  const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   app.innerHTML = `<aside>${logo}<nav>${pages
     .slice(0, 12)
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
@@ -1528,6 +1538,7 @@ function render() {
     )}${s.rules ? go(18) : ""}${go(19)}${go(20)}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
  <h2>${pages[page]}</h2>${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
    .map((x) =>
@@ -1608,6 +1619,7 @@ function preview(form) {
 }
 function navigate(i) {
   filters = {};
+  paper = {};
   page = i;
   focus = detail = undefined;
   original = false;
@@ -1619,6 +1631,37 @@ function dispatch(a, d) {
   try {
     const id = +d.id;
     switch (a) {
+      case "bulletin":
+        navigate(9);
+        paper.id = id;
+        break;
+      case "journalWeek":
+        paper = { week: id, category: paper.category };
+        window.scrollTo(0, 0);
+        break;
+      case "journalOffset":
+        paper.offset = id;
+        window.scrollTo(0, 0);
+        break;
+      case "journalArchive":
+        paper = { archive: true, category: paper.category };
+        break;
+      case "journalRead":
+        paper.id = id;
+        paper.key = null;
+        window.scrollTo(0, 0);
+        break;
+      case "journalProfile":
+        paper.key = d.id;
+        paper.id = null;
+        break;
+      case "journalBack":
+        paper.id = paper.key = null;
+        break;
+      case "journalTalent":
+        navigate(3);
+        detail = id;
+        break;
       case "preset":
         managePreset(d.id, app.querySelector("form"));
         return;
@@ -1726,6 +1769,7 @@ function dispatch(a, d) {
             return;
           if (a === "planDate") d.wait = d.targetWait;
           s = command(s, a, d);
+          if (a === "advance") paper = {};
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire"].includes(a)) {
             navigate(1);
@@ -1832,19 +1876,31 @@ app.oninput = (e) => {
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
     return;
   }
+  if (name === "paperSection") {
+    paper.category = value;
+    paper.offset = 0;
+    render();
+    return;
+  }
+  if (name === "paperWeek" || name === "paperYear") {
+    paper = {
+      week:
+        name === "paperWeek"
+          ? +value
+          : Math.min(s.week, +value * 52 + ((paper.week ?? s.week) % 52)),
+      category: paper.category,
+    };
+    render();
+    return;
+  }
   if (name === "archive") {
-    app.querySelector("#archive").innerHTML = s.archive
-      .filter((x) => x.text.toLowerCase().includes(value.toLowerCase()))
-      .reverse()
-      .map(
-        (x) =>
-          '<div class="line">' +
-          date(s, x.week) +
-          " · " +
-          esc(x.text) +
-          "</div>",
-      )
-      .join("");
+    paper.query = value;
+    paper.offset = 0;
+    const view = document.createElement("template");
+    view.innerHTML = publication();
+    app
+      .querySelector("#archive")
+      .replaceChildren(...view.content.querySelector("#archive").childNodes);
     return;
   }
   if (name === "yearFilter") {

@@ -1,3 +1,4 @@
+import { initPress } from "./editor.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -85,7 +86,11 @@ export function agenda(s) {
 export function migrate(s) {
   if (s) s.agreements ??= [];
   if (s) s.mode ??= "Career";
-  if (!s || s.version === 2) return s;
+  if (!s) return s;
+  if (s.version === 2) {
+    initPress(s);
+    return s;
+  }
   if (s.version !== 1) throw Error("Incompatible save");
   Object.assign(s, {
     version: 2,
@@ -124,5 +129,6 @@ export function migrate(s) {
   }
   for (const f of s.films)
     if (f.stage === "Library" && f.license > s.week) f.legacyUntil = f.license;
+  initPress(s);
   return s;
 }

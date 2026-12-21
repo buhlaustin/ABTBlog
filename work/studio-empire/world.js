@@ -43,7 +43,7 @@ export function name(x) {
   return x.trim();
 }
 export function news(s, text) {
-  s.archive?.push({ week: s.week, text });
+  // Preserve pre-publication archives. New private notices stay on the rolling wire.
   s.news.unshift({ week: s.week, text });
   s.news.length = Math.min(s.news.length, 150);
 }

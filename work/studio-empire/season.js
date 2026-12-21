@@ -1,3 +1,4 @@
+import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
 export const all = (s) => [...s.films, ...s.competition];
@@ -50,6 +51,7 @@ export function seasonCommand(s, f, a, d, pay) {
       );
       s.films.push(film);
       x.sold = s.studio;
+      acquisition(s, film, x.label);
       news(s, s.studio + " acquires " + x.title);
       break;
     }
@@ -122,6 +124,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
     const line =
       label + " premiere · " + review + "/100" + (award ? " · Jury prize" : "");
     (f.reviews ??= []).push(line);
+    festivalStory(s, f, label, award, review);
     news(s, f.title + " · " + line);
     if (player) {
       pay(s, f, "Festival attendance", -prestige, true);
@@ -201,6 +204,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
     festival: x.festival,
     honors: x.honors,
   });
+  acquisition(s, s.competition.at(-1), label);
   news(s, label + " · " + buyer.label + " buys " + x.title);
   return stop;
 }
@@ -385,6 +389,7 @@ function nominate(s, i, label) {
     ),
   );
   s.ceremonies.push(c);
+  awardStory(s, c, false, credit);
   const ballot = c.categories.flatMap((x) =>
     x.nominees
       .filter((id) => id > 0)
@@ -415,6 +420,7 @@ export function seasonWeek(s, pay) {
           const f = all(s).find((f) => f.id === x.winner);
           honor(s, c, x.cat, { film: f.id, person: credit(f, x.cat) }, true);
         }
+        awardStory(s, c, true, credit);
         if (c.involved) stop = true;
         const top = c.categories[0];
         if (top)

@@ -402,3 +402,73 @@ td form {
     display: block;
   }
 }
+
+.paper {
+  border-top: 4px solid var(--gold);
+}
+.mast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 15px;
+  border-bottom: 3px double var(--muted);
+}
+.mast strong {
+  font:
+    bold clamp(32px, 5vw, 64px)/1 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+}
+.paper small {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.flash {
+  color: #ff9a85;
+}
+.paper .row label {
+  min-width: 0;
+}
+.dispatch {
+  border-bottom: 1px solid var(--line);
+  padding: 18px 0;
+}
+.dispatch .link {
+  font:
+    bold 21px/1.22 Georgia,
+    serif;
+  color: inherit;
+  max-width: 100%;
+  white-space: normal;
+  padding: 6px 0 0;
+}
+.dispatch .link:hover {
+  color: var(--gold);
+}
+.front .link,
+.paper article h2 {
+  font:
+    bold clamp(26px, 3.6vw, 44px)/1.08 Georgia,
+    serif;
+  letter-spacing: -0.025em;
+  margin: 10px 0;
+}
+.paper article,
+.front {
+  padding: 26px 0;
+  max-width: 78ch;
+}
+.paper article p,
+.front p {
+  font:
+    18px/1.6 Georgia,
+    serif;
+  color: #d2dce1;
+}
+.paper button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

@@ -26,3 +26,12 @@ From the ABTBlog root, run `npm run dev`. The Lab page links to `/work/studio-em
 The game simulates 52 rounds per year. One command can advance several rounds, stopping after all films finish the current week. Each shoot has one decision point. Options lock future fees and keep talent away from rival bookings, while ongoing player bookings still take priority. A streaming sale settles once. Theatrical opening weekend uses the first weekly gross as a proxy and the studio keeps 45 percent of ticket sales. Runs end below the revenue threshold or after 32 weeks. Competitors use a shorter model with shared talent, scheduled releases, franchise follow-ups and a declining weekly gross. See [Phase II](phase-ii.md) for awards, licensing, contracts and the annual calendar.
 
 The world and seed live in world.js. Commands, forecasts and settlement live in engine.js. The UI dispatches commands through ui.js and saves the returned snapshot through saves.js. Each save stores all four kinds of long-lived records together (projects, people, brands and studio accounts) to avoid partial updates.
+
+## Weekly trade publication
+
+- [x] Separate public coverage from the private studio wire and preserve older saves.
+- [x] Publish consequential announcements immediately and evaluate theatrical developments at every weekly close, including skipped weeks.
+- [x] Connect immutable articles through public film, talent, studio, roadmap and franchise IDs.
+- [x] Verify the edition reader, archive, related coverage and ten-year editorial variety.
+
+See [The Backlot architecture and verification report](news.md).

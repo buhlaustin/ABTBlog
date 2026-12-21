@@ -1,3 +1,5 @@
+import { publish } from "./editor.js";
+import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
@@ -365,6 +367,36 @@ export function roadmapWeek(s, events = true) {
       !s.rules?.noStudios && s.competition.find((x) => x.release > s.week);
     if (rival) {
       rival.power = Math.round(rival.power * 1.06);
+      const convention = conventions.find((x) => x[1] === s.week % 52)[0],
+        owner = s.companies[rival.company].label;
+      publish(
+        s,
+        story(
+          s,
+          rival,
+          "Industry Events",
+          "convention",
+          59,
+          [
+            owner + " spotlights “" + rival.title + "” at " + convention,
+            convention + " brings “" + rival.title + "” to the stage",
+            "A preview of “" + rival.title + "” from " + owner,
+          ],
+          [
+            owner +
+              " presented the upcoming " +
+              rival.genre.toLowerCase() +
+              " title at " +
+              convention +
+              ".",
+          ],
+          {
+            source: "convention/" + rival.id + "/" + convention,
+            subject: "s" + rival.company,
+            pause: 14,
+          },
+        ),
+      );
       news(
         s,
         s.companies[rival.company].label +
@@ -492,6 +524,7 @@ export function retire(s) {
       !(p.option?.until > s.week)
     ) {
       p.retired = true;
+      retirement(s, p);
       const id = s.people.length;
       s.people.push({
         ...p,

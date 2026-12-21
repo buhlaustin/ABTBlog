@@ -1,3 +1,4 @@
+import { talentDeal } from "./coverage.js";
 import { check, num, news, clamp, date } from "./world.js";
 export const roles = [
   "Lead",
@@ -455,6 +456,7 @@ export function rivalHire(s, c, f, brand) {
   if (!candidate || c.nextSigning > s.week || c.capital < candidate.fee * 3)
     return;
   c.nextSigning = s.week + 52;
+  talentDeal(s, candidate, 3, f.company, "rival/" + f.id, brand);
   candidate.rivalDeal = {
     company: f.company,
     left: 2,

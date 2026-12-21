@@ -1,3 +1,5 @@
+import { weeklyCoverage, publicAction, dated, story } from "./coverage.js";
+import { publish, cloneWorld } from "./editor.js";
 import { track } from "./legacy.js";
 import {
   windowInfo,
@@ -202,6 +204,7 @@ export function scheduleRivals(s) {
       }
     }
     s.competition.push(film);
+    dated(s, film);
     news(s, c.label + " books " + film.title + " for " + date(s, film.release));
   }
 }
@@ -378,6 +381,7 @@ export function forecast(s, f, d) {
 }
 export function command(state, action, d = {}) {
   const result = perform(state, action, d);
+  if (action !== "advance") publicAction(result, state, action, d);
   if (!result.rules || action.startsWith("sb") || action === "advance")
     return result;
   const f = result.films.find((x) => x.id === +d.id);
@@ -507,7 +511,7 @@ function skip(s, f, target) {
   return state;
 }
 function perform(state, action, d = {}) {
-  const s = structuredClone(state),
+  const s = cloneWorld(state),
     f = s.films.find((x) => x.id === +d.id);
   if (action.startsWith("sb")) {
     check(s.mode === "Sandbox", "Sandbox only");
@@ -948,6 +952,7 @@ function rivalsTick(s) {
       const threshold = company.focus === "Blockbusters" ? 0.22 : 0.1;
       if (later.score > now.score + threshold) {
         x.release += 2;
+        dated(s, x, x.release - 2);
         for (const spot of x.spots) if (spot.week > s.week) spot.week += 2;
         news(
           s,
@@ -975,6 +980,27 @@ function rivalsTick(s) {
       !c.brands.some((b) => x.title.startsWith(b.title))
     ) {
       c.brands.push({ title: x.title, n: 1 });
+      if (n >= 15000)
+        publish(
+          s,
+          story(
+            s,
+            x,
+            "Franchises",
+            "launch",
+            61,
+            [
+              c.label + " builds a franchise around “" + x.title + "”",
+              "“" + x.title + "” launches a new series for " + c.label,
+            ],
+            [
+              c.label +
+                " has designated its " +
+                x.genre.toLowerCase() +
+                " release as the start of a franchise.",
+            ],
+          ),
+        );
       news(s, c.label + " establishes the " + x.title + " franchise");
     }
     if (n < 160) {
@@ -1109,6 +1135,32 @@ function tick(s, f) {
       f.remaining -= bill;
       pay(s, f, "Photography", -bill, true);
       if (!--f.left) {
+        if (f.announced && f.budget >= 10000)
+          publish(
+            s,
+            story(
+              s,
+              f,
+              "Productions",
+              "wrap",
+              54,
+              [
+                "“" + f.title + "” wraps principal photography",
+                s.studio + " finishes shooting “" + f.title + "”",
+              ],
+              [
+                "Filming has finished on the " +
+                  f.genre.toLowerCase() +
+                  " production " +
+                  (f.announced > s.week
+                    ? "ahead of its scheduled " +
+                      date(s, f.announced) +
+                      " release"
+                    : "after its original target week") +
+                  ".",
+              ],
+            ),
+          );
         complete(s, f, false);
         cast.forEach((x) => releaseJob(s, f, x));
         f.cut =
@@ -1231,6 +1283,7 @@ function advance(s, n) {
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
     milestones(s);
     track(s);
+    weeklyCoverage(s);
     protect();
     if (!s.rules?.solvent && !s.rules?.unlimited && available(s) < 0) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))
@@ -1240,6 +1293,20 @@ function advance(s, n) {
         }
       if (credit(s) < -available(s)) {
         s.bankrupt = true;
+        publish(s, {
+          source: "closure",
+          section: "Business",
+          angle: "closure",
+          score: 98,
+          refs: ["s-1"],
+          heads: [s.studio + " closes its doors"],
+          body: [
+            "The studio has ceased operations after exhausting its credit.",
+            "It released " +
+              s.films.filter((x) => x.release <= s.week).length +
+              " films during its run.",
+          ],
+        });
         news(s, "Credit exhausted. Studio closed.");
         break;
       }

@@ -1,3 +1,5 @@
+import { story } from "./coverage.js";
+import { publish } from "./editor.js";
 import { check, clamp, num, news, roll, sum } from "./world.js";
 export const media = [
   "Teaser trailer",
@@ -198,6 +200,30 @@ export function commerceWeek(s, f, pay) {
       f.confidence = clamp((f.confidence ?? 50) + (x.response - 50) / 5);
       f.anticipation = clamp((f.anticipation || 0) + (lift * x.response) / 50);
       f.tickets = clamp((f.anticipation * f.awareness) / 100);
+      if (x.kind.includes("trailer") && x.response >= 65)
+        publish(
+          s,
+          story(
+            s,
+            f,
+            "Industry Events",
+            "trailer",
+            65,
+            [
+              "“" + f.title + "” trailer finds a receptive audience",
+              s.studio + " previews “" + f.title + "” ahead of release",
+            ],
+            [
+              x.kind +
+                " reactions reached " +
+                x.response +
+                "/100 for the " +
+                f.genre.toLowerCase() +
+                " film.",
+            ],
+            { source: "trailer/" + f.id + "/" + x.kind },
+          ),
+        );
       news(s, f.title + " · " + x.kind + " reception " + x.response + "/100");
     }
 }

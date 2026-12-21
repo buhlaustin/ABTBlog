@@ -1,3 +1,4 @@
+import { sealArticle, sections } from "./editor.js";
 import { migrate } from "./calendar.js";
 // Preserve the original slot addresses so v1 users can upgrade in place.
 const key = (i) => "studio-empire:v1:" + i;
@@ -66,6 +67,26 @@ const collections = [
   "milestones",
 ];
 function valid(s, i) {
+  if (
+    !Array.isArray(s?.press?.items) ||
+    !s.press.sources ||
+    !s.press.links ||
+    !s.press.titles ||
+    !s.press.items.every(
+      (a, index) =>
+        a?.id === index + 1 &&
+        s.press.sources[a.source] === a.id &&
+        Number.isSafeInteger(a.week) &&
+        a.week <= s.week &&
+        a.week >= (s.press.items[index - 1]?.week ?? 0) &&
+        sections.includes(a.section) &&
+        typeof a.headline === "string" &&
+        Array.isArray(a.body) &&
+        Array.isArray(a.refs) &&
+        Array.isArray(a.related),
+    )
+  )
+    return false;
   if (!s || s.mode !== (i >= 4 ? "Sandbox" : "Career") || !!s.rules !== i >= 4)
     return false;
   if (!collections.every((k) => Array.isArray(s[k])) || !s.records || !s.ties)
@@ -98,6 +119,7 @@ export function load(i) {
   if (raw === null) return null;
   const state = migrate(JSON.parse(unpack(raw)));
   if (!valid(state, i)) throw Error("Invalid save slot");
+  state.press.items.forEach(sealArticle);
   return state;
 }
 export class SaveConflict extends Error {}
