@@ -328,3 +328,44 @@ test("a historical top-ten pass earns its own follow-up without overwriting earl
   assert.deepEqual(s.press.items[0], original);
   assert.ok(Object.isFrozen(s.press.items[0].body));
 });
+test("Hidden Water's $12.568m debut cannot trigger a worldwide opening record", () => {
+  for (const opening of [12568, 120000]) {
+    const s = start();
+    s.press.opening = 12000;
+    fixture(s, {
+      title: "Hidden Water",
+      weekly: [{ total: opening }],
+      dom: opening,
+      int: 0,
+    });
+    weeklyCoverage(s);
+    const row = s.press.items.find((x) => x.angle === "record");
+    assert.equal(Boolean(row), opening >= 100000);
+    if (row) assert.match(row.headline, /simulat/);
+  }
+});
+test("old opening headlines load with scope and without breaking alerts", () => {
+  const s = start({ mode: "Career" });
+  const data = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (k) => data.get(k), setItem: (k, v) => data.set(k, v) },
+  });
+  publish(s, {
+    source: "opening/old",
+    section: "Box Office",
+    angle: "record",
+    score: 96,
+    heads: ["“Hidden Water” sets a worldwide opening record at $12,568,000"],
+    refs: ["s-1"],
+    body: ["Previous first week."],
+  });
+  save(0, s);
+  const restored = load(0),
+    row = restored.press.items[0];
+  assert.match(row.headline, /simulation/);
+  assert.doesNotMatch(row.headline, /worldwide opening record/);
+  assert.equal(row.breaking, false);
+  save(0, restored);
+  assert.deepEqual(load(0).press, restored.press);
+});

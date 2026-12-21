@@ -1,4 +1,4 @@
-import { sealArticle, sections } from "./editor.js";
+import { restoreArticle, sections } from "./editor.js";
 import { migrate } from "./calendar.js";
 // Preserve the original slot addresses so v1 users can upgrade in place.
 const key = (i) => "studio-empire:v1:" + i;
@@ -68,6 +68,13 @@ const collections = [
 ];
 function valid(s, i) {
   if (
+    !["ips", "networks", "staff", "reports"].every((k) =>
+      Array.isArray(s?.empire?.[k]),
+    ) ||
+    (s.empire.service &&
+      (!Array.isArray(s.empire.service.leases) ||
+        !Array.isArray(s.empire.service.history) ||
+        !Number.isSafeInteger(s.empire.service.subs))) ||
     !Array.isArray(s?.press?.items) ||
     !s.press.sources ||
     !s.press.links ||
@@ -119,7 +126,7 @@ export function load(i) {
   if (raw === null) return null;
   const state = migrate(JSON.parse(unpack(raw)));
   if (!valid(state, i)) throw Error("Invalid save slot");
-  state.press.items.forEach(sealArticle);
+  for (const row of state.press.items) restoreArticle(state.press, row);
   return state;
 }
 export class SaveConflict extends Error {}

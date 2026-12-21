@@ -19,16 +19,21 @@ The simulation owns all facts. No network calls, generated quotes or external se
 - Quarterly and annual analysis requires at least seven films with sales across two distributors. Quarterly features also require a genre share of at least 42% and suppress similar recurring shares. Market share covers simulated theatrical receipts during the period. Historical benchmarks supply comparisons only.
 - The system covers events the simulator can substantiate. It does not infer confidential pay raises, invent production disputes or publish forecasts as results. Variants are finite, so structures can recur after cooldowns. Browser storage remains the practical limit on very long archives.
 
+## Opening comparisons
+
+The historical chart contains lifetime grosses. Simulated first weeks have a separate high-water mark. An opening must exceed the prior high and reach $100 million for a first-week leader story to compete for space. That threshold is an editorial choice. These headlines explicitly scope the comparison to the simulation. Loading earlier editions corrects the scope of old record stories and clears their breaking flag while preserving the edition, sales figures and links.
+
 ## Seeded verification
 
-Run `node --test scripts/news.test.mjs` and `CHROMIUM_PATH=/usr/bin/chromium node scripts/news-smoke.mjs http://localhost:3000` against a served export. The ten-year fixture starts Silver in 2026 with seed 42, standard difficulty and no player productions. Its 520 simulated weeks produced 707 articles using 78 headline forms, including 16 breaking stories and 136 quiet weeks. There were zero repeated normalized headlines and zero adjacent repeats of the same template ID in publication order. These are observations for this seed.
+Run `node --test scripts/news.test.mjs` and `CHROMIUM_PATH=/usr/bin/chromium node scripts/news-smoke.mjs http://localhost:3000` against a served export. The ten-year fixture starts Silver in 2026 with seed 42, standard difficulty and no player productions. Its 520 simulated weeks produced 764 articles using 87 headline forms, including 11 breaking stories and 127 quiet weeks. There were zero repeated normalized headlines and one adjacent repeat of the same template ID in publication order. These are observations for this seed.
 
 | Edition | Generated headline |
 | --- | --- |
 | 2026 W02 | Jules Lane signs 3-picture deal with Beacon |
-| 2026 W11 | “Hidden Water” sets a worldwide opening record at $12,568,000 |
+| 2026 W03 | Vesper Now hits 1,000,000 paid subscribers |
 | 2026 W15 | Juniper spotlights “Midnight Hearts 2” at CinemaCon |
-| 2026 W39 | $1,768,790,000 puts “Paper Summer” at No. 10 worldwide |
+| 2026 W27 | Juniper wins the race for Midnight County |
+| 2026 W36 | Juniper leads the simulated opening chart with “Paper Summer” |
 | 2026 W52 | Juniper leads 2026 with 68% of the market |
 | 2027 W02 | “Paper Summer” takes Best Picture at the Golden Globe Awards |
 | 2029 W07 | “Little Run 2” becomes the highest-grossing film on the worldwide chart |

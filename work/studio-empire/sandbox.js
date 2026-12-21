@@ -2,6 +2,11 @@ import { moveDate, future } from "./windows.js";
 import { eligible, eligibleShow } from "./season.js";
 import { check, name, num, genres, refresh, news, roll } from "./world.js";
 export const groups = {
+  Empire: {
+    openStreaming: "Bypass platform requirements",
+    soloStreaming: "Disable streaming competitors",
+    stableTeam: "No executive retirement or rival departures",
+  },
   Finance: {
     unlimited: "Unlimited funds",
     solvent: "Prevent bankruptcy",

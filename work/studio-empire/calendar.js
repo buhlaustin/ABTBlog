@@ -1,3 +1,4 @@
+import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
@@ -89,6 +90,7 @@ export function migrate(s) {
   if (!s) return s;
   if (s.version === 2) {
     initPress(s);
+    initEmpire(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -130,5 +132,6 @@ export function migrate(s) {
   for (const f of s.films)
     if (f.stage === "Library" && f.license > s.week) f.legacyUntil = f.license;
   initPress(s);
+  initEmpire(s);
   return s;
 }

@@ -381,16 +381,18 @@ function boxStory(s, f, record, world) {
       ],
       world,
     );
-  if (record)
+  if (record && opening >= 100000)
     angle(
       "record",
-      96,
+      82,
       [
-        t + " sets a worldwide opening record at " + money(opening),
-        owner + " rewrites the opening chart with " + t,
-        "A new first-week high as " + t + " collects " + money(opening),
+        t +
+          " posts the biggest first week of the simulation at " +
+          money(opening),
+        owner + " leads the simulated opening chart with " + t,
+        "A new first-week high in the simulation for " + t,
       ],
-      "The previous opening record among studio releases was " +
+      "The previous high among simulated first weeks was " +
         money(record) +
         ".",
     );

@@ -1,0 +1,766 @@
+import {
+  check,
+  num,
+  name,
+  genres,
+  roll,
+  title,
+  clamp,
+  sum,
+  date,
+  news,
+} from "./world.js";
+import { publish } from "./editor.js";
+import { networkWeek, networkAction, summary } from "./network.js";
+
+export const roles = {
+  Finance: "Lower overhead and tighter forecasts",
+  Production: "Fewer incidents and lower shooting costs",
+  Marketing: "Greater campaign reach",
+  Casting: "Lower upfront cast fees",
+  Creative: "Stronger scripts and franchise loyalty",
+  Distribution: "Better licensing offers and forecasts",
+  Acquisitions: "Lower rights fees",
+  Streaming: "More signups and lower churn",
+};
+export const types = [
+  "Novel",
+  "Book series",
+  "Comic book",
+  "Video game",
+  "Graphic novel",
+  "Dormant franchise",
+  "Character",
+  "Original property",
+];
+export const terms = {
+  Purchase: 1,
+  Exclusive: 0.45,
+  Option: 0.25,
+  Royalty: 0.12,
+  Sharing: 0.15,
+};
+export const chief = (s, role) =>
+  s.empire.staff.find((x) => x.role === role && x.end > s.week);
+export const skill = (s, role) => (chief(s, role)?.skill || 0) / 100;
+export function announce(
+  s,
+  angle,
+  key,
+  headline,
+  detail,
+  company = -1,
+  manual = false,
+  score = 78,
+) {
+  const owner = company < 0 ? s.studio : s.companies[company].label;
+  publish(s, {
+    source: ["empire", angle, key, s.week].join("/"),
+    section:
+      angle === "rights"
+        ? "Franchises"
+        : angle === "creative"
+          ? "Productions"
+          : "Business",
+    angle,
+    score,
+    refs: ["s" + company],
+    manual,
+    heads: [
+      headline,
+      headline
+        .replace(" wins the race for ", " secures adaptation rights to ")
+        .replace(" sets a $", " announces a $")
+        .replace(" reaches ", " hits ")
+        .replace(" bags ", " takes exclusive rights to ")
+        .replace(" breaks out on ", " becomes a hit for "),
+    ],
+    body: [detail, owner + " · " + date(s)],
+  });
+}
+function recruit(s, role) {
+  const e = s.empire,
+    skill = 35 + roll(e, 65),
+    age = 32 + roll(e, 32);
+  return {
+    id: e.staff.length,
+    role,
+    name:
+      s.people[roll(e, s.people.length)]?.name.split(" ")[0] +
+      " " +
+      s.people[roll(e, s.people.length)]?.name.split(" ").at(-1),
+    age,
+    experience: age - 25 - roll(e, 7),
+    skill,
+    rep: clamp(skill + roll(e, 25) - 12),
+    salary: 52 * Math.ceil(skill ** 2 / 650),
+    history: [s.companies[roll(e, s.companies.length)]?.label || "Independent"],
+    end: 0,
+  };
+}
+function property(s, i) {
+  const e = s.empire,
+    pop = 20 + roll(e, 80),
+    genre = genres[roll(e, genres.length)],
+    hero = title(e);
+  return {
+    id: i,
+    title: title(e),
+    type: types[i % types.length],
+    hero,
+    description:
+      hero +
+      " faces " +
+      [
+        "a family betrayal",
+        "a missing expedition",
+        "an impossible bargain",
+        "a city in revolt",
+      ][roll(e, 4)],
+    genre,
+    pop,
+    fans: pop * (10 + roll(e, 140)),
+    potential: 30 + roll(e, 71),
+    expect: clamp(pop + roll(e, 30) - 10),
+    franchise: roll(e, 101),
+    holder: s.companies[roll(e, s.companies.length)]?.label || "Independent",
+    price: Math.ceil(pop ** 2 * 0.65),
+    rate: 6,
+    weeks: 156,
+  };
+}
+export function initEmpire(s) {
+  if (s.empire) return;
+  // A separate seed keeps the film simulation reproducible after migration.
+  const e = (s.empire = {
+    seed: s.seed ^ 123456,
+    staff: [],
+    ips: [],
+    networks: [],
+    reports: [],
+    start: s.week,
+    cursor: s.ledger.length,
+    goals: {},
+    peak: 0,
+  });
+  for (const role of Object.keys(roles))
+    for (let i = 0; i < 2; i++) e.staff.push(recruit(s, role));
+  for (let i = 0; i < 16; i++) e.ips.push(property(s, i));
+  syncNetworks(s);
+}
+export function syncNetworks(s) {
+  const e = s.empire;
+  e.networks.length = Math.min(e.networks.length, s.companies.length);
+  s.companies.forEach((c, i) => {
+    if (!e.networks[i])
+      e.networks.push({
+        company: i,
+        name: c.label + [" Play", " Plus", " TV", " Now"][i % 4],
+        price: 7 + roll(e, 10),
+        subs: 500000 + roll(e, 3000000),
+        peak: 0,
+        marketing: 100,
+        library: 25 + roll(e, 60),
+        quality: 55,
+        originals: 0,
+      });
+  });
+}
+export const quoteIP = (s, x, t) =>
+  Math.ceil(
+    x.price *
+      (x.discount ?? 1) *
+      terms[t] *
+      (1 - 0.1 * skill(s, "Acquisitions")),
+  );
+export function rights(s, b, character) {
+  const x = b == null ? null : s.empire.ips.find((x) => x.brand === b);
+  if (x)
+    check(
+      x.deal && (x.deal !== "Sharing" || character === x.hero),
+      "Secure adaptation or matching character rights first",
+    );
+  return x;
+}
+export function authorize(s, f) {
+  const plan = s.plans.find((r) => r.film === f.id);
+  const list = f.brands.map((b) => rights(s, b));
+  if (plan)
+    for (const c of s.characters)
+      if (c.parts.some((p) => p.plan === plan.id && !p.cancelled))
+        list.push(rights(s, c.brand, c.name));
+  return [...new Set(list.filter(Boolean))];
+}
+export function clearShoot(s, f, pay) {
+  const ips = authorize(s, f);
+  if (ips.length && f.fidelity > 60)
+    pay(
+      s,
+      f,
+      "Adaptation consultants",
+      -Math.ceil(((f.fidelity - 60) * f.budget) / 1000),
+    );
+  f.royalty = sum(ips, (x) => (x.deal === "Royalty" ? x.rate : 0));
+  for (const x of ips) {
+    delete x.deadline;
+    if (x.manual) f.manual = true;
+  }
+  f.adaptation = sum(
+    ips,
+    (x) =>
+      (x.potential + f.script + (f.fidelity ?? 60) - x.expect - 100) / 10 +
+      (x.genre === f.genre ? 2 : -4),
+  );
+}
+function depart(s, x, reason) {
+  x.history.push(s.studio + " through " + date(s));
+  x.end = 0;
+  announce(
+    s,
+    "departure",
+    x.id,
+    x.name + " exits " + s.studio,
+    s.studio + " confirms a change in " + x.role + " leadership. " + reason,
+    -1,
+    x.manual,
+  );
+}
+function createBrand(s, x) {
+  const b = {
+    id: s.brands.length,
+    title: x.title,
+    description: x.description,
+    characters: x.hero,
+    canon: x.type,
+    confidence: 50,
+    recognition: Math.round(x.pop * 0.45 + x.fans / 1000),
+    loyalty: Math.round(x.franchise * 0.3),
+    fatigue: 0,
+  };
+  s.brands.push(b);
+  x.brand = b.id;
+  s.characters.push({
+    id: ++s.seq,
+    brand: b.id,
+    name: x.hero,
+    description: x.description,
+    prior: "",
+    status: "Active",
+    parts: [],
+    pop: x.pop,
+  });
+}
+export function empireAction(s, f, a, d, pay) {
+  const e = s.empire,
+    x = e.ips[d.id],
+    p = e.staff[d.id];
+  if (a.startsWith("direct")) check(s.mode === "Sandbox", "Sandbox only");
+  switch (a) {
+    case "directIP": {
+      const item = x || property(s, e.ips.length);
+      check(types.includes(d.type) && genres.includes(d.genre));
+      Object.assign(item, {
+        manual: true,
+        title: name(d.title),
+        hero: name(d.hero),
+        description: name(d.description),
+        genre: d.genre,
+        type: d.type,
+        price: num(d.price, 1, 1e8),
+        weeks: num(d.weeks, 1, 5200),
+        rate: num(d.rate, 0, 30),
+        pop: num(d.pop, 0, 100),
+        potential: num(d.potential, 0, 100),
+        expect: num(d.expect, 0, 100),
+        franchise: num(d.franchise, 0, 100),
+        fans: num(d.fans),
+        holder: name(d.holder),
+        deal: d.owned === "Yes" ? "Purchase" : null,
+        end: 0,
+        deadline: 0,
+        rival: 0,
+      });
+      if (!x) e.ips.push(item);
+      if (item.deal && item.brand == null) createBrand(s, item);
+      if (item.brand != null) {
+        Object.assign(s.brands[item.brand], {
+          title: item.title,
+          description: item.description,
+          characters: item.hero,
+        });
+        const c = s.characters.find((c) => c.brand === item.brand);
+        if (c) c.name = item.hero;
+      }
+      break;
+    }
+    case "directExec": {
+      check(
+        Object.hasOwn(roles, d.role) && (!p || !p.end || p.role === d.role),
+      );
+      const item = p || recruit(s, d.role);
+      Object.assign(item, {
+        manual: true,
+        name: name(d.title),
+        role: d.role,
+        skill: num(d.skill, 0, 100),
+        rep: num(d.rep, 0, 100),
+        salary: num(d.salary, 0, 1e7),
+        age: num(d.age, 18, 99),
+        experience: num(d.experience, 0, 80),
+      });
+      if (!p) e.staff.push(item);
+      break;
+    }
+    case "bargain": {
+      check(
+        x && !x.rival && !x.deal && !(x.nextOffer > s.week),
+        "Negotiations closed",
+      );
+      x.nextOffer = s.week + 26;
+      x.discount =
+        roll(e, 100) < 40 + s.rep * 0.2 + 20 * skill(s, "Acquisitions")
+          ? 0.85
+          : 1.05;
+      news(
+        s,
+        x.title +
+          " · " +
+          (x.discount < 1
+            ? "Holder accepts a lower fee"
+            : "Holder counters at a premium"),
+      );
+      break;
+    }
+    case "secure": {
+      const t = d.term;
+      check(
+        x && !x.deal && !x.rival && Object.hasOwn(terms, t),
+        "Rights unavailable",
+      );
+      pay(s, null, "IP · " + x.title, -quoteIP(s, x, t));
+      x.paid = quoteIP(s, x, t);
+      delete x.discount;
+      x.deal = t;
+      x.end = t === "Purchase" ? 0 : s.week + x.weeks;
+      if (t === "Option") x.deadline = s.week + Math.min(52, x.weeks);
+      if (x.brand == null) createBrand(s, x);
+      announce(
+        s,
+        "rights",
+        x.id,
+        s.studio +
+          (t === "Sharing"
+            ? " secures crossover rights to " + x.hero
+            : " lands " + x.title),
+        t === "Sharing"
+          ? x.holder + " allows character appearances in other franchises."
+          : x.type +
+              " rights change hands under a " +
+              t.toLowerCase() +
+              " agreement.",
+        -1,
+        x.manual,
+      );
+      break;
+    }
+    case "sellBrand": {
+      const b = s.brands[d.id],
+        old = b && rights(s, b.id);
+      check(
+        b &&
+          (old
+            ? old.deal === "Purchase"
+            : s.films.some(
+                (f) => f.brands.includes(b.id) && f.stage === "Library",
+              )) &&
+          !s.films.some(
+            (f) =>
+              f.brands.includes(b.id) &&
+              !["Library", "Cancelled"].includes(f.stage),
+          ),
+        "Only acquired or released franchises with no active production can be sold",
+      );
+      const item = old || property(s, e.ips.length);
+      if (!old) e.ips.push(item);
+      Object.assign(item, {
+        title: b.title,
+        hero: s.characters.find((c) => c.brand === b.id)?.name || b.characters,
+        description: b.description,
+        brand: b.id,
+        holder: s.companies[0]?.label || "Independent",
+        deal: null,
+        type: "Dormant franchise",
+        price: old
+          ? Math.min(old.price, 500 + b.recognition * 50)
+          : 500 + b.recognition * 50,
+      });
+      pay(s, null, "Franchise sale", Math.floor(item.price * 0.7));
+      announce(
+        s,
+        "rights",
+        "sale" + b.id,
+        item.holder + " buys " + b.title,
+        s.studio + " retains distribution of completed titles.",
+      );
+      break;
+    }
+    case "appoint": {
+      check(
+        p && !p.retired && !p.away && (p.role !== "Streaming" || e.service),
+      );
+      const incumbent = chief(s, p.role);
+      if (incumbent && incumbent !== p)
+        depart(s, incumbent, "A successor has been named.");
+      p.end = Math.max(p.end, s.week) + 52 * num(d.years, 1, 5);
+      announce(
+        s,
+        "appointment",
+        p.id,
+        p.name + (p === incumbent ? " stays at " : " joins ") + s.studio,
+        p.name + " will lead " + p.role + " through " + date(s, p.end) + ".",
+        -1,
+        p.manual,
+      );
+      break;
+    }
+    case "dismiss":
+      check(p?.end);
+      depart(s, p, "The position is open.");
+      break;
+    case "goal":
+      check(
+        [
+          "Revenue",
+          "Profit",
+          "Releases",
+          "Originals",
+          "Subscribers",
+          "Awards",
+          "Budget cap",
+        ].includes(d.metric),
+      );
+      e.goals[d.metric] = num(d.target, 0, 1e9);
+      break;
+    case "adapt":
+      check(f && !f.cast && f.brands.length);
+      f.fidelity = num(d.fidelity, 0, 100);
+      break;
+    case "cutChoice": {
+      check(f?.stage === "Filming" && !f.event && !f.authority && !f.hold);
+      const director = s.people[f.cast[0]],
+        freedom = d.authority === "Director";
+      check(
+        freedom || !f.contracts.some((t) => t.control && t.id === director.id),
+        "Final cut is guaranteed",
+      );
+      f.authority = freedom ? "Director" : "Studio";
+      director.loyalty = clamp((director.loyalty || 0) + (freedom ? 6 : -4));
+      f.bonus += freedom ? (director.skill - 60) / 5 : (f.script - 55) / 10;
+      if (!freedom) {
+        pay(s, f, "Studio cut", -Math.ceil(f.budget * 0.03));
+        f.left++;
+        if (f.budget >= 10000)
+          announce(
+            s,
+            "creative",
+            f.id,
+            s.studio + " takes final cut on " + f.title,
+            director.name + " will deliver a revised cut.",
+          );
+      }
+      break;
+    }
+    case "recut":
+      check(
+        f?.stage === "Marketing" &&
+          !f.recut &&
+          !f.entry &&
+          f.authority !== "Director" &&
+          !f.contracts.some((t) => t.id === f.cast[0] && t.control),
+      );
+      pay(s, f, "Re-edit", -Math.ceil(f.budget * 0.04));
+      f.recut = num(d.runtime, 70, 210);
+      f.quality =
+        f.override?.quality ??
+        clamp(f.quality + roll(e, 11) - 3 - Math.abs(f.recut - 110) / 12);
+      f.stage = "Finishing";
+      f.left = f.duration = 2;
+      break;
+    default:
+      return networkAction(s, f, a, d, pay);
+  }
+  return true;
+}
+export function empireWeek(s, pay) {
+  syncNetworks(s);
+  const e = s.empire;
+  for (const p of e.staff) {
+    if (p.end) {
+      const n = p.end - s.week;
+      pay(
+        s,
+        null,
+        "Executive · " + p.role,
+        -(
+          Math.floor(((n + 1) * p.salary) / 52) -
+          Math.floor((n * p.salary) / 52)
+        ),
+        true,
+      );
+      if (!n) {
+        depart(s, p, "The contract has expired.");
+        if (!s.rules?.stableTeam && roll(e, 3) === 0) {
+          p.away = s.week + 52;
+          p.employer =
+            s.companies[p.id % s.companies.length]?.label || "Independent";
+          p.history.push(p.employer);
+        }
+      }
+    }
+    if (p.away <= s.week) delete p.away;
+    if (s.week % 52 === 0 && !p.retired) {
+      p.age++;
+      p.experience++;
+      if (!s.rules?.stableTeam && !p.end && p.age >= 68) {
+        p.retired = true;
+        e.staff.push(recruit(s, p.role));
+      }
+    }
+  }
+  for (const x of e.ips) {
+    if (x.nextOffer <= s.week) delete x.discount;
+    if (x.rival <= s.week) x.rival = 0;
+    if (x.deal && (x.end === s.week || x.deadline === s.week)) {
+      news(s, x.title + " reverts to " + x.holder);
+      if (x.deadline === s.week)
+        announce(
+          s,
+          "rights",
+          "loss" + x.id,
+          x.holder + " reclaims " + x.title,
+          "The production deadline passed without a qualifying shoot.",
+        );
+      x.deal = null;
+      x.end = x.deadline = 0;
+    }
+  }
+  if (s.companies.length && s.week % 26 === 0 && !s.rules?.noStudios) {
+    const item = e.ips
+      .filter((x) => !x.deal && !x.rival)
+      .sort((a, b) => b.pop - a.pop)[0];
+    if (item) {
+      item.adapted = false;
+      item.rival = s.week + 78;
+      item.bidder = roll(e, s.companies.length);
+      const c = s.companies[item.bidder];
+      if (item.pop >= 85)
+        announce(
+          s,
+          "rights",
+          item.id,
+          c.label + " wins the race for " + item.title,
+          item.holder + " has licensed the " + item.type + " for 78 weeks.",
+          item.bidder,
+          item.manual,
+        );
+    }
+    if (e.ips.filter((x) => !x.deal).length < 10)
+      e.ips.push(property(s, e.ips.length));
+  }
+  networkWeek(s, pay);
+}
+
+export function meeting(s, commitment) {
+  const e = s.empire,
+    p = e.service,
+    start = s.week - 52;
+  const entries = s.ledger
+    .slice(e.cursor)
+    .filter(
+      ([, type]) =>
+        ![
+          "Loan",
+          "Repayment",
+          "Sandbox capital",
+          "Sandbox adjustment",
+          "Capital",
+        ].includes(type),
+    );
+  e.cursor = s.ledger.length;
+  if (e.start > start) return;
+  const released = s.films.filter(
+      (f) =>
+        f.release > start && f.release <= s.week && f.stage !== "Cancelled",
+    ),
+    staff = e.staff.filter((x) => x.end),
+    previous = e.reports.at(-1);
+  const revenue = sum(entries, (r) => Math.max(0, r[2])),
+    expenses = sum(entries, (r) => Math.max(0, -r[2]));
+  const gross = (f) => f.dom + f.int;
+  const leaders = [
+    { label: s.studio, total: sum(s.films, gross) },
+    ...s.companies.map((c) => ({ label: c.label, total: c.gross })),
+  ].sort((a, b) => b.total - a.total);
+  const best = (rows, score) =>
+    rows.slice().sort((a, b) => score(b) - score(a))[0]?.title || "—";
+  const recent = s.ceremonies
+    .filter((c) => c.week > start && c.week <= s.week)
+    .flatMap((c) => c.categories);
+  const values = {
+    Revenue: revenue,
+    Expenses: expenses,
+    Profit: revenue - expenses,
+    Cash: s.cash,
+    Commitments:
+      s.debt +
+      sum(s.films, (f) => f.remaining || 0) +
+      sum(staff, (x) => Math.ceil((x.salary * (x.end - s.week)) / 52)) +
+      sum(s.agreements || [], commitment),
+    Releases: released.filter((f) => f.strategy !== "Streaming").length,
+    Features: released.filter((f) => !f.series).length,
+    Completed: s.films.filter((f) => f.finished > start).length,
+    Delayed: s.films.filter((f) => f.delayed > start).length,
+    "Budget cap": Math.max(0, ...released.map((f) => f.budget)),
+    Overruns: released.filter((f) => f.budget > f.target).length,
+    Originals: released.filter((f) => f.original).length,
+    "Top gross": best(
+      released.filter((f) => f.weekly.length),
+      gross,
+    ),
+    "Best profit": best(
+      released.filter((f) => !f.original),
+      (f) => f.revenue - f.cost,
+    ),
+    Losses: released.filter(
+      (f) => !f.original && f.stage === "Library" && f.revenue < f.cost,
+    ).length,
+    Audience: Math.round(
+      sum(released, (f) => f.audienceScore || 0) / Math.max(1, released.length),
+    ),
+    Upcoming: s.films
+      .filter((f) => !["Library", "Cancelled", "In theaters"].includes(f.stage))
+      .map((f) => f.title)
+      .slice(0, 6)
+      .join(", "),
+    Franchises: s.brands
+      .map(
+        (b) =>
+          b.title +
+          " · recognition " +
+          b.recognition +
+          " / fatigue " +
+          b.fatigue,
+      )
+      .join(", "),
+    Rights: e.ips
+      .filter((x) => x.deal)
+      .map((x) => x.title)
+      .join(", "),
+    Roadmap: s.plans
+      .filter((r) => !r.closed)
+      .slice(0, 6)
+      .map((r) => r.title)
+      .join(", "),
+    Ranking: leaders
+      .map(
+        (x) =>
+          x.label +
+          " " +
+          Math.round(
+            (100 * x.total) /
+              Math.max(
+                1,
+                sum(leaders, (x) => x.total),
+              ),
+          ) +
+          "%",
+      )
+      .join(", "),
+    Awards: recent.filter((x) => x.winner > 0).length,
+    Nominations: sum(recent, (x) => x.nominees.filter((i) => i > 0).length),
+    Record: s.legacy?.history.at(-1)?.title ?? "—",
+    Competition:
+      s.press.items
+        .filter((x) => x.week > start && x.refs.some((r) => /^s\d/.test(r)))
+        .sort((a, b) => b.score - a.score)[0]?.headline ?? "—",
+    Payroll: -sum(entries, (r) => (r[1].startsWith("Executive ·") ? r[2] : 0)),
+    Team: staff
+      .map((x) => x.name + " · " + roles[x.role] + " through " + date(s, x.end))
+      .join(", "),
+  };
+  if (p) {
+    const originals = new Set(
+      s.films.filter((f) => f.original).map((f) => f.id),
+    );
+    const production = -sum(entries, (r) =>
+      originals.has(r[3]) && r[2] < 0 ? r[2] : 0,
+    );
+    const costs =
+      production -
+      sum(entries, (r) =>
+        [
+          "Streaming operations",
+          "Streaming rights",
+          "Platform launch",
+        ].includes(r[1])
+          ? r[2]
+          : 0,
+      );
+    const income = sum(entries, (r) => (r[1] === "Subscriptions" ? r[2] : 0));
+    Object.assign(values, summary(s), {
+      Growth: p.subs - p.subsStart,
+      Cancellations: p.lost,
+      Subscriptions: income,
+      "Original spending": production,
+      "Platform costs": costs,
+      "Platform net": income - costs,
+      "Top original": best(
+        released.filter((f) => f.original),
+        (f) => f.signups || 0,
+      ),
+    });
+    p.subsStart = p.subs;
+    p.lost = 0;
+  }
+  const advice = [];
+  if (values.Profit < 0)
+    advice.push("Finance recommends smaller budgets after a loss.");
+  if (values.Delayed)
+    advice.push(
+      "Production recommends more time between shoots after " +
+        values.Delayed +
+        " delays.",
+    );
+  if (s.brands.some((b) => b.fatigue > 60))
+    advice.push(
+      "Creative suggests resting " +
+        s.brands.find((b) => b.fatigue > 60).title +
+        ".",
+    );
+  if (
+    previous?.values.Cancellations != null &&
+    values.Cancellations > previous.values.Cancellations
+  )
+    advice.push(
+      "Streaming suggests staggering exclusives as cancellations rose.",
+    );
+  if (values.Profit >= 100000 && previous?.values.Profit < 100000)
+    announce(
+      s,
+      "results",
+      s.week,
+      s.studio + " clears $100 million in annual profit",
+      "The studio passed the mark in " + (s.year + start / 52) + ".",
+    );
+  e.reports.push({
+    manual:
+      !!p?.manual ||
+      staff.some((x) => x.manual) ||
+      released.some((x) => x.manual),
+    year: s.year + start / 52,
+    values,
+    goals: e.goals,
+    advice,
+  });
+  e.goals = {};
+}

@@ -49,6 +49,7 @@ export function studioAction(s, f, a, d, pay) {
         id: ++s.seq,
         brand: b?.id ?? null,
         title: name(d.title),
+        format: d.format || "Feature",
         group: name(d.group),
         arc: name(d.arc),
         kind: name(d.kind),
@@ -432,6 +433,11 @@ export function signTerms(s, f, p, d) {
   p.loyalty = clamp((p.loyalty || 0) + (p.credits.length ? 1 : 6));
 }
 export function settle(s, f, pay) {
+  if (f.royalty) {
+    const due = Math.round((f.revenue * f.royalty) / 100);
+    pay(s, f, "Adaptation royalties", (f.ipPaid || 0) - due, true);
+    f.ipPaid = due;
+  }
   const base = Math.max(0, f.revenue - f.cost + (f.paid || 0));
   for (const t of f.contracts) {
     const p = s.people[t.id];

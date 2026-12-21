@@ -402,6 +402,11 @@ export function screens(s, h) {
           "plan",
           field("Project", "title") +
             select("Brand", "brand", [["", "Independent"], ...brands]) +
+            select("Format", "format", [
+              "Feature",
+              "Streaming film",
+              "Series",
+            ]) +
             select("Structure", "group", groups) +
             field("Arc or slate", "arc", "First slate") +
             select("Type", "kind", [
@@ -438,7 +443,7 @@ export function screens(s, h) {
                       s.brands[r.brand]?.title,
                       r.group,
                       r.arc,
-                      r.kind,
+                      esc([r.kind, r.format].filter(Boolean).join(" · ")),
                       r.public ? "Public" : "Internal",
                     ].join(" · "),
                   ) +

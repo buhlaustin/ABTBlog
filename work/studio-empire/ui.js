@@ -46,6 +46,8 @@ import {
 import { save, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
+import { office } from "./empire-ui.js";
+let suite;
 const pages = [
   "Dashboard",
   "Productions",
@@ -68,6 +70,10 @@ const pages = [
   "Sandbox Controls",
   "Studio Legacy",
   "Contracts",
+  "IP Marketplace",
+  "Streaming",
+  "Executives",
+  "Annual Reports",
 ];
 let s,
   page = 0,
@@ -1262,12 +1268,16 @@ function controls(f) {
                 )?.[0],
             ) +
             field(
-              "Shoot budget ($k)",
+              f.series ? "Budget per episode ($k)" : "Shoot budget ($k)",
               "budget",
               f.budget,
               200,
               s.rules ? 100000000 : 750000,
             ) +
+            (f.series
+              ? field("Episodes", "episodes", 8, 2, 24) +
+                select("Release", "cadence", ["Weekly", "Binge"])
+              : "") +
             field("Filming weeks", "weeks", 7, 3, 52) +
             contractFields() +
             '<label><input type="checkbox" name="multi"> Three-picture deals · 30% premium locks two more fees</label><output></output>',
@@ -1314,7 +1324,11 @@ function controls(f) {
               : ""),
           submit(
             "market",
-            select("Strategy", "strategy", ["Wide", "Limited", "Streaming"]) +
+            select(
+              "Strategy",
+              "strategy",
+              f.original ? ["Streaming"] : ["Wide", "Limited", "Streaming"],
+            ) +
               field("Marketing ($k)", "ads", 500, 0) +
               field(
                 "Weeks to release",
@@ -1353,6 +1367,7 @@ function report(f) {
     (f.release <= s.week
       ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
       : "") +
+    suite.project(f) +
     chase(f) +
     scheduleForm(f) +
     castingDeals(f) +
@@ -1490,6 +1505,19 @@ function render() {
     person,
     filmLink,
   });
+  suite = office(s, {
+    btn,
+    field,
+    form,
+    go,
+    stats,
+    select,
+    table,
+    panel,
+    esc,
+    money,
+    filmLink,
+  });
   const views = [
     dashboard,
     () =>
@@ -1528,6 +1556,7 @@ function render() {
     () => boxUI().controls(),
     legacyPage,
     contracts,
+    ...suite.views,
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   app.innerHTML = `<aside>${logo}<nav>${pages
@@ -1535,9 +1564,9 @@ function render() {
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
     .join(
       "",
-    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
+    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -1610,7 +1639,11 @@ function preview(form) {
         " · Awareness " +
         x.awareness +
         "% · Est. " +
-        (x.strategy === "Streaming" ? "sale " : "opening ") +
+        (f.original
+          ? "platform sale "
+          : x.strategy === "Streaming"
+            ? "sale "
+            : "opening ") +
         money(x.estimate);
     }
   } catch (e) {
@@ -1768,10 +1801,15 @@ function dispatch(a, d) {
           )
             return;
           if (a === "planDate") d.wait = d.targetWait;
+          if (
+            ["sellBrand", "endSeries", "dismiss"].includes(a) &&
+            !confirm("Confirm this decision?")
+          )
+            return;
           s = command(s, a, d);
           if (a === "advance") paper = {};
           if (a.startsWith("sb")) notify("Sandbox updated");
-          if (["buy", "create", "acquire"].includes(a)) {
+          if (["buy", "create", "acquire", "renew"].includes(a)) {
             navigate(1);
             focus = s.films.at(-1).id;
           }
@@ -1837,7 +1875,11 @@ function dispatch(a, d) {
           x.open = true;
     if (a === "original" && d.id !== "") {
       app.querySelector("[name=brand]").value = d.id;
-      app.querySelector("[name=kind]").value = "Sequel";
+      app.querySelector("[name=kind]").value = s.empire.ips.some(
+        (x) => x.brand === +d.id,
+      )
+        ? "Original"
+        : "Sequel";
     }
   } catch (e) {
     notify(e.message);

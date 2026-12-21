@@ -34,6 +34,17 @@ const hash = (text) =>
     (n, c) => (Math.imul(n, 31) + c.codePointAt(0)) >>> 0,
     7,
   );
+export function restoreArticle(press, row) {
+  if (row.angle === "record" && row.score === 96) {
+    row.headline =
+      "In this simulation · " +
+      row.headline.replace("a worldwide opening record", "a first-week high");
+    press.titles[hash(normalize(row.headline))] = row.id;
+    row.breaking = false;
+    row.score = 82;
+  }
+  sealArticle(row);
+}
 export function initPress(s) {
   if (s.press) return;
   s.press = {

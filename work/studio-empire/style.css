@@ -472,3 +472,5 @@ td form {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.trend { display:flex;gap:1px;height:110px;align-items:end }
+.trend i {background:var(--gold);flex:1}

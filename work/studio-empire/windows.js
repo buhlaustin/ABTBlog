@@ -105,7 +105,10 @@ export function windowInfo(s, f, w) {
   };
 }
 export function moveDate(s, f, w, strict = false) {
+  if (f.original)
+    check(w >= s.empire.service.launch, "Schedule after platform launch");
   const shift = w - f.release;
+  if (shift > 0) f.delayed = s.week + 1;
   for (const spot of f.spots || []) {
     if (spot.week <= s.week) continue;
     const shifted = spot.week + shift;
@@ -154,6 +157,7 @@ export function planDate(s, f, w, announce, theme) {
   );
   const old = target(s, f),
     r = s.plans.find((x) => x.film === f.id && !x.closed);
+  if (old.week && w > old.week) f.delayed = s.week + 1;
   if (old.public && w > old.week && !s.rules?.promises) {
     s.trust = clamp(s.trust - 6);
     for (const i of f.brands) {
@@ -189,6 +193,7 @@ export function checkDates(s) {
   for (const f of s.films) {
     if (f.release || f.stage === "Cancelled") continue;
     const { week, public: published } = target(s, f);
+    if (week === s.week) f.delayed = s.week;
     if (week - s.week === 4 || week === s.week) {
       news(
         s,

@@ -1,3 +1,13 @@
+import { commitment } from "./agreements.js";
+import {
+  empireAction,
+  empireWeek,
+  meeting,
+  rights,
+  clearShoot,
+  skill,
+  announce,
+} from "./empire.js";
 import { weeklyCoverage, publicAction, dated, story } from "./coverage.js";
 import { publish, cloneWorld } from "./editor.js";
 import { track } from "./legacy.js";
@@ -249,6 +259,14 @@ function hire(s, f, p, multi, price, weeks, r) {
       (multi ? " for three pictures" : ""),
   );
 }
+function shootCost(s, f, d) {
+  return (
+    num(d.budget, 200, s.rules ? 1e8 : 750000) *
+    (f?.series ? num(d.episodes, 2, 24) : 1) *
+    scale(s, "costs") *
+    (1 - 0.05 * skill(s, "Production"))
+  );
+}
 export function quote(s, d) {
   const cast = [d.director, d.lead, d.support].map((id) => s.people[+id]);
   check(
@@ -275,7 +293,8 @@ export function quote(s, d) {
               ? p.option.price
               : Infinity,
           ) *
-            (1 +
+            (1 -
+              skill(s, "Casting") * 0.06 +
               (d.multi && !p.options ? 0.3 : 0) +
               (d.exclusive ? 0.18 : 0) +
               (d.sequel ? 0.08 : 0) -
@@ -288,13 +307,11 @@ export function quote(s, d) {
     cast,
     assigned,
     fees,
-    total:
-      Math.round(
-        num(d.budget, 200, s.rules ? 100000000 : 750000) * scale(s, "costs"),
-      ) + sum(fees, (n) => n),
+    total: Math.round(shootCost(s, film, d)) + sum(fees, (n) => n),
   };
 }
 function releasePower(s, f) {
+  if (f.original) return 0;
   const [director, a, b] = f.cast
     ? f.cast.map((i) => s.people[i])
     : [{ rep: 50 }, { pop: 50 }, { pop: 50 }];
@@ -327,7 +344,10 @@ function releasePower(s, f) {
         (0.05 + 0.72 * (f.quality / 100) ** 3)
       : 0;
   return Math.round(
-    (globalReach + 450 + Math.sqrt(f.budget) * 36 + Math.sqrt(f.ads) * 65) *
+    (globalReach +
+      450 +
+      Math.sqrt(f.budget) * 36 +
+      Math.sqrt(f.ads) * 65 * (1 + 0.08 * skill(s, "Marketing"))) *
       (0.32 + (a.pop + b.pop + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       Math.max(0.3, 1 + brand) *
@@ -357,7 +377,9 @@ export function openingRange(s, f, release) {
     quality: f.quality ?? 60,
     script: f.script ?? 60,
   });
-  return [Math.round(middle * 0.55), Math.round(middle * 1.45)];
+  const margin =
+    0.45 - 0.06 * skill(s, "Finance") - 0.06 * skill(s, "Distribution");
+  return [Math.round(middle * (1 - margin)), Math.round(middle * (1 + margin))];
 }
 export function forecast(s, f, d) {
   const ads = num(d.ads),
@@ -376,7 +398,9 @@ export function forecast(s, f, d) {
     awareness: clamp(
       (f.awareness || 0) + 100 * (1 - Math.exp(-Math.sqrt(ads) / 40)),
     ),
-    estimate: releasePower(s, { ...f, ads, release, strategy }),
+    estimate: f.original
+      ? 0
+      : releasePower(s, { ...f, ads, release, strategy }),
   };
 }
 export function command(state, action, d = {}) {
@@ -430,6 +454,8 @@ function autoCast(s, f) {
     lead: lead.id,
     support: support.id,
     budget: f.budget,
+    episodes: 8,
+    cadence: "Weekly",
     weeks: 7,
   });
 }
@@ -533,8 +559,13 @@ function perform(state, action, d = {}) {
     check(f && !f.hold && !f.event && stages.includes(f.stage));
   const brand = (id) => {
     check(s.brands[id], "Choose a franchise");
+    rights(s, +id);
     return +id;
   };
+  if (empireAction(s, f, action, d, pay)) {
+    restore();
+    return s;
+  }
   if (agreementAction(s, f, action, d, pay)) {
     restore();
     return s;
@@ -545,7 +576,71 @@ function perform(state, action, d = {}) {
     restore();
     return s;
   }
+  if (
+    action === "character" &&
+    s.empire.ips.some((x) => x.brand === +d.brand && x.deal === "Sharing")
+  )
+    check(false, "Sharing only permits the licensed character");
+  if (action === "character") rights(s, +d.brand);
+  if (action === "announce") {
+    const r = s.plans.find((x) => x.id === +d.id);
+    if (r?.brand != null) rights(s, r.brand);
+  }
+  if (action === "plan" && d.brand !== "") rights(s, +d.brand);
+  if (action === "link") {
+    const plan = s.plans.find((x) => x.id === +d.id);
+    if (plan?.brand != null) rights(s, plan.brand);
+    const target = s.films.find((x) => x.id === +d.film);
+    if (target?.cast)
+      check(
+        !s.characters.some(
+          (c) =>
+            c.parts.some((p) => p.plan === plan?.id) &&
+            s.empire.ips.some((x) => x.brand === c.brand),
+        ),
+        "Link licensed characters before filming",
+      );
+    check(
+      !target?.cast ||
+        plan?.brand == null ||
+        !s.empire.ips.some((x) => x.brand === plan.brand) ||
+        target.brands.includes(plan.brand),
+      "Attach licensed material before filming",
+    );
+  }
+  if (action === "part") {
+    const c = s.characters.find((x) => x.id === +d.id);
+    if (c && rights(s, c.brand, c.name))
+      check(
+        !s.films.find(
+          (x) => x.id === s.plans.find((r) => r.id === +d.plan)?.film,
+        )?.cast,
+        "Cast licensed characters before filming",
+      );
+  }
   if (studioAction(s, f, action, d, pay)) {
+    if (action === "link") {
+      const target = s.films.find((x) => x.id === +d.film);
+      const plan = s.plans.find((x) => x.id === +d.id);
+      if (plan.format && plan.format !== "Feature") {
+        check(
+          !target.cast || target.original,
+          "Link a streaming production or link before filming",
+        );
+        if (!target.original)
+          empireAction(
+            s,
+            target,
+            "format",
+            { format: plan.format === "Series" ? "Series" : "Film" },
+            pay,
+          );
+        check(
+          !!target.series === (plan.format === "Series"),
+          "Choose a matching format",
+        );
+      }
+    }
     if (action === "revisePlan") {
       const linked = s.films.find(
         (x) => x.id === s.plans.find((y) => y.id === +d.id)?.film,
@@ -600,7 +695,11 @@ function perform(state, action, d = {}) {
     }
     case "attach":
       check(
-        f && !f.distributionOnly && !f.brands.length && f.stage !== "Cancelled",
+        f &&
+          (!f.cast || !s.empire.ips.some((x) => x.brand === +d.brand)) &&
+          !f.distributionOnly &&
+          !f.brands.length &&
+          f.stage !== "Cancelled",
       );
       f.brands = [brand(d.brand)];
       if (f.stage === "Library") updateBrands(s, f);
@@ -721,7 +820,15 @@ function perform(state, action, d = {}) {
       if (s.rules?.unlimited && total > available(s))
         pay(s, null, "Sandbox capital", total - available(s));
       check(total <= available(s), "Cannot cover filming and fees");
-      f.budget = +d.budget;
+      clearShoot(s, f, pay);
+      if (f.series) {
+        f.episodes = num(d.episodes, 2, 24);
+        f.perEpisode = +d.budget;
+        f.cadence = d.cadence === "Weekly" ? "Weekly" : "Binge";
+        f.showrunner = f.writer;
+      }
+      f.budget = +d.budget * (f.episodes || 1);
+      if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
       cast.forEach((p, i) => {
         const r = assigned[i];
@@ -729,7 +836,7 @@ function perform(state, action, d = {}) {
         signTerms(s, f, p, r ? { bonus: r.a.bonus, backend: r.a.backend } : d);
       });
       syncRoles(s, f);
-      f.remaining = Math.round(f.budget * scale(s, "costs"));
+      f.remaining = Math.round(shootCost(s, f, d));
       f.chemistry =
         roll(s, 31) -
         15 +
@@ -740,10 +847,41 @@ function perform(state, action, d = {}) {
       stage(s, f, "Filming", num(d.weeks, 3, 52));
       break;
     }
+    case "replaceDirector": {
+      at("Filming");
+      const old = s.people[f.cast[0]],
+        p = s.people[d.director];
+      check(
+        p?.role === "Director" &&
+          p !== old &&
+          !f.authority &&
+          !f.replaced &&
+          !f.contracts.some((t) => t.id === old.id && (t.control || t.deal)),
+        "Director is protected",
+      );
+      hire(s, f, p, false, fee(p), 0);
+      releaseJob(s, f, old);
+      old.loyalty = clamp((old.loyalty || 0) - 12);
+      f.cast[0] = p.id;
+      f.left += 2;
+      f.delayed = s.week + 1;
+      f.replaced = true;
+      announce(
+        s,
+        "creative",
+        f.id,
+        p.name + " replaces " + old.name + " on " + f.title,
+        "The production has added two weeks to its schedule.",
+      );
+      break;
+    }
     case "resolve": {
+      if (d.choice === "delay" || d.choice === "replace")
+        f.delayed = s.week + 1;
       check(f?.event);
       check(
-        d.choice !== "cut" || !f.contracts.some((x) => x.control),
+        d.choice !== "cut" ||
+          (f.authority !== "Director" && !f.contracts.some((x) => x.control)),
         "Creative control prevents cuts",
       );
       check(!(s.rules?.noExit && d.choice === "replace"));
@@ -841,6 +979,13 @@ function perform(state, action, d = {}) {
     }
     case "market": {
       at("Marketing");
+      if (f.original)
+        check(
+          future(s, d.wait) >= s.empire.service.launch,
+          "Schedule after platform launch",
+        );
+      if (f.original)
+        check(d.strategy === "Streaming", "Choose streaming for an original");
       check(!f.entry, "Wait for festival selection");
       check(
         d.strategy !== "Streaming" ||
@@ -860,6 +1005,7 @@ function perform(state, action, d = {}) {
       at("Library");
       check(
         !f.distributionOnly &&
+          f.onAir == null &&
           !f.deals?.some((o) => s.week < o.end) &&
           s.week >= f.license,
         "Rights still under contract",
@@ -895,7 +1041,9 @@ function updateBrands(s, f) {
     b.momentum = clamp(50 + profit(f) / 200);
     b.confidence = clamp((b.confidence ?? 50) + (f.audienceScore - 55) / 4);
     b.recognition = clamp(b.recognition + 8 + Math.sqrt(gross(f)) / 8);
-    b.loyalty = clamp(b.loyalty + (f.audienceScore - 50) * 0.6);
+    b.loyalty = clamp(
+      b.loyalty + skill(s, "Creative") * 3 + (f.audienceScore - 50) * 0.6,
+    );
     b.fatigue = clamp(b.fatigue + recent * 16 + (65 - f.audienceScore) * 0.7);
   }
 }
@@ -1032,7 +1180,9 @@ function run(s, f) {
       clamp(0.7 * f.quality + 0.3 * f.script + roll(s, 29) - 14);
     f.audienceScore =
       f.override?.audienceScore ??
-      clamp(f.quality + roll(s, 39) - 19 + f.chemistry * 0.35);
+      clamp(
+        f.quality + (f.adaptation || 0) + roll(s, 39) - 19 + f.chemistry * 0.35,
+      );
     log(
       s,
       f,
@@ -1046,7 +1196,19 @@ function run(s, f) {
           (0.55 + random(s) * 0.72) *
           (0.68 + f.critics * 0.006 + f.audienceScore * 0.002),
       );
-  if (stream) remit(s, f, "Streaming", opening);
+  if (f.original) {
+    f.onAir = Math.max(s.week, s.empire.service.launch);
+    f.exclusiveHome = true;
+    announce(
+      s,
+      "original",
+      f.id,
+      f.title + " joins " + s.empire.service.name,
+      "Audiences rated the original " + f.audienceScore + " out of 100.",
+      -1,
+      f.manual,
+    );
+  } else if (stream) remit(s, f, "Streaming", opening);
   else {
     const legs = Math.min(
       0.94,
@@ -1098,8 +1260,12 @@ function run(s, f) {
   collaborate(s, f);
   if (f.revenue > f.cost * 3)
     news(s, f.title + " breaks out at over three times cost");
-  news(s, f.title + (profit(f) > 0 ? " turns a profit" : " closes at a loss"));
-  const success = profit(f) > 0;
+  if (!f.original)
+    news(
+      s,
+      f.title + (profit(f) > 0 ? " turns a profit" : " closes at a loss"),
+    );
+  const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
   careers(
     s,
@@ -1120,7 +1286,8 @@ function tick(s, f) {
       if (--f.left) return false;
       complete(s, f, true);
       f.script = clamp(
-        p.skill * 0.68 +
+        skill(s, "Creative") * 4 +
+          p.skill * 0.68 +
           Math.min(14, f.duration) +
           (p.genre === f.genre || p.genre === f.secondary ? 12 : 0) +
           Math.min(9, 3 * f.revisions) +
@@ -1184,6 +1351,8 @@ function tick(s, f) {
         !s.rules?.noIncident &&
         scale(s, "frequency") > 0 &&
         !f.incident &&
+        (!skill(s, "Production") ||
+          roll(s.empire, 100) > skill(s, "Production") * 18) &&
         ((f.left === Math.floor(f.duration / 2) &&
           (scale(s, "frequency") >= 1 || random(s) < scale(s, "frequency"))) ||
           random(s) <
@@ -1219,6 +1388,7 @@ function tick(s, f) {
           f.feedback = clamp(
             f.quality + (random(s) - 0.5) * Math.max(12, 45 - f.testing / 4),
           );
+        f.finished = s.week;
         stage(s, f, "Marketing");
         return true;
       }
@@ -1249,7 +1419,10 @@ function advance(s, n) {
     const protect = guard(s);
     s.week++;
     const overhead =
-      10 + s.level * 5 + Math.ceil(s.debt * (0.002 + s.level * 0.001));
+      10 -
+      Math.round(2 * skill(s, "Finance")) +
+      s.level * 5 +
+      Math.ceil(s.debt * (0.002 + s.level * 0.001));
     pay(s, null, "Overhead & interest", -overhead, true);
     if (s.week % 52 === 0) {
       s.people.forEach((p) => p.age++);
@@ -1281,9 +1454,11 @@ function advance(s, n) {
           (x) => x.release <= s.week && s.week - x.release < 52 && !x.entered,
         ));
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
+    empireWeek(s, pay);
     milestones(s);
     track(s);
     weeklyCoverage(s);
+    if (s.week % 52 === 0) meeting(s, commitment);
     protect();
     if (!s.rules?.solvent && !s.rules?.unlimited && available(s) < 0) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))

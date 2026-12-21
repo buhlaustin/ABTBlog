@@ -1,3 +1,5 @@
+import { competition } from "./network.js";
+import { skill } from "./empire.js";
 import { story } from "./coverage.js";
 import { publish } from "./editor.js";
 import { check, clamp, num, news, roll, sum } from "./world.js";
@@ -56,6 +58,9 @@ export function value(s, f) {
 }
 export function blocked(s, f, channel) {
   return (
+    (f.onAir != null &&
+      channel.includes("streaming") &&
+      (channel === channels[0] || f.exclusiveHome)) ||
     s.week < f.legacyUntil ||
     (f.deals || []).some(
       (d) =>
@@ -71,21 +76,27 @@ export function offers(s, f) {
   f.offers = channels
     .map((channel, i) => ({
       channel,
-      buyer: [
-        "Beam",
-        "Cloud Nine",
-        "Watchbox",
-        "Home Play",
-        "Reel Disc",
-        "Terra",
-        "Toyworks",
-        "Sky Suites",
-      ][i],
+      buyer:
+        (i < 2
+          ? competition(s)[(f.id + i) % Math.max(1, competition(s).length)]
+              ?.name
+          : null) ??
+        [
+          "Beam",
+          "Cloud Nine",
+          "Watchbox",
+          "Home Play",
+          "Reel Disc",
+          "Terra",
+          "Toyworks",
+          "Sky Suites",
+        ][i],
       region: i === 5 ? "Overseas" : i < 2 ? "Worldwide" : "Domestic",
       exclusive: i === 0,
       duration: i === 0 ? 52 : 26,
       upfront: Math.round(
         (value(s, f) *
+          (1 + 0.07 * skill(s, "Distribution")) *
           (i === 0 ? 1.5 : i === 1 ? 0.8 : 0.25) *
           (85 + roll(s, 31))) /
           100,
@@ -144,6 +155,13 @@ export function commerce(s, f, a, d, pay) {
   }
   f.offers.splice(+d.index, 1);
   if (a === "accept") {
+    const buyer = competition(s).find((x) => x.name === o.buyer);
+    if (buyer)
+      (buyer.leases ??= []).push({
+        title: f.title,
+        end: s.week + o.duration,
+        shared: !o.exclusive,
+      });
     (f.deals ??= []).push({ ...o, start: s.week, end: s.week + o.duration });
     pay(s, f, o.channel + " · " + o.buyer, o.upfront);
     f.offers = f.offers.filter((x) => !blocked(s, f, x.channel));
