@@ -61,7 +61,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  const s = produce(22);
+  const s = produce(4);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");

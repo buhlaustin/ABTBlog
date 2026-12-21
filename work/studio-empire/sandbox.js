@@ -1,3 +1,4 @@
+import { moveDate, future } from "./windows.js";
 import { eligible, eligibleShow } from "./season.js";
 import { check, name, num, genres, refresh, news, roll } from "./world.js";
 export const groups = {
@@ -21,12 +22,15 @@ export const groups = {
   Talent: {
     available: "All talent available",
     accept: "Guaranteed contract acceptance",
+    relaxDeals: "Ignore role, scope and priority restrictions",
     noRetire: "No retirement",
     noExit: "No departures",
     freeze: "Freeze salary increases",
     friendly: "Protect relationships",
   },
   Industry: {
+    noSeasons: "Disable seasonal demand",
+    noCompetition: "Disable competition penalties",
     noStudios: "Suspend competing studios",
     noReleases: "Pause rival releases",
     fresh: "No franchise fatigue",
@@ -209,6 +213,12 @@ export function edit(s, f, a, d, pay) {
             ) &&
             !s.characters.some((c) => c.preferred === p.id) &&
             !p.options &&
+            !p.rivalDeal?.left &&
+            !s.agreements?.some(
+              (a) =>
+                a.person === p.id &&
+                ["Proposed", "Under negotiation", "Active"].includes(a.status),
+            ) &&
             !p.credits.length &&
             !s.films.some((x) => x.writer === p.id || x.cast?.includes(p.id)) &&
             !s.market.some((x) => x.writer === p.id) &&
@@ -241,6 +251,14 @@ export function edit(s, f, a, d, pay) {
             (!p.job &&
               !writing.length &&
               !p.options &&
+              !p.rivalDeal?.left &&
+              !s.agreements?.some(
+                (a) =>
+                  a.person === p.id &&
+                  ["Proposed", "Under negotiation", "Active"].includes(
+                    a.status,
+                  ),
+              ) &&
               !(p.exclusive > s.week)),
           "Finish current work before retirement",
         );
@@ -303,7 +321,10 @@ export function edit(s, f, a, d, pay) {
       r.title = name(d.title);
       r.group = name(d.group);
       r.arc = name(d.arc);
-      r.due = s.week + num(d.wait, 1, 5200);
+      r.due = future(s, d.wait);
+      const linked = s.films.find((f) => f.id === r.film);
+      if (linked?.stage === "Scheduled") moveDate(s, linked, r.due);
+      else if (linked && r.public) linked.announced = r.due;
       break;
     }
     case "sbCharacter": {
@@ -353,24 +374,7 @@ export function edit(s, f, a, d, pay) {
         f.brands = d.brand === "" ? [] : [+d.brand];
       }
       if (f.stage === "Scheduled") {
-        const wait = num(d.wait, 1, 5200),
-          delta = wait - f.left;
-        for (const x of f.spots || [])
-          if (x.week > s.week) {
-            x.week += delta;
-            check(
-              x.kind !== "Super Bowl" || x.week % 52 === 5,
-              "Super Bowl ads must stay in week 6",
-            );
-            check(
-              x.kind !== "Convention appearance" ||
-                [14, 28, 40].includes(x.week % 52),
-              "A scheduled appearance needs a convention",
-            );
-            check(x.week > s.week, "A campaign would move into the past");
-          }
-        f.release = s.week + wait;
-        f.left = f.duration = wait;
+        moveDate(s, f, future(s, d.wait), true);
         news(s, f.title + " · release calendar updated");
       }
       break;

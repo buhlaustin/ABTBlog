@@ -60,16 +60,30 @@ export function agenda(s) {
   }
   for (const f of releases(s)) {
     add("Release", f.title, f.release);
-    if (f.left) add("Production", f.title + " · " + f.stage, f.left + s.week);
+    if (
+      !f.release &&
+      f.stage !== "Cancelled" &&
+      !s.plans.some((r) => r.film === f.id)
+    )
+      add(f.announced ? "Announced" : "Tentative", f.title, f.targetWeek);
+    if (f.left && f.stage !== "Scheduled")
+      add("Production", f.title + " · " + f.stage, f.left + s.week);
     for (const a of f.spots || [])
       add("Marketing", f.title + " · " + a.kind, a.week);
     for (const a of f.deals || [])
       add("Expiration", f.title + " · " + a.channel, a.end);
   }
+  for (const a of s.agreements || [])
+    if (a.status === "Active") {
+      const person = s.people[a.person].name;
+      add("Agreement", person + " · starts", a.start);
+      add("Expiration", person + " · talent agreement", a.end);
+    }
   for (const r of s.plans) if (!r.closed) add("Roadmap", r.title, r.due);
   return rows.filter((x) => x.week >= s.week).sort((a, b) => a.week - b.week);
 }
 export function migrate(s) {
+  if (s) s.agreements ??= [];
   if (s) s.mode ??= "Career";
   if (!s || s.version === 2) return s;
   if (s.version !== 1) throw Error("Incompatible save");

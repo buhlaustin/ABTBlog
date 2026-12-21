@@ -305,7 +305,13 @@ export function sandboxUI(s, h) {
               ...s.brands.map((b) => [b.id, b.title]),
             ]) +
             (f.stage === "Scheduled"
-              ? field("Weeks to release", "wait", f.left, 1, 5200)
+              ? field(
+                  "Weeks to release",
+                  "wait",
+                  f.left,
+                  1,
+                  Number.MAX_SAFE_INTEGER - s.week,
+                )
               : ""),
           "Update film",
           f.id,
@@ -403,7 +409,7 @@ export function sandboxUI(s, h) {
                       "wait",
                       Math.max(1, r.due - s.week),
                       1,
-                      5200,
+                      Number.MAX_SAFE_INTEGER - s.week,
                     ),
                   "Update plan",
                   r.id,

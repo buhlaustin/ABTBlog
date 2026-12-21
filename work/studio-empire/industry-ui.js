@@ -412,7 +412,13 @@ export function screens(s, h) {
               "Reboot",
               "Crossover",
             ]) +
-            field("Weeks until target", "wait", 26, 1, s.rules ? 5200 : 520),
+            field(
+              "Weeks until target",
+              "wait",
+              26,
+              1,
+              Number.MAX_SAFE_INTEGER - s.week,
+            ),
           "Add concept",
         ) +
           s.plans
@@ -450,7 +456,7 @@ export function screens(s, h) {
                           "wait",
                           Math.max(1, r.due - s.week),
                           1,
-                          s.rules ? 5200 : 520,
+                          Number.MAX_SAFE_INTEGER - s.week,
                         ),
                         "Set plan",
                         r.id,

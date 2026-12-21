@@ -1,3 +1,4 @@
+import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
 import { participants } from "./season.js";
@@ -49,7 +50,7 @@ export function studioAction(s, f, a, d, pay) {
         group: name(d.group),
         arc: name(d.arc),
         kind: name(d.kind),
-        due: s.week + num(d.wait, 1, s.rules ? 5200 : 520),
+        due: s.week + num(d.wait, 1, Number.MAX_SAFE_INTEGER - s.week),
         status: "Concept",
       });
       break;
@@ -84,6 +85,10 @@ export function studioAction(s, f, a, d, pay) {
         check(film.brands.length < 2);
         film.brands.push(r.brand);
       }
+      if (film.announced) {
+        r.public = true;
+        r.due = film.announced;
+      } else if (!r.public && film.targetWeek) r.due = film.targetWeek;
       r.film = film.id;
       film.kind = r.kind;
       r.status = "Active";
@@ -110,14 +115,20 @@ export function studioAction(s, f, a, d, pay) {
         if (r.public) trust(s, r, -12);
       }
       if (a === "revisePlan") {
-        const due = s.week + num(d.wait, 1, s.rules ? 5200 : 520);
+        const due = s.week + num(d.wait, 1, Number.MAX_SAFE_INTEGER - s.week);
         if (r.public && due > r.due) {
           trust(s, r, -6);
           r.status = "Delayed";
         } else
           r.status = r.film ? "Active" : r.public ? "Announced" : "Planned";
+        const linked = planFilm(s, r);
+        if (linked?.stage === "Scheduled") {
+          moveDate(s, linked, due);
+          linked.announced = due;
+        }
         r.due = due;
       }
+      if (r.public && r.film) planFilm(s, r).announced = r.due;
       if (r.public) news(s, r.title + " · " + r.status + " · " + r.arc);
       break;
     }
@@ -144,7 +155,7 @@ export function studioAction(s, f, a, d, pay) {
         );
       if (acts.includes("Release dates"))
         check(
-          films.some((x) => x.release),
+          rows.some((x) => x.due > s.week),
           "Schedule a release first",
         );
       if (acts.some((x) => ["Teaser", "Official trailer"].includes(x)))
@@ -197,6 +208,7 @@ export function studioAction(s, f, a, d, pay) {
         const film = planFilm(s, x),
           b = s.brands[x.brand];
         if (film) {
+          film.announced = x.due;
           if (acts.some((a) => a === "Teaser" || a === "Official trailer"))
             film.trailer = reaction;
           if (event[1] === 14) film.exhibitorInterest = media;
@@ -271,11 +283,13 @@ export function studioAction(s, f, a, d, pay) {
       if (d.type === "Confirm cast") check(f.cast, "Sign the cast first");
       if (d.type === "Delay release") {
         check(f.stage === "Scheduled");
-        f.release += 4;
-        f.left += 4;
+        moveDate(s, f, f.release + 4);
+        f.announced = f.release;
+        const plan = s.plans.find((x) => x.film === f.id);
+        if (plan) plan.due = f.release;
         news(s, f.title + " release pushed back four weeks");
-        f.duration += 4;
-        s.trust = clamp(s.trust - 6);
+
+        if (!s.rules?.promises) s.trust = clamp(s.trust - 6);
       }
       if (d.type === "Address dispute")
         check(f.incident || f.event, "No incident to address");
@@ -390,6 +404,8 @@ export function settle(s, f, pay) {
   for (const t of f.contracts) {
     const p = s.people[t.id];
     if (!t.settled) {
+      if (t.bonus && f.critics >= 75 && !s.rules?.noPenalties)
+        t.performance = t.bonus;
       if (t.bonus && f.critics >= 75)
         pay(s, f, "Performance · " + p.name, -t.bonus, true);
       if (t.box && f.dom + f.int >= 5000)
@@ -468,6 +484,8 @@ export function retire(s) {
       !p.retired &&
       p.age >= (p.retireAt ?? 72) &&
       !p.options &&
+      !p.rivalDeal?.left &&
+      !s.agreements?.some((a) => a.person === p.id && a.status === "Active") &&
       !p.job &&
       p.until <= s.week &&
       !(p.exclusive > s.week) &&
