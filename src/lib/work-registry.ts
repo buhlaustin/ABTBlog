@@ -41,6 +41,16 @@ export const workItems: WorkItem[] = [
     hostedEntry: "/play/ground-zero/index.html",
   },
   {
+    slug: "studio-empire",
+    title: "Studio Empire",
+    summary: "Run a movie studio, sign your cast and take films from the first draft to the worldwide box office.",
+    kind: "hosted",
+    status: "live",
+    tags: ["game", "simulation"],
+    featured: true,
+    hostedEntry: "/play/studio-empire/game.html",
+  },
+  {
     slug: "internet-empire",
     title: "Internet Empire",
     summary:

@@ -25,6 +25,7 @@ const projects = [
   { slug: "white-house-2028", dir: "white-house-2028" },
   { slug: "american-pong", dir: "american-pong" },
   { slug: "greenhouse-tick", dir: "greenhouse-tick" },
+  { slug: "studio-empire", dir: "studio-empire" },
   { slug: "internet-empire", dir: "internet-empire", distOnly: true },
   { slug: "circuit-lap", dir: "circuit-lap", distOnly: true },
   { slug: "ground-zero", dir: "ground-zero", distOnly: true },
@@ -87,7 +88,10 @@ for (const { slug, dir, distOnly } of projects) {
   if (distOnly) {
     cpSync(join(src, "dist"), dest, { recursive: true });
   } else {
-    cpSync(src, dest, { recursive: true });
+    cpSync(src, dest, {
+      recursive: true,
+      filter: (path) => slug !== "studio-empire" || path !== join(src, "package.json"),
+    });
   }
   copied += 1;
   if (slug === "startup-sim") {

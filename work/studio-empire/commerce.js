@@ -1,0 +1,247 @@
+import { competition } from "./network.js";
+import { skill } from "./empire.js";
+import { story } from "./coverage.js";
+import { publish } from "./editor.js";
+import { check, clamp, num, news, roll, sum } from "./world.js";
+export const media = [
+  "Teaser trailer",
+  "Official trailer",
+  "TV advertising",
+  "Super Bowl",
+  "Digital ads",
+  "Social media",
+  "Outdoor",
+  "Press tour",
+  "Cast interviews",
+  "Convention appearance",
+  "Premiere",
+  "Advance screening",
+  "Awards campaign",
+];
+export const channels = [
+  "Exclusive streaming",
+  "Shared streaming",
+  "Digital rental",
+  "Digital purchase",
+  "Physical media",
+  "International",
+  "Merchandise",
+  "Airline & hotel",
+];
+export const heat = (f) =>
+  (f.buzz || 0) +
+  (f.anticipation || 0) * 0.5 +
+  (f.tickets || 0) * 0.35 +
+  ((f.confidence ?? 50) - 50) * 0.6;
+export function value(s, f) {
+  const age = Math.max(0, s.week - f.release);
+  const renewal = f.brands.some((i) =>
+    s.films.some(
+      (x) =>
+        x !== f &&
+        x.brands.includes(i) &&
+        x.audienceScore > 65 &&
+        s.week - x.release < 26,
+    ),
+  );
+  return Math.round(
+    ((35 +
+      Math.sqrt(f.dom + f.int) * 0.55 +
+      f.audienceScore * 0.5 +
+      f.critics * 0.4 +
+      (f.honors || 0) * 12 +
+      (f.nods || 0) * 2 +
+      sum(f.brands, (i) => s.brands[i].recognition * 0.35)) *
+      (renewal ? 1.65 : 1)) /
+      (1 + age / 130),
+  );
+}
+export function blocked(s, f, channel) {
+  return (
+    (f.onAir != null &&
+      channel.includes("streaming") &&
+      (channel === channels[0] || f.exclusiveHome)) ||
+    s.week < f.legacyUntil ||
+    (f.deals || []).some(
+      (d) =>
+        d.end > s.week &&
+        (d.channel === channel ||
+          (d.channel.includes("streaming") &&
+            channel.includes("streaming") &&
+            (d.exclusive || channel === channels[0]))),
+    )
+  );
+}
+export function offers(s, f) {
+  f.offers = channels
+    .map((channel, i) => ({
+      channel,
+      buyer:
+        (i < 2
+          ? competition(s)[(f.id + i) % Math.max(1, competition(s).length)]
+              ?.name
+          : null) ??
+        [
+          "Beam",
+          "Cloud Nine",
+          "Watchbox",
+          "Home Play",
+          "Reel Disc",
+          "Terra",
+          "Toyworks",
+          "Sky Suites",
+        ][i],
+      region: i === 5 ? "Overseas" : i < 2 ? "Worldwide" : "Domestic",
+      exclusive: i === 0,
+      duration: i === 0 ? 52 : 26,
+      upfront: Math.round(
+        (value(s, f) *
+          (1 + 0.07 * skill(s, "Distribution")) *
+          (i === 0 ? 1.5 : i === 1 ? 0.8 : 0.25) *
+          (85 + roll(s, 31))) /
+          100,
+      ),
+      royalty: i % 3 === 0 ? 0 : 4 + roll(s, 6),
+    }))
+    .filter(
+      (o) =>
+        !blocked(s, f, o.channel) &&
+        (!f.distributionOnly || [channels[2], channels[3]].includes(o.channel)),
+    );
+}
+export function commerce(s, f, a, d, pay) {
+  if (a === "spot") {
+    check(f?.stage === "Scheduled" && media.includes(d.kind));
+    const week = f.release - num(d.before, 0, f.left - 1),
+      cost = num(d.cost, d.kind === "Super Bowl" ? 500 : 10);
+    check(
+      d.kind !== "Super Bowl" || week % 52 === 5,
+      "Super Bowl runs in week 6",
+    );
+    check(
+      d.kind !== "Convention appearance" || [14, 28, 40].includes(week % 52),
+      "Choose a convention week",
+    );
+    check(["Adults", "Teens", "Families"].includes(d.target));
+    pay(s, f, d.kind, -cost);
+    const reach = clamp(
+      Math.sqrt(cost) * 2.5 + (d.kind === "Super Bowl" ? 20 : 0),
+    );
+    (f.spots ??= []).push({
+      kind: d.kind,
+      week,
+      cost,
+      paid: s.rules?.freeAds ? 0 : cost,
+      target: d.target,
+      reach,
+      gain: Math.ceil(reach * 0.35),
+    });
+    return true;
+  }
+  if (!["accept", "reject", "counter"].includes(a)) return false;
+  const o = f?.offers?.[d.index];
+  check(
+    o && f.stage === "Library" && !blocked(s, f, o.channel),
+    "Rights unavailable",
+  );
+  if (a === "counter") {
+    check(!o.countered);
+    o.countered = true;
+    if (roll(s, 100) < 55 + s.rep * 0.25) {
+      o.upfront = Math.ceil(o.upfront * 1.3);
+      return true;
+    }
+    news(s, o.buyer + " walks away from " + f.title);
+  }
+  f.offers.splice(+d.index, 1);
+  if (a === "accept") {
+    const buyer = competition(s).find((x) => x.name === o.buyer);
+    if (buyer)
+      (buyer.leases ??= []).push({
+        title: f.title,
+        end: s.week + o.duration,
+        shared: !o.exclusive,
+      });
+    (f.deals ??= []).push({ ...o, start: s.week, end: s.week + o.duration });
+    pay(s, f, o.channel + " · " + o.buyer, o.upfront);
+    f.offers = f.offers.filter((x) => !blocked(s, f, x.channel));
+    news(s, o.buyer + " licenses " + f.title + " · " + o.channel);
+  }
+  return true;
+}
+export function commerceWeek(s, f, pay) {
+  if (f.stage === "Library") {
+    if (
+      s.week === f.license ||
+      s.week % 26 === 0 ||
+      f.deals?.some((x) => x.end === s.week)
+    )
+      offers(s, f);
+    for (const o of f.deals || [])
+      if (s.week < o.end && (s.week - o.start) % 4 === 0)
+        pay(
+          s,
+          f,
+          o.channel + " royalties",
+          Math.round((value(s, f) * o.royalty) / 400),
+        );
+    if ((s.week - f.release) % 13 === 0)
+      pay(s, f, "Catalogue residuals", Math.floor(value(s, f) / 15));
+    return;
+  }
+  if (f.stage !== "Scheduled") return;
+  f.buzz = clamp((f.buzz || 0) * 0.93);
+  for (const x of f.spots || [])
+    if (x.week === s.week) {
+      const repeats = f.spots.filter(
+        (y) => y.kind === x.kind && y.response != null,
+      ).length;
+      const fame = sum(f.cast.slice(1), (i) => s.people[i].pop) / 2;
+      const appeal = sum(f.brands, (i) => s.brands[i].recognition / 12);
+      x.response = clamp(
+        roll(s, 76) +
+          f.quality * 0.12 +
+          fame * 0.13 +
+          appeal +
+          x.reach * 0.2 -
+          (f.anticipation || 0) * 0.16 +
+          (x.target === f.audience ? 7 : -4) +
+          (["Action", "Fantasy"].includes(f.genre) ? 5 : 0) +
+          (f.reshoots ? 3 : 0),
+      );
+      const lift =
+        (x.gain / Math.sqrt(1 + repeats)) * (f.release === s.week ? 0.4 : 1);
+      if (x.kind.includes("trailer")) f.trailer = x.response;
+      if (x.kind === "Awards campaign") f.campaign = (f.campaign || 0) + x.cost;
+      f.buzz = clamp(f.buzz + lift);
+      f.awareness = clamp(f.awareness + lift);
+      f.confidence = clamp((f.confidence ?? 50) + (x.response - 50) / 5);
+      f.anticipation = clamp((f.anticipation || 0) + (lift * x.response) / 50);
+      f.tickets = clamp((f.anticipation * f.awareness) / 100);
+      if (x.kind.includes("trailer") && x.response >= 65)
+        publish(
+          s,
+          story(
+            s,
+            f,
+            "Industry Events",
+            "trailer",
+            65,
+            [
+              "“" + f.title + "” trailer finds a receptive audience",
+              s.studio + " previews “" + f.title + "” ahead of release",
+            ],
+            [
+              x.kind +
+                " reactions reached " +
+                x.response +
+                "/100 for the " +
+                f.genre.toLowerCase() +
+                " film.",
+            ],
+            { source: "trailer/" + f.id + "/" + x.kind },
+          ),
+        );
+      news(s, f.title + " · " + x.kind + " reception " + x.response + "/100");
+    }
+}

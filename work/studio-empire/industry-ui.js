@@ -1,0 +1,761 @@
+import { date, sum } from "./world.js";
+import { agenda, festivals, conventions } from "./calendar.js";
+import { media, value } from "./commerce.js";
+import { activities, groups, warning } from "./studio.js";
+import { all, studio, participants } from "./season.js";
+import { rankings } from "./records.js";
+
+export function screens(s, h) {
+  const {
+    esc,
+    btn,
+    form,
+    field,
+    select,
+    table,
+    stats,
+    panel,
+    go,
+    money,
+    person,
+    filmLink,
+  } = h;
+  const label = (f) => esc(f.title) + (f.manual ? " †" : "");
+  const choice = (key, text) =>
+    '<label><input type="checkbox" name="' +
+    key +
+    '"> ' +
+    esc(text) +
+    "</label>";
+  const block = (title, body) =>
+    "<details><summary>" + title + "</summary>" + body + "</details>";
+  const lines = (a) =>
+    a.map((x) => '<div class="line">' + x + "</div>").join("");
+  const when = (w) => date(s, w);
+  const menu = () =>
+    '<div class="sub">' +
+    [11, 14, 12, 13, 15, 16, 17].map((i) => go(i)).join("") +
+    "</div>";
+  function calendar() {
+    const rows = agenda(s);
+    return panel(
+      "Industry calendar",
+      select("Filter events", "filter", [
+        "All",
+        ...new Set(rows.map((x) => x.type)),
+      ]) +
+        '<div id="schedule">' +
+        table(
+          "Category|Date|Event",
+          rows.map((x) => [x.type, when(x.week), esc(x.label)]),
+        ) +
+        "</div>",
+    );
+  }
+  function brief() {
+    const rows = agenda(s).filter((x) =>
+      ["Deadline", "Convention", "Marketing", "Ceremony", "Roadmap"].includes(
+        x.type,
+      ),
+    );
+    const offers = sum(s.films, (f) => f.offers?.length || 0);
+    return panel(
+      "Industry diary",
+      menu() +
+        stats([
+          ["Public trust", s.trust],
+          ["Exhibitors", s.exhibitors],
+          ["Open offers", offers],
+          [
+            "Hiring",
+            s.films.filter((f) =>
+              ["Casting", "Development", "Review"].includes(f.stage),
+            ).length,
+          ],
+        ]) +
+        lines(
+          [...new Set(rows.map((x) => x.type))]
+            .map((t) => rows.find((x) => x.type === t))
+            .map((x) => when(x.week) + " · " + x.type + " · " + esc(x.label)),
+        ) +
+        (s.milestones.length
+          ? "<p>Latest record · " +
+            esc(s.milestones.at(-1).key + " — " + s.milestones.at(-1).label) +
+            "</p>"
+          : ""),
+    );
+  }
+  function campaign(f) {
+    const spend =
+      (f.adsPaid ?? f.ads ?? 0) + sum(f.spots || [], (x) => x.paid ?? x.cost);
+
+    return panel(
+      label(f) + " · " + when(f.release),
+      stats([
+        ["Awareness", f.awareness],
+        ["Anticipation", f.anticipation || 0],
+        ["Confidence", f.confidence ?? 50],
+        ["Trailer", f.trailer ?? "—"],
+        ["Advance demand", f.tickets || 0],
+        ["Momentum", f.buzz || 0],
+        ["Spend ($k)", spend],
+        [
+          "Lift per $100k",
+          spend ? Math.round((100 * (f.buzz || 0)) / spend) : "—",
+        ],
+      ]) +
+        (f.stage === "Scheduled"
+          ? form(
+              "spot",
+              select("Activity", "kind", media) +
+                select("Target", "target", ["Adults", "Families", "Teens"]) +
+                field("Spend ($k)", "cost", 100, 10) +
+                field(
+                  "Weeks before opening",
+                  "before",
+                  Math.min(1, f.left - 1),
+                  0,
+                  f.left - 1,
+                ),
+              "Schedule",
+              f.id,
+            ) +
+            "<p>Spend is committed now. Super Bowl ads require $500k in W06. Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
+          : "") +
+        table(
+          "Activity|Date|Target|Spend|Reach|Expected lift|Reaction",
+          (f.spots || []).map((x) => [
+            x.kind,
+            when(x.week),
+            x.target,
+            money(x.paid ?? x.cost),
+            x.reach,
+            x.gain,
+            x.response ?? "Pending",
+          ]),
+        ),
+    );
+  }
+  function deals(f) {
+    return panel(
+      label(f) + " · " + money(value(s, f)) + " rights estimate",
+      "<p>Offers refresh twice a year. A counter asks for 30% more and risks losing the offer. Royalties are paid every four weeks as a share of current rights value.</p>" +
+        table(
+          "Rights|Buyer|Region|Start|Term|Upfront|Royalty|Decision",
+          (f.offers || []).map((x, i) => [
+            x.channel,
+            x.buyer,
+            x.region,
+            when(s.week),
+            x.duration + " wk",
+            money(x.upfront),
+            x.royalty + "%",
+            ["accept", "reject", ...(!x.countered ? ["counter"] : [])]
+              .map((a) =>
+                form(
+                  a,
+                  '<input type="hidden" name="index" value="' + i + '">',
+                  a,
+                  f.id,
+                ),
+              )
+              .join(""),
+          ]),
+        ) +
+        table(
+          "Agreement|Licensee|Start|End|Upfront|Royalty",
+          (f.deals || []).map((x) => [
+            x.channel,
+            x.buyer,
+            when(x.start),
+            when(x.end),
+            money(x.upfront),
+            x.royalty + "%",
+          ]),
+        ),
+    );
+  }
+  function festivalsPage() {
+    return (
+      panel(
+        "Festival circuit",
+        table(
+          "Festival|Week|Preference|Budget ceiling|Entry / attendance",
+          festivals.map(([n, w, p, g, max]) => [
+            n,
+            w + 1,
+            g,
+            isFinite(max) ? money(max) : "Open",
+            money(Math.round(p / 4)) + " / " + money(p),
+          ]),
+        ) +
+          "<p>Submit a finished cut before booking release. Selection commits the attendance fee. An advance gives the distributor 25% of initial receipts.</p>" +
+          s.films
+            .filter((f) => f.stage === "Marketing" && !f.series)
+            .map(
+              (f) =>
+                filmLink(f) +
+                (f.entry
+                  ? "Awaiting " + f.entry.label
+                  : !f.premiere
+                    ? form(
+                        "submit",
+                        select(
+                          "Submit to",
+                          "fest",
+                          festivals
+                            .map((x, i) => [i, x[0]])
+                            .filter(([i]) => festivals[i][4] >= f.budget),
+                        ),
+                        "Enter festival",
+                        f.id,
+                      )
+                    : f.offer && !f.original && !f.partner
+                      ? btn("Take advance " + money(f.offer), "partner", f.id)
+                      : ""),
+            )
+            .join(""),
+      ) +
+      panel(
+        "Premiere reports",
+        lines(
+          s.films.flatMap((f) =>
+            (f.reviews || []).map((x) => label(f) + " · " + esc(x)),
+          ),
+        ),
+      ) +
+      panel(
+        "Festival market",
+        "<p>Distribution keeps half the release receipts and digital rights. Full ownership costs twice the asking price.</p>" +
+          s.markets
+            .filter((x) => s.week < x.end)
+            .map((x) =>
+              block(
+                label(x) +
+                  " · " +
+                  x.genre +
+                  " · " +
+                  money(x.price) +
+                  " · " +
+                  (x.sold ? "Sold" : "until " + when(x.end)),
+                "<p>" +
+                  esc(x.seller) +
+                  " · " +
+                  x.label +
+                  " · directed by " +
+                  person(x.cast[0]) +
+                  " · " +
+                  x.cast.slice(1).map(person).join(" & ") +
+                  "</p>" +
+                  stats([
+                    ["Budget", money(x.budget)],
+                    ["Reviews", x.review],
+                    ["Prizes", x.honors],
+                    ["Potential", x.potential],
+                  ]) +
+                  (!x.sold
+                    ? form(
+                        "acquire",
+                        select("Rights", "rights", [
+                          "Distribution",
+                          "Ownership",
+                        ]),
+                        "Acquire",
+                        x.id,
+                      )
+                    : esc(x.sold)),
+              ),
+            )
+            .join(""),
+      )
+    );
+  }
+  function awards() {
+    const films = new Map(all(s).map((f) => [f.id, f]));
+    function nominee(id, cat) {
+      const f = films.get(id),
+        ids = participants(f);
+      const i = cat.includes("Director")
+        ? 1
+        : cat.includes("Screenplay")
+          ? 0
+          : /Actor|Actress/.test(cat)
+            ? cat.includes("Supporting")
+              ? 3
+              : 2
+            : null;
+      return (
+        (i != null ? person(ids[i]) + " · " : "") +
+        label(f) +
+        " (" +
+        esc(studio(s, f)) +
+        ")"
+      );
+    }
+    return (
+      panel(
+        "For your consideration",
+        "<p>Enter this year’s releases by week 52. Campaign visibility helps with voters. The Academy requires a theatrical run.</p>" +
+          s.films
+            .filter(
+              (x) =>
+                x.release <= s.week &&
+                Math.floor(x.release / 52) === Math.floor(s.week / 52),
+            )
+            .map(
+              (f) =>
+                filmLink(f) +
+                (f.entered
+                  ? "Entered"
+                  : form(
+                      "consider",
+                      field("Screenings & interviews ($k)", "cost", 100, 0),
+                      "Submit for awards",
+                      f.id,
+                    )),
+            )
+            .join(""),
+      ) +
+      s.ceremonies
+        .map((c, i) =>
+          block(
+            when(c.week) + " · " + c.label + (c.involved ? " ★" : ""),
+            '<div class="gala">' +
+              (c.week > s.week
+                ? "Nominees announced"
+                : (!c.attended
+                    ? btn("Attend", "attend", i)
+                    : btn("Reveal next category", "reveal", i)) +
+                  btn("Full results", "results", i)) +
+              c.categories
+                .map(
+                  (x, j) =>
+                    "<h3>" +
+                    x.cat +
+                    "</h3>" +
+                    lines(x.nominees.map((id) => nominee(id, x.cat))) +
+                    (j < c.visible
+                      ? "<strong>✦ " + nominee(x.winner, x.cat) + "</strong>"
+                      : ""),
+                )
+                .join("") +
+              "</div>",
+          ),
+        )
+        .reverse()
+        .join("")
+    );
+  }
+  function events() {
+    const event = conventions.find((x) => x[1] === s.week % 52);
+    return (
+      panel(
+        "Convention season",
+        table(
+          "Convention|Week|Entry",
+          conventions.map(([n, w, c]) => [n, w + 1, money(c)]),
+        ) +
+          "<p>Build a roadmap first. Present during the event week for $25k per activity plus entry. CinemaCon strengthens theatrical distribution.</p>" +
+          go(16) +
+          (event && !s.presentations.some((x) => x.week === s.week)
+            ? form(
+                "present",
+                s.plans
+                  .filter((x) => !x.closed)
+                  .map((x) => choice("p" + x.id, x.arc + " · " + x.title))
+                  .join("") +
+                  activities.map((x, i) => choice("a" + i, x)).join(""),
+                "Present at " + event[0],
+              )
+            : ""),
+      ) +
+      s.presentations
+        .slice()
+        .reverse()
+        .map((x) =>
+          panel(
+            x.label + " · " + when(x.week),
+            '<div class="gala">' +
+              esc(x.titles.join(" · ")) +
+              "<p>" +
+              x.acts.join(" · ") +
+              "</p>" +
+              stats([
+                ["Audience", x.reaction],
+                ["Press", x.media],
+                ["Cost", money(x.cost)],
+              ]) +
+              "</div>",
+          ),
+        )
+        .join("")
+    );
+  }
+  function roadmap() {
+    const brands = s.brands.map((b) => [b.id, b.title]),
+      people = s.characters.map((c) => [c.id, c.name]);
+    const open = s.plans.filter((r) => !r.closed);
+    return (
+      panel(
+        "Development roadmap",
+        form(
+          "plan",
+          field("Project", "title") +
+            select("Brand", "brand", [["", "Independent"], ...brands]) +
+            select("Format", "format", [
+              "Feature",
+              "Streaming film",
+              "Series",
+            ]) +
+            select("Structure", "group", groups) +
+            field("Arc or slate", "arc", "First slate") +
+            select("Type", "kind", [
+              "Original",
+              "Sequel",
+              "Prequel",
+              "Spin-off",
+              "Reboot",
+              "Crossover",
+            ]) +
+            field(
+              "Weeks until target",
+              "wait",
+              26,
+              1,
+              Number.MAX_SAFE_INTEGER - s.week,
+            ),
+          "Add concept",
+        ) +
+          s.plans
+            .map((r, i) =>
+              block(
+                i +
+                  1 +
+                  ". " +
+                  esc(r.title) +
+                  " · " +
+                  r.status +
+                  " · " +
+                  when(r.due),
+                "<p>" +
+                  esc(
+                    [
+                      s.brands[r.brand]?.title,
+                      r.group,
+                      r.arc,
+                      esc([r.kind, r.format].filter(Boolean).join(" · ")),
+                      r.public ? "Public" : "Internal",
+                    ].join(" · "),
+                  ) +
+                  "</p>" +
+                  (i ? btn("Move up", "move", r.id) : "") +
+                  (r.film
+                    ? filmLink(s.films.find((x) => x.id === r.film))
+                    : "") +
+                  (!r.closed
+                    ? (!r.public ? btn("Announce", "announce", r.id) : "") +
+                      form(
+                        "revisePlan",
+                        field(
+                          "Weeks to target",
+                          "wait",
+                          Math.max(1, r.due - s.week),
+                          1,
+                          Number.MAX_SAFE_INTEGER - s.week,
+                        ),
+                        "Set plan",
+                        r.id,
+                      ) +
+                      (!r.film
+                        ? btn("Cancel plan", "shelve", r.id) +
+                          form(
+                            "link",
+                            select(
+                              "Existing project",
+                              "film",
+                              s.films
+                                .filter(
+                                  (f) => !f.release && f.stage !== "Cancelled",
+                                )
+                                .map((f) => [f.id, f.title]),
+                            ),
+                            "Link production",
+                            r.id,
+                          )
+                        : "")
+                    : ""),
+              ),
+            )
+            .join(""),
+      ) +
+      panel(
+        "Character registry",
+        brands.length
+          ? form(
+              "character",
+              select("Franchise", "brand", brands) +
+                field("Character", "title") +
+                field("Description", "description") +
+                select("Succeeds", "prior", [["", "None"], ...people]),
+              "Register character",
+            )
+          : go(4, "Create a franchise"),
+      ) +
+      s.characters
+        .map((c) =>
+          panel(
+            esc(c.name) + " · " + esc(c.status),
+            esc(c.description) +
+              " · " +
+              esc(s.brands[c.brand].title) +
+              " · Popularity " +
+              c.pop +
+              (c.prior ? " · Succeeds " + esc(c.prior) : "") +
+              '<p class="danger">' +
+              esc(warning(s, c)) +
+              "</p>" +
+              table(
+                "Project|Role|Cast|Appearance",
+                c.parts.map((p) => [
+                  esc(s.plans.find((r) => r.id === p.plan).title),
+                  esc(p.role),
+                  p.actor != null ? person(p.actor) : "Open",
+                  p.released
+                    ? when(p.released)
+                    : p.cancelled
+                      ? "Cancelled"
+                      : "Planned",
+                ]),
+              ) +
+              form(
+                "part",
+                select(
+                  "Planned title",
+                  "plan",
+                  open.map((r) => [r.id, r.title]),
+                ) +
+                  select("Role", "role", [
+                    "Lead",
+                    "Supporting",
+                    "Antagonist",
+                    "Recurring",
+                    "Crossover",
+                  ]) +
+                  select("Casting slot", "slot", [
+                    [1, "Lead"],
+                    [2, "Supporting"],
+                  ]),
+                "Plan appearance",
+                c.id,
+              ) +
+              form(
+                "canon",
+                select("Story status", "status", [
+                  "Active",
+                  "Dead",
+                  "Retired",
+                  "Missing",
+                ]) + field("Continuity event", "text"),
+                "Record event",
+                c.id,
+              ) +
+              lines(
+                s.canon
+                  .filter((x) => x.id === c.id)
+                  .map(
+                    (x) =>
+                      when(x.week) + " · " + esc(x.status + " · " + x.text),
+                  ),
+              ),
+          ),
+        )
+        .join("")
+    );
+  }
+  function records(year) {
+    const rows = rankings(s, year);
+    return (
+      panel(
+        "Industry records",
+        go(19, "All-time box office") +
+          "<p>Statistics below cover simulated releases.</p>" +
+          select(
+            "Release year",
+            "yearFilter",
+            [
+              ["", "All time"],
+              ...Array.from({ length: Math.floor(s.week / 52) + 1 }, (_, i) => [
+                i,
+                s.year + i,
+              ]),
+            ],
+            year ?? "",
+          ) +
+          Object.entries(rows)
+            .map(([key, list]) =>
+              block(
+                key +
+                  " · " +
+                  esc(list[0].label) +
+                  " · " +
+                  list[0].value.toLocaleString(),
+                table(
+                  "Rank|Holder|Result",
+                  list
+                    .slice(0, 20)
+                    .map((x, i) => [
+                      i + 1,
+                      esc(x.label),
+                      x.value.toLocaleString(),
+                    ]),
+                ),
+              ),
+            )
+            .join(""),
+      ) +
+      panel(
+        "Milestone history",
+        lines(
+          s.milestones
+            .slice()
+            .reverse()
+            .map(
+              (x) =>
+                when(x.week) +
+                " · " +
+                x.key +
+                " · " +
+                esc(x.label) +
+                " · " +
+                x.value.toLocaleString(),
+            ),
+        ),
+      ) +
+      panel(
+        "Studio profiles",
+        [s, ...s.companies]
+          .map((c, i) =>
+            block(
+              esc(c.label || s.studio) + " · " + esc(c.focus || s.producer),
+              profile(
+                all(s).filter((f) =>
+                  i ? f.company === i - 1 : f.company == null,
+                ),
+                c,
+              ),
+            ),
+          )
+          .join(""),
+      )
+    );
+  }
+  function profile(films, p) {
+    return (
+      table(
+        "Release|Film|Worldwide|Net",
+        films
+          .filter((f) => f.release <= s.week)
+          .map((f) => [
+            when(f.release),
+            label(f),
+            money(f.dom + f.int),
+            money(f.revenue - f.cost),
+          ]),
+      ) +
+      lines(
+        (p.awards || []).map(
+          (a) =>
+            label(all(s).find((f) => f.id === a.film)) +
+            " · " +
+            when(a.week) +
+            " · " +
+            a.show +
+            " · " +
+            a.category +
+            " · " +
+            (a.win ? "Winner" : "Nominee") +
+            (a.manual ? " †" : ""),
+        ),
+      )
+    );
+  }
+  function career(p) {
+    return panel(
+      "Professional history",
+      (p.exclusive > s.week
+        ? "Exclusive until " + when(p.exclusive) + " · "
+        : "") +
+        (p.option?.until > s.week
+          ? "Sequel option " +
+            money(p.option.price) +
+            " until " +
+            when(p.option.until) +
+            " · "
+          : "") +
+        "Loyalty " +
+        (p.loyalty || 0) +
+        " · " +
+        (p.retired ? "Retired" : "Active") +
+        " · " +
+        Object.entries(p.rivals || {})
+          .map(([i, v]) => esc(s.companies[i].label) + " " + v)
+          .join(" · ") +
+        lines(
+          Object.entries(s.ties)
+            .filter(([k]) => k.split("-").includes(String(p.id)))
+            .map(
+              ([k, v]) =>
+                person(+k.split("-").find((i) => +i !== p.id)) + " · " + v,
+            ),
+        ) +
+        profile(
+          all(s).filter((f) => participants(f).includes(p.id)),
+          p,
+        ),
+    );
+  }
+  function publicity(f) {
+    return block(
+      "Press office & honors",
+      form(
+        "press",
+        select("Statement", "type", [
+          "Official update",
+          "Confirm cast",
+          "Delay release",
+          "Address dispute",
+          "Franchise update",
+        ]) + field("Statement", "text"),
+        "Publish · $30k",
+        f.id,
+      ) + profile([f], f),
+    );
+  }
+  return {
+    brief,
+    calendar,
+    career,
+    publicity,
+    menu,
+    records,
+    views: [
+      events,
+      awards,
+      () =>
+        panel("Campaign desk", "Book a release to schedule activities.") +
+        s.films
+          .filter((f) => f.release)
+          .map(campaign)
+          .join(""),
+      festivalsPage,
+      records,
+      roadmap,
+      () =>
+        panel("Licensing", "Completed films receive offers here.") +
+        s.films
+          .filter((f) => f.stage === "Library")
+          .map(deals)
+          .join(""),
+    ],
+  };
+}

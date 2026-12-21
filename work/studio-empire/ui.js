@@ -1,0 +1,1987 @@
+import { edition } from "./editor.js";
+import { journal } from "./press-ui.js";
+let paper = {};
+const publication = () => journal(s, paper, { btn, esc, select });
+import {
+  roles,
+  deals,
+  live,
+  remaining,
+  commitment,
+  reservations,
+  eligible,
+  salary,
+  payments,
+} from "./agreements.js";
+import { target, windowInfo, future } from "./windows.js";
+import { openingRange } from "./engine.js";
+import { board, dollars, timelines, metrics } from "./legacy.js";
+import { releases } from "./calendar.js";
+import {
+  sandboxUI,
+  applyPreset,
+  managePreset,
+  ballotOptions,
+} from "./sandbox-ui.js";
+import { convert } from "./sandbox.js";
+let sandboxSetup = false;
+const boxUI = () => sandboxUI(s, { esc, field, select, btn, panel, form, go });
+const auto = () => (s?.rules ? 4 : 0);
+import { screens } from "./industry-ui.js";
+import { create, date, genres, sum } from "./world.js";
+import {
+  scheduleRivals,
+  command,
+  quote,
+  forecast,
+  active,
+  free,
+  fee,
+  profit,
+  gross,
+  reserve,
+  available,
+  credit,
+} from "./engine.js";
+import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
+const app = document.querySelector("#app"),
+  toast = document.querySelector("#toast");
+import { office } from "./empire-ui.js";
+let suite;
+const pages = [
+  "Dashboard",
+  "Productions",
+  "Script Marketplace",
+  "Talent",
+  "Franchises",
+  "Release Calendar",
+  "Box Office",
+  "Film Library",
+  "Finances",
+  "Industry News",
+  "Saved games",
+  "Industry Events",
+  "Awards",
+  "Marketing",
+  "Film Festivals",
+  "Records & Statistics",
+  "Roadmaps & Characters",
+  "Licensing",
+  "Sandbox Controls",
+  "Studio Legacy",
+  "Contracts",
+  "IP Marketplace",
+  "Streaming",
+  "Executives",
+  "Annual Reports",
+];
+let s,
+  page = 0,
+  focus,
+  detail,
+  original = false,
+  timer;
+const esc = (x) =>
+  String(x)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+const money = (n) =>
+  (n < 0 ? "−" : "") + "$" + Math.abs(n).toLocaleString("en-US") + "k";
+const btn = (label, action, id = "", cls = "") =>
+  `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
+const go = (i, label = pages[i]) => btn(label, "page", i);
+const field = (label, key, value = "", min, max = 100000) =>
+  `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"'}></label>`;
+const select = (label, key, opts, v) =>
+  `<label>${label}<select name="${key}">${opts
+    .map((x) => {
+      const [id, t] = Array.isArray(x) ? x : [x, x];
+      return (
+        '<option value="' +
+        esc(id) +
+        '" ' +
+        (id === v ? "selected" : "") +
+        ">" +
+        esc(t) +
+        "</option>"
+      );
+    })
+    .join("")}</select></label>`;
+const form = (action, html, label, id = "") =>
+  `<form data-action="${action}" data-id="${id}">${html}<button class="gold">${label}</button></form>`;
+const panel = (title, body) =>
+  "<section><h3>" + title + "</h3>" + body + "</section>";
+const table = (cols, rows) =>
+  rows.length
+    ? '<div class="scroll"><table><thead><tr>' +
+      cols
+        .split("|")
+        .map((c) => "<th>" + c + "</th>")
+        .join("") +
+      "</tr></thead><tbody>" +
+      rows
+        .map(
+          (row) =>
+            "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>",
+        )
+        .join("") +
+      "</tbody></table></div>"
+    : "<p>No entries yet.</p>";
+function notify(text) {
+  toast.textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => (toast.textContent = ""), 4200);
+}
+const summaries = [];
+function remember(i, x) {
+  summaries[i] = x && { studio: x.studio, week: x.week, year: x.year };
+}
+function read(i) {
+  return summaries[i];
+}
+async function refreshSlots() {
+  await Promise.all(
+    Array.from({ length: 8 }, async (_, i) => {
+      try {
+        remember(i, await load(i));
+      } catch {
+        summaries[i] = { invalid: true };
+      }
+    }),
+  );
+}
+async function persist(i, state, expected) {
+  const version = await save(i, state, expected);
+  remember(i, state);
+  return version;
+}
+function slots() {
+  return [0, 1, 2, 3, 4, 5, 6, 7]
+    .map((i) => {
+      const x = read(i);
+      if (x?.invalid)
+        return (
+          '<div class="row">Unreadable ' +
+          (i >= 4 ? "Sandbox" : "Career") +
+          " save " +
+          (i % 4) +
+          " " +
+          btn("Delete", "delete", i) +
+          "</div>"
+        );
+      if (!x && (!s || i < auto() || i >= auto() + 4)) return "";
+      return (
+        '<div class="row"><strong>' +
+        (i >= 4 ? "Sandbox · " : "") +
+        (i % 4 ? "Slot " + (i % 4) : "Autosave") +
+        "</strong> " +
+        (x ? esc(x.studio) + " · " + date(x) : "Empty") +
+        "<span>" +
+        (x ? btn("Load", "load", i) + btn("Delete", "delete", i) : "") +
+        (x && i < 4 ? btn("Copy to Sandbox", "convert", i) : "") +
+        (i % 4 && s && i >= auto() && i < auto() + 4
+          ? btn("Save", "save", i)
+          : "") +
+        "</span></div>"
+      );
+    })
+    .join("");
+}
+const logo = '<div class="logo"><i>✦</i> Studio Empire</div>';
+function setup() {
+  return `<main class="start"><div class="poster"><small>INDEPENDENT PICTURES</small><h1>Studio<br><em>Empire</em></h1><p>From first draft to opening night.</p><div class="city">${[36, 52, 28, 72, 44, 62, 95, 60, 38, 75, 42, 58, 30].map((h) => '<i style="height:' + h + '%"></i>').join("")}</div></div><article><small>PRODUCER’S OFFICE</small><h2>Found your studio</h2>${btn("Career Mode", "mode", 0, !sandboxSetup ? "gold" : "")}${btn("Sandbox Mode", "mode", 1, sandboxSetup ? "gold" : "")}${
+    sandboxSetup
+      ? boxUI().setup()
+      : form(
+          "new",
+          field("Studio name", "studio", "Meridian Pictures") +
+            field("Producer", "producer", "Alex West") +
+            field("Starting year", "year", 2026, 1900, 2200) +
+            select("Film history", "timeline", timelines, "historical") +
+            field("Capital ($k)", "cash", 10000, 1000, 200000) +
+            select(
+              "Difficulty",
+              "level",
+              [
+                [0, "Easy · +25% cash"],
+                [1, "Standard"],
+                [2, "Hard · −25% cash"],
+              ],
+              1,
+            ),
+          "Open studio →",
+        )
+  }<p>All budgets in thousands of dollars. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}</article></main>`;
+}
+const person = (id) => esc(s.people[id].name);
+const filmLink = (f) =>
+  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link");
+const franchises = () => s.brands.map((b) => [b.id, b.title]);
+const attach = (f) =>
+  !f.distributionOnly &&
+  !f.brands.length &&
+  s.brands.length &&
+  f.stage !== "Cancelled"
+    ? form(
+        "attach",
+        select("Franchise", "brand", franchises()),
+        "Add film",
+        f.id,
+      )
+    : "";
+const stats = (items) =>
+  '<div class="stats">' +
+  items
+    .map(([a, b]) => "<div><small>" + a + "</small><b>" + b + "</b></div>")
+    .join("") +
+  "</div>";
+const list = (films) =>
+  table(
+    "Production|Stage|Progress|Spent|Receipts",
+    films.map((f) => [
+      filmLink(f),
+      f.event ? "⚠ Decision" : f.hold ? "On hold" : f.stage,
+      f.left
+        ? '<progress max="' +
+          f.duration +
+          '" value="' +
+          (f.duration - f.left) +
+          '"></progress> ' +
+          f.left +
+          " wk"
+        : f.stage === "In theaters"
+          ? f.weekly.length + " wk"
+          : "—",
+      money(f.cost),
+      money(f.revenue),
+    ]),
+  );
+const slate = () => s.films.filter(active);
+const actions = () =>
+  btn("+ Original project", "original", "", "gold") + go(2, "Buy a script");
+const feed = (n) =>
+  s.news
+    .slice(0, n)
+    .map(
+      (x) =>
+        '<div class="line"><small>' +
+        date(s, x.week) +
+        "</small> " +
+        esc(x.text) +
+        "</div>",
+    )
+    .join("");
+function calendar(n) {
+  const items = releases(s)
+    .filter((x) => x.release > s.week)
+    .sort((a, b) => a.release - b.release);
+  return table(
+    "Premiere|Title|Studio|Genre",
+    items
+      .slice(0, n)
+      .map((x) => [
+        date(s, x.release),
+        x.company == null ? filmLink(x) : esc(x.title),
+        esc(s.companies[x.company]?.label || s.studio),
+        x.genre,
+      ]),
+  );
+}
+function rankings(n) {
+  const items = [...s.competition, ...s.films]
+    .filter((x) => x.weekly[s.week - x.release])
+    .sort((a, b) => b.weekly.at(-1).total - a.weekly.at(-1).total);
+  return table(
+    "#|Film|Week|Worldwide|Change",
+    items.slice(0, n).map((x, i) => {
+      const w = x.weekly.at(-1);
+      return [
+        i + 1,
+        x.company == null ? filmLink(x) : esc(x.title),
+        x.weekly.length,
+        money(w.total),
+        w.change + "%",
+      ];
+    }),
+  );
+}
+let industry;
+const contractFields = (writer = false) =>
+  "<details><summary>Negotiate contract terms</summary><p>Each signing earns the selected terms. Performance pays at 75 critics. Box bonus pays at $5M worldwide.</p>" +
+  field("Performance bonus ($k)", "bonus", 0, 0, 1000) +
+  field("Box bonus ($k)", "box", 0, 0, 1000) +
+  field("Profit share (%)", "backend", 0, 0, 5) +
+  '<label><input type="checkbox" name="exclusive"> Exclusive for 52 weeks</label>' +
+  (writer
+    ? ""
+    : '<label><input type="checkbox" name="sequel"> Lock sequel fee for two years</label>') +
+  '<label><input type="checkbox" name="control"> Creative control prevents cuts</label></details>';
+function chase(f) {
+  const rows = board(s),
+    i = rows.findIndex((x) => (f ? x.id === f.id : x.origin === "Your studio")),
+    top = rows[0];
+  if (f && i < 0) return "";
+  const count = rows
+    .slice(0, 10)
+    .filter((x) => x.origin === "Your studio").length;
+  const gap = (x) => dollars(x.gross - rows[i].gross + 1);
+  return panel(
+    "Race to #1",
+    (top
+      ? "<strong>" + esc(top.title) + " · " + dollars(top.gross) + "</strong>"
+      : "Set the first worldwide record.") +
+      "<p>" +
+      (i < 0
+        ? "Release a film in theaters to enter the chart."
+        : esc(rows[i].title) +
+          " · #" +
+          (i + 1) +
+          (i === 0
+            ? " · World record holder"
+            : " · " +
+              gap(top) +
+              " to take #1" +
+              (i > 1
+                ? " · " +
+                  gap(rows[i - 1]) +
+                  " to pass " +
+                  esc(rows[i - 1].title)
+                : ""))) +
+      "</p>" +
+      go(19, "All-time box office · " + count + "/10 top spots"),
+  );
+}
+let filters = {};
+function legacyPage() {
+  const {
+    metric = "Worldwide",
+    origin = "All",
+    decade = "All",
+    offset = "0",
+  } = filters;
+  const rows = board(s, metric);
+  const decades = [
+    ...new Set(rows.map((x) => Math.floor(x.year / 10) * 10 + "s")),
+  ]
+    .sort()
+    .reverse();
+  const list = rows
+    .map((x, i) => ({ ...x, rank: i + 1 }))
+    .filter(
+      (x) =>
+        (origin === "All" || origin === x.origin) &&
+        (decade === "All" || decade === Math.floor(x.year / 10) * 10 + "s"),
+    );
+  const start = +offset < list.length ? +offset : 0;
+  function rank(x) {
+    const prev = s.legacy?.previous?.indexOf(x.id) ?? -1;
+    if (metric !== "Worldwide" || x.rank > 10 || !s.legacy?.previous?.length)
+      return x.rank;
+    const delta = prev + 1 - x.rank;
+    return (
+      x.rank +
+      (prev < 0
+        ? " NEW"
+        : delta > 0
+          ? " ↑" + delta
+          : delta < 0
+            ? " ↓" + -delta
+            : "")
+    );
+  }
+  return (
+    panel(
+      "All-time box office",
+      "<p>Take #1 worldwide, then see how many of the top ten you can hold. Play continues after every record.</p>" +
+        "<p>" +
+        esc(
+          timelines.find(([id]) => id === (s.timeline ?? "foundation"))?.[1],
+        ) +
+        " · " +
+        rows.filter((x) => x.origin === "Historical").length +
+        " benchmarks. Selected grosses through July 2026, rounded to $1,000. The source column dates partial 2026 totals. Historical mode adds each year’s films in January. † Manual results.</p>" +
+        select("Chart", "legacy_metric", metrics, metric) +
+        select(
+          "Show",
+          "legacy_origin",
+          ["All", "Your studio", "Rivals", "Historical", "Custom"],
+          origin,
+        ) +
+        select("Decade", "legacy_decade", ["All", ...decades], decade) +
+        (list.length > 50
+          ? select(
+              "Results",
+              "legacy_offset",
+              Array.from({ length: Math.ceil(list.length / 50) }, (_, i) => [
+                String(i * 50),
+                i * 50 + 1 + "–" + Math.min(i * 50 + 50, list.length),
+              ]),
+              String(start),
+            )
+          : "") +
+        (metrics.indexOf(metric) > 2
+          ? "<p>Estimates use 2.5% annual ticket inflation and a $10 ticket in 2023. Adjusted totals use current game-year dollars.</p>"
+          : "") +
+        table(
+          "Rank|Film|Year|Source|" + metric,
+          list
+            .slice(start, start + 50)
+            .map((x) => [
+              rank(x),
+              x.origin === "Your studio"
+                ? btn(esc(x.title), "film", x.id, "gold")
+                : esc(x.title),
+              x.year,
+              esc(x.studio ?? x.origin) +
+                (x.reported ? " · " + esc(x.reported) : ""),
+              metric === "Estimated admissions"
+                ? x.value.toLocaleString()
+                : dollars(x.value ?? x.gross),
+            ]),
+        ),
+    ) +
+    panel(
+      "Studio legacy",
+      table(
+        "First achieved|Milestone",
+        Object.entries(s.legacy?.wins ?? {})
+          .reverse()
+          .map(([key, w]) => [date(s, w), esc(key)]),
+      ),
+    ) +
+    panel(
+      "Worldwide record holders",
+      table(
+        "Since|Film|Source|Peak while #1",
+        [...(s.legacy?.history ?? [])]
+          .reverse()
+          .map((x) => [
+            date(s, x.week),
+            esc(x.title),
+            esc(x.origin),
+            dollars(x.gross),
+          ]),
+      ),
+    )
+  );
+}
+function dashboard() {
+  return (
+    chase() +
+    stats([
+      ["Cash", money(s.cash)],
+      [
+        "Valuation",
+        money(
+          s.cash -
+            s.debt +
+            s.rep * 200 +
+            sum(s.films, (f) => (f.revenue * 0.25) | 0),
+        ),
+      ],
+      ["Reputation", s.rep + " / 100"],
+      ["Active films", slate().length],
+    ]) +
+    panel(
+      "Production slate",
+      actions() +
+        (slate().length
+          ? list(slate())
+          : "<p>Start with a screenplay. Keep funds for talent, post-production and a release campaign.</p>"),
+    ) +
+    '<div class="grid">' +
+    panel("Upcoming releases", calendar(5)) +
+    panel(
+      "Studio wire",
+      feed(5) +
+        detailBox(
+          "Internal archive",
+          s.archive
+            .slice(-100)
+            .reverse()
+            .map((x) => "<p>" + date(s, x.week) + " · " + esc(x.text) + "</p>")
+            .join("") + feed(150),
+        ),
+    ) +
+    "</div>" +
+    industry.brief() +
+    panel("Weekly box office", rankings(5))
+  );
+}
+function newFilm() {
+  return panel(
+    "Commission an original",
+    form(
+      "create",
+      field("Working title", "title") +
+        select("Genre", "genre", genres) +
+        select("Secondary", "secondary", ["", ...genres]) +
+        field("Premise", "premise") +
+        select("Audience", "audience", ["Adults", "Teens", "Families"]) +
+        select("Rating", "rating", ["G", "PG", "PG-13", "R"]) +
+        field(
+          "Budget ($k)",
+          "budget",
+          1800,
+          200,
+          s.rules ? 100000000 : 750000,
+        ) +
+        select("Franchise", "brand", [["", "Standalone"], ...franchises()]) +
+        select("Installment", "kind", [
+          "Original",
+          "Sequel",
+          "Prequel",
+          "Spin-off",
+          "Reboot",
+          "Crossover",
+        ]) +
+        select("Crossover partner", "other", [["", "None"], ...franchises()]),
+      "Plan film",
+    ),
+  );
+}
+function market() {
+  return panel(
+    "Screenplays · refresh in " + (8 - (s.week % 8)) + " weeks",
+    table(
+      "Script / premise|Writer|Genre|Potential|Budget|Rights",
+      s.market.map((x) => [
+        "<b>" + esc(x.title) + "</b><p>" + esc(x.premise) + "</p>",
+        person(x.writer),
+        x.genre,
+        x.potential + "/100",
+        money(x.budget),
+        btn("Buy " + money(x.price), "buy", x.id),
+      ]),
+    ),
+  );
+}
+const checkbox = (key, label, on = false) =>
+  '<label><input type="checkbox" name="' +
+  key +
+  '" ' +
+  (on ? "checked" : "") +
+  "> " +
+  esc(label) +
+  "</label>";
+const detailBox = (label, html) =>
+  "<details><summary>" + label + "</summary>" + html + "</details>";
+const obligation = () => (s.rules?.freeCast ? 0 : sum(deals(s), commitment));
+function dealLabel(a) {
+  const p = s.people[a.person];
+  return esc(
+    [
+      p.name,
+      a.status,
+      a.brand == null ? "Studio" : s.brands[a.brand].title,
+      s.characters.find((c) => c.id === a.character)?.name,
+      remaining(a) + " unassigned",
+      date(s, a.end),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+}
+function dealView(a) {
+  const p = s.people[a.person],
+    { paid, bonus } = payments(s, a);
+  const terms =
+    "<p>" +
+    esc(a.types.join(", ")) +
+    " · " +
+    a.count +
+    " guaranteed + " +
+    a.options +
+    " optional · " +
+    money(a.base) +
+    " per film + " +
+    a.raise +
+    "% per appearance · signing " +
+    money(a.signing) +
+    " · performance " +
+    money(a.bonus) +
+    " · backend " +
+    a.backend +
+    "% · exit " +
+    a.penalty +
+    "% · " +
+    date(s, a.start) +
+    " – " +
+    date(s, a.end) +
+    (a.exclusive ? " · Exclusive" : "") +
+    (a.priority ? " · Priority" : "") +
+    "</p>";
+  const controls =
+    a.status === "Proposed"
+      ? btn("Submit offer", "submitDeal", a.id) +
+        btn("Withdraw", "dropDeal", a.id)
+      : a.status === "Under negotiation"
+        ? btn("Accept counter " + money(a.counter), "acceptDeal", a.id) +
+          btn("Withdraw", "dropDeal", a.id)
+        : "";
+  const assigned = a.slots.filter((x) => !x.done).length;
+  return panel(
+    dealLabel(a),
+    terms +
+      controls +
+      (live(a) || a.signed != null
+        ? stats([
+            ["Completed", a.slots.length - assigned],
+            ["Assigned", assigned],
+            ["Paid", money(paid)],
+            [
+              "Guaranteed balance",
+              money(s.rules?.freeCast ? 0 : commitment(a)),
+            ],
+            ["Potential bonuses", money(s.rules?.noPenalties ? 0 : bonus)],
+          ]) +
+          table(
+            "Appearance|Film|Role|Fee|Progress",
+            a.slots.map((x) => [
+              x.n,
+              filmLink(s.films.find((f) => f.id === x.film)),
+              x.role,
+              money(x.price),
+              x.done ? "Completed" : x.started ? "In production" : "Reserved",
+            ]),
+          )
+        : "") +
+      (live(a)
+        ? "<p>" +
+          (free(s, p) ? "Available" : "Booked") +
+          (a.risk ? " · Schedule at risk" : "") +
+          (a.request ? " · Raise requested" : "") +
+          (a.end - s.week <= 13 ? " · Expiring soon" : "") +
+          " · Next salary " +
+          money(salary(a)) +
+          (a.options ? " · Next option " + money(salary(a, a.count + 1)) : "") +
+          "</p>" +
+          (a.options ? btn("Exercise option", "exerciseDeal", a.id) : "") +
+          detailBox(
+            "Extend or renegotiate",
+            form(
+              "amendDeal",
+              field(
+                "Total guaranteed",
+                "count",
+                a.count,
+                s.rules ? 1 : a.count,
+                1000,
+              ) +
+                (s.rules
+                  ? field("Optional", "options", a.options, 0, 500)
+                  : "") +
+                field("Future base ($k)", "base", a.base, 1, 1e6) +
+                field(
+                  "Weeks until expiry",
+                  "end",
+                  a.end - s.week,
+                  1,
+                  Number.MAX_SAFE_INTEGER,
+                ),
+              "Apply amendment",
+              a.id,
+            ),
+          ) +
+          detailBox(
+            "Release talent",
+            form(
+              "endDeal",
+              select("Method", "method", ["Mutual", "Terminate"]) +
+                "<p>Unilateral exit costs " +
+                money(
+                  s.rules?.noPenalties || s.rules?.freeCast
+                    ? 0
+                    : Math.ceil((commitment(a) * a.penalty) / 100),
+                ) +
+                " and affects loyalty and reputation.</p>",
+              "End agreement",
+              a.id,
+            ),
+          )
+        : ""),
+  );
+}
+function contracts() {
+  const people = s.people
+    .filter((p) => !p.retired)
+    .sort((a, b) => (b.role === "Actor") - (a.role === "Actor"));
+  const p =
+    people.find((p) => p.id === detail) ??
+    people.find((p) => !p.rivalDeal?.left && !p.options) ??
+    people[0];
+  return (
+    panel(
+      "Talent agreements",
+      "<p>" +
+        money(obligation()) +
+        " guaranteed beyond paid fees. Unused guarantees fall due at expiry. Reserve roles from a production before hiring. Options become guaranteed when exercised.</p>" +
+        detailBox(
+          "New agreement",
+          form(
+            "proposeDeal",
+            select(
+              "Talent",
+              "person",
+              people.map((x) => [
+                x.id,
+                x.name +
+                  " · " +
+                  x.role +
+                  " · " +
+                  money(x.fee) +
+                  (x.rivalDeal?.left
+                    ? " · Rival contract"
+                    : x.options
+                      ? " · Legacy options"
+                      : ""),
+              ]),
+              p?.id,
+            ) +
+              field("Guaranteed appearances", "count", 8, 1, 500) +
+              field("Optional appearances", "options", 0, 0, 500) +
+              field("Base per appearance ($k)", "base", p?.fee || 1, 1, 1e6) +
+              field("Signing bonus ($k)", "signing", 0, 0, 1e8) +
+              field("Raise per appearance (% of base)", "raise", 5, 0, 100) +
+              field("Performance at 75 critics ($k)", "bonus", 0, 0, 1000) +
+              field("Profit share (%)", "backend", 0, 0, 5) +
+              field("Start in weeks", "start", 0, 0, Number.MAX_SAFE_INTEGER) +
+              field("Expire in weeks", "end", 520, 1, Number.MAX_SAFE_INTEGER) +
+              field("Early exit (% unpaid)", "penalty", 25, 0, 100) +
+              select("Scope", "brand", [
+                ["", "Studio-wide"],
+                ...s.brands.map((b) => [b.id, b.title]),
+              ]) +
+              select("Character", "character", [
+                ["", "Any"],
+                ...s.characters.map((c) => [
+                  c.id,
+                  c.name + " · " + s.brands[c.brand].title,
+                ]),
+              ]) +
+              checkbox("exclusive", "Exclusive") +
+              checkbox("priority", "Priority over rival bookings") +
+              "<p>Counting actor roles</p>" +
+              roles
+                .slice(0, 4)
+                .map((r, i) => checkbox(r, r, i < 2))
+                .join(""),
+            "Draft agreement",
+          ),
+        ),
+    ) +
+    [...deals(s)].reverse().map(dealView).join("") +
+    panel(
+      "Existing picture options",
+      table(
+        "Talent|Remaining|Locked fee",
+        s.people
+          .filter((p) => p.options)
+          .map((p) => [esc(p.name), p.options, money(p.lock)]),
+      ),
+    ) +
+    panel(
+      "Rival commitments",
+      table(
+        "Studio|Talent|Remaining",
+        s.people
+          .filter((p) => p.rivalDeal?.left)
+          .map((p) => [
+            esc(s.companies[p.rivalDeal.company].label),
+            esc(p.name),
+            p.rivalDeal.left +
+              (p.rivalDeal.franchise ? " · " + esc(p.rivalDeal.franchise) : ""),
+          ]),
+      ),
+    )
+  );
+}
+function castingDeals(f) {
+  const activeDeals = deals(s).filter((a) => live(a) && remaining(a) > 0);
+  const rows = reservations(s, f);
+  if (
+    !rows.length &&
+    (!activeDeals.length ||
+      !["Development", "Writing", "Review", "Casting"].includes(f.stage))
+  )
+    return "";
+  return panel(
+    "Contract casting",
+    rows
+      .map(
+        ({ a, x }) =>
+          "<p>" +
+          esc(s.people[a.person].name) +
+          " · " +
+          x.role +
+          " · " +
+          money(x.price) +
+          (x.done
+            ? " · Completed"
+            : x.started
+              ? " · Working"
+              : form(
+                  "removeRole",
+                  '<input type="hidden" name="deal" value="' + a.id + '">',
+                  "Remove reservation",
+                  f.id,
+                )) +
+          "</p>",
+      )
+      .join("") +
+      (activeDeals.length &&
+      ["Development", "Writing", "Review", "Casting"].includes(f.stage)
+        ? detailBox(
+            "Reserve a contracted appearance",
+            activeDeals
+              .map(
+                (a) =>
+                  "<p>" +
+                  dealLabel(a) +
+                  " · " +
+                  money(salary(a)) +
+                  " · " +
+                  (free(s, s.people[a.person]) ? "Available" : "Booked") +
+                  " · " +
+                  a.types.join(", ") +
+                  " · " +
+                  ([-1, 0, 1, 2].some((i) => eligible(s, a, f, i))
+                    ? "Eligible"
+                    : "Outside scope") +
+                  " · starts " +
+                  date(s, a.start) +
+                  "</p>",
+              )
+              .join("") +
+              form(
+                "reserveRole",
+                select(
+                  "Agreement",
+                  "deal",
+                  activeDeals.map((a) => [
+                    a.id,
+                    s.people[a.person].name + " · " + money(salary(a)),
+                  ]),
+                ) +
+                  select("Position", "slot", [
+                    [1, "First actor"],
+                    [2, "Second actor"],
+                    [0, "Director"],
+                    [-1, "Writer"],
+                  ]) +
+                  select("Actor credit", "role", roles.slice(0, 4)),
+                "Reserve role",
+                f.id,
+              ),
+          )
+        : ""),
+  );
+}
+function scheduleSummary(f) {
+  const t = target(s, f);
+  return (
+    (f.release <= s.week
+      ? "Released"
+      : f.release
+        ? "Confirmed"
+        : t.public
+          ? "Announced"
+          : "Tentative") +
+    " · " +
+    (t.week == null ? "Undated" : date(s, t.week))
+  );
+}
+function scheduleForm(f) {
+  if (["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage))
+    return "";
+  const t = target(s, f),
+    wait = Math.max(1, (t.week ?? s.week + 26) - s.week);
+  return panel(
+    "Release plan · " + scheduleSummary(f),
+    "<p>Compare any two weeks. Before marketing, estimates assume a wide opening with $500k promotion. Book distribution in Marketing to confirm.</p>" +
+      form(
+        "planDate",
+        field(
+          "Target in weeks",
+          "targetWait",
+          wait,
+          1,
+          Number.MAX_SAFE_INTEGER,
+        ) +
+          field(
+            "Compare in weeks",
+            "compare",
+            wait + 8,
+            1,
+            Number.MAX_SAFE_INTEGER,
+          ) +
+          select(
+            "Seasonal theme",
+            "theme",
+            [["", "None"], "Christmas", "Family", "Romance"],
+            f.theme,
+          ) +
+          (t.public ? "" : checkbox("announce", "Announce publicly")) +
+          "<output></output>",
+        f.release ? "Move booking" : "Save release plan",
+        f.id,
+      ),
+  );
+}
+function longSlate() {
+  return panel(
+    "Multi-year slate",
+    table(
+      "Production|Franchise|Stage|Release|Talent & obligations|Demand and risks",
+      s.films
+        .filter(
+          (f) => active(f) && !["In theaters", "Streaming"].includes(f.stage),
+        )
+        .sort(
+          (a, b) =>
+            (target(s, a).week ?? Infinity) - (target(s, b).week ?? Infinity),
+        )
+        .map((f) => {
+          const w = target(s, f).week,
+            x = w != null && windowInfo(s, f, w);
+          const names = [
+            ...new Set([
+              f.writer,
+              ...(f.cast || []),
+              ...reservations(s, f).map((r) => r.a.person),
+            ]),
+          ].filter((i) => i != null);
+          return [
+            filmLink(f),
+            esc(f.brands.map((i) => s.brands[i].title).join(", ")),
+            f.stage,
+            scheduleSummary(f),
+            esc(names.map((i) => s.people[i].name).join(", ")) +
+              " " +
+              reservations(s, f)
+                .map(
+                  ({ a, x }) =>
+                    x.role +
+                    " through " +
+                    date(s, a.end) +
+                    (a.risk ? " · conflict" : ""),
+                )
+                .join(" · "),
+            x
+              ? Math.round(x.season * 100) +
+                "%" +
+                (x.direct ? " · audience overlap" : "") +
+                (x.close ? " · franchise overlap" : "") +
+                (!f.release && w <= s.week + Math.max(4, f.left || 0)
+                  ? " · tight deadline"
+                  : "")
+              : "—",
+          ];
+        }),
+    ),
+  );
+}
+
+function talent() {
+  const p = s.people[detail];
+  return (
+    (p
+      ? panel(
+          esc(p.name),
+          "<p>Age " +
+            p.age +
+            " · " +
+            (p.credits.length + (p.experience || 0)) +
+            " credits · " +
+            money(p.gross) +
+            " worldwide · " +
+            p.awards.filter((a) => a.win).length +
+            " awards · " +
+            p.options +
+            " pictures under option</p>" +
+            (p.bio ? "<p>" + esc(p.bio) + "</p>" : "") +
+            esc(p.credits.join(" · ")) +
+            btn("Negotiate agreement", "negotiate", p.id) +
+            deals(s)
+              .filter((a) => a.person === p.id)
+              .map(dealLabel)
+              .join("<br>") +
+            industry.career(p),
+        )
+      : "") +
+    panel(
+      "Agency roster",
+      table(
+        "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
+        s.people.map((p) => [
+          btn(esc(p.name), "person", p.id, "link"),
+          p.category || p.role,
+          p.genre,
+          p.skill,
+          p.pop,
+          p.rep,
+          p.reliable,
+          money(fee(p)),
+          p.retired && !s.rules?.available
+            ? "Retired"
+            : free(s, p)
+              ? "Now"
+              : p.rivalDeal?.left
+                ? "Rival agreement · " + p.rivalDeal.left + " left"
+                : p.job
+                  ? "On set"
+                  : date(s, p.until),
+        ]),
+      ),
+    )
+  );
+}
+function brands() {
+  return (
+    go(16) +
+    panel(
+      "Register studio IP",
+      form(
+        "brand",
+        field("Franchise", "title") +
+          field("Description", "description") +
+          field("Recurring characters", "characters") +
+          field("Continuity notes", "canon"),
+        "Register",
+      ),
+    ) +
+    s.brands
+      .map((b) => {
+        const films = s.films.filter((x) => x.brands.includes(b.id));
+        return panel(
+          esc(b.title),
+          deals(s)
+            .filter((a) => a.brand === b.id)
+            .map(dealLabel)
+            .join("<br>") +
+            "<p>Owned by " +
+            esc(s.studio) +
+            " · " +
+            esc(b.description) +
+            "</p><p>Characters · " +
+            esc(b.characters) +
+            " / Canon · " +
+            esc(b.canon) +
+            "</p><details><summary>Edit continuity</summary>" +
+            form(
+              "editBrand",
+              field("Characters", "characters", b.characters) +
+                field("Canon", "canon", b.canon),
+              "Update",
+              b.id,
+            ) +
+            "</details>" +
+            stats([
+              ["Recognition", b.recognition],
+              ["Loyalty", b.loyalty],
+              ["Fatigue", b.fatigue],
+              ["Confidence", b.confidence ?? 50],
+              ["Critics", b.critical ?? "—"],
+              ["Momentum", b.momentum ?? 0],
+              ["Continuity", b.consistency ?? 100],
+              ["Worldwide", money(sum(films, gross))],
+              ["Spent", money(sum(films, (f) => f.cost))],
+              ["Net", money(sum(films, profit))],
+            ]) +
+            list(films) +
+            btn("Plan installment", "original", b.id),
+        );
+      })
+      .join("") +
+    panel(
+      "Standalone titles",
+      s.films
+        .filter((x) => !x.brands.length && x.stage !== "Cancelled")
+        .map((x) => filmLink(x) + attach(x))
+        .join(""),
+    )
+  );
+}
+function box() {
+  const data = [
+      [esc(s.studio), sum(s.films, gross)],
+      ...s.companies.map((c) => [esc(c.label), c.gross]),
+    ],
+    total = sum(data, (x) => x[1]) || 1;
+  return (
+    panel("This week", rankings()) +
+    panel(
+      "Lifetime market share",
+      table(
+        "Studio|Gross|Share",
+        data.map(([label, n]) => [
+          label,
+          money(n),
+          '<progress value="' +
+            n +
+            '" max="' +
+            total +
+            '"></progress> ' +
+            ((100 * n) / total).toFixed(1) +
+            "%",
+        ]),
+      ),
+    )
+  );
+}
+function finance() {
+  return (
+    stats([
+      ["Talent guarantees", money(obligation())],
+      ["Reserved", money(reserve(s))],
+      ["Free cash", money(available(s))],
+      ["Debt", money(s.debt)],
+      ["Credit left", money(credit(s))],
+    ]) +
+    panel(
+      "Financing · " +
+        (10 + s.level * 5) +
+        "k overhead and " +
+        [0.2, 0.3, 0.4][s.level] +
+        "% interest weekly",
+      form("borrow", field("Loan ($k)", "amount", credit(s), 1), "Borrow") +
+        (s.debt
+          ? form("repay", field("Payment ($k)", "amount", s.debt, 1), "Repay")
+          : ""),
+    ) +
+    panel(
+      "Ledger",
+      table(
+        "Week|Account|Project|Amount",
+        s.ledger
+          .slice()
+          .reverse()
+          .map(([w, t, n, id]) => [
+            date(s, w),
+            esc(t),
+            id ? filmLink(s.films.find((f) => f.id === id)) : "Studio",
+            money(n),
+          ]),
+      ),
+    )
+  );
+}
+function controls(f) {
+  const assigned = (slot) =>
+    reservations(s, f).find((r) => r.x.slot === slot && !r.x.started)?.a.person;
+  const button = (t, a) => btn(t, a, f.id);
+  const submit = (a, html, t) => form(a, html, t, f.id);
+  const pool = (role) =>
+    s.people
+      .filter((p) => p.role === role && free(s, p))
+      .sort((a, b) => fee(a) - fee(b))
+      .map((p) => [
+        p.id,
+        p.name +
+          " · " +
+          (p.category ? p.category + " · " : "") +
+          money(fee(p)) +
+          " · " +
+          p.genre +
+          " · " +
+          p.skill +
+          " skill / " +
+          p.pop +
+          " fame" +
+          (p.options ? " ★" : "") +
+          (deals(s).some((a) => live(a) && a.person === p.id)
+            ? " · Contract"
+            : ""),
+      ]);
+  if (f.event)
+    return panel(
+      esc(f.event.text),
+      btn(
+        s.rules?.noOverrun
+          ? "Resolve without overrun"
+          : "Pay " + money(f.event.price),
+        "pay",
+        f.id,
+      ) +
+        btn(
+          s.rules?.noDelay ? "Keep schedule" : "Delay two weeks",
+          "delay",
+          f.id,
+        ) +
+        (f.contracts.some((x) => x.control)
+          ? " Creative control · no cuts "
+          : btn("Cut quality", "cut", f.id)) +
+        (!s.rules?.noExit && f.event.text === "Lead threatens to walk"
+          ? submit(
+              "resolve",
+              select(
+                "New lead",
+                "actor",
+                pool("Actor").filter(([id]) => !f.cast.includes(id)),
+              ) + '<input type="hidden" name="choice" value="replace">',
+              s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
+            )
+          : ""),
+    );
+  if (f.hold) return button("Resume", "hold");
+  switch (f.stage) {
+    case "Development":
+    case "Review": {
+      const writers = pool("Writer");
+      const selected =
+        assigned(-1) ??
+        writers.find(([id]) => id === f.writer)?.[0] ??
+        writers[0]?.[0];
+      return (
+        (f.stage === "Review" ? button("Approve screenplay", "approve") : "") +
+        button("Put on hold", "hold") +
+        panel(
+          f.writer == null
+            ? "Commission screenplay"
+            : "Request revision or change writer",
+          submit(
+            "write",
+            select("Writer", "writer", writers, selected) +
+              field(
+                "Offer ($k)",
+                "price",
+                selected == null ? 1 : fee(s.people[selected]),
+                1,
+                1000000,
+              ) +
+              field("Writing weeks", "weeks", 6, 2, 24) +
+              contractFields(true),
+            f.writer == null ? "Hire writer" : "Revise",
+          ) +
+            "<p>Short deadlines under five weeks command a premium. Genre specialists improve the draft.</p>",
+        )
+      );
+    }
+    case "Casting": {
+      const actors = pool("Actor");
+      const plan = s.plans.find((r) => r.film === f.id);
+      const preferred = (slot) =>
+        assigned(slot) ??
+        s.characters.find(
+          (c) =>
+            c.preferred != null &&
+            c.parts.some((p) => p.plan === plan?.id && p.slot === slot),
+        )?.preferred;
+      return panel(
+        "Pre-production",
+        submit(
+          "shoot",
+          select("Director", "director", pool("Director"), assigned(0)) +
+            select("Lead", "lead", actors, preferred(1)) +
+            select(
+              "Supporting",
+              "support",
+              actors,
+              preferred(2) ??
+                actors.find(
+                  (x) => x[0] !== (preferred(1) ?? actors[0]?.[0]),
+                )?.[0],
+            ) +
+            field(
+              f.series ? "Budget per episode ($k)" : "Shoot budget ($k)",
+              "budget",
+              f.budget,
+              200,
+              s.rules ? 100000000 : 750000,
+            ) +
+            (f.series
+              ? field("Episodes", "episodes", 8, 2, 24) +
+                select("Release", "cadence", ["Weekly", "Binge"])
+              : "") +
+            field("Filming weeks", "weeks", 7, 3, 52) +
+            contractFields() +
+            '<label><input type="checkbox" name="multi"> Three-picture deals · 30% premium locks two more fees</label><output></output>',
+          "Authorize filming",
+        ) + button("Hold", "hold"),
+      );
+    }
+    case "Post":
+      return panel(
+        "Post-production",
+        submit(
+          "post",
+          ["editing", "effects", "sound", "testing", "reshoots"]
+            .map((k, i) =>
+              field(
+                [
+                  "Editing",
+                  "Visual effects",
+                  "Sound & score",
+                  "Test screenings",
+                  "Reshoots",
+                ][i] + " ($k)",
+                k,
+                [120, 100, 80, 40, 0][i],
+                0,
+              ),
+            )
+            .join(""),
+          "Finish cut",
+        ),
+      );
+    case "Marketing":
+      return (
+        (f.testing && !f.extra
+          ? button(
+              "Reshoot · 3 weeks / " + money(Math.ceil(f.budget * 0.15)),
+              "reshoot",
+            )
+          : "") +
+        panel(
+          "Distribution" +
+            (f.feedback != null
+              ? " · test audience estimate " + f.feedback + "/100"
+              : ""),
+          submit(
+            "market",
+            select(
+              "Strategy",
+              "strategy",
+              f.original ? ["Streaming"] : ["Wide", "Limited", "Streaming"],
+            ) +
+              field("Marketing ($k)", "ads", 500, 0) +
+              field(
+                "Weeks to release",
+                "wait",
+                Math.max(1, (target(s, f).week ?? s.week + 2) - s.week),
+                1,
+                Number.MAX_SAFE_INTEGER,
+              ) +
+              "<output></output>",
+            "Book release",
+          ) + calendar(),
+        )
+      );
+    case "Library":
+      return f.distributionOnly || f.deals?.some((x) => x.end > s.week)
+        ? go(17)
+        : s.week >= f.license
+          ? button("License for one year", "license")
+          : "Licensing opens " + date(s, f.license);
+    case "Cancelled":
+      return "";
+    default:
+      return f.left
+        ? '<progress max="' +
+            f.duration +
+            '" value="' +
+            (f.duration - f.left) +
+            '"></progress> ' +
+            f.left +
+            " weeks remaining"
+        : "";
+  }
+}
+function report(f) {
+  return (
+    (f.release <= s.week
+      ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
+      : "") +
+    suite.project(f) +
+    chase(f) +
+    scheduleForm(f) +
+    castingDeals(f) +
+    panel(
+      esc(f.title) + " · " + f.stage,
+      "<p>" +
+        esc(
+          [
+            f.genre,
+            f.secondary,
+            f.rating,
+            f.audience,
+            ...f.brands.map((id) => s.brands[id].title),
+            f.kind,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ) +
+        "</p>" +
+        esc(f.premise) +
+        "<p>" +
+        (f.writer != null
+          ? "Written by " + person(f.writer) + " · Draft " + f.script + "/100"
+          : "") +
+        (f.cast
+          ? " · Directed by " +
+            person(f.cast[0]) +
+            " · Starring " +
+            f.cast.slice(1).map(person).join(" & ")
+          : "") +
+        "</p>" +
+        stats([
+          ["Cost", money(f.cost)],
+          ["Studio receipts", money(f.revenue)],
+          ["Profit", money(profit(f))],
+          ["Budget", money(f.budget)],
+        ]) +
+        controls(f) +
+        (active(f) && !f.release
+          ? btn(
+              f.partner
+                ? "Cancel and repay " + money(f.offer)
+                : "Cancel project",
+              "cancel",
+              f.id,
+              "danger",
+            )
+          : "") +
+        attach(f),
+    ) +
+    (f.release
+      ? panel(
+          f.strategy +
+            " · " +
+            date(s, f.release) +
+            " · Awareness " +
+            f.awareness +
+            "%",
+          stats([
+            ["Projected", money(f.estimate)],
+            ["Critics", f.critics ?? "—"],
+            ["Audience", f.audienceScore ?? "—"],
+            ["Opening", money(f.weekly[0]?.total || 0)],
+            ["Domestic", money(f.dom)],
+            ["International", money(f.int)],
+            ["Worldwide", money(gross(f))],
+          ]) +
+            (f.weekly.length
+              ? table(
+                  "Week|Domestic|International|Gross|Change",
+                  f.weekly.map((w, i) => [
+                    date(s, f.release + i),
+                    money(w.dom),
+                    money(w.int),
+                    money(w.total),
+                    w.change + "%",
+                  ]),
+                )
+              : ""),
+        )
+      : "") +
+    (f.contracts.length
+      ? panel(
+          "Signed terms",
+          table(
+            "Talent|Fee|Performance|Box bonus|Backend|Provisions",
+            f.contracts.map((t) => [
+              person(t.id),
+              money(t.price),
+              money(t.bonus || 0),
+              money(t.box || 0),
+              (t.backend || 0) + "%",
+              [
+                t.deal
+                  ? "Agreement · " + t.role + " #" + t.appearance
+                  : t.multi
+                    ? "Three pictures"
+                    : "Single picture",
+                t.control ? "Creative control" : "",
+                t.exclusive ? "Exclusive until " + date(s, t.week + 52) : "",
+                t.sequel ? "Sequel option" : "",
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ]),
+          ),
+        )
+      : "") +
+    industry.publicity(f) +
+    industry.menu() +
+    panel(
+      "Production history",
+      f.history.map((t) => '<div class="line">' + esc(t) + "</div>").join(""),
+    )
+  );
+}
+function render() {
+  if (!s || page === -1) {
+    app.innerHTML = setup();
+    if (sandboxSetup) applyPreset(app.querySelector("form"), 0);
+    return;
+  }
+  const f = s.films.find((x) => x.id === focus);
+  industry = screens(s, {
+    esc,
+    btn,
+    form,
+    field,
+    select,
+    table,
+    stats,
+    panel,
+    go,
+    money,
+    person,
+    filmLink,
+  });
+  suite = office(s, {
+    btn,
+    field,
+    form,
+    go,
+    stats,
+    select,
+    table,
+    panel,
+    esc,
+    money,
+    filmLink,
+  });
+  const views = [
+    dashboard,
+    () =>
+      original ? newFilm() : panel("In development", actions() + list(slate())),
+    market,
+    talent,
+    brands,
+    () =>
+      longSlate() +
+      industry.calendar() +
+      panel("Release calendar", calendar()) +
+      panel(
+        "Rival productions",
+        table(
+          "Studio|Title|Talent",
+          (s.rules?.noStudios ? [] : s.competition)
+            .filter((x) => x.release > s.week)
+            .map((x) => [
+              esc(s.companies[x.company].label),
+              esc(x.title),
+              x.crew.map(person).join(" · "),
+            ]),
+        ),
+      ) +
+      panel(
+        "Audience demand · index",
+        stats(genres.map((g, i) => [g, s.demand[i]])),
+      ),
+    box,
+    () =>
+      go(17) + panel("Filmography", list(s.films.filter((x) => !active(x)))),
+    finance,
+    publication,
+    () => panel("Local saves", slots() + btn("New game", "newGame")),
+    ...industry.views,
+    () => boxUI().controls(),
+    legacyPage,
+    contracts,
+    ...suite.views,
+  ];
+  const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
+  app.innerHTML = `<aside>${logo}<nav>${pages
+    .slice(0, 12)
+    .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
+    .join(
+      "",
+    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
+ <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
+ <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
+ ${slate()
+   .filter((x) => x.event)
+   .map((x) =>
+     btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
+   )
+   .join("")}
+ ${f ? go(1, "← Production slate") + report(f) : views[page]()}</main>`;
+  app.querySelectorAll("form").forEach(preview);
+}
+const data = (form) => ({
+  ...Object.fromEntries(new FormData(form)),
+  id: form.dataset.id,
+});
+function preview(form) {
+  const out = form.querySelector("output");
+  if (!out) return;
+  const d = data(form),
+    f = s.films.find((x) => x.id === focus);
+  try {
+    if (form.dataset.action === "planDate") {
+      out.innerText = [d.targetWait, d.compare]
+        .map((wait) => {
+          const week = future(s, wait),
+            film = { ...f, theme: d.theme },
+            x = windowInfo(s, film, week),
+            [low, high] = openingRange(s, film, week);
+          return [
+            date(s, week),
+            Math.round(x.season * 100) + "% seasonal demand",
+            x.event,
+            x.direct + " overlapping releases",
+            x.titles.join(", "),
+            Math.round((1 - 1 / x.penalty) * 100) + "% competition reduction",
+            f.stage,
+            !f.release && +wait <= Math.max(f.left || 0, 4)
+              ? "Completion at risk"
+              : "",
+            x.close ? "Franchise overlap" : "",
+            f.ads != null ? "Campaign booked" : "Marketing pending",
+            money(low) +
+              "–" +
+              money(high) +
+              (f.strategy === "Streaming" ? " sale" : " opening"),
+            x.score >= 1
+              ? "Favorable"
+              : x.penalty > 1.2
+                ? "Competitive"
+                : "Soft",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        })
+        .join("\n\n");
+      return;
+    }
+    if (form.dataset.action === "shoot") {
+      const q = quote(s, d);
+      out.textContent =
+        "Shoot & fees " +
+        money(q.total) +
+        " · Total to date including shoot " +
+        money(q.total + f.cost);
+    } else {
+      const x = forecast(s, f, d);
+      out.textContent =
+        date(s, x.release) +
+        " · Distribution " +
+        money(x.distribution) +
+        " · Awareness " +
+        x.awareness +
+        "% · Est. " +
+        (f.original
+          ? "platform sale "
+          : x.strategy === "Streaming"
+            ? "sale "
+            : "opening ") +
+        money(x.estimate);
+    }
+  } catch (e) {
+    out.textContent = e.message;
+  }
+}
+function navigate(i) {
+  filters = {};
+  paper = {};
+  page = i;
+  focus = detail = undefined;
+  original = false;
+  window.scrollTo(0, 0);
+}
+let lastAutosave;
+let pending = Promise.resolve();
+function dispatch(a, d) {
+  pending = pending.then(() => handle(a, d));
+}
+async function handle(a, d) {
+  let saveFailed = false;
+  try {
+    const id = +d.id;
+    switch (a) {
+      case "bulletin":
+        navigate(9);
+        paper.id = id;
+        break;
+      case "journalWeek":
+        paper = { week: id, category: paper.category };
+        window.scrollTo(0, 0);
+        break;
+      case "journalOffset":
+        paper.offset = id;
+        window.scrollTo(0, 0);
+        break;
+      case "journalArchive":
+        paper = { archive: true, category: paper.category };
+        break;
+      case "journalRead":
+        paper.id = id;
+        paper.key = null;
+        window.scrollTo(0, 0);
+        break;
+      case "journalProfile":
+        paper.key = d.id;
+        paper.id = null;
+        break;
+      case "journalBack":
+        paper.id = paper.key = null;
+        break;
+      case "journalTalent":
+        navigate(3);
+        detail = id;
+        break;
+      case "preset":
+        managePreset(d.id, app.querySelector("form"));
+        return;
+      case "mode":
+        sandboxSetup = !!id;
+        break;
+      case "convert": {
+        if (
+          !confirm(
+            "Create a Sandbox copy and replace only the Sandbox autosave?",
+          )
+        )
+          return;
+        const copy = convert(await load(id));
+        lastAutosave = await persist(4, copy);
+        s = copy;
+        navigate(0);
+        break;
+      }
+      case "newGame":
+        sandboxSetup = false;
+        navigate(-1);
+        break;
+      case "page":
+        if (id === 10) await refreshSlots();
+        navigate(id);
+        break;
+      case "negotiate":
+        navigate(20);
+        detail = id;
+        break;
+      case "person":
+        detail = id;
+        window.scrollTo(0, 0);
+        break;
+      case "film":
+        navigate(1);
+        focus = id;
+        break;
+      case "original":
+        navigate(1);
+        original = true;
+        break;
+      case "delete":
+        if (confirm("Delete this save permanently?")) {
+          await remove(id);
+          remember(id, null);
+          if (id === auto()) lastAutosave = null;
+        }
+        break;
+      case "save":
+        if (!read(id) || confirm("Replace this save?")) {
+          await persist(id, s);
+          notify("Game saved");
+        }
+        break;
+      default:
+        if (a === "load") {
+          if (
+            (s || (id % 4 && read(id >= 4 ? 4 : 0))) &&
+            !confirm("Load this game and replace autosave?")
+          )
+            return;
+          const { state: loaded, version } = await snapshot(id);
+          if (!loaded) throw Error("Save no longer available");
+          s = loaded;
+          lastAutosave = id === auto() ? version : undefined;
+          navigate(0);
+        } else if (a === "new") {
+          if (
+            read(d.mode === "Sandbox" ? 4 : 0) &&
+            !confirm("Replace the autosave? Manual saves will remain.")
+          )
+            return;
+          if (d.mode === "Sandbox")
+            d.preset =
+              app.querySelector("[name=scenario]").selectedOptions[0].text;
+          s = create(d);
+          lastAutosave = undefined;
+          scheduleRivals(s);
+          navigate(0);
+        } else {
+          if (
+            a === "cancel" &&
+            !confirm("Cancel this project? Money spent will be lost.")
+          )
+            return;
+          if (["pay", "cut", "delay"].includes(a)) {
+            d.choice = a;
+            a = "resolve";
+          }
+          if (
+            [
+              "sbSkip",
+              "sbFilm",
+              "sbCanon",
+              "sbBallot",
+              "sbOutcome",
+              "sbMoney",
+              "sbBenchmark",
+              "sbTalent",
+              "sbCharacter",
+              "sbStudio",
+            ].includes(a) &&
+            !confirm("Apply this Sandbox change to the current game?")
+          )
+            return;
+          if (a === "planDate") d.wait = d.targetWait;
+          if (
+            ["sellBrand", "endSeries", "dismiss"].includes(a) &&
+            !confirm("Confirm this decision?")
+          )
+            return;
+          s = command(s, a, d);
+          if (a === "advance") paper = {};
+          if (a.startsWith("sb")) notify("Sandbox updated");
+          if (["buy", "create", "acquire", "renew"].includes(a)) {
+            navigate(1);
+            focus = s.films.at(-1).id;
+          }
+          if (a === "advance" && s.films.some((f) => f.event)) {
+            navigate(1);
+            focus = s.films.find((f) => f.event).id;
+          }
+        }
+        try {
+          lastAutosave = await persist(auto(), s, lastAutosave);
+        } catch (error) {
+          saveFailed = true;
+          notify(
+            error instanceof SaveConflict
+              ? error.message
+              : "Autosave failed. Free browser storage before closing.",
+          );
+        }
+    }
+    if (
+      [
+        "spot",
+        "plan",
+        "part",
+        "character",
+        "canon",
+        "link",
+        "press",
+        "submit",
+        "consider",
+        "accept",
+        "reject",
+        "counter",
+        "announce",
+        "revisePlan",
+        "present",
+        "partner",
+      ].includes(a) &&
+      !saveFailed
+    )
+      notify(
+        {
+          counter: "Negotiation resolved. Check the offer or news.",
+          submit: "Festival submission sent",
+          consider: "Awards entry submitted",
+          spot: "Campaign activity booked",
+          accept: "License signed",
+          reject: "Offer declined",
+          present: "Presentation complete",
+        }[a] || "Changes saved",
+      );
+    const expanded = [...app.querySelectorAll("details[open]")].map(
+      (x) => x.querySelector("summary").textContent,
+    );
+    render();
+    if (a === "negotiate")
+      app
+        .querySelector("form[data-action=proposeDeal]")
+        .closest("details").open = true;
+    if (!["page", "film", "load", "new"].includes(a))
+      for (const x of app.querySelectorAll("details"))
+        if (expanded.includes(x.querySelector("summary").textContent))
+          x.open = true;
+    if (a === "original" && d.id !== "") {
+      app.querySelector("[name=brand]").value = d.id;
+      app.querySelector("[name=kind]").value = s.empire.ips.some(
+        (x) => x.brand === +d.id,
+      )
+        ? "Original"
+        : "Sequel";
+    }
+  } catch (e) {
+    notify(e.message);
+  }
+}
+app.onclick = (e) => {
+  const b = e.target.closest("button[data-action]");
+  if (b) dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
+};
+app.onsubmit = (e) => {
+  e.preventDefault();
+  dispatch(e.target.dataset.action, data(e.target));
+};
+app.oninput = (e) => {
+  const { name, value } = e.target;
+  if (name?.startsWith("legacy_")) {
+    filters = { ...filters, offset: "0", [name.slice(7)]: value };
+    render();
+    return;
+  }
+  if (name === "scenario") {
+    applyPreset(e.target.form, value);
+    return;
+  }
+  if (name === "editTalent") {
+    app.querySelector("#professional").innerHTML =
+      value === "" ? "" : boxUI().talent(s.people[value]);
+    return;
+  }
+  if (name === "show") {
+    ballotOptions(e.target);
+    return;
+  }
+  if (name === "filter") {
+    for (const row of app.querySelectorAll("#schedule tbody tr"))
+      row.hidden = value !== "All" && row.cells[0].textContent !== value;
+    return;
+  }
+  if (name === "paperSection") {
+    paper.category = value;
+    paper.offset = 0;
+    render();
+    return;
+  }
+  if (name === "paperWeek" || name === "paperYear") {
+    paper = {
+      week:
+        name === "paperWeek"
+          ? +value
+          : Math.min(s.week, +value * 52 + ((paper.week ?? s.week) % 52)),
+      category: paper.category,
+    };
+    render();
+    return;
+  }
+  if (name === "archive") {
+    paper.query = value;
+    paper.offset = 0;
+    const view = document.createElement("template");
+    view.innerHTML = publication();
+    app
+      .querySelector("#archive")
+      .replaceChildren(...view.content.querySelector("#archive").childNodes);
+    return;
+  }
+  if (name === "yearFilter") {
+    const main = app.querySelector("main");
+    main.querySelectorAll(":scope > section").forEach((x) => x.remove());
+    main.insertAdjacentHTML(
+      "beforeend",
+      industry.records(value === "" ? undefined : +value),
+    );
+    return;
+  }
+  if (!e.target.form) return;
+  if (name === "person" && e.target.form.dataset.action === "proposeDeal")
+    e.target.form.elements.base.value = s.people[value].fee;
+  if (e.target.name === "writer")
+    e.target.form.elements.price.value = fee(s.people[e.target.value]);
+  preview(e.target.form);
+};
+await refreshSlots();
+render();

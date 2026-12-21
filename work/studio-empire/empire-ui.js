@@ -1,0 +1,659 @@
+import { date, genres } from "./world.js";
+import { types, terms, quoteIP, roles, skill } from "./empire.js";
+import {
+  library,
+  eligibility,
+  requirements,
+  summary,
+  competition,
+  availableOn,
+} from "./network.js";
+export function office(
+  s,
+  { btn, field, form, go, stats, select, table, panel, esc, money, filmLink },
+) {
+  const e = s.empire,
+    p = e.service;
+  const details = (heading, body) =>
+    "<details><summary>" + heading + "</summary>" + body + "</details>";
+  const rows = (obj) =>
+    table(
+      "Measure|Value",
+      Object.entries(obj).map(([k, v]) => [esc(k), esc(v ?? "—")]),
+    );
+  const menu = () => [21, 22, 23, 24].map((i) => go(i)).join("");
+  const yn = ["No", "Yes"];
+  const directed = (x) => (x?.manual ? " †" : "");
+  function editIP(x = {}) {
+    return !s.rules
+      ? ""
+      : details(
+          "Direct property †",
+          form(
+            "directIP",
+            field("Title", "title", x.title) +
+              field("Character", "hero", x.hero) +
+              field("Description", "description", x.description) +
+              select("Type", "type", types, x.type) +
+              select("Genre", "genre", genres, x.genre) +
+              field("Rights holder", "holder", x.holder || "Independent") +
+              select(
+                "Studio owns",
+                "owned",
+                yn,
+                x.deal === "Purchase" ? "Yes" : "No",
+              ) +
+              field("Price ($k)", "price", x.price ?? 500, 1, 1e8) +
+              field("License weeks", "weeks", x.weeks ?? 156, 1, 5200) +
+              field("Royalty %", "rate", x.rate ?? 6, 0, 30) +
+              field("Fans (thousands)", "fans", x.fans ?? 500, 0) +
+              ["pop", "potential", "expect", "franchise"]
+                .map((k, i) =>
+                  field(
+                    ["Popularity", "Adaptation", "Expectations", "Franchise"][
+                      i
+                    ],
+                    k,
+                    x[k] ?? 60,
+                    0,
+                    100,
+                  ),
+                )
+                .join(""),
+            "Save directed property",
+            x.id ?? "new",
+          ),
+        );
+  }
+  function marketplace() {
+    return (
+      panel(
+        "Adaptation rights",
+        "<p>Purchase permanently or license for the listed term. An option requires filming within a year. Sharing covers only the named character in a roadmap crossover. Existing shoots keep their rights.</p>" +
+          editIP() +
+          e.ips
+            .slice()
+            .sort((a, b) => Number(!!b.deal) - Number(!!a.deal))
+            .map((x) => {
+              const owner = x.deal === "Purchase" ? s.studio : x.holder;
+              return details(
+                esc(x.title) +
+                  directed(x) +
+                  " · " +
+                  esc(x.deal || (x.rival ? "Reserved" : x.type)) +
+                  " · " +
+                  money(x.price),
+                "<p>" +
+                  esc(
+                    [
+                      x.type,
+                      x.genre,
+                      x.description,
+                      "Character · " + x.hero,
+                      "Owner · " + owner,
+                    ].join(" · "),
+                  ) +
+                  "</p>" +
+                  stats([
+                    ["Fans", x.fans + "k"],
+                    ["Popularity", x.pop],
+                    ["Adaptation", x.potential],
+                    ["Expectations", x.expect],
+                    ["Franchise", x.franchise],
+                  ]) +
+                  (x.rival
+                    ? "Licensed to " +
+                      esc(s.companies[x.bidder]?.label) +
+                      " until " +
+                      date(s, x.rival)
+                    : x.deal
+                      ? "<p>" +
+                        esc(x.deal) +
+                        (x.paid ? " · Paid " + money(x.paid) : "") +
+                        (x.end
+                          ? " through " + date(s, x.end)
+                          : " in perpetuity") +
+                        (x.deadline
+                          ? " · Shoot by " + date(s, x.deadline - 1)
+                          : "") +
+                        (x.deal === "Royalty"
+                          ? " · " + x.rate + "% of receipts"
+                          : "") +
+                        "</p>" +
+                        (x.deal === "Sharing"
+                          ? go(16)
+                          : btn("Develop adaptation", "original", x.brand))
+                      : form(
+                          "secure",
+                          select(
+                            "Terms",
+                            "term",
+                            Object.keys(terms).map((t) => [
+                              t,
+                              t +
+                                " · " +
+                                money(quoteIP(s, x, t)) +
+                                (t === "Purchase"
+                                  ? ""
+                                  : " / " + x.weeks + " weeks") +
+                                (t === "Royalty" ? " + " + x.rate + "%" : ""),
+                            ]),
+                          ),
+                          "Secure rights",
+                          x.id,
+                        )) +
+                  (!x.deal && !x.rival
+                    ? x.nextOffer > s.week
+                      ? (x.discount < 1 ? "Reduced fee" : "Counteroffer +5%") +
+                        " until " +
+                        date(s, x.nextOffer)
+                      : btn(
+                          "Negotiate · risk a 5% increase for 15% off",
+                          "bargain",
+                          x.id,
+                        )
+                    : "") +
+                  editIP(x),
+              );
+            })
+            .join(""),
+      ) +
+      panel(
+        "Sell a franchise",
+        s.brands
+          .filter(
+            (b) =>
+              (e.ips.some((x) => x.brand === b.id && x.deal === "Purchase") ||
+                s.films.some(
+                  (f) => f.stage === "Library" && f.brands.includes(b.id),
+                )) &&
+              !e.ips.some((x) => x.brand === b.id && x.deal !== "Purchase"),
+          )
+          .map((b) =>
+            btn(
+              "Sell " +
+                esc(b.title) +
+                " · " +
+                money(
+                  Math.floor(
+                    Math.min(
+                      e.ips.find((x) => x.brand === b.id)?.price ?? Infinity,
+                      500 + b.recognition * 50,
+                    ) * 0.7,
+                  ),
+                ),
+              "sellBrand",
+              b.id,
+            ),
+          )
+          .join("") || "No owned franchises.",
+      )
+    );
+  }
+  function settings(x) {
+    return (
+      field("Monthly price ($)", "price", x.price ?? 11, 1, 100) +
+      select(
+        "Territories",
+        "territories",
+        [
+          [1, "Domestic"],
+          [2, "Domestic + Europe"],
+          [3, "Worldwide"],
+        ],
+        x.territories,
+      ) +
+      field("Weekly marketing ($k)", "marketing", x.marketing ?? 80, 0, 10000) +
+      field("Weekly content ($k)", "content", x.content ?? 60, 0, 10000)
+    );
+  }
+  function streaming() {
+    const films = library(s),
+      ranks = panel(
+        "Subscription rankings",
+        table(
+          "Service|Paid|Peak|Price|Library|Latest original|Exclusive",
+          [...competition(s), ...(p ? [p] : [])]
+            .sort((a, b) => b.subs - a.subs)
+            .map((x) => [
+              esc(x.name) + directed(x),
+              x.subs.toLocaleString(),
+              x.peak.toLocaleString(),
+              "$" + x.price,
+              x.library,
+              esc(x.latest || "—"),
+              esc(x.exclusive || "—"),
+            ]),
+        ),
+      );
+    if (!p) {
+      const values = eligibility(s);
+      return (
+        panel(
+          "Launch a streaming service",
+          table(
+            "Requirement|Current|Needed",
+            Object.entries(values).map(([k, v], i) => [
+              [
+                "Released features",
+                "Clear streaming rights",
+                "Cash ($k)",
+                "Reputation",
+              ][i],
+              v,
+              requirements[k],
+            ]),
+          ) +
+            "<p>Optional · $25m launch plus $220k per territory each week, delivery and investment. Exclusive licenses can earn cash now but keep titles off your service.</p>" +
+            (s.rules?.openStreaming ||
+            Object.entries(values).every(([k, v]) => v >= requirements[k])
+              ? form(
+                  "launch",
+                  field("Name", "title", s.studio + " Play") +
+                    field("Weeks to launch", "wait", 1, 0) +
+                    settings({}) +
+                    select("Initial library", "initial", ["All", "Selected"]) +
+                    details(
+                      "Select titles",
+                      films
+                        .filter((f) => availableOn(s, f) <= s.week)
+                        .map(
+                          (f) =>
+                            '<label><input type="checkbox" name="include' +
+                            f.id +
+                            '">' +
+                            esc(f.title) +
+                            "</label>",
+                        )
+                        .join(""),
+                    ),
+                  "Invest $25m",
+                )
+              : s.rules
+                ? go(18)
+                : go(7)),
+        ) + ranks
+      );
+    }
+    const m = summary(s);
+    const peak = Math.max(1, ...p.history.map((x) => x[1]));
+    return (
+      panel(
+        esc(p.name) + directed(p) + " · " + date(s, p.launch),
+        stats([
+          ["Paid", p.subs.toLocaleString()],
+          ["New", p.adds],
+          ["Cancelled", p.drops],
+          ["Growth", p.adds - p.drops],
+          ["Weekly churn", p.churn.toFixed(2) + "%"],
+          ["MRR", money(m.MRR)],
+          ["ARR", money(m.ARR)],
+          ["Monthly ARPU", "$" + p.price],
+          ["Share", m["Share %"] + "%"],
+          ["Weekly expenses", money(p.expense)],
+          ["Content", money(p.content)],
+          ["Weekly net", money(p.income - p.expense)],
+          ["Library", p.library],
+          ["Reputation", p.reputation],
+          ["Satisfaction", p.satisfaction ?? "—"],
+        ]) +
+          details(
+            "Subscriber history · four-week samples",
+            '<div class="trend">' +
+              p.history
+                .map(
+                  ([w, n]) =>
+                    '<i title="' +
+                    date(s, w) +
+                    " · " +
+                    n +
+                    '" style="height:' +
+                    Math.max(1, (n * 100) / peak) +
+                    '%"></i>',
+                )
+                .join("") +
+              "</div>" +
+              table(
+                "Week|Subscribers|Net",
+                p.history
+                  .slice()
+                  .reverse()
+                  .map(([w, n, v]) => [date(s, w), n, money(v)]),
+              ),
+          ) +
+          details(
+            "Manage subscription",
+            form("configureService", settings(p), "Update service"),
+          ) +
+          (s.rules
+            ? details(
+                "Direct streaming †",
+                form(
+                  "directStream",
+                  field("Subscribers", "subs", p.subs, 0, 1e9) +
+                    field("Price", "price", p.price, 1, 100) +
+                    field(
+                      "Base weekly cost per territory ($k)",
+                      "base",
+                      p.base,
+                      0,
+                      1e7,
+                    ) +
+                    select(
+                      "Freeze subscribers",
+                      "fixed",
+                      yn,
+                      p.fixed ? "Yes" : "No",
+                    ),
+                  "Apply override",
+                ),
+              )
+            : ""),
+      ) +
+      panel(
+        "Originals",
+        "<p>Open a production before filming to make a film or series for your service. Reserve returning talent through Contracts.</p>" +
+          go(1) +
+          table(
+            "Original|Audience|Attributed signups|Decision",
+            s.films
+              .filter((f) => f.original)
+              .map((f) => [
+                filmLink(f),
+                f.audienceScore ?? "—",
+                f.signups || 0,
+                series(f),
+              ]),
+          ),
+      ) +
+      panel(
+        "Streaming windows",
+        go(17, "Third-party offers") +
+          films
+            .filter((f) => !f.original)
+            .reverse()
+            .map((f) =>
+              details(
+                esc(f.title) +
+                  " · " +
+                  (f.onAir != null
+                    ? date(s, f.onAir) +
+                      (f.exclusiveHome ? " exclusive" : " shared")
+                    : "Available " + date(s, availableOn(s, f))),
+                form(
+                  "window",
+                  field(
+                    "Weeks until streaming",
+                    "wait",
+                    availableOn(s, f) - s.week,
+                    0,
+                  ) + select("Exclusive", "exclusive", yn),
+                  "Set window",
+                  f.id,
+                ) +
+                  (f.onAir != null
+                    ? btn("Remove window", "removeWindow", f.id)
+                    : ""),
+              ),
+            )
+            .join(""),
+      ) +
+      panel(
+        "License a film for 52 weeks",
+        p.leases
+          .map((x) => esc(x.title) + " until " + date(s, x.end))
+          .join(" · ") +
+          s.competition
+            .filter((f) => f.done && (f.rightsEnd || 0) <= s.week)
+            .slice(-12)
+            .map((f) =>
+              btn(
+                esc(f.title) +
+                  " · " +
+                  money(
+                    Math.ceil(
+                      f.power * 0.08 * (1 - 0.1 * skill(s, "Acquisitions")),
+                    ),
+                  ),
+                "lease",
+                f.id,
+              ),
+            )
+            .join(""),
+      ) +
+      ranks
+    );
+  }
+  function series(f) {
+    return !f.series
+      ? "Film"
+      : f.ended
+        ? "Ended"
+        : f.nextSeason
+          ? "Renewed"
+          : f.stage === "Library"
+            ? btn("Renew", "renew", f.id) + btn("End series", "endSeries", f.id)
+            : f.stage;
+  }
+  function project(f) {
+    if (f.distributionOnly || f.stage === "Cancelled") return "";
+    let body = f.original
+      ? "<p>" +
+        esc(p.name) +
+        " exclusive · " +
+        (f.series
+          ? "Season " +
+            f.season +
+            (f.episodes
+              ? " · " +
+                (f.aired || 0) +
+                " of " +
+                f.episodes +
+                " episodes aired · " +
+                f.cadence +
+                " · " +
+                money(f.perEpisode) +
+                " each · Showrunner " +
+                esc(s.people[f.showrunner].name)
+              : " · Writer serves as showrunner")
+          : "Film") +
+        "</p>" +
+        series(f)
+      : "";
+    if (!f.cast && !f.release) {
+      if (p && !f.original)
+        body += form(
+          "format",
+          select("Platform original", "format", ["Film", "Series"]),
+          "Order original",
+          f.id,
+        );
+      if (f.brands.some((b) => e.ips.some((x) => x.brand === b)))
+        body +=
+          "<p>Fidelity above 60 costs 0.1% of the planned budget per point when filming starts.</p>" +
+          form(
+            "adapt",
+            field("Source fidelity %", "fidelity", f.fidelity ?? 60, 0, 100),
+            "Set fidelity",
+            f.id,
+          );
+    }
+    if (f.stage === "Filming" && !f.event && !f.authority) {
+      body += form(
+        "cutChoice",
+        select("Final cut", "authority", ["Director", "Studio"]) +
+          "<p>Director control improves loyalty. A studio cut adds one week and 3% of budget.</p>",
+        "Set authority",
+        f.id,
+      );
+      if (!f.replaced)
+        body += form(
+          "replaceDirector",
+          select(
+            "Replacement · two extra weeks",
+            "director",
+            s.people
+              .filter(
+                (x) =>
+                  x.role === "Director" && !x.retired && x.id !== f.cast[0],
+              )
+              .map((x) => [x.id, x.name + " · " + money(x.fee)]),
+          ),
+          "Replace director",
+          f.id,
+        );
+    }
+    if (f.stage === "Marketing" && !f.recut && f.authority !== "Director")
+      body += form(
+        "recut",
+        field("Runtime in minutes", "runtime", 110, 70, 210),
+        "Re-edit · 2 weeks / 4%",
+        f.id,
+      );
+    return body ? panel("Creative decisions", body) : "";
+  }
+  function editStaff(x = {}) {
+    return !s.rules
+      ? ""
+      : details(
+          "Direct executive †",
+          form(
+            "directExec",
+            field("Name", "title", x.name) +
+              select("Position", "role", Object.keys(roles), x.role) +
+              field("Age", "age", x.age ?? 44, 18, 99) +
+              field("Experience", "experience", x.experience ?? 15, 0, 80) +
+              field("Skill", "skill", x.skill ?? 70, 0, 100) +
+              field("Reputation", "rep", x.rep ?? 70, 0, 100) +
+              field("Annual salary ($k)", "salary", x.salary ?? 520, 0, 1e7),
+            "Save executive",
+            x.id ?? "new",
+          ),
+        );
+  }
+  function executives() {
+    return (
+      editStaff() +
+      Object.entries(roles)
+        .map(([role, benefit]) =>
+          panel(
+            role === "Finance" ? "Chief Financial Officer" : "Head of " + role,
+            "<p>" +
+              benefit +
+              "</p>" +
+              e.staff
+                .filter((x) => !x.retired && x.role === role)
+                .map((x) =>
+                  details(
+                    esc(x.name) +
+                      directed(x) +
+                      " · " +
+                      x.skill +
+                      "/100 · " +
+                      money(x.salary) +
+                      "/yr" +
+                      (x.end ? " · Hired" : ""),
+                    "<p>Age " +
+                      x.age +
+                      " · " +
+                      x.experience +
+                      " years · Reputation " +
+                      x.rep +
+                      " · " +
+                      esc(x.history.join(" → ")) +
+                      "</p>" +
+                      (x.away
+                        ? "With " +
+                          esc(x.employer) +
+                          " until " +
+                          date(s, x.away)
+                        : role === "Streaming" && !p
+                          ? "Launch a service first"
+                          : (x.end
+                              ? esc(s.studio) +
+                                " until " +
+                                date(s, x.end) +
+                                btn("Dismiss", "dismiss", x.id)
+                              : "Available") +
+                            form(
+                              "appoint",
+                              field("Years", "years", 2, 1, 5),
+                              x.end
+                                ? "Renew"
+                                : e.staff.some((y) => y.role === role && y.end)
+                                  ? "Replace incumbent"
+                                  : "Hire",
+                              x.id,
+                            )) +
+                      editStaff(x),
+                  ),
+                )
+                .join(""),
+          ),
+        )
+        .join("")
+    );
+  }
+  function reports() {
+    return (
+      panel(
+        "Annual meeting",
+        "<p>Money in $k. Rankings show cumulative worldwide box office share. Each report closes after 52 weeks.</p>" +
+          e.reports
+            .map(({ year, values, goals, advice, manual }, i) => {
+              const prev = e.reports[i - 1]?.values || {};
+              return details(
+                year +
+                  (manual ? " †" : "") +
+                  " · Net " +
+                  money(values.Profit) +
+                  " · " +
+                  values.Features +
+                  " features",
+                "<p>" +
+                  esc(advice.join(" ")) +
+                  "</p>" +
+                  table(
+                    "Measure|Year end|Previous|Goal",
+                    Object.entries(values).map(([k, v]) => [
+                      esc(k),
+                      esc(v ?? "—"),
+                      esc(prev[k] ?? "—"),
+                      goals[k] == null
+                        ? "—"
+                        : goals[k] +
+                          ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
+                            ? " · Met"
+                            : " · Missed"),
+                    ]),
+                  ),
+              );
+            })
+            .reverse()
+            .join(""),
+      ) +
+      panel(
+        "Optional annual goals",
+        rows(e.goals) +
+          form(
+            "goal",
+            select("Measure", "metric", [
+              "Revenue",
+              "Profit",
+              "Releases",
+              "Originals",
+              "Subscribers",
+              "Awards",
+              "Budget cap",
+            ]) + field("Target", "target", 10, 0, 1e9),
+            "Set target",
+          ),
+      )
+    );
+  }
+  return {
+    views: [marketplace, streaming, executives, reports],
+    project,
+    menu,
+  };
+}
