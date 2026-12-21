@@ -19,7 +19,9 @@ try {
     game.getByRole("button", { name, exact: true }).first().click();
   const fill = (key, value) => game.locator('[name="' + key + '"]').fill(value);
   const read = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("studio-empire:v1:0")));
+    page.evaluate(async () =>
+      (await import("/play/studio-empire/saves.js")).load(0),
+    );
   await click("Open studio →");
   await click("+ Original project");
   await fill("title", "The Sound");

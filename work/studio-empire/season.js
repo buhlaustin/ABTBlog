@@ -1,0 +1,399 @@
+import { news, num, check, roll, clamp, genres, title } from "./world.js";
+import { festivals, shows, showWeek } from "./calendar.js";
+export const all = (s) => [...s.films, ...s.competition];
+export const studio = (s, f) => s.companies[f.company]?.label ?? s.studio;
+export const participants = (f) => f.crew || [f.writer, ...(f.cast || [])];
+export function seasonCommand(s, f, a, d, pay) {
+  switch (a) {
+    case "submit": {
+      const fest = festivals[d.fest];
+      check(
+        fest && f?.stage === "Marketing" && !f.premiere && f.budget <= fest[4],
+        "Submit an eligible unreleased cut",
+      );
+      const week = s.week + ((fest[1] - (s.week % 52) + 51) % 52) + 1;
+      check(!f.entry, "Already awaiting selection");
+      pay(s, f, "Festival submission", -Math.round(fest[2] / 4));
+      f.entry = { week, label: fest[0] };
+      break;
+    }
+    case "acquire": {
+      const x = s.markets.find((m) => m.id === +d.id);
+      check(x && !x.sold && s.week < x.end, "Market closed");
+      const distributionOnly = d.rights === "Distribution";
+      const film = {
+        ...x,
+        id: ++s.seq,
+        distributionOnly,
+        stage: "Marketing",
+        history: [x.label + " acquisition"],
+        contracts: [],
+        brands: [],
+        weekly: [],
+        dom: 0,
+        int: 0,
+        cost: 0,
+        revenue: 0,
+        script: x.quality,
+        chemistry: 0,
+        rating: "PG",
+        audience: "Adults",
+        kind: "Original",
+        premise: "Festival premiere",
+        premiere: x.label,
+      };
+      pay(
+        s,
+        film,
+        distributionOnly ? "Distribution rights" : "Ownership",
+        -Math.round(x.price * (distributionOnly ? 1 : 2)),
+      );
+      s.films.push(film);
+      x.sold = s.studio;
+      news(s, s.studio + " acquires " + x.title);
+      break;
+    }
+    case "partner":
+      check(f?.offer && f.stage === "Marketing" && !f.partner);
+      pay(s, f, "Festival advance", f.offer);
+      f.partner = true;
+      break;
+    case "consider": {
+      check(
+        f?.release <= s.week &&
+          Math.floor(f.release / 52) === Math.floor(s.week / 52) &&
+          !f.entered,
+        "Enter a current-year release",
+      );
+      const cost = num(d.cost);
+      pay(s, f, "For your consideration", -cost);
+      f.entered = true;
+      f.campaign = (f.campaign || 0) + cost;
+      break;
+    }
+    case "attend":
+    case "reveal":
+    case "results": {
+      const c = s.ceremonies[d.id];
+      check(c && s.week >= c.week);
+      c.attended = true;
+      if (a !== "attend")
+        c.visible =
+          a === "results"
+            ? c.categories.length
+            : Math.min(c.visible + 1, c.categories.length);
+      break;
+    }
+    default:
+      return false;
+  }
+  return true;
+}
+function festival(s, [label, , prestige, genre, max], pay) {
+  let stop = false;
+  const entries = all(s).filter(
+    (f) => f.entry?.week === s.week && f.entry.label === label,
+  );
+  for (const f of entries) {
+    delete f.entry;
+    const accepted =
+      f.quality + roll(s, 60) + (f.genre === genre ? 18 : 0) >
+      64 + prestige * 0.35;
+    const player = f.company == null;
+    stop ||= player;
+    if (!accepted) {
+      news(s, label + " declines " + f.title);
+      (f.reviews ??= []).push(label + " · declined");
+      continue;
+    }
+    const review = clamp(f.quality + roll(s, 35) - 17),
+      award = review + roll(s, 25) > 99;
+    f.festival = Math.round(prestige * (award ? 0.16 : 0.06));
+    f.premiere = label;
+    if (award) f.honors = (f.honors || 0) + 1;
+    const line =
+      label + " premiere · " + review + "/100" + (award ? " · Jury prize" : "");
+    (f.reviews ??= []).push(line);
+    news(s, f.title + " · " + line);
+    if (player) {
+      pay(s, f, "Festival attendance", -prestige, true);
+      f.offer = Math.round((prestige * review) / 14);
+      f.buzz = clamp((f.buzz || 0) + review / 5);
+    } else {
+      f.cost += prestige;
+      f.power += review * 10;
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const talent = (role) =>
+      s.people.filter(
+        (p) =>
+          p.role === role &&
+          !p.options &&
+          !p.retired &&
+          !(p.exclusive > s.week) &&
+          !p.job &&
+          p.until <= s.week,
+      );
+    const actors = talent("Actor"),
+      directors = talent("Director"),
+      writers = talent("Writer");
+    if (actors.length < 2 || !writers.length || !directors.length) continue;
+    const lead = actors.splice(roll(s, actors.length), 1)[0];
+    const quality = 42 + roll(s, 56),
+      review = clamp(quality + roll(s, 35) - 17);
+    const x = {
+      id: ++s.seq,
+      label,
+      end: s.week + 4,
+      title: title(s),
+      genre: i === 0 ? genre : genres[roll(s, genres.length)],
+      seller: i === 1 ? s.companies[1].label : "Independent",
+      budget: 250 + roll(s, Math.min(max, 4800) - 249),
+      quality,
+      review,
+      festival: Math.round(prestige / 12),
+      honors: review > 90 ? 1 : 0,
+      cast: [
+        directors[roll(s, directors.length)].id,
+        lead.id,
+        actors[roll(s, actors.length)].id,
+      ],
+      writer: writers[roll(s, writers.length)].id,
+      price: Math.round((review + roll(s, 35)) * 16),
+      potential: clamp(quality + roll(s, 41) - 20),
+    };
+    s.markets.push(x);
+  }
+  const x = s.markets.at(-3);
+  if (!x || x.end !== s.week + 4) return stop;
+  const buyer = s.companies[0];
+  x.sold = buyer.label;
+  s.competition.push({
+    id: -1 - s.competition.length,
+    title: x.title,
+    company: 0,
+    crew: [x.writer, ...x.cast],
+    release: s.week + 5,
+    weekly: [],
+    dom: 0,
+    int: 0,
+    cost: x.price,
+    budget: x.budget,
+    revenue: 0,
+    power: x.potential * 65,
+    genre: x.genre,
+    quality: x.quality,
+    critics: x.review,
+    audienceScore: x.potential,
+    festival: x.festival,
+    honors: x.honors,
+  });
+  news(s, label + " · " + buyer.label + " buys " + x.title);
+  return stop;
+}
+const categories = [
+  [
+    "Best Picture",
+    "Best Director",
+    "Best Actor",
+    "Best Actress",
+    "Best Original Score",
+  ],
+  [
+    "Best Picture",
+    "Best Director",
+    "Best Cinematography",
+    "Best Film Editing",
+    "Best Visual Effects",
+  ],
+  ["Audience Choice", "Best Actor", "Best Actress"],
+  [
+    "Best Actor",
+    "Best Actress",
+    "Best Supporting Actor",
+    "Best Supporting Actress",
+  ],
+  ["Worst Picture", "Worst Director", "Worst Actor", "Worst Actress"],
+  [
+    "Best Picture",
+    "Best Director",
+    "Best Actor",
+    "Best Actress",
+    "Best Supporting Actor",
+    "Best Supporting Actress",
+    "Best Original Screenplay",
+    "Best Adapted Screenplay",
+    "Best Cinematography",
+    "Best Film Editing",
+    "Best Visual Effects",
+    "Best Original Score",
+  ],
+];
+function credit(f, cat) {
+  const ids = participants(f);
+  if (cat.includes("Director")) return ids[1];
+  if (cat.includes("Screenplay")) return ids[0];
+  if (/Actor|Actress/.test(cat)) return ids[cat.includes("Supporting") ? 3 : 2];
+  return null;
+}
+function vote(s, f, cat, i) {
+  const person = credit(f, cat),
+    p = s.people[person];
+  if (/Actor|Actress|Director|Screenplay/.test(cat) && !p) return;
+  if (
+    p?.role === "Actor" &&
+    cat.includes("Actress") !== (p.category === "Actress")
+  )
+    return;
+  if (
+    cat.includes("Screenplay") &&
+    cat.includes("Original") !== (!f.kind || f.kind === "Original")
+  )
+    return;
+  const prestige = s.companies[f.company]?.prestige ?? s.rep;
+  const art = (f.quality + f.critics) / 2,
+    performance = p ? p.skill * 0.55 + art * 0.45 : art;
+  const craft = cat.includes("Effects")
+    ? f.effects
+    : cat.includes("Score")
+      ? f.sound
+      : cat.includes("Editing")
+        ? f.editing
+        : 0;
+  const base = [
+    art * 0.6 + f.audienceScore * 0.4,
+    f.critics,
+    f.audienceScore,
+    performance,
+    100 - art,
+    art,
+  ][i];
+  const fit = f.genre === "Drama" && i !== 2 ? 4 : 0;
+  const score =
+    base * 0.72 +
+    performance * (i === 4 ? -0.15 : 0.15) +
+    (i === 4
+      ? 0
+      : Math.min(11, Math.sqrt(f.campaign || 0) / 3) +
+        (f.festival || 0) +
+        prestige * 0.06 +
+        fit +
+        Math.min(7, (craft || 0) / 40) +
+        (p?.loyalty || 0) * 0.035) +
+    roll(s, 27);
+  return { film: f.id, person, score };
+}
+function honor(s, c, cat, n, win) {
+  const f =
+    n.film < 0
+      ? s.competition[-1 - n.film]
+      : s.films.find((x) => x.id === n.film);
+  const p = s.people[n.person],
+    bad = c.index === 4,
+    delta = (bad ? -1 : 1) * (win ? 3 : 1);
+  const studio = s.companies[f.company] || s;
+  const item = { week: c.week, show: c.label, category: cat, film: f.id, win };
+  if (!bad) {
+    const key = win ? "honors" : "nods";
+    f[key] = (f[key] || 0) + 1;
+  }
+  for (const target of [f, studio, p].filter(Boolean))
+    (target.awards ??= []).push(item);
+  if (p) {
+    p.rep = clamp(p.rep + delta);
+    p.fee = Math.max(20, Math.round(p.fee * (1 + delta * 0.02)));
+  }
+  if (studio === s) s.rep = clamp(s.rep + delta);
+  else studio.prestige = clamp(studio.prestige + delta);
+}
+function nominate(s, i, label) {
+  const year = Math.floor(s.week / 52) - 1;
+  const pool = all(s).filter(
+    (f) =>
+      Math.floor(f.release / 52) === year &&
+      (f.entered || f.company != null) &&
+      [
+        true,
+        f.critics >= 45,
+        f.audienceScore >= 40,
+        participants(f).length >= 4,
+        f.critics < 55,
+        f.strategy !== "Streaming",
+      ][i],
+  );
+  const c = { index: i, label, week: s.week + 1, visible: 0, categories: [] };
+  for (const cat of categories[i]) {
+    const nominees = pool
+      .map((f) => vote(s, f, cat, i))
+      .filter(Boolean)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+    if (!nominees.length) continue;
+    for (const n of nominees) honor(s, c, cat, n, false);
+    const winner = nominees
+      .map((n) => ({ ...n, v: n.score + roll(s, 30) }))
+      .sort((a, b) => b.v - a.v)[0].film;
+    c.categories.push({ cat, nominees: nominees.map((n) => n.film), winner });
+  }
+  c.involved = c.categories.some((x) =>
+    x.nominees.some(
+      (id) =>
+        id > 0 || s.people[credit(s.competition[-id - 1], x.cat)]?.loyalty > 0,
+    ),
+  );
+  s.ceremonies.push(c);
+  const ballot = c.categories.flatMap((x) =>
+    x.nominees
+      .filter((id) => id > 0)
+      .map((id) => s.films.find((f) => f.id === id).title + " · " + x.cat),
+  );
+  if (ballot.length) news(s, label + " shortlist · " + ballot.join(", "));
+  news(
+    s,
+    label +
+      " nominations · " +
+      c.categories.length +
+      " categories" +
+      (c.involved ? " · your studio or collaborators nominated" : ""),
+  );
+}
+export function seasonWeek(s, pay) {
+  let stop = false;
+  for (const fest of festivals)
+    if (s.week % 52 === fest[1]) stop = festival(s, fest, pay) || stop;
+  if (s.week >= 52)
+    for (const [i, [label]] of shows.entries()) {
+      const w = showWeek(Math.floor(s.week / 52), i);
+      if (s.week % 52 === w - 1) nominate(s, i, label);
+      if (s.week % 52 === w) {
+        const c = s.ceremonies.find((x) => x.week === s.week && x.index === i);
+        if (!c) continue;
+        for (const x of c.categories) {
+          const f = all(s).find((f) => f.id === x.winner);
+          honor(s, c, x.cat, { film: f.id, person: credit(f, x.cat) }, true);
+        }
+        if (c.involved) stop = true;
+        const top = c.categories[0];
+        if (top)
+          news(
+            s,
+            label +
+              " · " +
+              top.cat +
+              " goes to " +
+              all(s).find((f) => f.id === top.winner).title,
+          );
+        for (const result of c.categories.filter((x) => x.winner > 0))
+          news(
+            s,
+            label +
+              " · " +
+              s.films.find((f) => f.id === result.winner).title +
+              " wins " +
+              result.cat,
+          );
+      }
+    }
+  return stop;
+}

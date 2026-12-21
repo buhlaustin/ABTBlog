@@ -340,3 +340,46 @@ progress {
     font-size: 30px;
   }
 }
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.sub button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+details {
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  min-width: 0;
+}
+summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+details label {
+  display: block;
+  margin: 10px 0;
+}
+.gala {
+  padding: 18px;
+  background: linear-gradient(138deg, #203646, #101b26);
+  border: 1px solid #91794f;
+  margin: 10px 0;
+}
+.gala strong {
+  display: block;
+  padding: 14px;
+  color: var(--gold);
+  background: #121d26;
+}
+.gala h3 {
+  margin-top: 24px;
+}
+td form {
+  display: inline;
+}
+[hidden] {
+  display: none !important;
+}

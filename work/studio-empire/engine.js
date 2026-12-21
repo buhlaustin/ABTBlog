@@ -1,3 +1,16 @@
+import { milestones } from "./records.js";
+import {
+  studioAction,
+  roadmapWeek,
+  syncRoles,
+  signTerms,
+  settle,
+  collaborate,
+  rivalPlan,
+  retire,
+} from "./studio.js";
+import { seasonCommand, seasonWeek } from "./season.js";
+import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
   check,
   num,
@@ -20,7 +33,7 @@ export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
 export const active = (f) => !["Library", "Cancelled"].includes(f.stage);
 export const fee = (p) => (p.options ? p.lock : p.fee);
-export const free = (s, p) => p.until <= s.week && !p.job;
+export const free = (s, p) => !p.retired && p.until <= s.week && !p.job;
 const log = (s, f, msg) => {
   f.history.push(date(s) + " · " + msg);
   news(s, f.title + " — " + msg);
@@ -50,7 +63,11 @@ export function scheduleRivals(s) {
     const crew = ["Writer", "Director", "Actor", "Actor"]
       .map((role) => {
         const pool = s.people.filter(
-          (p) => p.role === role && free(s, p) && !p.options,
+          (p) =>
+            p.role === role &&
+            free(s, p) &&
+            !p.options &&
+            !(p.exclusive > s.week),
         );
         if (pool.length < 4) return null;
         const p = pool[roll(s, pool.length)];
@@ -59,7 +76,7 @@ export function scheduleRivals(s) {
       })
       .filter((x) => x != null);
     const brand =
-      c.brands.length && random(s) < 0.4
+      c.brands.length && random(s) < (i === 3 ? 0.75 : 0.4)
         ? c.brands[roll(s, c.brands.length)]
         : null;
     const film = {
@@ -77,12 +94,21 @@ export function scheduleRivals(s) {
           (0.8 + 0.22 * s.level),
       ),
     };
+    film.id = -1 - s.competition.length;
+    film.revenue = 0;
+    film.cost = film.budget = Math.round(film.power * 0.8);
+    film.quality = clamp(25 + roll(s, 70) + (i === 0 ? 10 : 0));
+    film.critics = clamp(film.quality + roll(s, 31) - 15);
+    film.audienceScore = clamp(film.quality + roll(s, 41) - 20);
+    rivalPlan(s, film, c);
     s.competition.push(film);
     news(s, c.label + " books " + film.title + " for " + date(s, film.release));
   }
 }
 function hire(s, f, p, multi, price, weeks) {
   check(free(s, p), "Talent is already booked");
+  if (p.option && f.brands.some((i) => p.option.brands.includes(i)))
+    delete p.option;
   if (p.options) p.options--;
   else if (multi) {
     p.options = 2;
@@ -92,7 +118,15 @@ function hire(s, f, p, multi, price, weeks) {
   if (weeks) p.until = s.week + weeks;
   else p.job = f.id;
   f.contracts.push({ id: p.id, price, multi, week: s.week });
-  log(s, f, "Signed " + p.name + (multi ? " for three pictures" : ""));
+  log(
+    s,
+    f,
+    "Signed " +
+      p.role.toLowerCase() +
+      " " +
+      p.name +
+      (multi ? " for three pictures" : ""),
+  );
 }
 export function quote(s, d) {
   const cast = [d.director, d.lead, d.support].map((id) => s.people[+id]);
@@ -102,8 +136,28 @@ export function quote(s, d) {
       cast[1] !== cast[2],
     "Choose a director and two different actors",
   );
+  const film = s.films.find((x) => x.id === +d.id);
+  check(
+    !d.sequel || film?.brands.length,
+    "Select a franchise before buying sequel options",
+  );
   const fees = cast.map((p) =>
-    Math.ceil(fee(p) * (d.multi && !p.options ? 1.3 : 1)),
+    Math.ceil(
+      Math.min(
+        fee(p),
+        p.option?.until > s.week &&
+          film?.brands.some((i) => p.option.brands.includes(i))
+          ? p.option.price
+          : Infinity,
+      ) *
+        (1 +
+          (d.multi && !p.options ? 0.3 : 0) +
+          (d.exclusive ? 0.18 : 0) +
+          (d.sequel ? 0.08 : 0) -
+          (d.control ? 0.05 : 0) -
+          (p.loyalty || 0) / 600 -
+          Math.min(0.1, Number(d.backend || 0) * 0.02)),
+    ),
   );
   return { cast, fees, total: num(d.budget, 200) + sum(fees, (n) => n) };
 }
@@ -111,16 +165,24 @@ function releasePower(s, f) {
   const [director, a, b] = f.cast.map((i) => s.people[i]);
   const brand = sum(f.brands, (id) => {
     const x = s.brands[id];
-    return x.recognition * 0.006 + x.loyalty * 0.004 - x.fatigue * 0.012;
+    return (
+      ((x.confidence ?? 50) - 50) / 500 +
+      ((x.consistency ?? 100) - 100) / 500 +
+      x.recognition * 0.006 +
+      x.loyalty * 0.004 -
+      x.fatigue * 0.012
+    );
   });
   const competition = [...s.competition, ...s.films].filter(
     (x) => x !== f && Math.abs(x.release - f.release) < 2,
   ).length;
   const demand = s.demand[genres.indexOf(f.genre)] / 100;
   const season =
-    f.release % 52 >= 46 || [22, 23, 24, 25, 26].includes(f.release % 52)
-      ? 1.24
-      : 1;
+    f.genre === "Horror" && [41, 42].includes(f.release % 52)
+      ? 1.3
+      : f.release % 52 >= 46 || [22, 23, 24, 25, 26].includes(f.release % 52)
+        ? 1.24
+        : 1;
   const reach =
     f.strategy === "Limited" ? 0.88 : f.strategy === "Streaming" ? 1.65 : 1.55;
   const fit =
@@ -137,6 +199,13 @@ function releasePower(s, f) {
       demand *
       season *
       reach *
+      Math.max(
+        0.5,
+        1 +
+          heat(f) / 260 +
+          (s.trust - 50) / 300 +
+          (f.strategy === "Streaming" ? 0 : s.exhibitors / 500),
+      ) *
       fit *
       (1.1 - s.level * 0.1)) /
       (1 + competition * 0.25),
@@ -153,7 +222,9 @@ export function forecast(s, f, d) {
     release,
     strategy,
     distribution,
-    awareness: clamp(100 * (1 - Math.exp(-Math.sqrt(ads) / 40))),
+    awareness: clamp(
+      (f.awareness || 0) + 100 * (1 - Math.exp(-Math.sqrt(ads) / 40)),
+    ),
     estimate: releasePower(s, { ...f, ads, release, strategy }),
   };
 }
@@ -167,6 +238,12 @@ export function command(state, action, d = {}) {
     check(s.brands[id], "Choose a franchise");
     return +id;
   };
+  if (studioAction(s, f, action, d, pay)) return s;
+  if (seasonCommand(s, f, action, d, pay)) return s;
+  if (commerce(s, f, action, d, pay)) {
+    if (f?.stage === "Library") settle(s, f, pay);
+    return s;
+  }
   switch (action) {
     case "advance":
       advance(s, num(d.weeks, 1, 104));
@@ -202,7 +279,9 @@ export function command(state, action, d = {}) {
       break;
     }
     case "attach":
-      check(f && !f.brands.length && f.stage !== "Cancelled");
+      check(
+        f && !f.distributionOnly && !f.brands.length && f.stage !== "Cancelled",
+      );
       f.brands = [brand(d.brand)];
       if (f.stage === "Library") updateBrands(s, f);
       log(s, f, "Joined " + s.brands[d.brand].title);
@@ -257,10 +336,18 @@ export function command(state, action, d = {}) {
       check(
         p?.role === "Writer" &&
           price >=
-            Math.ceil(fee(p) * (0.85 + s.level * 0.05 + (weeks < 5 ? 0.2 : 0))),
+            Math.ceil(
+              fee(p) *
+                (0.85 -
+                  (p.loyalty || 0) / 600 +
+                  (d.exclusive ? 0.15 : 0) +
+                  s.level * 0.05 +
+                  (weeks < 5 ? 0.2 : 0)),
+            ),
         "Offer rejected. Try a higher fee or allow more time.",
       );
       hire(s, f, p, false, price, weeks);
+      signTerms(s, f, p, d);
       if (f.stage === "Review") f.revisions++;
       f.writer = p.id;
       stage(s, f, "Writing", weeks);
@@ -280,9 +367,11 @@ export function command(state, action, d = {}) {
       for (const p of s.people) if (p.job === f.id) p.job = 0;
       if (f.stage === "Writing") s.people[f.writer].until = s.week;
       f.remaining = 0;
+      delete f.entry;
       f.event = null;
       f.hold = false;
       stage(s, f, "Cancelled");
+      roadmapWeek(s, false);
       break;
     }
     case "shoot": {
@@ -291,15 +380,28 @@ export function command(state, action, d = {}) {
       check(total <= available(s), "Cannot cover filming and fees");
       f.budget = +d.budget;
       f.cast = cast.map((p) => p.id);
-      cast.forEach((p, i) => hire(s, f, p, !!d.multi && !p.options, fees[i]));
+      cast.forEach((p, i) => {
+        hire(s, f, p, !!d.multi && !p.options, fees[i]);
+        signTerms(s, f, p, d);
+      });
+      syncRoles(s, f);
       f.remaining = f.budget;
-      f.chemistry = roll(s, 31) - 15;
+      f.chemistry =
+        roll(s, 31) -
+        15 +
+        ((s.ties[[...f.cast.slice(1)].sort((a, b) => a - b).join("-")] ?? 50) -
+          50) /
+          6;
       f.bonus = 0;
       stage(s, f, "Filming", num(d.weeks, 3, 52));
       break;
     }
     case "resolve": {
       check(f?.event);
+      check(
+        d.choice !== "cut" || !f.contracts.some((x) => x.control),
+        "Creative control prevents cuts",
+      );
       if (d.choice === "pay") {
         pay(s, f, "Intervention", -f.event.price);
         f.bonus += 5;
@@ -308,9 +410,19 @@ export function command(state, action, d = {}) {
         const p = s.people[d.actor];
         check(p?.role === "Actor");
         hire(s, f, p, false, fee(p), 0);
-        s.people[f.cast[1]].job = 0;
+        const departed = s.people[f.cast[1]];
+        departed.job = 0;
+        departed.loyalty = clamp((departed.loyalty || 0) - 10);
+        news(s, departed.name + " leaves " + f.title);
         f.cast[1] = p.id;
-        f.chemistry = roll(s, 31) - 15;
+        syncRoles(s, f);
+        f.chemistry =
+          roll(s, 31) -
+          15 +
+          ((s.ties[[...f.cast.slice(1)].sort((a, b) => a - b).join("-")] ??
+            50) -
+            50) /
+            6;
         f.left += 2;
         f.duration += 2;
       } else if (d.choice === "delay") {
@@ -320,6 +432,9 @@ export function command(state, action, d = {}) {
         check(d.choice === "cut");
         f.bonus -= 10;
       }
+      if (d.choice === "cut")
+        for (const id of f.cast)
+          s.people[id].loyalty = clamp((s.people[id].loyalty || 0) - 4);
       log(s, f, f.event.text + " · " + d.choice);
       f.event = null;
       break;
@@ -355,6 +470,7 @@ export function command(state, action, d = {}) {
     }
     case "reshoot": {
       at("Marketing");
+      check(!f.entry, "Wait for the festival decision");
       check(f.testing && !f.extra, "Additional shoot unavailable");
       const cost = Math.ceil(f.budget * 0.15);
       pay(s, f, "Additional photography", -cost);
@@ -365,6 +481,7 @@ export function command(state, action, d = {}) {
     }
     case "market": {
       at("Marketing");
+      check(!f.entry, "Wait for festival selection");
       Object.assign(f, forecast(s, f, d));
       pay(s, f, "Marketing", -f.ads);
       pay(s, f, "Distribution", -f.distribution);
@@ -373,14 +490,21 @@ export function command(state, action, d = {}) {
     }
     case "license":
       at("Library");
-      check(s.week >= f.license, "Rights still under contract");
+      check(
+        !f.distributionOnly &&
+          !f.deals?.some((o) => s.week < o.end) &&
+          s.week >= f.license,
+        "Rights still under contract",
+      );
       pay(
         s,
         f,
         "Licensing",
         Math.round(((100 + gross(f) * 0.025) * f.audienceScore) / 100),
       );
-      f.license = s.week + 52;
+      f.legacyUntil = f.license = s.week + 52;
+      f.offers = [];
+      settle(s, f, pay);
       log(s, f, "Licensed for one year");
       break;
     default:
@@ -398,6 +522,9 @@ function updateBrands(s, f) {
           x.release <= s.week &&
           s.week - x.release < 36,
       ).length;
+    b.critical = f.critics;
+    b.momentum = clamp(50 + profit(f) / 200);
+    b.confidence = clamp((b.confidence ?? 50) + (f.audienceScore - 55) / 4);
     b.recognition = clamp(b.recognition + 8 + Math.sqrt(gross(f)) / 8);
     b.loyalty = clamp(b.loyalty + (f.audienceScore - 50) * 0.6);
     b.fatigue = clamp(b.fatigue + recent * 16 + (65 - f.audienceScore) * 0.7);
@@ -429,22 +556,40 @@ function careers(s, f, ids, delta) {
 function rivalsTick(s) {
   scheduleRivals(s);
   for (const x of s.competition) {
+    if (x.spots?.[0]?.week === s.week) x.power = Math.round(x.power * 1.08);
     if (x.release > s.week || x.done) continue;
     const n = Math.round(x.power * 0.57 ** x.weekly.length),
       c = s.companies[x.company];
     record(x, n);
     c.gross += n;
+    x.revenue += Math.round(n * 0.45);
     if (
       x.release === s.week &&
       n > 6500 &&
       !c.brands.some((b) => x.title.startsWith(b.title))
-    )
+    ) {
       c.brands.push({ title: x.title, n: 1 });
+      news(s, c.label + " establishes the " + x.title + " franchise");
+    }
     if (n < 160) {
       x.done = true;
+      x.licenseRevenue = Math.round(x.power * 0.04);
+      x.revenue += x.licenseRevenue;
+      collaborate(s, x);
+      news(s, c.label + " licenses " + x.title + " to Beam");
       careers(s, x, x.crew, x.power > 6500 ? 4 : -1);
     }
   }
+}
+// Settle the producer share with every remittance so cash earmarked
+// for another rights holder is never available for a new shoot.
+function remit(s, f, channel, amount) {
+  pay(s, f, channel, amount);
+  const rate = f.distributionOnly ? 0.5 : f.partner ? 0.25 : 0;
+  if (!rate) return;
+  const due = Math.round((f.revenue - (f.partner ? f.offer : 0)) * rate);
+  pay(s, f, "Producer share", -(due - (f.remitted || 0)), true);
+  f.remitted = due;
 }
 function run(s, f) {
   const stream = f.strategy === "Streaming",
@@ -465,11 +610,12 @@ function run(s, f) {
           (0.55 + random(s) * 0.72) *
           (0.68 + f.critics * 0.006 + f.audienceScore * 0.002),
       );
-  if (stream) pay(s, f, "Streaming", opening);
+  if (stream) remit(s, f, "Streaming", opening);
   else {
     const legs = Math.min(
       0.94,
       0.18 +
+        Math.min(0.08, (f.honors || 0) * 0.02 + (f.nods || 0) * 0.005) +
         f.audienceScore * 0.006 +
         (f.strategy === "Limited" ? 0.1 : 0) +
         random(s) * 0.11,
@@ -484,10 +630,16 @@ function run(s, f) {
         )
       : opening;
     record(f, n);
-    pay(s, f, "Theatrical rentals", Math.round(n * 0.45));
+    if (!prev) news(s, f.title + " opens to $" + n + "k worldwide");
+    remit(s, f, "Theatrical rentals", Math.round(n * 0.45));
     if (n > Math.max(60, f.weekly[0].total * 0.035) && f.weekly.length < 32)
       return;
   }
+  settle(s, f, pay);
+  collaborate(s, f);
+  if (f.revenue > f.cost * 3)
+    news(s, f.title + " breaks out at over three times cost");
+  news(s, f.title + (profit(f) > 0 ? " turns a profit" : " closes at a loss"));
   const success = profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
   careers(
@@ -498,6 +650,7 @@ function run(s, f) {
   );
   updateBrands(s, f);
   f.license = s.week + 8;
+  offers(s, f);
   stage(s, f, "Library");
 }
 function tick(s, f) {
@@ -593,16 +746,41 @@ function advance(s, n) {
     const overhead =
       10 + s.level * 5 + Math.ceil(s.debt * (0.002 + s.level * 0.001));
     pay(s, null, "Overhead & interest", -overhead, true);
-    if (s.week % 52 === 0) s.people.forEach((p) => p.age++);
+    if (s.week % 52 === 0) {
+      s.people.forEach((p) => p.age++);
+      retire(s);
+    }
     if (s.week % 8 === 0) {
       refresh(s);
       news(s, "New screenplays listed");
       s.demand = s.demand.map(() => 70 + roll(s, 61));
+      news(
+        s,
+        genres[s.demand.indexOf(Math.max(...s.demand))] +
+          " leads audience demand",
+      );
       s.brands.forEach((b) => (b.fatigue = Math.max(0, b.fatigue - 3)));
     }
     rivalsTick(s);
-    const stop = s.films.map((f) => tick(s, f)).some(Boolean);
+    for (const f of s.films) commerceWeek(s, f, pay);
+    const productionStop = s.films.map((f) => tick(s, f)).some(Boolean);
+    const convention = roadmapWeek(s);
+    const stop =
+      seasonWeek(s, pay) ||
+      productionStop ||
+      convention ||
+      (s.week % 52 === 51 &&
+        s.films.some(
+          (x) => x.release <= s.week && s.week - x.release < 52 && !x.entered,
+        ));
+    for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
+    milestones(s);
     if (s.cash < 0 || available(s) < 0) {
+      for (const film of s.films.filter((x) => x.stage === "Filming"))
+        for (const id of film.cast) {
+          const p = s.people[id];
+          p.loyalty = clamp((p.loyalty || 0) - 5);
+        }
       if (credit(s) < -available(s)) {
         s.bankrupt = true;
         news(s, "Credit exhausted. Studio closed.");

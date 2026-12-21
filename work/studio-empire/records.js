@@ -1,0 +1,86 @@
+import { all, participants, studio } from "./season.js";
+import { news, clamp } from "./world.js";
+export function rankings(s, year) {
+  const groups = new Map();
+  const rows = {};
+  function add(category, id, label, value) {
+    (rows[category] ??= []).push({ id, label, value });
+  }
+  function tally(type, id, label, f, awards) {
+    const k = type + id;
+    if (!groups.has(k))
+      groups.set(k, { type, id, label, gross: 0, net: 0, wins: 0 });
+    const g = groups.get(k);
+    g.gross += f.dom + f.int;
+    g.net += f.revenue - f.cost;
+    g.wins += awards;
+  }
+  for (const f of all(s)) {
+    if (
+      !(f.release <= s.week) ||
+      (year != null && Math.floor(f.release / 52) !== year)
+    )
+      continue;
+    const gross = f.dom + f.int,
+      net = f.revenue - f.cost,
+      label = f.title + " · " + studio(s, f);
+    for (const [key, value] of Object.entries({
+      Worldwide: gross,
+      Domestic: f.dom,
+      International: f.int,
+      Opening: f.weekly[0]?.total || 0,
+      Budget: f.budget,
+      "Weeks in theaters": f.weekly.length,
+      "Film awards": f.honors || 0,
+    }))
+      if (value) add(key, f.id, label, value);
+    if (f.done || f.stage === "Library")
+      add(net < 0 ? "Largest loss" : "Profit", f.id, label, Math.abs(net));
+    tally("Studio", f.company ?? -1, studio(s, f), f, f.honors || 0);
+    for (const i of f.brands || [])
+      tally("Franchise", i, s.brands[i].title, f, 0);
+    if (f.company != null) {
+      const b = s.companies[f.company].brands.find(
+        (x) => f.title === x.title || f.title.startsWith(x.title + " "),
+      );
+      if (b) tally("Franchise", studio(s, f) + b.title, b.title, f, 0);
+    }
+    for (const i of participants(f)) {
+      const p = s.people[i];
+      if (!p) continue;
+      tally(
+        p.role,
+        i,
+        p.name,
+        f,
+        p.awards.filter(
+          (a) => a.win && a.film === f.id && !a.show.includes("Raspberry"),
+        ).length,
+      );
+    }
+  }
+  for (const g of groups.values()) {
+    add(g.type + " gross", g.id, g.label, g.gross);
+    if (g.type === "Studio") add("Studio profit", g.id, g.label, g.net);
+    else if (g.wins) add(g.type + " awards", g.id, g.label, g.wins);
+  }
+  for (const list of Object.values(rows))
+    list.sort((a, b) => b.value - a.value);
+  return rows;
+}
+export function milestones(s) {
+  for (const [key, [top]] of Object.entries(rankings(s))) {
+    const old = s.records[key];
+    if (old && old.value >= top.value) continue;
+    s.records[key] = top;
+    if (old?.id === top.id) {
+      s.milestones[old.index].value = top.value;
+      top.index = old.index;
+      continue;
+    }
+    top.index = s.milestones.length;
+    s.milestones.push({ week: s.week, key, ...top });
+    news(s, "New record · " + key + " · " + top.label + " · " + top.value);
+    if (key === "Worldwide" && top.id > 0) s.rep = clamp(s.rep + 2);
+  }
+}

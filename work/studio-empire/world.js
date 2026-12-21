@@ -1,3 +1,4 @@
+import { migrate } from "./calendar.js";
 export const genres = [
   "Drama",
   "Horror",
@@ -41,12 +42,14 @@ export function name(x) {
   return x.trim();
 }
 export function news(s, text) {
+  s.archive?.push({ week: s.week, text });
   s.news.unshift({ week: s.week, text });
   s.news.length = Math.min(s.news.length, 150);
 }
 export function refresh(s) {
   s.market = Array.from({ length: 7 }, () => {
-    const writer = roll(s, 16),
+    const writers = s.people.filter((p) => p.role === "Writer" && !p.retired);
+    const writer = writers[roll(s, writers.length)].id,
       genre = pick(s, genres),
       budget = 500 + roll(s, 8) * 500 + genres.indexOf(genre) ** 2 * 200;
     const script = clamp(s.people[writer].skill * 0.6 + roll(s, 48));
@@ -168,5 +171,5 @@ export function create(o, seed = Date.now() >>> 0) {
   }
   refresh(s);
   news(s, "Rights market open. New scripts every eight weeks.");
-  return s;
+  return migrate(s);
 }
