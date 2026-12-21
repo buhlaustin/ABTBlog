@@ -1,3 +1,4 @@
+import { timelines } from "./legacy.js";
 import { genres, check, name } from "./world.js";
 import { presets, defaults, groups, sliders } from "./sandbox.js";
 import { shows } from "./calendar.js";
@@ -21,7 +22,9 @@ export function applyPreset(form, index) {
     const k = input.name;
     if (!k || ["mode", "studio", "producer", "scenario"].includes(k)) continue;
     if (input.type === "checkbox") input.checked = !!p.data[k];
-    else input.value = p.data[k] ?? defaults[k] ?? 100;
+    else
+      input.value =
+        p.data[k] ?? defaults[k] ?? (k === "timeline" ? "foundation" : 100);
   }
 }
 export function managePreset(action, form) {
@@ -124,6 +127,7 @@ export function sandboxUI(s, h) {
         field("Studio name", "studio", "Meridian Pictures") +
         field("Producer", "producer", "Alex West") +
         field("Starting year", "year", 2026, 1900, 2200) +
+        select("Film history", "timeline", timelines, "foundation") +
         field("Capital ($k)", "cash", 10000, 0, 100000000) +
         field("Talent population", "population", 80, 4, 240) +
         field("Studios", "rivals", 5, 0, 16) +
@@ -324,6 +328,23 @@ export function sandboxUI(s, h) {
               100000000,
             ),
             "Adjust cash",
+          ) +
+          details(
+            "Custom box office benchmark",
+            form(
+              "sbBenchmark",
+              field("Film title", "title") +
+                field(
+                  "Release year",
+                  "year",
+                  s.year,
+                  1888,
+                  s.year + Math.floor(s.week / 52),
+                ) +
+                field("Worldwide ($k)", "gross", 3000000, 1, 100000000) +
+                field("Domestic ($k)", "dom", 900000, 0, 100000000),
+              "Add benchmark",
+            ),
           ) +
           details(
             "Simulation settings",

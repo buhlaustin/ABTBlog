@@ -81,7 +81,15 @@ export function milestones(s) {
     }
     top.index = s.milestones.length;
     s.milestones.push({ week: s.week, key, ...top });
-    news(s, "New record · " + key + " · " + top.label + " · " + top.value);
+    news(
+      s,
+      "Simulated industry record · " +
+        key +
+        " · " +
+        top.label +
+        " · " +
+        top.value,
+    );
     if (key === "Worldwide" && top.id > 0) s.rep = clamp(s.rep + 2);
   }
 }

@@ -1,3 +1,4 @@
+import { track } from "./legacy.js";
 import { releases } from "./calendar.js";
 import { guard, edit, scale } from "./sandbox.js";
 import { media } from "./commerce.js";
@@ -153,6 +154,11 @@ export function scheduleRivals(s) {
     film.quality = clamp(25 + roll(s, 70) + (i === 0 ? 10 : 0));
     film.critics = clamp(film.quality + roll(s, 31) - 15);
     film.audienceScore = clamp(film.quality + roll(s, 41) - 20);
+    if (film.quality >= 90 && film.audienceScore >= 90 && film.power >= 9500) {
+      film.power = Math.round(film.power * (14 + (film.quality - 90) * 3));
+      film.budget = film.cost = Math.round(film.power * 0.6);
+      film.retention = 0.78;
+    }
     rivalPlan(s, film, c);
     s.competition.push(film);
     news(s, c.label + " books " + film.title + " for " + date(s, film.release));
@@ -223,7 +229,7 @@ export function quote(s, d) {
     fees,
     total:
       Math.round(
-        num(d.budget, 200, s.rules ? 100000000 : 100000) * scale(s, "costs"),
+        num(d.budget, 200, s.rules ? 100000000 : 750000) * scale(s, "costs"),
       ) + sum(fees, (n) => n),
   };
 }
@@ -257,8 +263,15 @@ function releasePower(s, f) {
       : f.audience === "Teens" && ["Horror", "Action"].includes(f.genre)
         ? 1.15
         : 1;
+  // Global distribution needs both production scale and a marketing campaign.
+  const globalReach =
+    f.strategy === "Wide"
+      ? Math.min(1, Math.sqrt(f.ads / 60000)) *
+        Math.min(f.budget, 350000) *
+        (0.05 + 0.72 * (f.quality / 100) ** 3)
+      : 0;
   return Math.round(
-    ((450 + Math.sqrt(f.budget) * 36 + Math.sqrt(f.ads) * 65) *
+    ((globalReach + 450 + Math.sqrt(f.budget) * 36 + Math.sqrt(f.ads) * 65) *
       (0.32 + (a.pop + b.pop + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       Math.max(0.3, 1 + brand) *
@@ -434,6 +447,7 @@ function perform(state, action, d = {}) {
     check(s.mode === "Sandbox", "Sandbox only");
     if (action === "sbSkip") return skip(s, f, d.target);
     edit(s, f, action, d, pay);
+    if (action === "sbBenchmark") track(s);
     if (action === "sbFilm" && f?.stage === "Scheduled")
       f.estimate = releasePower(s, f);
     if (s.rules.solvent || s.rules.unlimited || s.cash >= reserve(s))
@@ -520,7 +534,7 @@ function perform(state, action, d = {}) {
         audience: d.audience || "Adults",
         rating: d.rating || "PG-13",
         premise: name(item.premise),
-        budget: num(item.budget, 200, s.rules ? 100000000 : 100000),
+        budget: num(item.budget, 200, s.rules ? 100000000 : 750000),
         target: +item.budget,
         brands,
         kind: d.kind || "Original",
@@ -777,7 +791,8 @@ function updateBrands(s, f) {
   }
 }
 function record(f, n) {
-  const dom = Math.round(n * 0.46),
+  const domesticShare = 0.46 - 0.16 * Math.min(1, (f.budget || 0) / 180000);
+  const dom = Math.round(n * domesticShare),
     prev = f.weekly.at(-1)?.total;
   f.dom += dom;
   f.int += n - dom;
@@ -818,7 +833,7 @@ function rivalsTick(s) {
     )
       x.power = Math.round(x.power * 1.08);
     if (x.release > s.week || x.done) continue;
-    const n = Math.round(x.power * 0.57 ** x.weekly.length),
+    const n = Math.round(x.power * (x.retention ?? 0.57) ** x.weekly.length),
       c = s.companies[x.company];
     record(x, n);
     c.gross += n;
@@ -888,7 +903,10 @@ function run(s, f) {
       ? Math.round(
           prev.total *
             legs *
-            (f.weekly.length < 4 && f.audienceScore > 75 && random(s) < 0.35
+            (f.weekly.length < 4 &&
+            prev.total < 150000 &&
+            f.audienceScore > 75 &&
+            random(s) < 0.35
               ? 1.65
               : 1),
         )
@@ -1038,6 +1056,7 @@ function advance(s, n) {
     "Cover the cash shortfall in Finances before advancing.",
   );
   check(!s.films.some((f) => f.event), "Resolve the production alert first");
+  if (!s.legacy) track(s);
   const nextEvent = n === 104;
   while (n--) {
     const protect = guard(s);
@@ -1074,6 +1093,7 @@ function advance(s, n) {
         ));
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
     milestones(s);
+    track(s);
     protect();
     if (!s.rules?.solvent && !s.rules?.unlimited && available(s) < 0) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))

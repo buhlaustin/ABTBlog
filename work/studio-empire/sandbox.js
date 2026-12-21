@@ -165,6 +165,19 @@ export function guard(s) {
 export function edit(s, f, a, d, pay) {
   check(s.mode === "Sandbox", "Sandbox only");
   switch (a) {
+    case "sbBenchmark": {
+      const gross = num(d.gross, 1, 100000000);
+      const list = (s.customRecords ??= []);
+      list.push({
+        id: "custom" + list.length,
+        title: name(d.title) + " †",
+        year: num(d.year, 1888, s.year + Math.floor(s.week / 52)),
+        gross,
+        dom: num(d.dom, 0, gross),
+        origin: "Custom",
+      });
+      break;
+    }
     case "sbSettings":
       s.rules = settings(d);
       s.level = num(d.level, 0, 2);

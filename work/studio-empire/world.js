@@ -127,6 +127,9 @@ export function create(o, seed = Date.now() >>> 0) {
     seed,
     studio: name(o.studio),
     producer: name(o.producer),
+    timeline: ["historical", "fictional"].includes(o.timeline)
+      ? o.timeline
+      : "foundation",
     year: num(o.year, 1900, 2200),
     cash,
     level,

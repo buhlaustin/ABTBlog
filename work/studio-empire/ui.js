@@ -1,3 +1,4 @@
+import { board, dollars, timelines, metrics } from "./legacy.js";
 import { releases } from "./calendar.js";
 import {
   sandboxUI,
@@ -48,6 +49,7 @@ const pages = [
   "Roadmaps & Characters",
   "Licensing",
   "Sandbox Controls",
+  "Studio Legacy",
 ];
 let s,
   page = 0,
@@ -156,6 +158,7 @@ function setup() {
           field("Studio name", "studio", "Meridian Pictures") +
             field("Producer", "producer", "Alex West") +
             field("Starting year", "year", 2026, 1900, 2200) +
+            select("Film history", "timeline", timelines, "foundation") +
             field("Capital ($k)", "cash", 10000, 1000, 200000) +
             select(
               "Difficulty",
@@ -274,8 +277,157 @@ const contractFields = (writer = false) =>
     ? ""
     : '<label><input type="checkbox" name="sequel"> Lock sequel fee for two years</label>') +
   '<label><input type="checkbox" name="control"> Creative control prevents cuts</label></details>';
+function chase(f) {
+  const rows = board(s),
+    i = rows.findIndex((x) => (f ? x.id === f.id : x.origin === "Your studio")),
+    top = rows[0];
+  if (f && i < 0) return "";
+  const count = rows
+    .slice(0, 10)
+    .filter((x) => x.origin === "Your studio").length;
+  const gap = (x) => dollars(x.gross - rows[i].gross + 1);
+  return panel(
+    "Race to #1",
+    (top
+      ? "<strong>" + esc(top.title) + " · " + dollars(top.gross) + "</strong>"
+      : "Set the first worldwide record.") +
+      "<p>" +
+      (i < 0
+        ? "Release a film in theaters to enter the chart."
+        : esc(rows[i].title) +
+          " · #" +
+          (i + 1) +
+          (i === 0
+            ? " · World record holder"
+            : " · " +
+              gap(top) +
+              " to take #1" +
+              (i > 1
+                ? " · " +
+                  gap(rows[i - 1]) +
+                  " to pass " +
+                  esc(rows[i - 1].title)
+                : ""))) +
+      "</p>" +
+      go(19, "All-time box office · " + count + "/10 top spots"),
+  );
+}
+let filters = {};
+function legacyPage() {
+  const {
+    metric = "Worldwide",
+    origin = "All",
+    decade = "All",
+    offset = "0",
+  } = filters;
+  const rows = board(s, metric);
+  const decades = [
+    ...new Set(rows.map((x) => Math.floor(x.year / 10) * 10 + "s")),
+  ]
+    .sort()
+    .reverse();
+  const list = rows
+    .map((x, i) => ({ ...x, rank: i + 1 }))
+    .filter(
+      (x) =>
+        (origin === "All" || origin === x.origin) &&
+        (decade === "All" || decade === Math.floor(x.year / 10) * 10 + "s"),
+    );
+  const start = +offset < list.length ? +offset : 0;
+  function rank(x) {
+    const prev = s.legacy?.previous?.indexOf(x.id) ?? -1;
+    if (metric !== "Worldwide" || x.rank > 10 || !s.legacy?.previous?.length)
+      return x.rank;
+    const delta = prev + 1 - x.rank;
+    return (
+      x.rank +
+      (prev < 0
+        ? " NEW"
+        : delta > 0
+          ? " ↑" + delta
+          : delta < 0
+            ? " ↓" + -delta
+            : "")
+    );
+  }
+  return (
+    panel(
+      "All-time box office",
+      "<p>Take #1 worldwide, then see how many of the top ten you can hold. Play continues after every record.</p>" +
+        "<p>" +
+        esc(
+          timelines.find(([id]) => id === (s.timeline ?? "foundation"))?.[1],
+        ) +
+        " · " +
+        rows.filter((x) => x.origin === "Historical").length +
+        " benchmarks. Selected lifetime grosses through 2023, rounded to $1,000. Historical mode adds full totals each January. † Manual results.</p>" +
+        select("Chart", "legacy_metric", metrics, metric) +
+        select(
+          "Show",
+          "legacy_origin",
+          ["All", "Your studio", "Rivals", "Historical", "Custom"],
+          origin,
+        ) +
+        select("Decade", "legacy_decade", ["All", ...decades], decade) +
+        (list.length > 50
+          ? select(
+              "Results",
+              "legacy_offset",
+              Array.from({ length: Math.ceil(list.length / 50) }, (_, i) => [
+                String(i * 50),
+                i * 50 + 1 + "–" + Math.min(i * 50 + 50, list.length),
+              ]),
+              String(start),
+            )
+          : "") +
+        (metrics.indexOf(metric) > 2
+          ? "<p>Estimates use 2.5% annual ticket inflation and a $10 ticket in 2023. Adjusted totals use current game-year dollars.</p>"
+          : "") +
+        table(
+          "Rank|Film|Year|Source|" + metric,
+          list
+            .slice(start, start + 50)
+            .map((x) => [
+              rank(x),
+              x.origin === "Your studio"
+                ? btn(esc(x.title), "film", x.id, "gold")
+                : esc(x.title),
+              x.year,
+              esc(x.studio ?? x.origin),
+              metric === "Estimated admissions"
+                ? x.value.toLocaleString()
+                : dollars(x.value ?? x.gross),
+            ]),
+        ),
+    ) +
+    panel(
+      "Studio legacy",
+      table(
+        "First achieved|Milestone",
+        Object.entries(s.legacy?.wins ?? {})
+          .reverse()
+          .map(([key, w]) => [date(s, w), esc(key)]),
+      ),
+    ) +
+    panel(
+      "Worldwide record holders",
+      table(
+        "Since|Film|Source|Peak while #1",
+        [...(s.legacy?.history ?? [])]
+          .reverse()
+          .map((x) => [
+            date(s, x.week),
+            esc(x.title),
+            esc(x.origin),
+            dollars(x.gross),
+          ]),
+      ),
+    )
+  );
+}
 function dashboard() {
   return (
+    chase() +
     stats([
       ["Cash", money(s.cash)],
       [
@@ -321,7 +473,7 @@ function newFilm() {
           "budget",
           1800,
           200,
-          s.rules ? 100000000 : 100000,
+          s.rules ? 100000000 : 750000,
         ) +
         select("Franchise", "brand", [["", "Standalone"], ...franchises()]) +
         select("Installment", "kind", [
@@ -638,7 +790,7 @@ function controls(f) {
               "budget",
               f.budget,
               200,
-              s.rules ? 100000000 : 100000,
+              s.rules ? 100000000 : 750000,
             ) +
             field("Filming weeks", "weeks", 7, 3, 52) +
             contractFields() +
@@ -716,6 +868,7 @@ function controls(f) {
 }
 function report(f) {
   return (
+    chase(f) +
     panel(
       esc(f.title) + " · " + f.stage,
       "<p>" +
@@ -887,13 +1040,14 @@ function render() {
     () => panel("Local saves", slots() + btn("New game", "newGame")),
     ...industry.views,
     () => boxUI().controls(),
+    legacyPage,
   ];
   app.innerHTML = `<aside>${logo}<nav>${pages
     .slice(0, 12)
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
     .join(
       "",
-    )}${s.rules ? go(18) : ""}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
+    )}${s.rules ? go(18) : ""}${go(19)}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
  <h2>${pages[page]}</h2>${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${slate()
@@ -939,6 +1093,7 @@ function preview(form) {
   }
 }
 function navigate(i) {
+  filters = {};
   page = i;
   focus = detail = undefined;
   original = false;
@@ -1043,6 +1198,7 @@ function dispatch(a, d) {
               "sbBallot",
               "sbOutcome",
               "sbMoney",
+              "sbBenchmark",
               "sbTalent",
               "sbCharacter",
               "sbStudio",
@@ -1130,6 +1286,11 @@ app.onsubmit = (e) => {
 };
 app.oninput = (e) => {
   const { name, value } = e.target;
+  if (name?.startsWith("legacy_")) {
+    filters = { ...filters, offset: "0", [name.slice(7)]: value };
+    render();
+    return;
+  }
   if (name === "scenario") {
     applyPreset(e.target.form, value);
     return;

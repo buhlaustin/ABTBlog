@@ -566,18 +566,20 @@ export function screens(s, h) {
     return (
       panel(
         "Industry records",
-        select(
-          "Release year",
-          "yearFilter",
-          [
-            ["", "All time"],
-            ...Array.from({ length: Math.floor(s.week / 52) + 1 }, (_, i) => [
-              i,
-              s.year + i,
-            ]),
-          ],
-          year ?? "",
-        ) +
+        go(19, "All-time box office") +
+          "<p>Statistics below cover simulated releases.</p>" +
+          select(
+            "Release year",
+            "yearFilter",
+            [
+              ["", "All time"],
+              ...Array.from({ length: Math.floor(s.week / 52) + 1 }, (_, i) => [
+                i,
+                s.year + i,
+              ]),
+            ],
+            year ?? "",
+          ) +
           Object.entries(rows)
             .map(([key, list]) =>
               block(

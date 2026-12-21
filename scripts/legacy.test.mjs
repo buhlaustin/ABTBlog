@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { create } from "../work/studio-empire/world.js";
+import { command, free, scheduleRivals } from "../work/studio-empire/engine.js";
+import { board, track } from "../work/studio-empire/legacy.js";
+const start = (options = {}, seed = 42) =>
+  create(
+    {
+      studio: "Signal",
+      producer: "Lee",
+      year: 2026,
+      cash: 200000,
+      level: 1,
+      ...options,
+    },
+    seed,
+  );
+
+function produce(seed) {
+  let s = start({}, seed);
+  scheduleRivals(s);
+  const act = (a, d = {}) => (s = command(s, a, { id: s.films[0]?.id, ...d }));
+  const best = (role) =>
+    s.people
+      .filter((p) => p.role === role && free(s, p))
+      .sort((a, b) => b.skill - a.skill);
+  const next = () => act("advance", { weeks: 104 });
+  const writer = best("Writer")[0];
+  act("create", {
+    title: "Blue Horizon",
+    genre: writer.genre,
+    premise: "An ocean expedition",
+    budget: 5000,
+  });
+  act("write", { writer: writer.id, price: 500, weeks: 14 });
+  next();
+  act("approve");
+  const [a, b] = best("Actor");
+  act("shoot", {
+    director: best("Director")[0].id,
+    lead: a.id,
+    support: b.id,
+    budget: 110000,
+    weeks: 12,
+  });
+  next();
+  if (s.films[0].event) {
+    act("resolve", { choice: "pay" });
+    next();
+  }
+  act("post", {
+    editing: 1000,
+    sound: 1000,
+    testing: 1000,
+    effects: 1000,
+    reshoots: 0,
+  });
+  next();
+  act("market", { strategy: "Wide", ads: 60000, wait: 46 - s.week });
+  while (s.week < 80) act("advance", { weeks: 80 - s.week });
+  return s;
+}
+test("Career can beat Avatar through normal production and keep playing", () => {
+  const s = produce(22);
+  assert.equal(board(s)[0].title, "Blue Horizon");
+  assert.ok(s.legacy.wins["World record"] < s.week);
+  assert.equal(s.legacy.history[0].title, "Avatar");
+  assert.equal(s.legacy.history.at(-1).title, "Blue Horizon");
+  assert.equal(board(produce(10))[0].title, "Avatar");
+});
+test("historical releases, foundation, fictional and old saves", () => {
+  const s = start({ year: 2009 });
+  delete s.timeline;
+  assert.equal(board(s)[0].title, "Titanic");
+  s.timeline = "historical";
+  assert.equal(board(s)[0].title, "Avatar");
+  assert.ok(!board(s).some((x) => x.title === "Avengers: Endgame"));
+  s.week = 520;
+  assert.equal(board(s)[1].title, "Avengers: Endgame");
+  s.timeline = "fictional";
+  assert.deepEqual(board(s), []);
+  const rows = board(start());
+  assert.equal(rows.length, 750);
+  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 750);
+  assert.ok(rows.every((x) => x.gross >= x.dom && x.dom >= 0));
+});
+test("top ten achievements survive a rival passing the studio", () => {
+  const s = start();
+  s.films = Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    title: "Film " + i,
+    release: 0,
+    dom: 3000000 + i,
+    int: 0,
+    weekly: [{}],
+    brands: [1],
+  }));
+  track(s);
+  assert.equal(s.legacy.wins["10 in the top 10"], 0);
+  assert.equal(s.legacy.wins["$10B franchise"], 0);
+  s.week++;
+  s.competition.push({ ...s.films[0], company: 0, id: -1, int: 500000 });
+  track(s);
+  assert.equal(s.legacy.history.at(-1).origin, "Rivals");
+  assert.equal(s.legacy.wins["10 in the top 10"], 0);
+});
+test("custom benchmarks require Sandbox and valid receipts", () => {
+  const data = { title: "Summit", year: 2026, gross: 3200000, dom: 1000000 };
+  assert.throws(() => command(start(), "sbBenchmark", data));
+  const s = start({ mode: "Sandbox" });
+  assert.throws(() => command(s, "sbBenchmark", { ...data, dom: 4000000 }));
+  const updated = command(s, "sbBenchmark", data);
+  assert.equal(board(updated, "International")[0].value, 2200000);
+  assert.equal(board(updated)[0].origin, "Custom");
+});
+test("a century passes without an end date", () => {
+  let s = start({
+    mode: "Sandbox",
+    rivals: 0,
+    unlimited: true,
+    noRetire: true,
+  });
+  while (s.week < 5201)
+    s = command(s, "advance", { weeks: Math.min(103, 5201 - s.week) });
+  assert.equal(s.legacy.wins["100 years in business"], 5200);
+  assert.equal(s.week, 5201);
+});
