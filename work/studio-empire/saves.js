@@ -32,31 +32,86 @@ function unpack(raw) {
   let last = "",
     bytes = "";
   for (let i = 1; i < raw.length; i++) {
-    const word = dict[raw.charCodeAt(i)] ?? last + last[0];
+    const code = raw.charCodeAt(i);
+    if (code > dict.length || code >= 0xd800 || (!last && code >= 256))
+      throw Error("Invalid compressed save");
+    const word = dict[code] ?? last + last[0];
     if (last && dict.length < 0xd800) dict.push(last + word[0]);
     bytes += word;
     last = word;
   }
   const data = new Uint8Array(bytes.length);
   for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i);
-  return new TextDecoder().decode(data);
+  return new TextDecoder("utf-8", { fatal: true }).decode(data);
+}
+
+// Reject incomplete snapshots before the UI can make them the active world.
+const collections = [
+  "people",
+  "films",
+  "ledger",
+  "competition",
+  "companies",
+  "brands",
+  "news",
+  "archive",
+  "demand",
+  "market",
+  "plans",
+  "characters",
+  "canon",
+  "ceremonies",
+  "markets",
+  "presentations",
+  "milestones",
+];
+function valid(s, i) {
+  if (!s || s.mode !== (i >= 4 ? "Sandbox" : "Career") || !!s.rules !== i >= 4)
+    return false;
+  if (!collections.every((k) => Array.isArray(s[k])) || !s.records || !s.ties)
+    return false;
+  if (
+    ![s.week, s.year, s.cash, s.seed, s.seq].every(Number.isSafeInteger) ||
+    !s.people.length
+  )
+    return false;
+  if (
+    !s.people.every(
+      (p, index) =>
+        p.id === index && Array.isArray(p.credits) && Array.isArray(p.awards),
+    )
+  )
+    return false;
+  return s.films.every(
+    (f) =>
+      Array.isArray(f.brands) &&
+      f.brands.every((id) => s.brands[id]) &&
+      Array.isArray(f.history) &&
+      Array.isArray(f.weekly) &&
+      Array.isArray(f.contracts) &&
+      (f.writer == null || s.people[f.writer]) &&
+      (!f.cast || f.cast.every((id) => s.people[id])),
+  );
 }
 export function load(i) {
-  const state = migrate(JSON.parse(unpack(localStorage.getItem(key(i)))));
-  if (
-    state &&
-    ((state.mode === "Sandbox") !== Number(i) >= 4 ||
-      !Array.isArray(state.films) ||
-      !Array.isArray(state.ledger) ||
-      !Array.isArray(state.people))
-  )
-    throw Error("Invalid save slot");
+  const raw = localStorage.getItem(key(i));
+  if (raw === null) return null;
+  const state = migrate(JSON.parse(unpack(raw)));
+  if (!valid(state, i)) throw Error("Invalid save slot");
   return state;
 }
-export function save(i, s) {
-  if ((s.mode === "Sandbox") !== Number(i) >= 4)
+export class SaveConflict extends Error {}
+export function save(i, s, expected) {
+  if ((s.mode === "Sandbox") !== i >= 4)
     throw Error("Choose a matching save mode");
-  localStorage.setItem(key(i), pack(JSON.stringify(s)));
+  const raw = pack(JSON.stringify(s));
+  // Use the actual serialized snapshot, including edits made within one week.
+  if (expected !== undefined && localStorage.getItem(key(i)) !== expected)
+    throw new SaveConflict(
+      "Autosave changed in another tab. Use a manual slot to keep this version.",
+    );
+  localStorage.setItem(key(i), raw);
+  return raw;
 }
 export function remove(i) {
   localStorage.removeItem(key(i));

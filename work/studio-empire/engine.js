@@ -240,7 +240,7 @@ function releasePower(s, f) {
     );
   });
   const competition = releases(s).filter(
-    (x) => x !== f && Math.abs(x.release - f.release) < 2,
+    (x) => x.id !== f.id && Math.abs(x.release - f.release) < 2,
   ).length;
   const demand = s.demand[genres.indexOf(f.genre)] / 100;
   const season =
@@ -450,6 +450,8 @@ function perform(state, action, d = {}) {
   };
   if (studioAction(s, f, action, d, pay)) {
     restore();
+    if (f?.stage === "Scheduled" && action === "press")
+      f.estimate = releasePower(s, f);
     return s;
   }
   if (seasonCommand(s, f, action, d, pay)) return s;
@@ -480,6 +482,7 @@ function perform(state, action, d = {}) {
         description: name(d.description),
         characters: name(d.characters),
         canon: name(d.canon),
+        confidence: 50,
         recognition: 0,
         loyalty: 0,
         fatigue: 0,
@@ -561,7 +564,13 @@ function perform(state, action, d = {}) {
               )),
         "Offer rejected. Try a higher fee or allow more time.",
       );
-      f.previousUntil = p.until;
+      // Capture only the outside booking, never another player commission.
+      const concurrent = s.films.filter(
+        (x) => x.stage === "Writing" && x.writer === p.id,
+      );
+      f.previousUntil = concurrent.length
+        ? Math.min(...concurrent.map((x) => x.previousUntil || 0))
+        : p.until;
       hire(s, f, p, false, s.rules?.freeCast ? 0 : price, weeks);
       signTerms(s, f, p, d);
       if (f.stage === "Review") f.revisions++;
@@ -582,6 +591,10 @@ function perform(state, action, d = {}) {
       check(f && active(f) && !f.release);
       for (const p of s.people) if (p.job === f.id) releaseJob(s, f, p);
       if (f.stage === "Writing") releaseWriter(s, f);
+      if (f.partner) {
+        pay(s, f, "Festival advance repayment", -f.offer);
+        log(s, f, "Festival advance returned");
+      }
       f.remaining = 0;
       delete f.entry;
       f.event = null;
@@ -627,8 +640,11 @@ function perform(state, action, d = {}) {
       } else if (d.choice === "replace") {
         check(f.event.text === "Lead threatens to walk");
         const p = s.people[d.actor];
-        check(p?.role === "Actor");
-        hire(s, f, p, false, fee(p), 0);
+        check(
+          p?.role === "Actor" && !f.cast.includes(p.id),
+          "Choose an actor outside the current cast",
+        );
+        hire(s, f, p, false, s.rules?.freeCast ? 0 : fee(p), 0);
         const departed = s.people[f.cast[1]];
         releaseJob(s, f, departed);
         departed.loyalty = clamp((departed.loyalty || 0) - 10);
@@ -711,7 +727,8 @@ function perform(state, action, d = {}) {
         "Choose a theatrical release for directed grosses",
       );
       Object.assign(f, forecast(s, f, d));
-      pay(s, f, "Marketing", -f.ads);
+      f.adsPaid = s.rules?.freeAds ? 0 : f.ads;
+      pay(s, f, "Marketing", -f.adsPaid);
       pay(s, f, "Distribution", -f.distribution);
       stage(s, f, "Scheduled", f.release - s.week);
       break;
@@ -1021,6 +1038,7 @@ function advance(s, n) {
     "Cover the cash shortfall in Finances before advancing.",
   );
   check(!s.films.some((f) => f.event), "Resolve the production alert first");
+  const nextEvent = n === 104;
   while (n--) {
     const protect = guard(s);
     s.week++;
@@ -1074,8 +1092,9 @@ function advance(s, n) {
     if (
       stop ||
       (!s.films.some((f) => f.left || f.stage === "In theaters") &&
-        n > 4 &&
-        s.week % 8 === 0)
+        nextEvent &&
+        (s.week % 8 === 0 ||
+          s.markets.some((x) => x.end === s.week + 4 && !x.sold)))
     )
       break;
   }

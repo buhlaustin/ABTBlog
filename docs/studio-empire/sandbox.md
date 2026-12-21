@@ -27,3 +27,9 @@ done
 ```
 
 The audit covers changing booking rules during overlapping work, retiring the last writer, waived compensation, calendar changes and paused competitors, rights expiry, directed weekly receipts and ballot integrity. The scenario matrix exercises all six presets against six seeds each. Browser checks include editing scenarios, converting and reloading saves, narrow-screen navigation and recovering an intact slot alongside an unreadable one.
+
+### Autosave conflicts
+
+Before writing progress, a running game compares its last saved snapshot to the current autosave in browser storage. If another tab has changed it, the game keeps the local play session in memory and warns you. Open Saved games and save into an empty manual slot before reloading. Explicitly loading a manual slot or founding a new studio can still replace the autosave after confirmation. Two browser processes writing at exactly the same time can still race.
+
+Run `CHROMIUM_PATH=/usr/bin/chromium node scripts/studio-storage-smoke.mjs` to check two tabs, manual recovery and an incomplete neighboring save.

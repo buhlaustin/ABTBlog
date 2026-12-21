@@ -25,7 +25,7 @@ import {
   available,
   credit,
 } from "./engine.js";
-import { save, load, remove } from "./saves.js";
+import { save, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
 const pages = [
@@ -568,8 +568,11 @@ function controls(f) {
         (!s.rules?.noExit && f.event.text === "Lead threatens to walk"
           ? submit(
               "resolve",
-              select("New lead", "actor", pool("Actor")) +
-                '<input type="hidden" name="choice" value="replace">',
+              select(
+                "New lead",
+                "actor",
+                pool("Actor").filter(([id]) => !f.cast.includes(id)),
+              ) + '<input type="hidden" name="choice" value="replace">',
               s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
             )
           : ""),
@@ -749,7 +752,14 @@ function report(f) {
         ]) +
         controls(f) +
         (active(f) && !f.release
-          ? btn("Cancel project", "cancel", f.id, "danger")
+          ? btn(
+              f.partner
+                ? "Cancel and repay " + money(f.offer)
+                : "Cancel project",
+              "cancel",
+              f.id,
+              "danger",
+            )
           : "") +
         attach(f),
     ) +
@@ -934,7 +944,9 @@ function navigate(i) {
   original = false;
   window.scrollTo(0, 0);
 }
+let lastAutosave;
 function dispatch(a, d) {
+  let saveFailed = false;
   try {
     const id = +d.id;
     switch (a) {
@@ -952,7 +964,7 @@ function dispatch(a, d) {
         )
           return;
         const copy = convert(load(id));
-        save(4, copy);
+        lastAutosave = save(4, copy);
         s = copy;
         navigate(0);
         break;
@@ -977,7 +989,10 @@ function dispatch(a, d) {
         original = true;
         break;
       case "delete":
-        if (confirm("Delete this save permanently?")) remove(id);
+        if (confirm("Delete this save permanently?")) {
+          remove(id);
+          if (id === auto()) lastAutosave = null;
+        }
         break;
       case "save":
         if (!read(id) || confirm("Replace this save?")) {
@@ -992,7 +1007,10 @@ function dispatch(a, d) {
             !confirm("Load this game and replace autosave?")
           )
             return;
-          s = load(id);
+          const loaded = load(id);
+          if (!loaded) throw Error("Save no longer available");
+          s = loaded;
+          lastAutosave = undefined;
           navigate(0);
         } else if (a === "new") {
           if (
@@ -1004,6 +1022,7 @@ function dispatch(a, d) {
             d.preset =
               app.querySelector("[name=scenario]").selectedOptions[0].text;
           s = create(d);
+          lastAutosave = undefined;
           scheduleRivals(s);
           navigate(0);
         } else {
@@ -1043,9 +1062,14 @@ function dispatch(a, d) {
           }
         }
         try {
-          save(auto(), s);
-        } catch {
-          notify("Autosave failed. Free browser storage before closing.");
+          lastAutosave = save(auto(), s, lastAutosave);
+        } catch (error) {
+          saveFailed = true;
+          notify(
+            error instanceof SaveConflict
+              ? error.message
+              : "Autosave failed. Free browser storage before closing.",
+          );
         }
     }
     if (
@@ -1067,7 +1091,7 @@ function dispatch(a, d) {
         "present",
         "partner",
       ].includes(a) &&
-      !toast.textContent.startsWith("Autosave failed")
+      !saveFailed
     )
       notify(
         {

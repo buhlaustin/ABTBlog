@@ -74,6 +74,12 @@ export function studioAction(s, f, a, d, pay) {
           !s.plans.some((x) => x.film === film.id),
         "Select an unlinked production",
       );
+      const combined = new Set(film.brands);
+      if (r.brand != null) combined.add(r.brand);
+      check(
+        r.kind === "Crossover" ? combined.size === 2 : combined.size <= 1,
+        "Match the planned franchise or choose a two-franchise crossover",
+      );
       if (r.brand != null && !film.brands.includes(r.brand)) {
         check(film.brands.length < 2);
         film.brands.push(r.brand);
@@ -98,6 +104,9 @@ export function studioAction(s, f, a, d, pay) {
         check(!r.film, "Cancel the linked production instead");
         r.closed = true;
         r.status = "Cancelled";
+        for (const character of s.characters)
+          for (const part of character.parts)
+            if (part.plan === r.id) part.cancelled = true;
         if (r.public) trust(s, r, -12);
       }
       if (a === "revisePlan") {
@@ -145,9 +154,12 @@ export function studioAction(s, f, a, d, pay) {
         );
       const cost = event[2] + acts.length * 25;
       pay(s, null, event[0], -cost);
-      const crowd = s.competition.filter(
-        (x) => x.release > s.week && x.release - s.week < 7,
-      ).length;
+      const crowd =
+        s.rules?.noStudios || s.rules?.noReleases
+          ? 0
+          : s.competition.filter(
+              (x) => x.release > s.week && x.release - s.week < 7,
+            ).length;
       const strength =
         sum(rows, (x) => {
           const b = s.brands[x.brand];
@@ -176,7 +188,7 @@ export function studioAction(s, f, a, d, pay) {
         acts,
         reaction,
         media,
-        cost,
+        cost: s.rules?.freeAds ? 0 : cost,
       });
       for (const x of rows) {
         x.public = true;
@@ -289,7 +301,10 @@ export function syncRoles(s, f) {
     const part = c.parts.find((x) => x.plan === r.id);
     if (!part) continue;
     const actor = f.cast[part.slot],
-      previous = c.parts.findLast((x) => x.released);
+      previous = c.parts.reduce(
+        (latest, p) => (p.released > (latest?.released || 0) ? p : latest),
+        null,
+      );
     if (part.actor !== actor && previous && previous.actor !== actor) {
       f.confidence = clamp((f.confidence ?? 50) - c.pop / 4);
       trust(s, r, -Math.ceil(c.pop / 12));

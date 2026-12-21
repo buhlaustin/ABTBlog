@@ -118,6 +118,7 @@ export function commerce(s, f, a, d, pay) {
       kind: d.kind,
       week,
       cost,
+      paid: s.rules?.freeAds ? 0 : cost,
       target: d.target,
       reach,
       gain: Math.ceil(reach * 0.35),

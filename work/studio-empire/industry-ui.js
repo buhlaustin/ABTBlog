@@ -86,6 +86,9 @@ export function screens(s, h) {
     );
   }
   function campaign(f) {
+    const spend =
+      (f.adsPaid ?? f.ads ?? 0) + sum(f.spots || [], (x) => x.paid ?? x.cost);
+
     return panel(
       label(f) + " · " + when(f.release),
       stats([
@@ -95,16 +98,10 @@ export function screens(s, h) {
         ["Trailer", f.trailer ?? "—"],
         ["Advance demand", f.tickets || 0],
         ["Momentum", f.buzz || 0],
-        ["Spend ($k)", (f.ads || 0) + sum(f.spots || [], (x) => x.cost)],
+        ["Spend ($k)", spend],
         [
           "Lift per $100k",
-          Math.round(
-            (100 * (f.buzz || 0)) /
-              Math.max(
-                1,
-                sum(f.spots || [], (x) => x.cost),
-              ),
-          ),
+          spend ? Math.round((100 * (f.buzz || 0)) / spend) : "—",
         ],
       ]) +
         (f.stage === "Scheduled"
@@ -131,7 +128,7 @@ export function screens(s, h) {
             x.kind,
             when(x.week),
             x.target,
-            money(x.cost),
+            money(x.paid ?? x.cost),
             x.reach,
             x.gain,
             x.response ?? "Pending",

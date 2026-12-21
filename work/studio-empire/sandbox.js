@@ -143,7 +143,10 @@ export function guard(s) {
   const r = s.rules;
   floor(s, "rep", r.reputation);
   floor(s, "trust", r.confidence);
-  for (const b of s.brands) floor(b, "confidence", r.confidence);
+  for (const b of s.brands) {
+    b.confidence ??= 50;
+    floor(b, "confidence", r.confidence);
+  }
   for (const f of s.films) {
     f.confidence ??= 50;
     floor(f, "confidence", r.confidence);
