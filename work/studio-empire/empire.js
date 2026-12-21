@@ -191,15 +191,15 @@ export function authorize(s, f) {
         list.push(rights(s, c.brand, c.name));
   return [...new Set(list.filter(Boolean))];
 }
+export function consultantFee(s, f, budget) {
+  return f?.fidelity > 60 && authorize(s, f).length
+    ? Math.ceil(((f.fidelity - 60) * budget) / 1000)
+    : 0;
+}
 export function clearShoot(s, f, pay) {
   const ips = authorize(s, f);
   if (ips.length && f.fidelity > 60)
-    pay(
-      s,
-      f,
-      "Adaptation consultants",
-      -Math.ceil(((f.fidelity - 60) * f.budget) / 1000),
-    );
+    pay(s, f, "Adaptation consultants", -consultantFee(s, f, f.budget));
   f.royalty = sum(ips, (x) => (x.deal === "Royalty" ? x.rate : 0));
   for (const x of ips) {
     delete x.deadline;

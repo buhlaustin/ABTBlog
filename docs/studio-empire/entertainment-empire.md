@@ -41,3 +41,7 @@ In seed 42, standard Career began with $15m, bought scripts and used $2.2m shoot
 | Add a two-territory service at $11/month | $2,019.243m | 542,096 | $29.443m |
 
 An empty $39 service with no promotion or content investment lost $36.44m in its first year including launch. These are seeded examples. Profitability depends on the slate and spending choices.
+
+## Release and contract safeguards
+
+Originals use 75% audience and 25% critic scores for premiere momentum and career changes. Signups arrive later. Streaming features can attend festivals without theatrical advances. Series cannot enter. Replacing a director preserves the upfront payment, restores a consumed option and ends the former director's contingent compensation. Adaptation consulting fees use the authorized shoot budget across all episodes and appear in the pre-production total.

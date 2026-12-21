@@ -191,7 +191,7 @@ export function screens(s, h) {
         ) +
           "<p>Submit a finished cut before booking release. Selection commits the attendance fee. An advance gives the distributor 25% of initial receipts.</p>" +
           s.films
-            .filter((f) => f.stage === "Marketing")
+            .filter((f) => f.stage === "Marketing" && !f.series)
             .map(
               (f) =>
                 filmLink(f) +
@@ -210,7 +210,7 @@ export function screens(s, h) {
                         "Enter festival",
                         f.id,
                       )
-                    : f.offer && !f.partner
+                    : f.offer && !f.original && !f.partner
                       ? btn("Take advance " + money(f.offer), "partner", f.id)
                       : ""),
             )

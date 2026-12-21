@@ -11,9 +11,19 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(
-    new URL("/play/studio-empire/", process.argv[2] || "http://localhost:3000")
+    new URL("/work/studio-empire/", process.argv[2] || "http://localhost:3000")
       .href,
   );
+  assert.equal(
+    await page.locator('iframe[title="Studio Empire"]').getAttribute("src"),
+    "/play/studio-empire/game.html",
+  );
+  for (const file of ["index.html", "package.json"]) {
+    const response = await page.request.get(
+      new URL("/play/studio-empire/" + file, page.url()).href,
+    );
+    assert.equal(response.status(), 404, file);
+  }
   const game = page.frameLocator('iframe[title="Studio Empire"]');
   const click = (name) =>
     game.getByRole("button", { name, exact: true }).first().click();

@@ -5,6 +5,7 @@ import {
   meeting,
   rights,
   clearShoot,
+  consultantFee,
   skill,
   announce,
 } from "./empire.js";
@@ -259,12 +260,15 @@ function hire(s, f, p, multi, price, weeks, r) {
       (multi ? " for three pictures" : ""),
   );
 }
-function shootCost(s, f, d) {
+function shootBudget(s, f, d) {
   return (
     num(d.budget, 200, s.rules ? 1e8 : 750000) *
-    (f?.series ? num(d.episodes, 2, 24) : 1) *
-    scale(s, "costs") *
-    (1 - 0.05 * skill(s, "Production"))
+    (f?.series ? num(d.episodes, 2, 24) : 1)
+  );
+}
+function shootCost(s, budget) {
+  return Math.round(
+    budget * scale(s, "costs") * (1 - 0.05 * skill(s, "Production")),
   );
 }
 export function quote(s, d) {
@@ -303,11 +307,15 @@ export function quote(s, d) {
               Math.min(0.1, Number(d.backend || 0) * 0.02)),
         )),
   );
+  const budget = shootBudget(s, film, d),
+    remaining = shootCost(s, budget);
   return {
+    budget,
+    remaining,
     cast,
     assigned,
     fees,
-    total: Math.round(shootCost(s, film, d)) + sum(fees, (n) => n),
+    total: remaining + consultantFee(s, film, budget) + sum(fees, (n) => n),
   };
 }
 function releasePower(s, f) {
@@ -816,10 +824,11 @@ function perform(state, action, d = {}) {
     }
     case "shoot": {
       at("Casting");
-      const { cast, assigned, fees, total } = quote(s, d);
+      const { cast, assigned, fees, total, budget, remaining } = quote(s, d);
       if (s.rules?.unlimited && total > available(s))
         pay(s, null, "Sandbox capital", total - available(s));
       check(total <= available(s), "Cannot cover filming and fees");
+      f.budget = budget;
       clearShoot(s, f, pay);
       if (f.series) {
         f.episodes = num(d.episodes, 2, 24);
@@ -827,7 +836,7 @@ function perform(state, action, d = {}) {
         f.cadence = d.cadence === "Weekly" ? "Weekly" : "Binge";
         f.showrunner = f.writer;
       }
-      f.budget = +d.budget * (f.episodes || 1);
+
       if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
       cast.forEach((p, i) => {
@@ -836,7 +845,7 @@ function perform(state, action, d = {}) {
         signTerms(s, f, p, r ? { bonus: r.a.bonus, backend: r.a.backend } : d);
       });
       syncRoles(s, f);
-      f.remaining = Math.round(shootCost(s, f, d));
+      f.remaining = remaining;
       f.chemistry =
         roll(s, 31) -
         15 +
@@ -859,7 +868,16 @@ function perform(state, action, d = {}) {
           !f.contracts.some((t) => t.id === old.id && (t.control || t.deal)),
         "Director is protected",
       );
-      hire(s, f, p, false, fee(p), 0);
+      const fired = f.contracts.find((t) => t.id === old.id);
+      if (fired) {
+        fired.bonus = fired.backend = fired.box = 0;
+        if (fired.usedOption) {
+          old.options++;
+          fired.usedOption = false;
+        }
+      }
+      hire(s, f, p, false, s.rules?.freeCast ? 0 : fee(p), 0);
+      signTerms(s, f, p, d);
       releaseJob(s, f, old);
       old.loyalty = clamp((old.loyalty || 0) - 12);
       f.cast[0] = p.id;
@@ -1027,6 +1045,8 @@ function perform(state, action, d = {}) {
   if (action !== "advance") restore();
   return s;
 }
+// Signups accrue after premiere. Use the two ratings available at release.
+const reception = (f) => 0.75 * f.audienceScore + 0.25 * f.critics;
 function updateBrands(s, f) {
   for (const id of f.brands) {
     const b = s.brands[id],
@@ -1038,7 +1058,7 @@ function updateBrands(s, f) {
           s.week - x.release < 36,
       ).length;
     b.critical = f.critics;
-    b.momentum = clamp(50 + profit(f) / 200);
+    b.momentum = clamp(f.original ? reception(f) : 50 + profit(f) / 200);
     b.confidence = clamp((b.confidence ?? 50) + (f.audienceScore - 55) / 4);
     b.recognition = clamp(b.recognition + 8 + Math.sqrt(gross(f)) / 8);
     b.loyalty = clamp(
@@ -1271,7 +1291,11 @@ function run(s, f) {
     s,
     f,
     [f.writer, ...f.cast],
-    success ? Math.min(30, 8 + profit(f) / 800) : -4,
+    f.original
+      ? Math.max(-4, Math.round((reception(f) - 55) / 2))
+      : success
+        ? Math.min(30, 8 + profit(f) / 800)
+        : -4,
   );
   updateBrands(s, f);
   f.license = s.week + 8;

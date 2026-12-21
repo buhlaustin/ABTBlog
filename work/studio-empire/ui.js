@@ -43,7 +43,7 @@ import {
   available,
   credit,
 } from "./engine.js";
-import { save, load, remove, SaveConflict } from "./saves.js";
+import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
 import { office } from "./empire-ui.js";
@@ -133,12 +133,28 @@ function notify(text) {
   clearTimeout(timer);
   timer = setTimeout(() => (toast.textContent = ""), 4200);
 }
+const summaries = [];
+function remember(i, x) {
+  summaries[i] = x && { studio: x.studio, week: x.week, year: x.year };
+}
 function read(i) {
-  try {
-    return load(i);
-  } catch {
-    return { invalid: true };
-  }
+  return summaries[i];
+}
+async function refreshSlots() {
+  await Promise.all(
+    Array.from({ length: 8 }, async (_, i) => {
+      try {
+        remember(i, await load(i));
+      } catch {
+        summaries[i] = { invalid: true };
+      }
+    }),
+  );
+}
+async function persist(i, state, expected) {
+  const version = await save(i, state, expected);
+  remember(i, state);
+  return version;
 }
 function slots() {
   return [0, 1, 2, 3, 4, 5, 6, 7]
@@ -1659,7 +1675,11 @@ function navigate(i) {
   window.scrollTo(0, 0);
 }
 let lastAutosave;
+let pending = Promise.resolve();
 function dispatch(a, d) {
+  pending = pending.then(() => handle(a, d));
+}
+async function handle(a, d) {
   let saveFailed = false;
   try {
     const id = +d.id;
@@ -1708,8 +1728,8 @@ function dispatch(a, d) {
           )
         )
           return;
-        const copy = convert(load(id));
-        lastAutosave = save(4, copy);
+        const copy = convert(await load(id));
+        lastAutosave = await persist(4, copy);
         s = copy;
         navigate(0);
         break;
@@ -1719,6 +1739,7 @@ function dispatch(a, d) {
         navigate(-1);
         break;
       case "page":
+        if (id === 10) await refreshSlots();
         navigate(id);
         break;
       case "negotiate":
@@ -1739,13 +1760,14 @@ function dispatch(a, d) {
         break;
       case "delete":
         if (confirm("Delete this save permanently?")) {
-          remove(id);
+          await remove(id);
+          remember(id, null);
           if (id === auto()) lastAutosave = null;
         }
         break;
       case "save":
         if (!read(id) || confirm("Replace this save?")) {
-          save(id, s);
+          await persist(id, s);
           notify("Game saved");
         }
         break;
@@ -1756,10 +1778,10 @@ function dispatch(a, d) {
             !confirm("Load this game and replace autosave?")
           )
             return;
-          const loaded = load(id);
+          const { state: loaded, version } = await snapshot(id);
           if (!loaded) throw Error("Save no longer available");
           s = loaded;
-          lastAutosave = undefined;
+          lastAutosave = id === auto() ? version : undefined;
           navigate(0);
         } else if (a === "new") {
           if (
@@ -1819,7 +1841,7 @@ function dispatch(a, d) {
           }
         }
         try {
-          lastAutosave = save(auto(), s, lastAutosave);
+          lastAutosave = await persist(auto(), s, lastAutosave);
         } catch (error) {
           saveFailed = true;
           notify(
@@ -1961,4 +1983,5 @@ app.oninput = (e) => {
     e.target.form.elements.price.value = fee(s.people[e.target.value]);
   preview(e.target.form);
 };
+await refreshSlots();
 render();

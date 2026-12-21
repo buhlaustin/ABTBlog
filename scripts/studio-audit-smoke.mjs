@@ -44,7 +44,8 @@ try {
   assert.equal(
     await p.evaluate(
       async () =>
-        (await import("/play/studio-empire/saves.js")).load(4).rules.unlimited,
+        (await (await import("/play/studio-empire/saves.js")).load(4)).rules
+          .unlimited,
     ),
     true,
   );

@@ -469,7 +469,11 @@ export function settle(s, f, pay) {
 }
 export function collaborate(s, f) {
   const ids = participants(f),
-    delta = f.revenue > f.cost ? 7 : s.rules?.friendly ? 0 : -4;
+    delta = (f.original ? f.audienceScore >= 70 : f.revenue > f.cost)
+      ? 7
+      : s.rules?.friendly
+        ? 0
+        : -4;
   for (const i of ids) {
     const p = s.people[i];
     if (!p) continue;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
-import { command } from "../work/studio-empire/engine.js";
+import { command, quote, available } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { summary, eligibility } from "../work/studio-empire/network.js";
 import { blocked } from "../work/studio-empire/commerce.js";
@@ -217,3 +217,122 @@ test("empty service loses money without directed results", () => {
     -25000 - 220 * 52,
   );
 });
+
+const casting = { director: 1, lead: 2, support: 3, weeks: 3, budget: 20000 };
+const post = { editing: 0, effects: 0, reshoots: 0, testing: 0, sound: 0 };
+function production(format, opts = {}) {
+  const g = game({ noStudios: true, festivals: true, ...opts });
+  const { act, state, buy } = g;
+  if (format) act("launch", launch);
+  act("secure", { id: 0, term: "Purchase" });
+  buy();
+  act("attach", { brand: 0 });
+  if (format) act("format", { format });
+  act("approve");
+  return { ...g, film: () => state().films[0] };
+}
+test("hit originals reward the writer and cast and lift franchise momentum without ticket revenue", () => {
+  const { act, wait, film, state } = production("Film");
+  act("shoot", { ...casting, budget: 150000 });
+  wait(3);
+  act("post", post);
+  wait(2);
+  film().override = { audienceScore: 98, critics: 90 };
+  const crew = [film().writer, ...film().cast];
+  for (const id of crew)
+    Object.assign(state().people[id], { pop: 40, rep: 40, fee: 500 });
+  act("market", { strategy: "Streaming", wait: 1, ads: 0 });
+  wait(1);
+  assert.equal(film().stage, "Library");
+  assert.equal(film().revenue, 0);
+  assert.ok(state().brands[0].momentum >= 90);
+  for (const id of crew) {
+    const p = state().people[id];
+    assert.ok(p.pop > 40 && p.rep > 40 && p.fee > 500);
+  }
+});
+for (const freeCast of [false, true])
+  test(
+    "director replacement settles only the new terms, freeCast=" + freeCast,
+    () => {
+      const { act, film, state, wait } = production(null, { freeCast });
+      Object.assign(state().people[1], { options: 1, lock: 700 });
+      act("shoot", { ...casting, bonus: 30, box: 50, backend: 5 });
+      const before = state().cash,
+        fee = freeCast ? 0 : state().people[6].fee;
+      act("replaceDirector", { director: 6, bonus: 15, backend: 4, box: 10 });
+      assert.equal(state().cash, before - fee);
+      assert.equal(state().people[1].options, 1);
+      const old = film().contracts.find((t) => t.id === 1);
+      assert.equal(old.price, freeCast ? 0 : 630);
+      assert.deepEqual(
+        [old.usedOption, old.bonus, old.box, old.backend],
+        [false, 0, 0, 0],
+      );
+      assert.equal(film().contracts.at(-1).price, fee);
+      wait(5);
+      act("post", post);
+      wait(2);
+      film().override = { critics: 95, total: 200000, opening: 200000 };
+      act("market", { strategy: "Wide", wait: 1, ads: 0 });
+      wait(1);
+      assert.equal(film().stage, "Library");
+      assert.ok(film().contracts.at(-1).paid > 0);
+      for (const id of [1, 6]) {
+        const name = state().people[id].name;
+        const t = film().contracts.find((x) => x.id === id);
+        const paid = state()
+          .ledger.filter(
+            (r) => r[3] === film().id && r[1].endsWith(" · " + name),
+          )
+          .reduce((a, r) => a - r[2], 0);
+        assert.equal(paid, t.price + (id === 6 ? 25 + t.paid : 0));
+      }
+    },
+  );
+for (const format of ["Film", "Series"])
+  test("festival eligibility and advances for " + format, () => {
+    const { act, film, wait, state } = production(format);
+    act("shoot", { ...casting, episodes: 3 });
+    wait(3);
+    act("post", post);
+    wait(2);
+    if (format === "Series") {
+      assert.throws(() => act("submit", { fest: 2 }), /eligible/);
+      assert.equal(film().entry, undefined);
+    } else {
+      act("submit", { fest: 2 });
+      wait(film().entry.week - state().week);
+      assert.ok(film().premiere);
+      assert.equal(film().offer, undefined);
+      film().offer = 750; // Outstanding offer from a pre-fix save
+      assert.throws(() => act("partner"));
+      act("market", { strategy: "Streaming", wait: 1, ads: 0 });
+      wait(1);
+      assert.equal(film().revenue, 0);
+    }
+    assert.ok(!state().ledger.some((r) => r[1] === "Festival advance"));
+  });
+for (const format of ["Film", "Series"])
+  test("consultant quote and exact-cash authorization for " + format, () => {
+    const { act, film, state } = production(format);
+    film().budget = 1000;
+    act("adapt", { fidelity: 100 });
+    const d = {
+      ...casting,
+      id: film().id,
+      budget: format === "Series" ? 5000 : 20000,
+      episodes: 4,
+    };
+    const q = quote(state(), d);
+    assert.equal(q.total, 20800 + q.fees.reduce((a, b) => a + b, 0));
+    state().cash = q.total - 1;
+    assert.throws(() => act("shoot", d), /Cannot cover/);
+    state().cash++;
+    act("shoot", d);
+    assert.equal(available(state()), 0);
+    assert.equal(
+      state().ledger.find((r) => r[1] === "Adaptation consultants")[2],
+      -800,
+    );
+  });

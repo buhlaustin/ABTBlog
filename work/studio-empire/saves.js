@@ -121,27 +121,183 @@ function valid(s, i) {
       (!f.cast || f.cast.every((id) => s.people[id])),
   );
 }
-export function load(i) {
-  const raw = localStorage.getItem(key(i));
-  if (raw === null) return null;
-  const state = migrate(JSON.parse(unpack(raw)));
+// Only the on-disk representation uses references. Keep every transaction
+// and every weekly split in order so annual cursors and historical charts
+// can resume without recomputing results under new simulation rules.
+export function encode(s) {
+  const awards = [],
+    types = [],
+    awardIds = new Map(),
+    typeIds = new Map();
+  function intern(list, index, k, v) {
+    if (!index.has(k)) {
+      index.set(k, list.length);
+      list.push(v);
+    }
+    return index.get(k);
+  }
+  function credits(x) {
+    return x.awards
+      ? {
+          ...x,
+          awards: x.awards.map((a) =>
+            intern(awards, awardIds, JSON.stringify(a), a),
+          ),
+        }
+      : x;
+  }
+  const data = {
+    ...s,
+    people: s.people.map(credits),
+    companies: s.companies.map(credits),
+    films: s.films.map(credits),
+    competition: s.competition.map((f) => {
+      const copy = credits(f);
+      if (
+        !f.done ||
+        !f.weekly.every((w) => Object.keys(w).join() === "dom,int,total,change")
+      )
+        return copy;
+      return {
+        ...copy,
+        weekly: {
+          rows: f.weekly.flatMap((w) => [w.dom, w.int, w.total, w.change]),
+        },
+      };
+    }),
+    ledger: s.ledger.map(([week, type, amount, id]) => [
+      week,
+      intern(types, typeIds, type, type),
+      amount,
+      id,
+    ]),
+  };
+  if (s.awards) data.awards = credits(s).awards;
+  return pack(JSON.stringify({ format: 1, data, awards, types }));
+}
+function expand(snapshot) {
+  if (snapshot.format !== 1) return snapshot;
+  const { data, awards, types } = snapshot;
+  for (const x of [
+    data,
+    ...data.people,
+    ...data.companies,
+    ...data.films,
+    ...data.competition,
+  ]) {
+    if (x.awards)
+      x.awards = x.awards.map((id) => {
+        if (!Number.isInteger(id) || !awards[id]) throw Error("Invalid award");
+        return awards[id];
+      });
+  }
+  for (const f of data.competition) {
+    const rows = f.weekly?.rows;
+    if (!rows) continue;
+    if (!Array.isArray(rows) || rows.length % 4) throw Error("Invalid run");
+    f.weekly = [];
+    for (let j = 0; j < rows.length; j += 4)
+      f.weekly.push({
+        dom: rows[j],
+        int: rows[j + 1],
+        total: rows[j + 2],
+        change: rows[j + 3],
+      });
+  }
+  for (const row of data.ledger) {
+    if (typeof types[row[1]] !== "string") throw Error("Invalid transaction");
+    row[1] = types[row[1]];
+  }
+  return data;
+}
+function decode(i, raw) {
+  if (raw == null) return null;
+  const state = migrate(expand(JSON.parse(unpack(raw))));
   if (!valid(state, i)) throw Error("Invalid save slot");
   for (const row of state.press.items) restoreArticle(state.press, row);
   return state;
 }
 export class SaveConflict extends Error {}
+let connection;
+function database() {
+  if (!connection)
+    connection = new Promise((resolve, reject) => {
+      const request = indexedDB.open("studio-empire", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("slots");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  return connection;
+}
+// Read, compare and write inside one serialized transaction. A second
+// tab cannot write between the comparison and commit, even in the same week.
+async function transaction(i, operation, raw, expected) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("slots", "readwrite"),
+      store = tx.objectStore("slots"),
+      request = store.get(i);
+    let result, legacy;
+    tx.onabort = () => reject(tx.error || Error("Save aborted"));
+    tx.oncomplete = () => {
+      // Never discard a legacy slot until a verified copy has committed.
+      try {
+        if (legacy != null && localStorage.getItem(key(i)) === legacy)
+          localStorage.removeItem(key(i));
+      } catch {
+        /* IndexedDB remains authoritative. */
+      }
+      resolve(result);
+    };
+    request.onsuccess = () => {
+      try {
+        const current = request.result ?? null;
+        if (operation === "read") {
+          if (current === null) legacy = localStorage.getItem(key(i));
+          const version = current ?? legacy ?? null;
+          result = { state: decode(i, version), version };
+          if (legacy != null) store.put(legacy, i);
+        } else {
+          if (expected !== undefined && current !== expected) throw conflict();
+          if (operation === "delete") store.delete(i);
+          else {
+            store.put(raw, i);
+            result = raw;
+          }
+          legacy = localStorage.getItem(key(i));
+        }
+      } catch (error) {
+        reject(error);
+        tx.abort();
+      }
+    };
+  });
+}
+function conflict() {
+  return new SaveConflict(
+    "Autosave changed in another tab. Use a manual slot to keep this version.",
+  );
+}
+export function snapshot(i) {
+  if (globalThis.indexedDB) return transaction(i, "read");
+  const version = localStorage.getItem(key(i));
+  return { state: decode(i, version), version };
+}
+export function load(i) {
+  const result = snapshot(i);
+  return globalThis.indexedDB ? result.then((x) => x.state) : result.state;
+}
 export function save(i, s, expected) {
   if ((s.mode === "Sandbox") !== i >= 4)
     throw Error("Choose a matching save mode");
-  const raw = pack(JSON.stringify(s));
-  // Use the actual serialized snapshot, including edits made within one week.
+  const raw = encode(s);
+  if (globalThis.indexedDB) return transaction(i, "write", raw, expected);
   if (expected !== undefined && localStorage.getItem(key(i)) !== expected)
-    throw new SaveConflict(
-      "Autosave changed in another tab. Use a manual slot to keep this version.",
-    );
+    throw conflict();
   localStorage.setItem(key(i), raw);
   return raw;
 }
 export function remove(i) {
+  if (globalThis.indexedDB) return transaction(i, "delete");
   localStorage.removeItem(key(i));
 }

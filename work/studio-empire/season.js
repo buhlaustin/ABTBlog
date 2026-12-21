@@ -9,7 +9,11 @@ export function seasonCommand(s, f, a, d, pay) {
     case "submit": {
       const fest = festivals[d.fest];
       check(
-        fest && f?.stage === "Marketing" && !f.premiere && f.budget <= fest[4],
+        fest &&
+          f?.stage === "Marketing" &&
+          !f.series &&
+          !f.premiere &&
+          f.budget <= fest[4],
         "Submit an eligible unreleased cut",
       );
       const week = s.week + ((fest[1] - (s.week % 52) + 51) % 52) + 1;
@@ -56,7 +60,13 @@ export function seasonCommand(s, f, a, d, pay) {
       break;
     }
     case "partner":
-      check(f?.offer && f.stage === "Marketing" && !f.partner);
+      check(
+        f?.offer &&
+          !f.original &&
+          !f.series &&
+          f.stage === "Marketing" &&
+          !f.partner,
+      );
       pay(s, f, "Festival advance", f.offer);
       f.partner = true;
       break;
@@ -128,7 +138,8 @@ function festival(s, [label, , prestige, genre, max], pay) {
     news(s, f.title + " · " + line);
     if (player) {
       pay(s, f, "Festival attendance", -prestige, true);
-      f.offer = Math.round((prestige * review) / 14);
+      if (!f.original && !f.series)
+        f.offer = Math.round((prestige * review) / 14);
       f.buzz = clamp((f.buzz || 0) + review / 5);
     } else {
       f.cost += prestige;
@@ -406,6 +417,7 @@ function nominate(s, i, label) {
   );
 }
 export function seasonWeek(s, pay) {
+  s.markets = s.markets.filter((m) => m.end > s.week);
   let stop = false;
   for (const fest of festivals)
     if (s.week % 52 === fest[1]) stop = festival(s, fest, pay) || stop;

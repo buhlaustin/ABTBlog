@@ -88,7 +88,10 @@ for (const { slug, dir, distOnly } of projects) {
   if (distOnly) {
     cpSync(join(src, "dist"), dest, { recursive: true });
   } else {
-    cpSync(src, dest, { recursive: true });
+    cpSync(src, dest, {
+      recursive: true,
+      filter: (path) => slug !== "studio-empire" || path !== join(src, "package.json"),
+    });
   }
   copied += 1;
   if (slug === "startup-sim") {

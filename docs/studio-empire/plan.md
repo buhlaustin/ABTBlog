@@ -16,9 +16,9 @@ Record money in thousands of dollars. Reserve shoot costs in advance, recognize 
 
 ## Run and verify
 
-From the ABTBlog root, run `npm run dev`. The Lab page links to `/work/studio-empire/`. The full-window page is `/play/studio-empire/`. Both embed the same static entry, which shares local saves on the same origin. Refresh the copied modules with `npm run copy-work` after changes.
+From the ABTBlog root, run `npm run dev`. The Lab page links to `/work/studio-empire/`. The Lab frame and its New tab link use `/play/studio-empire/game.html` and share saves on the same origin. Refresh the copied modules with `npm run copy-work` after changes.
 
-- Run `node --test scripts/studio-empire.test.mjs` for the financial, production, release and save invariants.
+- Run `npm run test:studio-empire` for the financial, production, release and save invariants.
 - With the server running, run `CHROMIUM_PATH=/usr/bin/chromium node scripts/studio-empire-smoke.mjs` on the cloud machine. Pass a base URL as the first argument to test another server.
 
 ## Model choices
@@ -35,3 +35,13 @@ The world and seed live in world.js. Commands, forecasts and settlement live in 
 - [x] Verify the edition reader, archive, related coverage and ten-year editorial variety.
 
 See [The Backlot architecture and verification report](news.md).
+
+## Save storage and recovery
+
+IndexedDB holds eight independent slots on the current browser origin. On startup the game checks for earlier localStorage saves, including compressed ones. A valid slot moves only if the IndexedDB destination is empty. The original is removed after commit. Invalid slots stay available for individual deletion. The localStorage implementation remains a fallback where IndexedDB is unavailable.
+
+Autosaves compare the entire previous version inside the write transaction. If another tab changed that slot, use Saved games to keep the current tab's progress in a manual slot before loading the newer save. Clearing site data still deletes saves.
+
+Snapshots store shared award entries once, encode ledger labels by index and flatten completed rival runs. Decoding restores every ledger row and weekly split. Expired festival offers leave the live market. The Backlot, reports, ceremony history and records remain complete. The storage browser test compares the entire restored world after fifty seasons.
+
+Run `node scripts/studio-storage-smoke.mjs http://localhost:3000` against the served game with Playwright Chromium installed. The dedicated workflow runs this check alongside the Node suite, which also runs during prebuild.
