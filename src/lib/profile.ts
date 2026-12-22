@@ -5,7 +5,7 @@ import { siteConfig } from "@/lib/site";
 export const authorCard = {
   name: "Austin Buhl",
   shortBio:
-    "Software engineer and founder in Knoxville, building Contlas, shared context and accountability for teams running multiple AI agents. Co-Founder & CEO of ClassQuip; browser toys and open source when I can't help myself.",
+    "Software engineer and founder in Knoxville, building Contlas, shared context and accountability for teams running multiple AI agents. Founder & CEO of Contlas; browser toys and open source when I can't help myself.",
 } as const;
 
 export type Venture = {
@@ -54,7 +54,7 @@ export const founderVentures: Venture[] = [
 
 /** Single-line summary for bylines, hero asides, and quick scanning. */
 export const profileWorkLine =
-  "Building Contlas · Co-Founder & CEO, ClassQuip";
+  "Founder & CEO, Contlas";
 
 export const profile = {
   role: "Software Engineer & Builder",
