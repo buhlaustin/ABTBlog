@@ -1619,6 +1619,7 @@ function report(f) {
     )
   );
 }
+let licenses = {};
 function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
@@ -1628,6 +1629,7 @@ function render() {
   }
   const f = s.films.find((x) => x.id === focus);
   industry = screens(s, {
+    licenses,
     esc,
     btn,
     form,
@@ -1788,6 +1790,7 @@ function preview(form) {
   }
 }
 function navigate(i) {
+  licenses = {};
   directory = newDirectory();
   filters = {};
   paper = {};
@@ -1829,6 +1832,12 @@ async function handle(a, d) {
       case "journalProfile":
         paper.key = d.id;
         paper.id = null;
+        break;
+      case "licenseSearch":
+        licenses = { view: d.view, query: d.query };
+        break;
+      case "licensePage":
+        licenses.offset = id;
         break;
       case "journalBack":
         paper.id = paper.key = null;

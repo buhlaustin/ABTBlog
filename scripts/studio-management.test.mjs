@@ -34,3 +34,20 @@ test("retroactive slate corrections preserve released movies", () => {
   assert.equal(s.plans.length, 0);
   assert.equal(s.films[0].release, 4);
 });
+import { licenseBook } from "../work/studio-empire/industry-ui.js";
+test("license history pages independently and filtered offers retain their decision index", () => {
+  const s = {
+    week: 100,
+    films: [
+      {
+        stage: "Library",
+        offers: [{ buyer: "A" }, { buyer: "B" }],
+        deals: Array.from({ length: 102 }, (_, end) => ({ end })),
+      },
+    ],
+  };
+  assert.equal(licenseBook(s, "Offers", "B", 0).items[0].i, 1);
+  const book = licenseBook(s, "History", "", 100);
+  assert.equal(book.items.length, 1);
+  assert.equal(book.groups.Expiring.length, 1);
+});

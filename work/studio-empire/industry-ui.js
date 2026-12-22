@@ -136,43 +136,64 @@ export function screens(s, h) {
         ),
     );
   }
-  function deals(f) {
+  function licensing() {
+    const { view = "Offers", query = "", offset = 0 } = h.licenses || {};
+    const { groups, items, start } = licenseBook(s, view, query, offset);
     return panel(
-      label(f) + " · " + money(value(s, f)) + " rights estimate",
-      "<p>Offers refresh twice a year. A counter asks for 30% more and risks losing the offer. Royalties are paid every four weeks as a share of current rights value.</p>" +
-        table(
-          "Rights|Buyer|Region|Start|Term|Upfront|Royalty|Decision",
-          (f.offers || []).map((x, i) => [
-            x.channel,
-            x.buyer,
-            x.region,
-            when(s.week),
-            x.duration + " wk",
-            money(x.upfront),
-            x.royalty + "%",
-            ["accept", "reject", ...(!x.countered ? ["counter"] : [])]
-              .map((a) =>
-                form(
-                  a,
-                  '<input type="hidden" name="index" value="' + i + '">',
-                  a,
-                  f.id,
-                ),
-              )
-              .join(""),
-          ]),
+      "Licensing",
+      stats(Object.entries(groups).map(([key, rows]) => [key, rows.length])) +
+        form(
+          "licenseSearch",
+          select("Show", "view", Object.keys(groups), view) +
+            '<label>Title, buyer or rights<input type="search" name="query" value="' +
+            esc(query) +
+            '"></label>',
+          "Apply",
         ) +
-        table(
-          "Agreement|Licensee|Start|End|Upfront|Royalty",
-          (f.deals || []).map((x) => [
-            x.channel,
-            x.buyer,
-            when(x.start),
-            when(x.end),
-            money(x.upfront),
-            x.royalty + "%",
-          ]),
-        ),
+        "<p>Offers refresh twice yearly. Countering asks for 30% more and risks rejection. Royalties pay every four weeks on current rights value.</p>" +
+        (items.length
+          ? table(
+              "Film|Rights|Buyer|Period|Upfront|Royalty|" +
+                (view === "Offers" ? "Decision" : "Status"),
+              items.map(({ f, x, i }) => [
+                filmLink(f) + "<br>" + money(value(s, f)) + " estimate",
+                esc(x.channel) + " · " + esc(x.region || "Global"),
+                esc(x.buyer),
+                view === "Offers"
+                  ? x.duration + " wk"
+                  : when(x.start) + " – " + when(x.end),
+                money(x.upfront),
+                x.royalty + "%",
+                view === "Offers"
+                  ? ["accept", "reject", ...(!x.countered ? ["counter"] : [])]
+                      .map((a) =>
+                        form(
+                          a,
+                          '<input type="hidden" name="index" value="' +
+                            i +
+                            '">',
+                          a,
+                          f.id,
+                        ),
+                      )
+                      .join("")
+                  : x.end <= s.week
+                    ? "Expired"
+                    : x.end - s.week + " wk left",
+              ]),
+            ) +
+            (start ? btn("Previous", "licensePage", start - 20) : "") +
+            " " +
+            (start + 1) +
+            "–" +
+            (start + items.length) +
+            " of " +
+            groups[view].length +
+            " " +
+            (start + items.length < groups[view].length
+              ? btn("Next", "licensePage", start + 20)
+              : "")
+          : "<p>No matching " + view.toLowerCase() + ".</p>"),
     );
   }
   function festivalsPage() {
@@ -851,12 +872,43 @@ export function screens(s, h) {
       festivalsPage,
       records,
       roadmap,
-      () =>
-        panel("Licensing", "Completed films receive offers here.") +
-        s.films
-          .filter((f) => f.stage === "Library")
-          .map(deals)
-          .join(""),
+      licensing,
     ],
   };
+}
+
+export function licenseBook(s, view, query, offset) {
+  const groups = { Offers: [], Active: [], Expiring: [], History: [] };
+  const match = (f, x) =>
+    [f.title, x.buyer, x.channel, x.region]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.toLowerCase().trim());
+  for (const f of s.films) {
+    if (f.stage !== "Library") continue;
+    f.offers?.forEach((x, i) => {
+      if (match(f, x)) groups.Offers.push({ f, x, i });
+    });
+    for (const x of f.deals || []) {
+      if (!match(f, x)) continue;
+      if (x.end <= s.week) groups.History.push({ f, x });
+      else {
+        groups.Active.push({ f, x });
+        if (x.end <= s.week + 13) groups.Expiring.push({ f, x });
+      }
+    }
+  }
+  const rows = groups[view];
+  rows.sort((a, b) =>
+    view === "Offers"
+      ? b.x.upfront - a.x.upfront
+      : view === "History"
+        ? b.x.end - a.x.end
+        : a.x.end - b.x.end,
+  );
+  const start = Math.max(
+    0,
+    Math.min(offset, 20 * Math.floor((rows.length - 1) / 20)),
+  );
+  return { groups, start, items: rows.slice(start, start + 20) };
 }
