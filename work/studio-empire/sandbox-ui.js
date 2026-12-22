@@ -152,7 +152,13 @@ export function sandboxUI(s, h) {
         field("Age", "age", p?.age ?? 28, 18, 110) +
         field("Biography", "bio", p?.bio || "New discovery") +
         field("Prior credits", "experience", p?.experience ?? 0, 0) +
-        select("Specialty", "genre", genres, p?.genre) +
+        select("Primary specialty", "genre", genres, p?.genre) +
+        select(
+          "Secondary specialty",
+          "secondary",
+          ["", ...genres],
+          p?.secondary,
+        ) +
         pct("Skill", "skill", p?.skill ?? 70) +
         pct("Popularity", "pop", p?.pop ?? 25) +
         pct("Reputation", "rep", p?.rep ?? 25) +

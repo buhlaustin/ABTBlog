@@ -192,6 +192,11 @@ export function edit(s, f, a, d, pay) {
         ["Actor", "Writer", "Director"].includes(d.role) &&
           genres.includes(d.genre),
       );
+      check(
+        !d.secondary ||
+          (genres.includes(d.secondary) && d.secondary !== d.genre),
+        "Choose two different specialties",
+      );
       if (p && p.role !== d.role)
         check(
           !p.job &&
@@ -222,6 +227,13 @@ export function edit(s, f, a, d, pay) {
         pop: num(d.pop, 0, 100),
         rep: num(d.rep, 0, 100),
         genre: d.genre,
+        secondary:
+          d.secondary ||
+          (p?.secondary && p.secondary !== d.genre
+            ? p.secondary
+            : d.genre === "Drama"
+              ? "Thriller"
+              : "Drama"),
         fee: num(d.fee, 1, 1000000),
         reliable: num(d.reliable, 0, 100),
         experience: num(d.experience || 0),

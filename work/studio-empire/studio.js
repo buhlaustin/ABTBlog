@@ -580,9 +580,10 @@ export function collaborate(s, f) {
         const k = i + "-" + j;
         s.ties[k] = clamp((s.ties[k] ?? 50) + delta);
       }
-    if (delta > 0 && p.pop >= 70 && p.credits.length <= 4)
+    if (delta > 0 && p.pop >= 60 && p.pop < 70 && p.credits.length <= 4)
       news(s, p.name + " breaks through in " + f.title);
-    if (delta > 0 && p.credits.length % 4 === 0) p.genre = f.genre;
+    if (delta > 0 && (p.credits.length + 1) % 4 === 0 && f.genre !== p.genre)
+      p.secondary = f.genre;
   }
 }
 export function rivalPlan(s, f, c) {
@@ -628,6 +629,8 @@ export function retire(s) {
       p.retired = true;
       retirement(s, p);
       const id = s.people.length;
+      const skill = 35 + roll(s, 45),
+        genre = genres[roll(s, 6)];
       s.people.push({
         ...p,
         id,
@@ -636,7 +639,7 @@ export function retire(s) {
         experience: 0,
         retireAt: 72,
         age: 22,
-        skill: 35 + roll(s, 45),
+        skill,
         pop: 5,
         rep: 0,
         fee: 50,
@@ -646,7 +649,8 @@ export function retire(s) {
         retired: false,
         loyalty: 0,
         rivals: {},
-        genre: genres[roll(s, 6)],
+        genre,
+        secondary: genre === p.genre ? p.secondary : p.genre,
       });
       news(s, p.name + " retires");
     }

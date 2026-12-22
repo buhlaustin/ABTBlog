@@ -361,6 +361,7 @@ function honor(s, c, cat, n, win) {
     (target.awards ??= []).push(item);
   if (p) {
     p.rep = clamp(p.rep + delta);
+    if (win && !bad) p.pop = clamp(p.pop + 2);
     p.fee = Math.max(20, Math.round(p.fee * (1 + delta * 0.02)));
   }
   if (studio === s) {

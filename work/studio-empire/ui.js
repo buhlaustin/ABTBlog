@@ -1048,6 +1048,7 @@ function longSlate() {
 const newDirectory = () => ({
   talentQuery: "",
   talentRole: "All",
+  talentGenre: "All",
   talentStatus: "All",
   talentOrder: "Roster",
   offset: 0,
@@ -1060,6 +1061,8 @@ function talentResults() {
   const matches = s.people.filter(
     (p) =>
       (talentRole === "All" || talentRole === p.role) &&
+      (directory.talentGenre === "All" ||
+        [p.genre, p.secondary].includes(directory.talentGenre)) &&
       normalizeName(p.name).includes(query) &&
       (talentStatus === "All" ||
         talentStatus ===
@@ -1069,6 +1072,7 @@ function talentResults() {
     Name: (a, b) => a.name.localeCompare(b.name),
     Skill: (a, b) => b.skill - a.skill,
     Popularity: (a, b) => b.pop - a.pop,
+    Reputation: (a, b) => b.rep - a.rep,
     "Lowest fee": (a, b) => fee(a) - fee(b),
   }[talentOrder];
   if (compare) matches.sort(compare);
@@ -1092,13 +1096,13 @@ function talentResults() {
       ? btn("Next 50", "talentOffset", offset + size)
       : "") +
     table(
-      "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
+      "Name|Role|Primary / secondary|Skill|Popularity|Reputation|Reliability|Fee|Available",
       matches
         .slice(directory.offset, directory.offset + size)
         .map((p) => [
           btn(esc(p.name), "person", p.id, "link"),
           p.category || p.role,
-          p.genre,
+          esc(p.genre + " / " + p.secondary),
           p.skill,
           p.pop,
           p.rep,
@@ -1123,7 +1127,15 @@ function talent() {
     (p
       ? panel(
           esc(p.name),
-          "<p>Age " +
+          "<p>" +
+            esc(p.genre + " / " + p.secondary) +
+            " · Popularity " +
+            p.pop +
+            " · Skill " +
+            p.skill +
+            " · Reputation " +
+            p.rep +
+            "</p><p>Age " +
             p.age +
             " · " +
             (p.credits.length + (p.experience || 0)) +
@@ -1146,7 +1158,7 @@ function talent() {
       : "") +
     panel(
       "Agency roster",
-      "<p>Real names · Ages, ratings, fees and career events are fictional.</p>" +
+      "<p>Starting ratings are estimates based on film credits. Careers, ages and fees are simulated. Both specialties contribute to production quality.</p>" +
         '<label>Search talent<input type="search" name="talentQuery" value="' +
         esc(directory.talentQuery) +
         '" placeholder="Name"></label>' +
@@ -1157,6 +1169,12 @@ function talent() {
           directory.talentRole,
         ) +
         select(
+          "Specialty",
+          "talentGenre",
+          ["All", ...genres],
+          directory.talentGenre,
+        ) +
+        select(
           "Availability",
           "talentStatus",
           ["All", "Available", "Booked", "Retired"],
@@ -1165,7 +1183,7 @@ function talent() {
         select(
           "Order by",
           "talentOrder",
-          ["Roster", "Name", "Skill", "Popularity", "Lowest fee"],
+          ["Roster", "Name", "Skill", "Popularity", "Reputation", "Lowest fee"],
           directory.talentOrder,
         ) +
         '<div id="talentResults">' +
@@ -1391,6 +1409,8 @@ function controls(f) {
           money(fee(p)) +
           " · " +
           p.genre +
+          " / " +
+          p.secondary +
           " · " +
           p.skill +
           " skill / " +

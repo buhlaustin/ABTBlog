@@ -45,6 +45,7 @@ import {
   retire,
 } from "./studio.js";
 import { seasonCommand, seasonWeek } from "./season.js";
+import { genreFit, releaseDelta, askingFee } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
   check,
@@ -1114,9 +1115,19 @@ function careers(s, f, ids, delta) {
     p.credits.push(f.title);
     p.gross += gross(f);
     p.skill = clamp(p.skill + 1);
-    p.pop = clamp(p.pop + delta);
+    const franchiseLift = delta > 0 && f.brands?.length ? 2 : 0;
+    p.pop = clamp(p.pop + delta + franchiseLift);
     p.rep = clamp(p.rep + delta * 0.8);
-    p.fee = Math.min(6000, Math.max(20, Math.round(p.fee * (1 + delta / 90))));
+    const quote = Math.round(p.fee * (1 + delta / 90));
+    const market = askingFee(p.role, p.pop, p.skill, p.rep);
+    p.fee = Math.min(
+      6000,
+      Math.max(
+        20,
+        quote,
+        delta > 0 ? Math.min(market, Math.ceil(p.fee * 1.6)) : 0,
+      ),
+    );
   }
 }
 function rivalsTick(s) {
@@ -1315,16 +1326,7 @@ function run(s, f) {
     );
   const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
-  careers(
-    s,
-    f,
-    [f.writer, ...f.cast],
-    f.original
-      ? Math.max(-4, Math.round((reception(f) - 55) / 2))
-      : success
-        ? Math.min(30, 8 + profit(f) / 800)
-        : -4,
-  );
+  careers(s, f, [f.writer, ...f.cast], releaseDelta(f));
   updateBrands(s, f);
   f.license = s.week + 8;
   offers(s, f);
@@ -1341,7 +1343,7 @@ function tick(s, f) {
         skill(s, "Creative") * 4 +
           p.skill * 0.68 +
           Math.min(14, f.duration) +
-          (p.genre === f.genre || p.genre === f.secondary ? 12 : 0) +
+          12 * genreFit(p, f) +
           Math.min(9, 3 * f.revisions) +
           roll(s, 21) -
           7,
@@ -1385,6 +1387,9 @@ function tick(s, f) {
         f.cut =
           0.34 * f.script +
           0.28 * cast[0].skill +
+          2 * genreFit(cast[0], f) +
+          genreFit(cast[1], f) +
+          genreFit(cast[2], f) +
           0.16 * (cast[1].skill + cast[2].skill) +
           f.chemistry * 0.45 +
           f.bonus +

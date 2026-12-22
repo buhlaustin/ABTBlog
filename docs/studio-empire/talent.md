@@ -15,3 +15,9 @@ Existing saves keep their prior professionals, including custom entries and fict
 ## Checks
 
 Run `npm run test:studio-empire` for roster counts, uniqueness, save migration and production with hires from the end of each list. Run `node scripts/studio-roster-smoke.mjs http://localhost:3000` against the served game for mobile search, paging, agreements and writer hiring.
+
+## Starting profiles and careers
+
+Starting popularity estimates public recognition, skill estimates craft and reputation reflects industry standing. Profiles combine editorial judgments with billing, genre and credit patterns from the sources above, [TMDB film metadata](https://github.com/krish-sangulle/Movie_Recommendation_dataset/blob/main/tmdb_5000_movies.csv) and [historical Academy Awards](https://github.com/awgeezrick/Preparing-Oscars-Data-For-SQLlite/blob/HEAD/academy_awards.csv). Coverage varies by era and market. Ages and asking fees are game estimates. Both specialties affect film production, with a smaller bonus for secondary matches.
+
+Returning saves lack the original random ratings. The one-time update estimates progress from completed releases and awards, retaining higher existing values for credited talent. Signed terms, options, custom edits and retirement timelines remain in place. Future career changes are applied normally.

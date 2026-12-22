@@ -1,3 +1,4 @@
+import { baseline, rebaseTalent } from "./talent.js";
 import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
@@ -173,7 +174,15 @@ export function create(o, seed = Date.now() >>> 0) {
 // Old saves retain their IDs, contracts, custom talent and historical names.
 // Use an independent stream when adding missing professionals on load.
 export function populate(s, sandbox = false) {
-  if (s.rosterVersion) return;
+  if (s.rosterVersion >= 2) return;
+  if (s.rosterVersion === 1) rebaseTalent(s);
+  for (const p of s.people)
+    if (!p.secondary || p.secondary === p.genre)
+      p.secondary = p.genre === "Drama" ? "Thriller" : "Drama";
+  if (s.rosterVersion === 1) {
+    s.rosterVersion = 2;
+    return;
+  }
   const names = new Set(s.people.map((p) => normalizeName(p.name)));
   const randomSource = s.people.length ? { seed: s.seed ^ 9173 } : s;
   const next = { Writer: 0, Director: 0, Actor: 0 };
@@ -182,22 +191,17 @@ export function populate(s, sandbox = false) {
       entry = roster[role][next[role]++],
       [name, category] = role === "Actor" ? entry : [entry];
     if (names.has(normalizeName(name))) return;
-    const skill = 30 + roll(randomSource, 70),
-      pop = roll(randomSource, 90);
+    // Keep the existing seeded schedule and market sequence independent of ratings.
+    for (let i = 0; i < 4; i++) random(randomSource);
+    const reliable = 75 + roll(randomSource, 26);
+    random(randomSource);
     s.people.push({
       id,
       role,
       name,
       ...(category ? { category } : {}),
-      age: 22 + roll(randomSource, 40),
-      skill,
-      pop,
-      rep: roll(randomSource, 60),
-      reliable: 50 + roll(randomSource, 51),
-      genre: pick(randomSource, genres),
-      fee:
-        20 +
-        Math.round((skill + pop * 2) ** 2 / (role === "Writer" ? 220 : 65)),
+      ...baseline(name, role),
+      reliable,
       until: 0,
       credits: [],
       awards: [],
@@ -221,5 +225,5 @@ export function populate(s, sandbox = false) {
   }
   for (const role of Object.keys(roster))
     while (next[role] < roster[role].length) add(role);
-  s.rosterVersion = 1;
+  s.rosterVersion = 2;
 }
