@@ -518,9 +518,13 @@ export function signTerms(s, f, p, d) {
     sum(f.contracts, (x) => x.backend || 0) + t.backend <= 30,
     "Total participation exceeds 30%",
   );
-  Object.assign(f.contracts.at(-1), t);
-  if (t.exclusive) p.exclusive = s.week + 52;
-  if (t.sequel)
+  const rec = f.contracts.at(-1);
+  Object.assign(rec, t);
+  if (t.exclusive) {
+    const deal = rec.deal ? s.agreements?.find((a) => a.id === rec.deal) : null;
+    p.exclusive = Math.max(p.exclusive || 0, deal ? deal.end : s.week + 52);
+  }
+  if (t.sequel && !rec.deal)
     p.option = { until: s.week + 104, price: p.fee, brands: f.brands.slice() };
   p.loyalty = clamp((p.loyalty || 0) + (p.credits.length ? 1 : 6));
 }

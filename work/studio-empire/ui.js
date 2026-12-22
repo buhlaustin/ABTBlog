@@ -12,6 +12,8 @@ import {
   reservations,
   eligible,
   salary,
+  salarySchedule,
+  inspectDeal,
   payments,
 } from "./agreements.js";
 import { target, windowInfo, future } from "./windows.js";
@@ -647,7 +649,7 @@ function dealView(a) {
     money(a.base) +
     " per film + " +
     a.raise +
-    "% per appearance · signing " +
+    "% compounded per appearance · signing " +
     money(a.signing) +
     " · performance " +
     money(a.bonus) +
@@ -705,6 +707,8 @@ function dealView(a) {
           (a.end - s.week <= 13 ? " · Expiring soon" : "") +
           " · Next salary " +
           money(salary(a)) +
+          " · Remaining commitment " +
+          money(s.rules?.freeCast ? 0 : commitment(a)) +
           (a.options ? " · Next option " + money(salary(a, a.count + 1)) : "") +
           "</p>" +
           (a.options ? btn("Exercise option", "exerciseDeal", a.id) : "") +
@@ -766,7 +770,7 @@ function contracts() {
       "Talent agreements",
       "<p>" +
         money(obligation()) +
-        " guaranteed beyond paid fees. Unused guarantees fall due at expiry. Reserve roles from a production before hiring. Options become guaranteed when exercised.</p>" +
+        " guaranteed beyond paid fees. Unused guarantees fall due at expiry. Active agreements apply automatically when hiring eligible talent on any production, or you can pre-reserve roles in advance. Options become guaranteed when exercised.</p>" +
         detailBox(
           "New agreement",
           form(
@@ -799,7 +803,13 @@ function contracts() {
                 1e6,
               ) +
               field("Signing bonus ($K, thousands)", "signing", 0, 0, 1e8) +
-              field("Raise per appearance (% of base)", "raise", 5, 0, 100) +
+              field(
+                "Compounding salary increase per appearance (%)",
+                "raise",
+                5,
+                0,
+                100,
+              ) +
               field(
                 "Performance at 75 critics ($K, thousands)",
                 "bonus",
@@ -828,7 +838,8 @@ function contracts() {
               roles
                 .slice(0, 4)
                 .map((r, i) => checkbox(r, r, i < 2))
-                .join(""),
+                .join("") +
+              '<output class="salary-schedule"></output>',
             "Draft agreement",
           ),
         ),
@@ -1397,30 +1408,40 @@ function controls(f) {
     reservations(s, f).find((r) => r.x.slot === slot && !r.x.started)?.a.person;
   const button = (t, a) => btn(t, a, f.id);
   const submit = (a, html, t) => form(a, html, t, f.id);
-  const pool = (role) =>
+  const pool = (role, slot = null) =>
     s.people
       .filter((p) => p.role === role && free(s, p))
       .sort((a, b) => fee(a) - fee(b))
-      .map((p) => [
-        p.id,
-        p.name +
-          " · " +
-          (p.category ? p.category + " · " : "") +
-          money(fee(p)) +
-          " · " +
-          p.genre +
-          " / " +
-          p.secondary +
-          " · " +
-          p.skill +
-          " skill / " +
-          p.pop +
-          " fame" +
-          (p.options ? " ★" : "") +
-          (deals(s).some((a) => live(a) && a.person === p.id)
+      .map((p) => {
+        const info = slot != null ? inspectDeal(s, f, p, slot) : null;
+        const m = info?.match;
+        const shownFee = m ? (m.revision ? 0 : m.x.price) : fee(p);
+        const tag = m
+          ? m.revision
+            ? " · Contract revision (#" + m.x.n + ")"
+            : " · Contract (" + remaining(m.a) + " left)"
+          : deals(s).some((a) => live(a) && a.person === p.id)
             ? " · Contract"
-            : ""),
-      ]);
+            : "";
+        return [
+          p.id,
+          p.name +
+            " · " +
+            (p.category ? p.category + " · " : "") +
+            money(shownFee) +
+            " · " +
+            p.genre +
+            " / " +
+            p.secondary +
+            " · " +
+            p.skill +
+            " skill / " +
+            p.pop +
+            " fame" +
+            (p.options ? " ★" : "") +
+            tag,
+        ];
+      });
   if (f.event)
     return panel(
       esc(f.event.text),
@@ -1445,8 +1466,9 @@ function controls(f) {
               select(
                 "New lead",
                 "actor",
-                pool("Actor").filter(([id]) => !f.cast.includes(id)),
-              ) + '<input type="hidden" name="choice" value="replace">',
+                pool("Actor", 1).filter(([id]) => !f.cast.includes(id)),
+              ) +
+                '<input type="hidden" name="choice" value="replace"><div class="contract-lock" hidden></div>',
               s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
             )
           : ""),
@@ -1455,7 +1477,7 @@ function controls(f) {
   switch (f.stage) {
     case "Development":
     case "Review": {
-      const writers = pool("Writer");
+      const writers = pool("Writer", -1);
       const selected =
         assigned(-1) ??
         writers.find(([id]) => id === f.writer)?.[0] ??
@@ -1470,6 +1492,7 @@ function controls(f) {
           submit(
             "write",
             select("Writer", "writer", writers, selected) +
+              '<div class="contract-lock" hidden></div>' +
               field(
                 "Offer ($K, thousands)",
                 "price",
@@ -1486,7 +1509,8 @@ function controls(f) {
       );
     }
     case "Casting": {
-      const actors = pool("Actor");
+      const leads = pool("Actor", 1);
+      const supports = pool("Actor", 2);
       const plan = s.plans.find((r) => r.film === f.id);
       const preferred = (slot) =>
         assigned(slot) ??
@@ -1499,17 +1523,18 @@ function controls(f) {
         "Pre-production",
         submit(
           "shoot",
-          select("Director", "director", pool("Director"), assigned(0)) +
-            select("Lead", "lead", actors, preferred(1)) +
+          select("Director", "director", pool("Director", 0), assigned(0)) +
+            select("Lead", "lead", leads, preferred(1)) +
             select(
               "Supporting",
               "support",
-              actors,
+              supports,
               preferred(2) ??
-                actors.find(
-                  (x) => x[0] !== (preferred(1) ?? actors[0]?.[0]),
+                supports.find(
+                  (x) => x[0] !== (preferred(1) ?? leads[0]?.[0]),
                 )?.[0],
             ) +
+            '<div class="contract-lock" hidden></div>' +
             field(
               f.series
                 ? "Budget per episode ($K, thousands)"
@@ -1708,12 +1733,23 @@ function report(f) {
               (t.backend || 0) + "%",
               [
                 t.deal
-                  ? "Agreement · " + t.role + " #" + t.appearance
+                  ? (t.revision
+                      ? "Contract revision · #"
+                      : "Agreement · " + t.role + " #") + t.appearance
                   : t.multi
                     ? "Three pictures"
                     : "Single picture",
                 t.control ? "Creative control" : "",
-                t.exclusive ? "Exclusive until " + date(s, t.week + 52) : "",
+                t.exclusive
+                  ? "Exclusive until " +
+                    date(
+                      s,
+                      t.deal
+                        ? (deals(s).find((a) => a.id === t.deal)?.end ??
+                            t.week + 52)
+                        : t.week + 52,
+                    )
+                  : "",
                 t.sequel ? "Sequel option" : "",
               ]
                 .filter(Boolean)
@@ -1835,11 +1871,223 @@ const data = (form) => ({
   ...Object.fromEntries(new FormData(form)),
   id: form.dataset.id,
 });
+function formatLockedDeal(p, m) {
+  const { a, x, revision } = m;
+  const scope =
+    a.brand != null
+      ? s.brands[a.brand].title + " agreement"
+      : "Studio-wide agreement";
+  const left = remaining(a);
+  return (
+    "<strong>" +
+    esc(p.name) +
+    " — " +
+    esc(scope) +
+    " (" +
+    esc(a.status) +
+    ")</strong>" +
+    " · " +
+    (revision
+      ? "Revision under Film " + x.n + " of " + a.count + " ($0 additional fee)"
+      : "Film " + x.n + " of " + a.count + " (" + left + " remaining)") +
+    " · Locked salary " +
+    money(revision ? 0 : x.price) +
+    " · Performance " +
+    money(a.bonus || 0) +
+    " · Backend " +
+    (a.backend || 0) +
+    "% · " +
+    (a.exclusive ? "Exclusive through " + date(s, a.end) : "Nonexclusive") +
+    (a.priority ? " · Priority" : "") +
+    " · Expires " +
+    date(s, a.end)
+  );
+}
+function setFieldsDisabled(form, names, disabled) {
+  for (const name of names) {
+    const el = form.elements[name];
+    if (!el) continue;
+    el.disabled = disabled;
+    const label = el.closest("label");
+    if (label) label.classList.toggle("is-locked", disabled);
+  }
+}
+function syncContractForm(form, f) {
+  const action = form.dataset.action;
+  if (!["write", "shoot", "replaceDirector", "resolve"].includes(action))
+    return;
+  if (action === "resolve" && form.elements.choice?.value !== "replace") return;
+  const btnEl = form.querySelector('button[type="submit"], button:not([type])');
+  if (btnEl && !form.dataset.defaultLabel)
+    form.dataset.defaultLabel = btnEl.textContent;
+  let box = form.querySelector(".contract-lock");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "contract-lock";
+    form.prepend(box);
+  }
+  const offerFields = [
+    "price",
+    "bonus",
+    "box",
+    "backend",
+    "exclusive",
+    "sequel",
+    "control",
+    "multi",
+  ];
+  if (action === "write") {
+    const p = s.people[+form.elements.writer?.value];
+    const info = p ? inspectDeal(s, f, p, -1) : { match: null };
+    if (info.match) {
+      const { a, x, revision } = info.match;
+      if (form.elements.price) {
+        form.elements.price.value = revision ? 0 : x.price;
+        updatePreview(form.elements.price);
+      }
+      setFieldsDisabled(form, offerFields, true);
+      box.hidden = false;
+      box.className = "contract-lock";
+      box.innerHTML = formatLockedDeal(p, info.match);
+      if (btnEl)
+        btnEl.textContent = revision
+          ? "Assign Contracted Revision — Film " + x.n + " of " + a.count
+          : "Assign Contracted Writer — Film " +
+            x.n +
+            " of " +
+            a.count +
+            " (" +
+            remaining(a) +
+            " left)";
+    } else {
+      setFieldsDisabled(form, offerFields, false);
+      if (info.deal && info.reason) {
+        box.hidden = false;
+        box.className = "contract-note";
+        box.textContent =
+          p.name +
+          " has an active studio agreement not eligible here: " +
+          info.reason;
+      } else {
+        box.hidden = true;
+        box.textContent = "";
+      }
+      if (btnEl) btnEl.textContent = form.dataset.defaultLabel;
+    }
+    return;
+  }
+  if (action === "shoot") {
+    const slots = [
+      [0, "Director", "director"],
+      [1, "Lead", "lead"],
+      [2, "Supporting", "support"],
+    ];
+    const matched = [];
+    const notes = [];
+    const uncontracted = [];
+    for (const [slot, label, key] of slots) {
+      const p = s.people[+form.elements[key]?.value];
+      const info = p ? inspectDeal(s, f, p, slot) : { match: null };
+      if (info.match) matched.push({ label, p, ...info.match });
+      else {
+        uncontracted.push(label);
+        if (info.deal && info.reason)
+          notes.push(label + " (" + p.name + "): " + info.reason);
+      }
+    }
+    const allLocked = matched.length === slots.length;
+    setFieldsDisabled(form, offerFields, allLocked);
+    if (matched.length || notes.length) {
+      box.hidden = false;
+      box.className = matched.length ? "contract-lock" : "contract-note";
+      box.innerHTML = [
+        ...matched.map(
+          (m) =>
+            "<div>" + esc(m.label) + ": " + formatLockedDeal(m.p, m) + "</div>",
+        ),
+        ...(matched.length && uncontracted.length
+          ? [
+              "<div><em>Mixed cast: contracted terms above are locked; offer fields below apply only to " +
+                esc(uncontracted.join(", ")) +
+                ".</em></div>",
+            ]
+          : []),
+        ...notes.map((n) => "<div>" + esc(n) + "</div>"),
+      ].join("");
+    } else {
+      box.hidden = true;
+      box.innerHTML = "";
+    }
+    if (btnEl) {
+      if (matched.length === 0) btnEl.textContent = form.dataset.defaultLabel;
+      else if (matched.length === 1)
+        btnEl.textContent =
+          "Authorize Filming — Assign Contracted " +
+          matched[0].label +
+          " (Film " +
+          matched[0].x.n +
+          " of " +
+          matched[0].a.count +
+          ")";
+      else
+        btnEl.textContent =
+          "Authorize Filming — Utilize " +
+          matched.length +
+          " Contracted Appearances";
+    }
+    return;
+  }
+  if (action === "replaceDirector" || action === "resolve") {
+    const isDir = action === "replaceDirector";
+    const p =
+      s.people[
+        +(isDir ? form.elements.director?.value : form.elements.actor?.value)
+      ];
+    const info = p ? inspectDeal(s, f, p, isDir ? 0 : 1) : { match: null };
+    if (info.match) {
+      const { a, x } = info.match;
+      setFieldsDisabled(form, offerFields, true);
+      box.hidden = false;
+      box.className = "contract-lock";
+      box.innerHTML = formatLockedDeal(p, info.match);
+      if (btnEl)
+        btnEl.textContent = isDir
+          ? "Assign Contracted Director — Film " +
+            x.n +
+            " of " +
+            a.count +
+            " (" +
+            remaining(a) +
+            " left)"
+          : "Assign Contracted Actor — Film " +
+            x.n +
+            " of " +
+            a.count +
+            (s.rules?.noDelay ? "" : " · +2 weeks");
+    } else {
+      setFieldsDisabled(form, offerFields, false);
+      if (info.deal && info.reason) {
+        box.hidden = false;
+        box.className = "contract-note";
+        box.textContent =
+          p.name +
+          " has an active studio agreement not eligible here: " +
+          info.reason;
+      } else {
+        box.hidden = true;
+        box.textContent = "";
+      }
+      if (btnEl) btnEl.textContent = form.dataset.defaultLabel;
+    }
+  }
+}
 function preview(form) {
+  if (!s) return;
+  const f = s.films.find((x) => x.id === focus);
+  syncContractForm(form, f);
   const out = form.querySelector("output");
   if (!out) return;
-  const d = data(form),
-    f = s.films.find((x) => x.id === focus);
+  const d = data(form);
   try {
     if (form.classList.contains("con-editor")) {
       const { cost, rows, acts, issues } = conventionQuote(s, +d.eventWeek, d);
@@ -1894,6 +2142,41 @@ function preview(form) {
             .join(" · ");
         })
         .join("\n\n");
+      return;
+    }
+    if (form.dataset.action === "proposeDeal") {
+      const count = Math.max(1, Math.min(500, Math.trunc(+d.count || 1)));
+      const options = Math.max(0, Math.min(500, Math.trunc(+d.options || 0)));
+      const base = Math.max(1, Math.trunc(+d.base || 1));
+      const raise = Math.max(0, Math.min(100, +d.raise || 0));
+      const signing = Math.max(0, Math.trunc(+d.signing || 0));
+      const rows = salarySchedule({ base, raise, count, slots: [] }, count);
+      const guaranteed = rows.reduce((acc, r) => acc + r.salary, 0);
+      const shown =
+        rows.length <= 12
+          ? rows.map((r) => "Film " + r.n + ": " + money(r.salary)).join(" · ")
+          : rows
+              .slice(0, 6)
+              .map((r) => "Film " + r.n + ": " + money(r.salary))
+              .join(" · ") +
+            " · … · Film " +
+            rows.at(-1).n +
+            ": " +
+            money(rows.at(-1).salary);
+      out.textContent =
+        "Compounded schedule (" +
+        raise +
+        "% / film): " +
+        shown +
+        " | Total guaranteed: " +
+        money(guaranteed) +
+        (signing ? " + signing " + money(signing) : "") +
+        (options
+          ? " | Next option (Film " +
+            (count + 1) +
+            "): " +
+            money(salary({ base, raise, count, slots: [] }, count + 1))
+          : "");
       return;
     }
     if (form.dataset.action === "shoot") {
@@ -2393,7 +2676,14 @@ app.oninput = (e) => {
     updatePreview(e.target.form.elements.base);
   }
   if (e.target.name === "writer") {
-    e.target.form.elements.price.value = fee(s.people[e.target.value]);
+    const f = s.films.find((x) => x.id === focus);
+    const p = s.people[e.target.value];
+    const info = p ? inspectDeal(s, f, p, -1) : null;
+    e.target.form.elements.price.value = info?.match
+      ? info.match.revision
+        ? 0
+        : info.match.x.price
+      : fee(p);
     updatePreview(e.target.form.elements.price);
   }
   updatePreview(e.target);

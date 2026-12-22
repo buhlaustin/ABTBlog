@@ -4,6 +4,7 @@ import { media, value } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { all, studio, participants } from "./season.js";
 import { rankings, recordValue } from "./records.js";
+import { exclusiveUntil } from "./agreements.js";
 
 export function screens(s, h) {
   const {
@@ -902,8 +903,10 @@ export function screens(s, h) {
   function career(p) {
     return panel(
       "Professional history",
-      (p.exclusive > s.week
-        ? "Exclusive until " + when(p.exclusive) + " · "
+      (Math.max(p.exclusive || 0, exclusiveUntil(s, p.id)) > s.week
+        ? "Exclusive until " +
+          when(Math.max(p.exclusive || 0, exclusiveUntil(s, p.id))) +
+          " · "
         : "") +
         (p.option?.until > s.week
           ? "Sequel option " +

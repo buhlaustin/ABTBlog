@@ -1,3 +1,4 @@
+import { repairAgreements } from "./agreements.js";
 import { rivals, populate } from "./world.js";
 import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
@@ -111,6 +112,7 @@ export function migrate(s) {
     if (s.people.length) populate(s);
     initPress(s);
     initEmpire(s);
+    repairAgreements(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -154,5 +156,6 @@ export function migrate(s) {
   if (s.people.length) populate(s);
   initPress(s);
   initEmpire(s);
+  repairAgreements(s);
   return s;
 }
