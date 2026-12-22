@@ -1,3 +1,4 @@
+import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
 export const genres = [
@@ -148,27 +149,42 @@ export function create(o, seed = Date.now() >>> 0) {
       .slice(0, 4 + level)
       .map((label) => ({ label, gross: 0, brands: [] })),
   };
-  for (let id = 0; id < 80; id++) {
-    const skill = 30 + roll(s, 70),
-      pop = roll(s, 90);
+  populate(s, o.mode === "Sandbox");
+  refresh(s);
+  news(s, "Rights market open. New scripts every eight weeks.");
+  s.mode = "Career";
+  migrate(s);
+  return o.mode === "Sandbox" ? configure(s, o) : s;
+}
+
+// Old saves retain their IDs, contracts, custom talent and historical names.
+// Use an independent stream when adding missing professionals on load.
+export function populate(s, sandbox = false) {
+  if (s.rosterVersion) return;
+  const names = new Set(s.people.map((p) => normalizeName(p.name)));
+  const randomSource = s.people.length ? { seed: s.seed ^ 9173 } : s;
+  const next = { Writer: 0, Director: 0, Actor: 0 };
+  function add(role) {
+    const id = s.people.length,
+      entry = roster[role][next[role]++],
+      [name, category] = role === "Actor" ? entry : [entry];
+    if (names.has(normalizeName(name))) return;
+    const skill = 30 + roll(randomSource, 70),
+      pop = roll(randomSource, 90);
     s.people.push({
       id,
-      role: id < 16 ? "Writer" : id < 32 ? "Director" : "Actor",
-      name:
-        "Mira Theo Jules Ari Sam Rina Ellis Devon Lena Sol Remy Noor Cass Cleo Finn Kit".split(
-          " ",
-        )[id % 16] +
-        " " +
-        "Park Bell Vega Ives Khan Mori Nash West Lane Reed Soto Fox Shah Snow Day Cole".split(
-          " ",
-        )[(Math.floor(id / 16) * 3 + id) % 16],
-      age: 22 + roll(s, 40),
+      role,
+      name,
+      ...(category ? { category } : {}),
+      age: 22 + roll(randomSource, 40),
       skill,
       pop,
-      rep: roll(s, 60),
-      reliable: 50 + roll(s, 51),
-      genre: pick(s, genres),
-      fee: 20 + Math.round((skill + pop * 2) ** 2 / (id < 16 ? 220 : 65)),
+      rep: roll(randomSource, 60),
+      reliable: 50 + roll(randomSource, 51),
+      genre: pick(randomSource, genres),
+      fee:
+        20 +
+        Math.round((skill + pop * 2) ** 2 / (role === "Writer" ? 220 : 65)),
       until: 0,
       credits: [],
       awards: [],
@@ -176,9 +192,21 @@ export function create(o, seed = Date.now() >>> 0) {
       options: 0,
     });
   }
-  refresh(s);
-  news(s, "Rights market open. New scripts every eight weeks.");
-  s.mode = "Career";
-  migrate(s);
-  return o.mode === "Sandbox" ? configure(s, o) : s;
+
+  // Keep the established starting role order for both modes.
+  if (!s.people.length) {
+    for (let i = 0; i < 80; i++)
+      add(
+        sandbox
+          ? ["Writer", "Director", "Actor", "Actor", "Actor"][i % 5]
+          : i < 16
+            ? "Writer"
+            : i < 32
+              ? "Director"
+              : "Actor",
+      );
+  }
+  for (const role of Object.keys(roster))
+    while (next[role] < roster[role].length) add(role);
+  s.rosterVersion = 1;
 }

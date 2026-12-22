@@ -1,3 +1,4 @@
+import { normalizeName } from "./roster.js";
 import { edition } from "./editor.js";
 import { journal } from "./press-ui.js";
 let paper = {};
@@ -99,6 +100,22 @@ const go = (i, label = pages[i]) => btn(label, "page", i);
 const field = (label, key, value = "", min, max = 100000) =>
   `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"'}></label>`;
 const select = (label, key, opts, v) =>
+  (opts.length > 100 &&
+  [
+    "writer",
+    "director",
+    "lead",
+    "support",
+    "actor",
+    "person",
+    "editTalent",
+  ].includes(key)
+    ? "<label>Find " +
+      esc(label) +
+      '<input type="search" data-find="' +
+      key +
+      '" placeholder="Type a name"></label>'
+    : "") +
   `<label>${label}<select name="${key}">${opts
     .map((x) => {
       const [id, t] = Array.isArray(x) ? x : [x, x];
@@ -1000,6 +1017,78 @@ function longSlate() {
   );
 }
 
+const newDirectory = () => ({
+  talentQuery: "",
+  talentRole: "All",
+  talentStatus: "All",
+  talentOrder: "Roster",
+  offset: 0,
+});
+let directory = newDirectory();
+function talentResults() {
+  const { talentQuery, talentRole, talentStatus, talentOrder } = directory;
+  const query = normalizeName(talentQuery),
+    size = 50;
+  const matches = s.people.filter(
+    (p) =>
+      (talentRole === "All" || talentRole === p.role) &&
+      normalizeName(p.name).includes(query) &&
+      (talentStatus === "All" ||
+        talentStatus ===
+          (p.retired ? "Retired" : free(s, p) ? "Available" : "Booked")),
+  );
+  const compare = {
+    Name: (a, b) => a.name.localeCompare(b.name),
+    Skill: (a, b) => b.skill - a.skill,
+    Popularity: (a, b) => b.pop - a.pop,
+    "Lowest fee": (a, b) => fee(a) - fee(b),
+  }[talentOrder];
+  if (compare) matches.sort(compare);
+  if (!matches.length)
+    return "<p>No matches. Try a different name or profession.</p>";
+  directory.offset = Math.min(
+    directory.offset,
+    Math.floor((matches.length - 1) / size) * size,
+  );
+  const { offset } = directory;
+  return (
+    '<p aria-live="polite">' +
+    (offset + 1) +
+    "–" +
+    Math.min(matches.length, offset + size) +
+    " of " +
+    matches.length.toLocaleString("en-US") +
+    "</p>" +
+    (offset ? btn("Previous 50", "talentOffset", offset - size) : "") +
+    (offset + size < matches.length
+      ? btn("Next 50", "talentOffset", offset + size)
+      : "") +
+    table(
+      "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
+      matches
+        .slice(directory.offset, directory.offset + size)
+        .map((p) => [
+          btn(esc(p.name), "person", p.id, "link"),
+          p.category || p.role,
+          p.genre,
+          p.skill,
+          p.pop,
+          p.rep,
+          p.reliable,
+          money(fee(p)),
+          p.retired && !s.rules?.available
+            ? "Retired"
+            : free(s, p)
+              ? "Now"
+              : p.rivalDeal?.left
+                ? "Rival agreement · " + p.rivalDeal.left + " left"
+                : p.job
+                  ? "On set"
+                  : date(s, p.until),
+        ]),
+    )
+  );
+}
 function talent() {
   const p = s.people[detail];
   return (
@@ -1029,28 +1118,31 @@ function talent() {
       : "") +
     panel(
       "Agency roster",
-      table(
-        "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
-        s.people.map((p) => [
-          btn(esc(p.name), "person", p.id, "link"),
-          p.category || p.role,
-          p.genre,
-          p.skill,
-          p.pop,
-          p.rep,
-          p.reliable,
-          money(fee(p)),
-          p.retired && !s.rules?.available
-            ? "Retired"
-            : free(s, p)
-              ? "Now"
-              : p.rivalDeal?.left
-                ? "Rival agreement · " + p.rivalDeal.left + " left"
-                : p.job
-                  ? "On set"
-                  : date(s, p.until),
-        ]),
-      ),
+      "<p>Real names · Ages, ratings, fees and career events are fictional.</p>" +
+        '<label>Search talent<input type="search" name="talentQuery" value="' +
+        esc(directory.talentQuery) +
+        '" placeholder="Name"></label>' +
+        select(
+          "Profession",
+          "talentRole",
+          ["All", "Actor", "Director", "Writer"],
+          directory.talentRole,
+        ) +
+        select(
+          "Availability",
+          "talentStatus",
+          ["All", "Available", "Booked", "Retired"],
+          directory.talentStatus,
+        ) +
+        select(
+          "Order by",
+          "talentOrder",
+          ["Roster", "Name", "Skill", "Popularity", "Lowest fee"],
+          directory.talentOrder,
+        ) +
+        '<div id="talentResults">' +
+        talentResults() +
+        "</div>",
     )
   );
 }
@@ -1696,6 +1788,7 @@ function preview(form) {
   }
 }
 function navigate(i) {
+  directory = newDirectory();
   filters = {};
   paper = {};
   page = i;
@@ -1774,6 +1867,11 @@ async function handle(a, d) {
       case "negotiate":
         navigate(20);
         detail = id;
+        break;
+      case "talentOffset":
+        directory.offset = id;
+        detail = undefined;
+        window.scrollTo(0, 0);
         break;
       case "person":
         detail = id;
@@ -1944,8 +2042,37 @@ app.onsubmit = (e) => {
   e.preventDefault();
   dispatch(e.target.dataset.action, data(e.target));
 };
+const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target.dataset.find) {
+    const input = e.target,
+      box = input.closest("label").nextElementSibling.querySelector("select");
+    if (!lists.has(box)) lists.set(box, Array.from(box.options));
+    const q = normalizeName(input.value),
+      previous = box.value;
+    const rows = lists
+      .get(box)
+      .filter(
+        (option) =>
+          !q || normalizeName(option.text.split(" · ")[0]).includes(q),
+      );
+    box.replaceChildren(...rows);
+    input.setCustomValidity(rows.length ? "" : "No matching talent");
+    if (!rows.length) return;
+    box.value = rows.some((x) => x.value === previous)
+      ? previous
+      : rows[0].value;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+
   const { name, value } = e.target;
+  if (name?.startsWith("talent") && Object.hasOwn(directory, name)) {
+    directory[name] = value;
+    directory.offset = 0;
+    app.querySelector("#talentResults").innerHTML = talentResults();
+    return;
+  }
   if (name?.startsWith("legacy_")) {
     filters = { ...filters, offset: "0", [name.slice(7)]: value };
     render();

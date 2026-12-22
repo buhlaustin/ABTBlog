@@ -40,7 +40,7 @@ try {
   await click("Hire");
   assert.ok((await read(4)).empire.staff[0].end);
   await click("Streaming");
-  await click("Invest $25m");
+  await click("Invest $25M");
   await click("+4 weeks");
   assert.ok((await read(4)).empire.service.subs);
   await click("IP Marketplace");

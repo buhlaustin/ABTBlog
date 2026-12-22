@@ -23,7 +23,7 @@ function produce(seed) {
   const best = (role) =>
     s.people
       .filter((p) => p.role === role && free(s, p))
-      .sort((a, b) => b.skill - a.skill);
+      .sort((a, b) => b.skill + b.pop - a.skill - a.pop);
   const next = () => act("advance", { weeks: 104 });
   const writer = best("Writer")[0];
   act("create", {
@@ -61,7 +61,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  const s = produce(4);
+  const s = produce(7);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");

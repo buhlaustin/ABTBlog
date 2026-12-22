@@ -250,7 +250,7 @@ test("franchise and character agreements follow linked roadmap dates and casting
 });
 test("writer and director fulfillment, optional salary and cancellation after photography", () => {
   let s = sign(start(), { person: 0, count: 1, options: 0 });
-  s = sign(s, { person: 16, count: 1, options: 0 });
+  s = sign(s, { person: 16, count: 1, options: 0, base: 2000 });
   s = run(s, "create", project);
   s = reserve(s, { slot: -1 });
   s = reserve(s, { slot: 0, deal: s.agreements[1].id });

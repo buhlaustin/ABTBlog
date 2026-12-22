@@ -1,6 +1,6 @@
 import { moveDate, future } from "./windows.js";
 import { eligible, eligibleShow } from "./season.js";
-import { check, name, num, genres, refresh, news, roll } from "./world.js";
+import { check, name, num, genres, refresh, news } from "./world.js";
 export const groups = {
   Empire: {
     openStreaming: "Bypass platform requirements",
@@ -60,7 +60,6 @@ export const presets = {
   "Independent Filmmaker": {
     cash: 2200,
     costs: 60,
-    population: 24,
     rivals: 2,
     prestige: 25,
   },
@@ -72,7 +71,7 @@ export const presets = {
     instantPost: true,
   },
   "Hollywood Tycoon": { cash: 150000, rivals: 8, intensity: 170 },
-  "Blank Slate": { population: 4, rivals: 0 },
+  "Blank Slate": { rivals: 0 },
 };
 export const defaults = {
   year: 2026,
@@ -81,7 +80,6 @@ export const defaults = {
   prestige: 0,
   trust: 50,
   level: 1,
-  population: 80,
   rivals: 5,
 };
 const flags = Object.values(groups).flatMap((x) => Object.keys(x));
@@ -110,23 +108,7 @@ export function configure(s, d) {
   s.trust = num(d.trust ?? 50, 0, 100);
   s.rep = num(d.rep ?? 0, 0, 100);
   s.prestige = num(d.prestige ?? 0, 0, 100);
-  const n = num(d.population ?? 80, 4, 240),
-    m = num(d.rivals ?? 5, 0, 16);
-  const base = s.people;
-  s.people = Array.from({ length: n }, (_, i) => {
-    const cycle = Math.floor(i / 5),
-      role = [0, 16, 32, 33, 34][i % 5];
-    const p =
-      base[
-        i % 5 < 2 ? role + (cycle % 16) : 32 + ((cycle * 3 + (i % 5) - 2) % 48)
-      ];
-    return {
-      ...structuredClone(p),
-      id: i,
-      name: p.name + (i >= 80 ? " " + i : ""),
-      skill: i >= 80 ? 30 + roll(s, 70) : p.skill,
-    };
-  });
+  const m = num(d.rivals ?? 5, 0, 16);
   while (s.companies.length < m)
     s.companies.push({
       label: "Lot " + (1 + s.companies.length),
