@@ -14,8 +14,8 @@ import {
 import { windowInfo, seasonal, target } from "../work/studio-empire/windows.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { save, load } from "../work/studio-empire/saves.js";
-const start = (opts = {}) =>
-  create(
+const start = (opts = {}) => {
+  const s = create(
     {
       studio: "Atlas",
       producer: "Jo",
@@ -29,6 +29,13 @@ const start = (opts = {}) =>
     },
     42,
   );
+  // Keep negotiation and payment scenarios independent of celebrity pricing.
+  // These quotes leave room for the option and exclusivity premiums.
+  s.people[32].fee = 650;
+  s.people[16].fee = 1200;
+  s.people[0].fee = 500;
+  return s;
+};
 const offer = {
   person: 32,
   base: 1000,

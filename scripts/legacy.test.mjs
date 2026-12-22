@@ -32,7 +32,7 @@ function produce(seed) {
     premise: "An ocean expedition",
     budget: 5000,
   });
-  act("write", { writer: writer.id, price: 500, weeks: 14 });
+  act("write", { writer: writer.id, price: writer.fee, weeks: 14 });
   next();
   act("approve");
   const [a, b] = best("Actor");
@@ -40,7 +40,8 @@ function produce(seed) {
     director: best("Director")[0].id,
     lead: a.id,
     support: b.id,
-    budget: 110000,
+    // Leave room for three star quotes, intervention, post and the $60M campaign.
+    budget: 105000,
     weeks: 12,
   });
   next();

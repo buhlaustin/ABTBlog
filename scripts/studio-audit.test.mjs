@@ -260,7 +260,7 @@ test("each numbered weekly override posts exactly one set of receipts and awards
 });
 test("retiring or changing booked talent cannot corrupt saved casting", () => {
   let s = act(start(), "create", project);
-  s = act(s, "write", { writer: 0, weeks: 7, price: 300 });
+  s = act(s, "write", { writer: 0, weeks: 7, price: s.people[0].fee });
   assert.throws(() =>
     act(s, "sbTalent", {
       ...s.people[0],
@@ -303,7 +303,7 @@ test("cancelling overlapping commissions releases the writer in either order", (
         id: s.films.at(-1).id,
         writer: 0,
         weeks,
-        price: 400,
+        price: s.people[0].fee,
       });
     }
     for (const i of order) s = act(s, "cancel", { id: s.films[i].id });

@@ -12,8 +12,9 @@ import {
 } from "../work/studio-empire/engine.js";
 import { load, save, remove } from "../work/studio-empire/saves.js";
 function start(seed = 345) {
+  // Two simultaneous shoots each buy options on three top-billed hires.
   const s = create(
-    { studio: "Quartz", producer: "Rae", year: 2000, cash: 20000, level: 1 },
+    { studio: "Quartz", producer: "Rae", year: 2000, cash: 50000, level: 1 },
     seed,
   );
   scheduleRivals(s);
