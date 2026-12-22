@@ -90,3 +90,27 @@ test("every role has ten qualified applicants including a senior choice", () => 
     assert.ok(pool.some((x) => x.skill >= 90));
   }
 });
+import { credit, lineAvailable } from "../work/studio-empire/engine.js";
+test("term and revolving capacity can each be exhausted and restored independently", () => {
+  for (const first of ["borrow", "drawCredit"]) {
+    let s = game();
+    const limit = credit(s),
+      line = lineAvailable(s);
+    s = command(s, first, { amount: first === "borrow" ? limit : line });
+    assert.equal(credit(s), first === "borrow" ? 0 : limit);
+    assert.equal(lineAvailable(s), first === "borrow" ? line : 0);
+    s =
+      first === "borrow"
+        ? command(s, "drawCredit", { amount: line })
+        : command(s, "borrow", { amount: limit });
+    assert.equal(s.debt, limit + line);
+    for (const action of ["borrow", "drawCredit"])
+      assert.throws(() => command(s, action, { amount: 1 }));
+    s = command(s, "payCredit", { amount: 100 });
+    assert.equal(credit(s), 0);
+    assert.equal(lineAvailable(s), 100);
+    s = command(s, "repay", { amount: 50 });
+    assert.equal(credit(s), 50);
+    assert.equal(lineAvailable(s), 100);
+  }
+});

@@ -63,8 +63,11 @@ import {
 import { loans, term, serviceDebt, interest } from "./finance.js";
 export const reserve = (s) => sum(s.films, (f) => f.remaining || 0);
 export const available = (s) => s.cash - reserve(s);
+const borrowingLimit = (s) => 3000 - s.level * 1000 + s.rep * 100;
 export const credit = (s) =>
-  Math.max(0, 3000 - s.level * 1000 + s.rep * 100 - s.debt);
+  Math.max(0, borrowingLimit(s) - (s.debt - (s.drawn || 0)));
+export const lineAvailable = (s) =>
+  Math.max(0, borrowingLimit(s) - (s.drawn || 0));
 export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
 export const active = (f) => !["Library", "Cancelled"].includes(f.stage);
@@ -674,7 +677,7 @@ function perform(state, action, d = {}) {
       advance(s, num(d.weeks, 1, 104));
       break;
     case "drawCredit": {
-      const n = num(d.amount, 1, credit(s));
+      const n = num(d.amount, 1, lineAvailable(s));
       pay(s, null, "Credit draw", n);
       s.drawn = (s.drawn || 0) + n;
       s.debt += n;
@@ -1513,7 +1516,7 @@ function advance(s, n) {
           const p = s.people[id];
           p.loyalty = clamp((p.loyalty || 0) - 5);
         }
-      if (credit(s) < -available(s)) {
+      if (credit(s) + lineAvailable(s) < -available(s)) {
         s.bankrupt = true;
         publish(s, {
           source: "closure",

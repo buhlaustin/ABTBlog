@@ -50,6 +50,7 @@ import {
   reserve,
   available,
   credit,
+  lineAvailable,
 } from "./engine.js";
 import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
@@ -1274,7 +1275,8 @@ function finance() {
       ["Reserved", money(reserve(s))],
       ["Free cash", money(available(s))],
       ["Debt", money(s.debt)],
-      ["Credit left", money(credit(s))],
+      ["Loan capacity", money(credit(s))],
+      ["Line available", money(lineAvailable(s))],
     ]) +
     panel(
       "Financing · " +
@@ -1293,7 +1295,7 @@ function finance() {
           money(available(s) - principal - 4 * (base + interest(s))),
         ],
       ]) +
-        "<p>¹ Estimate includes overhead, current interest and scheduled principal only. Loans and the revolving facility share your unused credit.</p>",
+        "<p>¹ Estimate includes overhead, current interest and scheduled principal only. Term loans and the revolving line have independent limits.</p>",
     ) +
     panel(
       "Term loans · " + money(balance),
@@ -1311,7 +1313,7 @@ function finance() {
         (credit(s)
           ? form(
               "borrow",
-              field("Loan ($K, thousands)", "amount", credit(s), 1),
+              field("Loan ($K, thousands)", "amount", credit(s), 1, credit(s)),
               "Borrow",
             )
           : "") +
@@ -1326,14 +1328,20 @@ function finance() {
     panel(
       "Revolving line · " + money(s.drawn || 0) + " drawn",
       "<p>Draw, repay and reuse up to " +
-        money(credit(s)) +
+        money(lineAvailable(s)) +
         " available now. No scheduled principal. Drawn funds cost " +
         [0.3, 0.4, 0.5][s.level] +
         "% weekly.</p>" +
-        (credit(s)
+        (lineAvailable(s)
           ? form(
               "drawCredit",
-              field("Draw ($K, thousands)", "amount", credit(s), 1, credit(s)),
+              field(
+                "Draw ($K, thousands)",
+                "amount",
+                lineAvailable(s),
+                1,
+                lineAvailable(s),
+              ),
               "Draw credit",
             )
           : "") +

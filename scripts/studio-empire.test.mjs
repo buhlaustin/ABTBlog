@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { create, sum } from "../work/studio-empire/world.js";
 import {
   command,
+  credit,
   free,
   profit,
   gross,
@@ -179,8 +180,11 @@ test("debt limits, emergency financing and bankruptcy", () => {
   assert.ok(s.cash < 0);
   assert.throws(() => next(s));
   s = command(s, "borrow", { amount: 1000 });
-  for (let n = 0; n < 15 && !s.bankrupt; n++)
+  s = command(s, "drawCredit", { amount: 1000 });
+  for (let n = 0; n < 55 && !s.bankrupt; n++) {
+    if (s.cash < 0) s = command(s, "borrow", { amount: credit(s) });
     s = command(s, "advance", { weeks: 4 });
+  }
   assert.ok(s.bankrupt);
   assert.throws(() => command(s, "create", original));
 });
