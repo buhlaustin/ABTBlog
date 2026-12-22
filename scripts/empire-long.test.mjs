@@ -13,10 +13,14 @@ test("Twenty years of ordinary Career releases with and without subscriptions", 
     s = command(s, a, { id, ...d });
   };
   const advance = (weeks = 104) => act("advance", { weeks });
-  const best = (role) =>
-    s.people
-      .filter((p) => free(s, p) && p.role === role)
-      .sort((a, b) => b.skill - a.skill);
+  const best = (role) => {
+    const pool = s.people.filter((p) => free(s, p) && p.role === role);
+    const cap = Math.max(150, s.cash / 12);
+    const affordable = pool.filter((p) => p.fee <= cap);
+    return (affordable.length ? affordable : pool).sort((a, b) =>
+      affordable.length ? b.skill - a.skill : a.fee - b.fee,
+    );
+  };
   const film = () => s.films.at(-1);
   function produce() {
     const item = s.market.slice().sort((a, b) => b.script - a.script)[0];

@@ -28,7 +28,10 @@ const original = {
 const next = (s) => command(s, "advance", { weeks: 104 });
 function cast(s) {
   const ids = (role) =>
-    s.people.filter((p) => p.role === role && free(s, p)).map((p) => p.id);
+    s.people
+      .filter((p) => p.role === role && free(s, p))
+      .sort((a, b) => a.fee - b.fee)
+      .map((p) => p.id);
   const [lead, support] = ids("Actor");
   return {
     director: ids("Director")[0],
@@ -72,7 +75,9 @@ function produce(seed, strategy) {
     act = (a, d = {}) => (s = command(s, a, { id, ...d }));
   assert.throws(() => act("approve"));
   act("write", {
-    writer: s.people.find((p) => free(s, p)).id,
+    writer: s.people
+      .filter((p) => p.role === "Writer" && free(s, p))
+      .sort((a, b) => a.fee - b.fee)[0].id,
     price: 500,
     weeks: 7,
   });

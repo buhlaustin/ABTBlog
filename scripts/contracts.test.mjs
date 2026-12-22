@@ -29,6 +29,22 @@ const start = (opts = {}) =>
     },
     42,
   );
+// Pin the pre-rebalance asking fees and standing of the fixture talent so the
+// negotiated offers below keep testing agreement mechanics, not star pricing.
+const fixtureTalent = {
+  0: { fee: 37, pop: 7, rep: 13 },
+  16: { fee: 906, pop: 71, rep: 23 },
+  21: { fee: 168, pop: 2, rep: 32 },
+  32: { fee: 692, pop: 67, rep: 16 },
+  33: { fee: 165, pop: 30, rep: 46 },
+  34: { fee: 486, pop: 62, rep: 21 },
+};
+const startPinned = (opts = {}) => {
+  const s = start(opts);
+  for (const [id, v] of Object.entries(fixtureTalent))
+    Object.assign(s.people[id], v);
+  return s;
+};
 const offer = {
   person: 32,
   base: 1000,
@@ -66,7 +82,7 @@ function prep(s) {
   return reserve(run(s, "sbSkip", { target: "Casting" }));
 }
 test("eight-picture offer, negotiated fees, production payments and cancellation", () => {
-  let s = sign(start());
+  let s = sign(startPinned());
   assert.equal(s.films.length, 0);
   assert.equal(s.cash, 99950);
   assert.equal(commitment(s.agreements[0]), 10800);
@@ -89,11 +105,14 @@ test("eight-picture offer, negotiated fees, production payments and cancellation
   assert.equal(next.films[0].contracts.find((x) => x.deal).backend, 2);
 });
 test("cameos require opt-in and concurrent assignments have distinct slots", () => {
-  const s = run(sign(start()), "create", project);
+  const s = run(sign(startPinned()), "create", project);
   assert.throws(() => reserve(s, { role: "Cameo" }));
-  let t = reserve(run(sign(start(), { Cameo: true }), "create", project), {
-    role: "Cameo",
-  });
+  let t = reserve(
+    run(sign(startPinned(), { Cameo: true }), "create", project),
+    {
+      role: "Cameo",
+    },
+  );
   assert.throws(() => reserve(t));
   t = run(t, "sbSkip", { target: "Casting" });
   t = run(t, "shoot", cast);
@@ -108,7 +127,7 @@ test("cameos require opt-in and concurrent assignments have distinct slots", () 
   );
 });
 test("option exercise, amendments, termination and expiry settle once", () => {
-  let s = sign(start());
+  let s = sign(startPinned());
   const id = s.agreements[0].id;
   s = run(s, "exerciseDeal", { id });
   assert.equal(s.agreements[0].count, 9);
@@ -118,7 +137,7 @@ test("option exercise, amendments, termination and expiry settle once", () => {
   s = run(s, "endDeal", { id, method: "Terminate" });
   assert.equal(s.cash, 99950 - 3988);
   assert.throws(() => run(s, "endDeal", { id }));
-  s = run(sign(start(), { end: 2 }), "advance", { weeks: 3 });
+  s = run(sign(startPinned(), { end: 2 }), "advance", { weeks: 3 });
   assert.equal(s.agreements[0].status, "Expired");
   assert.equal(
     s.ledger.filter((x) => x[1].includes("Unused guarantee")).length,
@@ -126,16 +145,19 @@ test("option exercise, amendments, termination and expiry settle once", () => {
   );
 });
 test("waived salary, signing and termination do not create phantom expenses", () => {
-  let s = sign(start({ freeCast: true, accept: true, noPenalties: true }), {
-    base: 1,
-  });
+  let s = sign(
+    startPinned({ freeCast: true, accept: true, noPenalties: true }),
+    {
+      base: 1,
+    },
+  );
   s = run(prep(s), "shoot", cast);
   assert.equal(payments(s, s.agreements[0]).paid, 0);
   s = run(run(s, "cancel"), "endDeal", { id: s.agreements[0].id });
   assert.equal(s.cash, 100000);
 });
 test("counteroffer, rejection and future commencement", () => {
-  let s = start({ mode: "Career" });
+  let s = startPinned({ mode: "Career" });
   s.people[32].fee = 1000;
   assert.equal(
     sign(s, { base: 1, bonus: 0, signing: 0 }).agreements[0].status,
@@ -146,12 +168,12 @@ test("counteroffer, rejection and future commencement", () => {
   t = run(t, "acceptDeal", { id: t.agreements[0].id });
   assert.equal(t.agreements[0].status, "Active");
   assert.throws(
-    () => run(prep(sign(start(), { start: 5 })), "shoot", cast),
+    () => run(prep(sign(startPinned(), { start: 5 })), "shoot", cast),
     /dates/,
   );
 });
 test("seasonal weighting, holiday peaks, overlapping audiences and sandbox toggles", () => {
-  const s = start(),
+  const s = startPinned(),
     f = { ...project, id: 1, brands: [], audience: "Teens" };
   const demand = (genre, w) => seasonal(s, { genre }, w).season;
   assert.ok(demand("Horror", 42) > demand("Horror", 10));
@@ -171,7 +193,7 @@ test("seasonal weighting, holiday peaks, overlapping audiences and sandbox toggl
   assert.equal(windowInfo(s, f, 42).score, 1);
 });
 test("multi-year plans cannot release unfinished projects, confirmed moves preserve receipts", () => {
-  let s = run(start(), "create", project);
+  let s = run(startPinned(), "create", project);
   s = run(s, "planDate", { wait: 1040, announce: true });
   assert.equal(target(s, s.films[0]).week, 1040);
   s = run(s, "planDate", { wait: 2 });
@@ -190,7 +212,7 @@ test("multi-year plans cannot release unfinished projects, confirmed moves prese
   assert.equal(s.films[0].weekly.length, 1);
 });
 test("old options and new reservations survive migration and compressed reload", () => {
-  let s = start();
+  let s = startPinned();
   delete s.agreements;
   s.people[33].options = 2;
   s.people[33].lock = 17;
@@ -210,13 +232,13 @@ test("old options and new reservations survive migration and compressed reload",
   assert.equal(load(4).films[0].targetWeek, 650);
 });
 test("rivals sign talent and respect studio exclusivity", () => {
-  const s = sign(start({ rivals: 4, accept: true }), { exclusive: true });
+  const s = sign(startPinned({ rivals: 4, accept: true }), { exclusive: true });
   scheduleRivals(s);
   assert.ok(s.people.some((p) => p.rivalDeal?.left));
   assert.ok(s.competition.every((f) => !f.crew.includes(32)));
 });
 test("franchise and character agreements follow linked roadmap dates and casting slots", () => {
-  let s = run(start(), "brand", {
+  let s = run(startPinned(), "brand", {
     title: "North",
     description: "Trilogy",
     characters: "Jo",
@@ -249,7 +271,7 @@ test("franchise and character agreements follow linked roadmap dates and casting
   assert.equal(s.films[0].left, 750);
 });
 test("writer and director fulfillment, optional salary and cancellation after photography", () => {
-  let s = sign(start(), { person: 0, count: 1, options: 0 });
+  let s = sign(startPinned(), { person: 0, count: 1, options: 0 });
   s = sign(s, { person: 16, count: 1, options: 0, base: 2000 });
   s = run(s, "create", project);
   s = reserve(s, { slot: -1 });
@@ -260,7 +282,7 @@ test("writer and director fulfillment, optional salary and cancellation after ph
   assert.ok(
     s.agreements.every((a) => a.status === "Active" && remaining(a) === 1),
   );
-  s = sign(start(), { count: 1 });
+  s = sign(startPinned(), { count: 1 });
   s = run(prep(s), "sbSkip", { target: "Post" });
   s = run(s, "exerciseDeal", { id: s.agreements[0].id });
   s = run(prep(s), "shoot", cast);
@@ -269,7 +291,7 @@ test("writer and director fulfillment, optional salary and cancellation after ph
   );
 });
 test("two films can open together and compete without changing creative scores", () => {
-  let s = start();
+  let s = startPinned();
   for (let i = 0; i < 2; i++) {
     s = run(s, "create", { ...project, title: "Ice " + i });
     s = run(s, "sbSkip", { target: "Marketing" });
