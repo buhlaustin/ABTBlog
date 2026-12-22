@@ -63,3 +63,20 @@ test("four-week installments, early payoff and reusable credit", () => {
   assert.equal(s.debt, 0);
   assert.equal(command(s, "drawCredit", { amount: 200 }).debt, 200);
 });
+import { board } from "../work/studio-empire/legacy.js";
+import { benchmarks } from "../work/studio-empire/benchmarks.js";
+import { credits } from "../work/studio-empire/studios.js";
+test("historical studio credits cover the archive without booking rival revenue", () => {
+  const s = game();
+  assert.equal(credits.length, benchmarks.length);
+  assert.ok(credits.every(Boolean));
+  assert.equal(
+    board(s).find((x) => x.title === "Avatar").studio,
+    "20th Century Studios",
+  );
+  assert.equal(
+    board(s).find((x) => x.title === "Avengers: Endgame").studio,
+    s.companies[0].label,
+  );
+  assert.equal(s.companies[0].gross, 0);
+});

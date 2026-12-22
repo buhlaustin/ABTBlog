@@ -1,6 +1,6 @@
 import { moveDate, future } from "./windows.js";
 import { eligible, eligibleShow } from "./season.js";
-import { check, name, num, genres, refresh, news } from "./world.js";
+import { rivals, check, name, num, genres, refresh, news } from "./world.js";
 export const groups = {
   Empire: {
     openStreaming: "Bypass platform requirements",
@@ -111,7 +111,7 @@ export function configure(s, d) {
   const m = num(d.rivals ?? 5, 0, 16);
   while (s.companies.length < m)
     s.companies.push({
-      label: "Lot " + (1 + s.companies.length),
+      label: rivals[s.companies.length],
       gross: 0,
       prestige: 30,
       brands: [],

@@ -380,6 +380,7 @@ function legacyPage() {
     metric = "Worldwide",
     origin = "All",
     decade = "All",
+    studio = "All",
     offset = "0",
   } = filters;
   const rows = board(s, metric);
@@ -392,6 +393,7 @@ function legacyPage() {
     .map((x, i) => ({ ...x, rank: i + 1 }))
     .filter(
       (x) =>
+        (studio === "All" || x.studio === studio) &&
         (origin === "All" || origin === x.origin) &&
         (decade === "All" || decade === Math.floor(x.year / 10) * 10 + "s"),
     );
@@ -430,6 +432,27 @@ function legacyPage() {
           ["All", "Your studio", "Rivals", "Historical", "Custom"],
           origin,
         ) +
+        select(
+          "Studio / distributor",
+          "legacy_studio",
+          [
+            "All",
+            ...new Set(
+              rows
+                .map((x) => x.studio)
+                .filter(Boolean)
+                .sort(),
+            ),
+          ],
+          studio,
+        ) +
+        (studio !== "All"
+          ? "<p>" +
+            list.length +
+            " matching films · " +
+            dollars(sum(list, (x) => x.gross)) +
+            " worldwide. Historical films use one studio or theatrical distributor per title and do not affect simulation revenue.</p>"
+          : "") +
         select("Decade", "legacy_decade", ["All", ...decades], decade) +
         (list.length > 50
           ? select(

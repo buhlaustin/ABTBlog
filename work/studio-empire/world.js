@@ -9,14 +9,8 @@ export const genres = [
   "Action",
   "Fantasy",
 ];
-export const rivals = [
-  "Juniper",
-  "Silver City",
-  "Orbit",
-  "Vesper",
-  "Beacon",
-  "Night Ferry",
-];
+import { studios as rivals } from "./studios.js";
+export { rivals };
 export const clamp = (x) => Math.min(100, Math.max(0, Math.round(x)));
 export const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 export const random = (s) =>

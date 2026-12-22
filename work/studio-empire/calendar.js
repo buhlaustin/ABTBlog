@@ -1,4 +1,4 @@
-import { populate } from "./world.js";
+import { rivals, populate } from "./world.js";
 import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 export const festivals = [
@@ -89,6 +89,24 @@ export function migrate(s) {
   if (s) s.agreements ??= [];
   if (s) s.mode ??= "Career";
   if (!s) return s;
+  const defaults = [
+    "Juniper",
+    "Silver City",
+    "Orbit",
+    "Vesper",
+    "Beacon",
+    "Night Ferry",
+  ];
+  s.companies?.forEach((company, i) => {
+    const old = defaults[i] ?? "Lot " + (i + 1);
+    if (!rivals[i] || company.label !== old || company.manual) return;
+    company.label = rivals[i];
+    const network = s.empire?.networks[i];
+    if (network?.name.startsWith(old + " "))
+      network.name = rivals[i] + network.name.slice(old.length);
+    for (const ip of s.empire?.ips || [])
+      if (ip.holder === old) ip.holder = rivals[i];
+  });
   if (s.version === 2) {
     if (s.people.length) populate(s);
     initPress(s);
