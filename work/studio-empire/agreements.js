@@ -1,5 +1,5 @@
 import { talentDeal } from "./coverage.js";
-import { check, num, news, clamp, date } from "./world.js";
+import { check, num, news, clamp, date, sum } from "./world.js";
 export const roles = [
   "Lead",
   "Supporting",
@@ -16,8 +16,25 @@ export function nextSlot(a) {
   while (a.slots.some((x) => x.n === n)) n++;
   return n;
 }
-export const salary = (a, n = nextSlot(a)) =>
-  Math.round((a.base * (100 + a.raise * (n - 1))) / 100);
+export function salary(a, n = nextSlot(a)) {
+  const step = Math.max(0, n - 1);
+  const raw = a.base * Math.pow(1 + (a.raise || 0) / 100, step);
+  if (!Number.isFinite(raw) || raw >= Number.MAX_SAFE_INTEGER)
+    return Number.MAX_SAFE_INTEGER;
+  return Math.round(raw);
+}
+export function salarySchedule(a, count = a.count) {
+  const rows = [];
+  for (let n = 1; n <= count; n++) {
+    const slot = a.slots?.find((x) => x.n === n);
+    rows.push({
+      n,
+      salary: slot?.started ? slot.price : salary(a, n),
+      locked: !!slot?.started,
+    });
+  }
+  return rows;
+}
 export function commitment(a) {
   if (!live(a)) return 0;
   let due = 0;
@@ -40,6 +57,155 @@ export function eligible(s, a, f, slot) {
     .find((c) => c.id === a.character)
     ?.parts.some((x) => x.plan === plan?.id && x.slot === slot);
 }
+export function matchingRole(s, a, p, slot, preferredRole) {
+  if (!p) return null;
+  if (slot === -1)
+    return p.role === "Writer" &&
+      (s.rules?.relaxDeals || a.types.includes("Writer"))
+      ? "Writer"
+      : null;
+  if (slot === 0)
+    return p.role === "Director" &&
+      (s.rules?.relaxDeals || a.types.includes("Director"))
+      ? "Director"
+      : null;
+  if (p.role !== "Actor") return null;
+  if (preferredRole && roles.slice(0, 4).includes(preferredRole))
+    return s.rules?.relaxDeals || a.types.includes(preferredRole)
+      ? preferredRole
+      : null;
+  const candidates =
+    slot === 1 ? ["Lead", "Ensemble"] : ["Supporting", "Ensemble", "Cameo"];
+  const hit = candidates.find((r) => a.types.includes(r));
+  if (hit) return hit;
+  return s.rules?.relaxDeals ? (slot === 1 ? "Lead" : "Supporting") : null;
+}
+export function exclusiveUntil(s, personId) {
+  let until = 0;
+  for (const a of deals(s)) {
+    if (
+      live(a) &&
+      a.exclusive &&
+      a.person === personId &&
+      a.start <= s.week &&
+      a.end > s.week
+    )
+      until = Math.max(until, a.end);
+  }
+  for (const f of s.films || []) {
+    if (f.stage === "Cancelled") continue;
+    for (const t of f.contracts || []) {
+      if (t.id === personId && t.exclusive && !t.deal && t.week + 52 > s.week)
+        until = Math.max(until, t.week + 52);
+    }
+  }
+  return until;
+}
+export function syncExclusivity(s, personId) {
+  const p = s.people?.[personId];
+  if (!p) return;
+  const until = exclusiveUntil(s, personId);
+  if (until > s.week) p.exclusive = until;
+  else if (p.exclusive) delete p.exclusive;
+}
+export function rivalBlocked(s, p) {
+  if (p.exclusive > s.week) return true;
+  return deals(s).some(
+    (a) =>
+      live(a) &&
+      a.person === p.id &&
+      a.start <= s.week + 8 &&
+      s.week < a.end &&
+      (a.exclusive ||
+        (a.priority && remaining(a) > 0) ||
+        a.slots.some((x) => x.started && !x.done)),
+  );
+}
+export function inspectDeal(s, f, p, slot, { role } = {}) {
+  if (!p) return { match: null, deal: null, reason: null };
+  if (f) {
+    const reserved = reservations(s, f).find(
+      (r) => r.x.slot === slot && !r.x.started,
+    );
+    if (reserved && reserved.a.person === p.id) {
+      const ok =
+        live(reserved.a) &&
+        (s.rules?.relaxDeals ||
+          (s.week >= reserved.a.start &&
+            s.week < reserved.a.end &&
+            eligible(s, reserved.a, f, slot)));
+      if (ok)
+        return {
+          match: { a: reserved.a, x: reserved.x, reserved: true },
+          deal: reserved.a,
+          reason: null,
+        };
+      return {
+        match: null,
+        deal: reserved.a,
+        reason: "Outside agreement dates or scope",
+      };
+    }
+    if (slot === -1) {
+      const rev = reservations(s, f).find(
+        (r) => r.a.person === p.id && r.x.slot === -1 && r.x.started,
+      );
+      if (rev)
+        return {
+          match: { a: rev.a, x: rev.x, revision: true },
+          deal: rev.a,
+          reason: null,
+        };
+    }
+  }
+  const activeDeals = deals(s).filter((a) => live(a) && a.person === p.id);
+  if (!activeDeals.length) return { match: null, deal: null, reason: null };
+  let firstReason = null;
+  let firstDeal = activeDeals[0];
+  for (const a of activeDeals) {
+    if (f && a.slots.some((x) => x.film === f.id)) {
+      firstReason ??= "Already assigned on this production";
+      continue;
+    }
+    if (remaining(a) <= 0) {
+      firstReason ??= a.options
+        ? "No guaranteed appearances left (exercise option to extend)"
+        : "All guaranteed appearances already assigned";
+      continue;
+    }
+    if (!s.rules?.relaxDeals && s.week < a.start) {
+      firstReason ??= "Agreement starts " + date(s, a.start);
+      continue;
+    }
+    if (!s.rules?.relaxDeals && s.week >= a.end) {
+      firstReason ??= "Agreement expired " + date(s, a.end);
+      continue;
+    }
+    if (f && !eligible(s, a, f, slot)) {
+      firstReason ??=
+        a.brand != null && !f.brands.includes(a.brand)
+          ? "Restricted to " + s.brands[a.brand].title
+          : "Character assignment does not match agreement";
+      continue;
+    }
+    const matchedRole = matchingRole(s, a, p, slot, role);
+    if (!matchedRole) {
+      firstReason ??= "Role not covered (" + a.types.join(", ") + ")";
+      continue;
+    }
+    const n = nextSlot(a);
+    const x = {
+      film: f?.id,
+      slot,
+      role: matchedRole,
+      n,
+      optional: a.exercised?.includes(n) || false,
+      price: salary(a, n),
+    };
+    return { match: { a, x, auto: true }, deal: a, reason: null };
+  }
+  return { match: null, deal: firstDeal, reason: firstReason };
+}
 function charge(s, a, pay, label, amount, forced = false) {
   if (s.rules?.freeCast || !amount) return;
   pay(s, null, label + " · " + s.people[a.person].name, -amount, forced);
@@ -60,6 +226,7 @@ function refresh(s, a) {
   if (live(a) && !remaining(a) && a.slots.every((x) => x.done)) {
     if (!a.options) {
       a.status = "Fulfilled";
+      syncExclusivity(s, a.person);
       announce(s, a, "Agreement fulfilled");
     } else if (!a.optionNotice) {
       announce(s, a, "Options ready to exercise");
@@ -178,15 +345,20 @@ export function agreementAction(s, f, action, d, pay) {
             (a.character ? 0.05 : 0),
         ),
     );
+    let totalScheduled = 0;
+    for (let n = 1; n <= a.count; n++) totalScheduled += salary(a, n);
+    const avgSalary = totalScheduled / a.count;
     const value =
-      a.base +
+      avgSalary +
       a.signing / a.count +
-      a.base * ((a.raise * (a.count - 1)) / 200 + a.backend * 0.02) +
+      a.base * a.backend * 0.02 +
       a.bonus * 0.15;
     if (!override && action === "submitDeal" && value < ask) {
       a.status = value < ask * 0.45 ? "Rejected" : "Under negotiation";
-      if (a.status === "Under negotiation")
-        a.counter = Math.ceil(a.base + ask - value);
+      if (a.status === "Under negotiation") {
+        const mult = Math.max(1, avgSalary / a.base + a.backend * 0.02);
+        a.counter = Math.ceil(a.base + (ask - value) / mult);
+      }
       announce(s, a, "Contract talks · " + a.status);
       return true;
     }
@@ -198,6 +370,7 @@ export function agreementAction(s, f, action, d, pay) {
       wins: p.awards.filter((x) => x.win).length,
       recognition: b?.recognition || 0,
     });
+    syncExclusivity(s, a.person);
     announce(
       s,
       a,
@@ -241,7 +414,7 @@ export function agreementAction(s, f, action, d, pay) {
     );
     check(
       !reservations(s, f).some(
-        (r) => r.x.slot === slot || r.a.person === a.person,
+        (r) => (r.x.slot === slot && !r.x.done) || r.a.person === a.person,
       ),
       "Role or performer already assigned",
     );
@@ -252,7 +425,7 @@ export function agreementAction(s, f, action, d, pay) {
       role,
       n,
       optional: a.exercised?.includes(n) || false,
-      price: salary(a),
+      price: salary(a, n),
     });
     if (remaining(a) === 1) announce(s, a, "One unassigned appearance left");
     return true;
@@ -318,6 +491,9 @@ export function agreementAction(s, f, action, d, pay) {
     });
     if (a.exercised) a.exercised = a.exercised.filter((n) => n <= count);
     if (s.rules) a.options = num(d.options ?? a.options, 0, 500);
+    for (const slot of a.slots)
+      if (!slot.started) slot.price = salary(a, slot.n);
+    syncExclusivity(s, a.person);
     announce(s, a, "Amended to " + count + " pictures through " + date(s, end));
     refresh(s, a);
     return true;
@@ -336,23 +512,37 @@ export function agreementAction(s, f, action, d, pay) {
   }
   a.slots = a.slots.filter((x) => x.done);
   a.status = "Terminated";
+  syncExclusivity(s, a.person);
   announce(s, a, mutual ? "Mutual release" : "Agreement terminated");
   return true;
 }
-export function booking(s, f, p, slot) {
-  const r = reservations(s, f).find((r) => r.x.slot === slot && !r.x.started);
-  if (!r) return;
-  check(
-    r.a.person === p.id,
-    "Choose the reserved performer or remove the reservation",
+export function booking(s, f, p, slot, { commit = false, role } = {}) {
+  const reserved = reservations(s, f).find(
+    (r) => r.x.slot === slot && !r.x.started,
   );
-  check(
-    live(r.a) &&
-      (s.rules?.relaxDeals ||
-        (s.week >= r.a.start && s.week < r.a.end && eligible(s, r.a, f, slot))),
-    "Outside agreement dates or scope",
-  );
-  return r;
+  if (reserved) {
+    check(
+      reserved.a.person === p.id,
+      "Choose the reserved performer or remove the reservation",
+    );
+    check(
+      live(reserved.a) &&
+        (s.rules?.relaxDeals ||
+          (s.week >= reserved.a.start &&
+            s.week < reserved.a.end &&
+            eligible(s, reserved.a, f, slot))),
+      "Outside agreement dates or scope",
+    );
+    return reserved;
+  }
+  const { match } = inspectDeal(s, f, p, slot, { role });
+  if (!match) return;
+  if (match.auto && commit) {
+    match.a.slots.push(match.x);
+    if (remaining(match.a) === 1)
+      announce(s, match.a, "One unassigned appearance left");
+  }
+  return match;
 }
 export function complete(s, f, writing) {
   for (const { a, x } of reservations(s, f))
@@ -364,16 +554,99 @@ export function complete(s, f, writing) {
 export function releaseRoles(s, f, id) {
   for (const { a, x } of reservations(s, f)) {
     if (id != null && id !== a.person) continue;
+    for (const t of f.contracts) {
+      if (t.deal === a.id) {
+        t.backend = 0;
+        t.bonus = 0;
+        t.box = 0;
+        t.control = false;
+      }
+    }
+    if (x.done) continue;
     a.slots.splice(a.slots.indexOf(x), 1);
+    a.optionNotice = false;
     if (a.status === "Fulfilled") {
       a.status = "Active";
       announce(s, a, "Cancelled appearance restored");
     }
-    const t = f.contracts.find((t) => t.deal === a.id);
-    if (t) {
-      t.backend = 0;
-      t.bonus = 0;
+    syncExclusivity(s, a.person);
+  }
+}
+export function repairAgreements(s) {
+  if (!Array.isArray(s?.agreements) || !s.agreements.length) return;
+  const films = [...(s.films || [])].sort((a, b) => a.id - b.id);
+  for (const a of s.agreements) {
+    a.slots ??= [];
+    if (!a.types || !a.count) continue;
+    if (
+      a.signed == null &&
+      !["Active", "Fulfilled", "Expired", "Terminated"].includes(a.status)
+    )
+      continue;
+    const p = s.people?.[a.person];
+    if (!p) continue;
+    for (const f of films) {
+      if (f.stage === "Cancelled") continue;
+      if (a.slots.some((x) => x.film === f.id)) continue;
+      const t = (f.contracts || []).find(
+        (c) =>
+          c.id === a.person &&
+          !c.deal &&
+          c.week >= (a.signed ?? a.start) &&
+          c.week >= a.start &&
+          c.week < a.end,
+      );
+      if (!t) continue;
+      let slot = null;
+      if (p.role === "Writer" && f.writer === a.person) slot = -1;
+      else if (f.cast?.[0] === a.person) slot = 0;
+      else if (f.cast?.[1] === a.person) slot = 1;
+      else if (f.cast?.[2] === a.person) slot = 2;
+      if (slot == null) continue;
+      if (remaining(a) <= 0) break;
+      if (!eligible(s, a, f, slot)) continue;
+      const role = matchingRole(s, a, p, slot);
+      if (!role) continue;
+      const done =
+        slot === -1
+          ? !["Development", "Writing"].includes(f.stage)
+          : ![
+              "Development",
+              "Writing",
+              "Review",
+              "Casting",
+              "Filming",
+            ].includes(f.stage);
+      const n = nextSlot(a);
+      a.slots.push({
+        film: f.id,
+        slot,
+        role,
+        n,
+        optional: a.exercised?.includes(n) || false,
+        price: t.price,
+        started: true,
+        ...(done ? { done: true } : {}),
+      });
+      t.deal = a.id;
+      t.appearance = n;
+      t.role = role;
+      if (a.exclusive) t.exclusive = true;
+      if (!t.settled) {
+        t.bonus = Math.max(t.bonus || 0, a.bonus || 0);
+        const room = Math.max(
+          0,
+          30 - sum(f.contracts, (c) => (c === t ? 0 : c.backend || 0)),
+        );
+        t.backend = Math.min(room, Math.max(t.backend || 0, a.backend || 0));
+      }
     }
+    for (const slot of a.slots)
+      if (!slot.started) slot.price = salary(a, slot.n);
+    if (live(a) && !remaining(a) && a.slots.every((x) => x.done) && !a.options)
+      a.status = "Fulfilled";
+    if (a.exclusive && live(a) && s.week >= a.start && s.week < a.end)
+      p.exclusive = Math.max(p.exclusive || 0, a.end);
   }
 }
 export function agreementWeek(s, pay) {
@@ -387,9 +660,16 @@ export function agreementWeek(s, pay) {
       charge(s, a, pay, "Unused guarantee", commitment(a), true);
       a.slots = a.slots.filter((x) => x.started);
       a.status = "Expired";
+      syncExclusivity(s, a.person);
       announce(s, a, "Agreement expired");
       continue;
     }
+    if (
+      a.exclusive &&
+      s.week >= a.start &&
+      (!p.exclusive || p.exclusive < a.end)
+    )
+      syncExclusivity(s, a.person);
     if (a.end - s.week <= 13 && !a.warned) {
       a.warned = true;
       announce(s, a, "Agreement nearing expiry");

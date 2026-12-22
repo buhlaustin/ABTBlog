@@ -29,6 +29,7 @@ import {
   deals,
   live,
   rivalHire,
+  rivalBlocked,
   reservations,
 } from "./agreements.js";
 import { guard, edit, scale } from "./sandbox.js";
@@ -150,14 +151,7 @@ export function scheduleRivals(s) {
             p.until <= s.week &&
             !p.options &&
             (!p.rivalDeal?.left || p.rivalDeal.company === i) &&
-            !deals(s).some(
-              (a) =>
-                live(a) &&
-                a.person === p.id &&
-                a.start <= s.week + 8 &&
-                (a.exclusive || a.priority || a.slots.some((x) => !x.done)),
-            ) &&
-            !(p.exclusive > s.week),
+            !rivalBlocked(s, p),
         );
         if (pool.length < 4) return null;
         const draw = pool[roll(s, pool.length)];
@@ -230,17 +224,21 @@ function hire(s, f, p, multi, price, weeks, r) {
   if (p.option && f.brands.some((i) => p.option.brands.includes(i)))
     delete p.option;
   const usedOption = !r && p.options > 0;
-  if (r) r.x.started = true;
+  if (r?.revision) {
+    r.x.done = false;
+  } else if (r) r.x.started = true;
   else if (p.options) p.options--;
   else if (multi) {
     p.options = 2;
     p.lock = p.fee;
   }
-  const label = r
-    ? r.x.optional
-      ? "Exercised option"
-      : "Contract appearance"
-    : p.role;
+  const label = r?.revision
+    ? "Contract revision"
+    : r
+      ? r.x.optional
+        ? "Exercised option"
+        : "Contract appearance"
+      : p.role;
   pay(s, f, label + " · " + p.name, -price);
   if (weeks)
     p.until = Math.max(
@@ -251,10 +249,17 @@ function hire(s, f, p, multi, price, weeks, r) {
   f.contracts.push({
     id: p.id,
     price,
-    multi,
+    multi: !r && multi,
     week: s.week,
     ...(usedOption ? { usedOption: true } : {}),
-    ...(r ? { deal: r.a.id, appearance: r.x.n, role: r.x.role } : {}),
+    ...(r
+      ? {
+          deal: r.a.id,
+          appearance: r.x.n,
+          role: r.x.role,
+          ...(r.revision ? { revision: true } : {}),
+        }
+      : {}),
   });
   log(
     s,
@@ -788,8 +793,10 @@ function perform(state, action, d = {}) {
       at("Review", "Development");
       const p = s.people[d.writer],
         weeks = num(d.weeks, 2, 24),
-        r = p && booking(s, f, p, -1),
-        price = r?.x.price ?? num(d.price, 1, s.rules ? 1000000 : 100000);
+        r = p && booking(s, f, p, -1, { commit: true }),
+        price = r?.revision
+          ? 0
+          : (r?.x.price ?? num(d.price, 1, s.rules ? 1000000 : 100000));
       check(
         p?.role === "Writer" &&
           (r ||
@@ -814,7 +821,20 @@ function perform(state, action, d = {}) {
         ? Math.min(...concurrent.map((x) => x.previousUntil || 0))
         : p.until;
       hire(s, f, p, false, s.rules?.freeCast ? 0 : price, weeks, r);
-      signTerms(s, f, p, r ? { bonus: r.a.bonus, backend: r.a.backend } : d);
+      signTerms(
+        s,
+        f,
+        p,
+        r?.revision
+          ? { bonus: 0, backend: 0, exclusive: r.a.exclusive }
+          : r
+            ? {
+                bonus: r.a.bonus,
+                backend: r.a.backend,
+                exclusive: r.a.exclusive,
+              }
+            : d,
+      );
       if (f.stage === "Review") f.revisions++;
       f.writer = p.id;
       stage(s, f, "Writing", weeks);
@@ -869,9 +889,20 @@ function perform(state, action, d = {}) {
       if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
       cast.forEach((p, i) => {
-        const r = assigned[i];
+        const r = booking(s, f, p, i, { commit: true });
         hire(s, f, p, !r && !!d.multi && !p.options, fees[i], 0, r);
-        signTerms(s, f, p, r ? { bonus: r.a.bonus, backend: r.a.backend } : d);
+        signTerms(
+          s,
+          f,
+          p,
+          r
+            ? {
+                bonus: r.a.bonus,
+                backend: r.a.backend,
+                exclusive: r.a.exclusive,
+              }
+            : d,
+        );
       });
       syncRoles(s, f);
       f.remaining = remaining;
@@ -894,20 +925,36 @@ function perform(state, action, d = {}) {
           p !== old &&
           !f.authority &&
           !f.replaced &&
-          !f.contracts.some((t) => t.id === old.id && (t.control || t.deal)),
+          !f.contracts.some((t) => t.id === old.id && t.control),
         "Director is protected",
       );
-      const fired = f.contracts.find((t) => t.id === old.id);
-      if (fired) {
+      check(free(s, p), "Talent is already booked");
+      for (const fired of f.contracts) {
+        if (fired.id !== old.id) continue;
         fired.bonus = fired.backend = fired.box = 0;
+        fired.control = false;
         if (fired.usedOption) {
           old.options++;
           fired.usedOption = false;
         }
       }
-      hire(s, f, p, false, s.rules?.freeCast ? 0 : fee(p), 0);
-      signTerms(s, f, p, d);
+      releaseRoles(s, f, old.id);
       releaseJob(s, f, old);
+      const r = booking(s, f, p, 0, { commit: true });
+      const price = s.rules?.freeCast ? 0 : (r?.x.price ?? fee(p));
+      hire(s, f, p, false, price, 0, r);
+      signTerms(
+        s,
+        f,
+        p,
+        r
+          ? {
+              bonus: r.a.bonus,
+              backend: r.a.backend,
+              exclusive: r.a.exclusive,
+            }
+          : d,
+      );
       old.loyalty = clamp((old.loyalty || 0) - 12);
       f.cast[0] = p.id;
       f.left += 2;
@@ -942,17 +989,34 @@ function perform(state, action, d = {}) {
           p?.role === "Actor" && !f.cast.includes(p.id),
           "Choose an actor outside the current cast",
         );
-        hire(s, f, p, false, s.rules?.freeCast ? 0 : fee(p), 0);
+        check(free(s, p), "Talent is already booked");
         const departed = s.people[f.cast[1]];
         releaseJob(s, f, departed);
-        const previous = f.contracts.find(
-          (t) => t.id === departed.id && t.usedOption,
-        );
-        if (previous) {
-          previous.usedOption = false;
-          departed.options++;
+        for (const previous of f.contracts) {
+          if (previous.id !== departed.id) continue;
+          previous.bonus = previous.backend = previous.box = 0;
+          previous.control = false;
+          if (previous.usedOption) {
+            previous.usedOption = false;
+            departed.options++;
+          }
         }
         releaseRoles(s, f, departed.id);
+        const r = booking(s, f, p, 1, { commit: true });
+        const price = s.rules?.freeCast ? 0 : (r?.x.price ?? fee(p));
+        hire(s, f, p, false, price, 0, r);
+        signTerms(
+          s,
+          f,
+          p,
+          r
+            ? {
+                bonus: r.a.bonus,
+                backend: r.a.backend,
+                exclusive: r.a.exclusive,
+              }
+            : {},
+        );
         departed.loyalty = clamp((departed.loyalty || 0) - 10);
         news(s, departed.name + " leaves " + f.title);
         f.cast[1] = p.id;

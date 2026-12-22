@@ -1,4 +1,6 @@
 import { date, genres } from "./world.js";
+import { free } from "./engine.js";
+import { inspectDeal, remaining } from "./agreements.js";
 
 import { types, terms, quoteIP, roles, skill } from "./empire.js";
 import {
@@ -540,10 +542,20 @@ export function office(
             s.people
               .filter(
                 (x) =>
-                  x.role === "Director" && !x.retired && x.id !== f.cast[0],
+                  x.role === "Director" && free(s, x) && x.id !== f.cast[0],
               )
-              .map((x) => [x.id, x.name + " · " + money(x.fee)]),
-          ),
+              .map((x) => {
+                const info = inspectDeal(s, f, x, 0);
+                const m = info.match;
+                return [
+                  x.id,
+                  x.name +
+                    " · " +
+                    money(m ? m.x.price : x.fee) +
+                    (m ? " · Contract (" + remaining(m.a) + " left)" : ""),
+                ];
+              }),
+          ) + '<div class="contract-lock" hidden></div>',
           "Replace director",
           f.id,
         );

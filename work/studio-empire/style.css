@@ -820,3 +820,37 @@ td form {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.contract-lock,
+.contract-note {
+  grid-column: 1/-1;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.contract-lock {
+  background: #1b2d3a;
+  border: 1px solid var(--gold);
+  color: #f6f2e8;
+}
+.contract-note {
+  background: #1f2830;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.salary-schedule {
+  grid-column: 1/-1;
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+}
+input:disabled,
+select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: #121b22;
+}
+label.is-locked {
+  opacity: 0.55;
+}
