@@ -1730,6 +1730,7 @@ function render() {
     filmLink,
   });
   suite = office(s, {
+    filters,
     btn,
     field,
     form,
@@ -1921,6 +1922,13 @@ async function handle(a, d) {
         break;
       case "licenseSearch":
         licenses = { view: d.view, query: d.query };
+        break;
+      case "department":
+        filters.department = d.id;
+        filters.index = 0;
+        break;
+      case "execPage":
+        filters.index = id;
         break;
       case "licensePage":
         licenses.offset = id;
@@ -2116,6 +2124,8 @@ async function handle(a, d) {
       (x) => x.querySelector("summary").textContent,
     );
     render();
+    if (a === "execPage")
+      app.querySelector(".exec-tools")?.scrollIntoView({ block: "start" });
     if (a === "negotiate")
       app
         .querySelector("form[data-action=proposeDeal]")
@@ -2180,6 +2190,12 @@ app.oninput = (e) => {
     directory[name] = value;
     directory.offset = 0;
     app.querySelector("#talentResults").innerHTML = talentResults();
+    return;
+  }
+  if (name === "execSort") {
+    filters.order = value;
+    filters.index = 0;
+    render();
     return;
   }
   if (name?.startsWith("legacy_")) {

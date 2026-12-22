@@ -472,8 +472,16 @@ td form {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.trend { display:flex;gap:1px;height:110px;align-items:end }
-.trend i {background:var(--gold);flex:1}
+.trend {
+  display: flex;
+  gap: 1px;
+  height: 110px;
+  align-items: end;
+}
+.trend i {
+  background: var(--gold);
+  flex: 1;
+}
 .money-preview {
   display: block;
   margin-top: 4px;
@@ -482,4 +490,96 @@ td form {
 }
 .money-preview:empty {
   display: none;
+}
+
+.exec-seats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.exec-seats button {
+  margin: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.exec-seats button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #392f24;
+}
+.exec-seats span,
+.exec-profile span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.exec-profile {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 16px 8px;
+  overflow-wrap: anywhere;
+}
+.exec-profile.incumbent {
+  background: #233c40;
+  border-left: 3px solid #73d6bc;
+}
+.exec-grade {
+  background: var(--ink);
+  color: var(--gold);
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  border-radius: 8px;
+  padding: 5px;
+}
+.exec-grade small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: 10px;
+}
+.exec-profile > details {
+  grid-column: 2/-1;
+  border: 0;
+  padding: 0;
+}
+.exec-pay {
+  text-align: right;
+}
+.exec-pay button {
+  display: block;
+  margin: 5px 0 0 auto;
+}
+.exec-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  scroll-margin-top: 110px;
+}
+@media (max-width: 800px) {
+  .exec-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exec-profile {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .exec-pay,
+  .exec-profile > details {
+    grid-column: 1/-1;
+  }
+  .exec-pay {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
 }

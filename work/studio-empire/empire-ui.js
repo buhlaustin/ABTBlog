@@ -11,7 +11,20 @@ import {
 } from "./network.js";
 export function office(
   s,
-  { btn, field, form, go, stats, select, table, panel, esc, money, filmLink },
+  {
+    filters = {},
+    btn,
+    field,
+    form,
+    go,
+    stats,
+    select,
+    table,
+    panel,
+    esc,
+    money,
+    filmLink,
+  },
 ) {
   const e = s.empire,
     p = e.service;
@@ -570,64 +583,67 @@ export function office(
         );
   }
   function executives() {
+    const { department = "Finance", order = "Skill", index = 0 } = filters;
+    const team = e.staff.filter((x) => x.hired);
+    const head = (role) => team.find((x) => x.role === role);
+    const current = head(department);
+    const locked = department === "Streaming" && !p;
+    const sorts = {
+      Skill: (a, b) => b.skill - a.skill,
+      Reputation: (a, b) => b.rep - a.rep,
+      Experience: (a, b) => b.experience - a.experience,
+      "Lowest salary": (a, b) => a.salary - b.salary,
+    };
+    const applicants = e.staff
+      .filter((x) => x.role === department && !x.retired && !x.hired && !x.away)
+      .sort(sorts[order]);
+    const size = 5,
+      pages = Math.max(1, Math.ceil(applicants.length / size)),
+      page = Math.min(index, pages - 1);
+    const positions = Object.keys(roles);
+    const payroll = team.reduce((n, x) => n + x.salary, 0);
+    const seats = positions
+      .map((role) => {
+        const leader = head(role);
+        return `<button data-action="department" data-id="${role}" aria-pressed="${role === department}"><strong>${role}</strong><span>${leader ? esc(leader.name) : role === "Streaming" && !p ? "Requires service" : "Vacant"}</span></button>`;
+      })
+      .join("");
+    function profile(x) {
+      const incumbent = x === current;
+      const delta = current ? x.skill - current.skill : 0;
+      return `<div class="exec-profile ${incumbent ? "incumbent" : ""}" data-executive="${x.id}">
+      <div class="exec-grade">${x.skill}<small>Skill</small></div>
+      <div><strong>${esc(x.name)}${directed(x)}</strong>
+      <span>Rep ${x.rep} · ${x.experience} years of experience</span>
+      ${incumbent ? `<span>In office since ${date(s, x.started)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(payroll - current.salary + x.salary)} team payroll if hired</span>` : ""}</div>
+      <div class="exec-pay">${money(x.salary)} / yr
+      ${incumbent ? btn("Dismiss", "dismiss", x.id) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
+      ${details("Career history · " + esc(x.history.at(-1)), `Age ${x.age} · ${esc(x.history.join(" → "))}` + editStaff(x))}
+      </div>`;
+    }
     return (
-      "<p>Appointments continue until dismissal or replacement. Salaries are paid weekly.</p>" +
-      editStaff() +
-      Object.entries(roles)
-        .map(([role, benefit]) =>
-          panel(
-            role === "Finance" ? "Chief Financial Officer" : "Head of " + role,
-            "<p>" +
-              benefit +
-              "</p>" +
-              e.staff
-                .filter((x) => !x.retired && x.role === role)
-                .map((x) =>
-                  details(
-                    esc(x.name) +
-                      directed(x) +
-                      " · " +
-                      x.skill +
-                      "/100 · " +
-                      money(x.salary) +
-                      "/yr" +
-                      (x.hired ? " · Hired" : ""),
-                    "<p>Age " +
-                      x.age +
-                      " · " +
-                      x.experience +
-                      " years · Reputation " +
-                      x.rep +
-                      " · " +
-                      esc(x.history.join(" → ")) +
-                      "</p>" +
-                      (x.away
-                        ? "With " +
-                          esc(x.employer) +
-                          " until " +
-                          date(s, x.away)
-                        : role === "Streaming" && !p
-                          ? "Launch a service first"
-                          : x.hired
-                            ? esc(s.studio) +
-                              " since " +
-                              date(s, x.started) +
-                              btn("Dismiss", "dismiss", x.id)
-                            : form(
-                                "appoint",
-                                "",
-                                e.staff.some((y) => y.role === role && y.hired)
-                                  ? "Replace incumbent"
-                                  : "Hire",
-                                x.id,
-                              )) +
-                      editStaff(x),
-                  ),
-                )
-                .join(""),
-          ),
-        )
-        .join("")
+      stats([
+        ["Leadership", team.length + " / " + positions.length],
+        ["Annual payroll", money(payroll)],
+        ["Weekly average", money(payroll / 52)],
+      ]) +
+      panel(
+        "Leadership team",
+        `<div class="exec-seats">${seats}</div><p>Choose a department to review candidates. Executives stay until dismissed or replaced.</p>`,
+      ) +
+      panel(
+        department === "Finance"
+          ? "Chief Financial Officer"
+          : "Head of " + department,
+        `<p>${roles[department]}.</p>${current ? profile(current) : locked ? "<p>Launch a streaming service to hire for this role.</p>" : ""}
+      <div class="exec-tools"><strong>${applicants.length} applicants</strong>${select("Sort by", "execSort", Object.keys(sorts), order)}</div>
+      ${applicants
+        .slice(page * size, (page + 1) * size)
+        .map(profile)
+        .join("")}
+      <div class="exec-tools">${page ? btn("Previous", "execPage", page - 1) : ""}<span>Page ${page + 1} of ${pages}</span>${page + 1 < pages ? btn("Next", "execPage", page + 1) : ""}</div>` +
+          editStaff(),
+      )
     );
   }
   function reports() {

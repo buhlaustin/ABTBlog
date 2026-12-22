@@ -36,9 +36,24 @@ try {
   await click("Secure rights");
   assert.equal((await read(4)).empire.ips[0].deal, "Purchase");
   await click("Executives");
-  await p.locator("summary").filter({ hasText: "/100" }).first().click();
+  const cards = p.locator(".exec-profile");
+  assert.equal(await cards.count(), 5);
+  const first = await cards.first().getAttribute("data-executive");
+  await click("Next");
+  assert.equal(await cards.count(), 5);
+  assert.notEqual(await cards.first().getAttribute("data-executive"), first);
+  await click("Previous");
+  await input("execSort").selectOption("Lowest salary");
+  await p.locator('[data-id="Marketing"][data-action="department"]').click();
+  const hire = Number(await cards.first().getAttribute("data-executive"));
   await click("Hire");
-  assert.ok((await read(4)).empire.staff[0].hired);
+  const hired = (await read(4)).empire.staff[hire];
+  assert.ok(hired.hired);
+  assert.equal(hired.role, "Marketing");
+  assert.equal(await p.locator(".incumbent").count(), 1);
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
   await click("Streaming");
   await click("Invest $25M");
   await click("+4 weeks");
