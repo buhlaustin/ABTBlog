@@ -1925,6 +1925,13 @@ async function handle(a, d) {
           navigate(0);
         } else {
           if (
+            a === "deletePlan" &&
+            !confirm(
+              "Remove this entry and its character plans? Productions and financial history stay intact. Dropping an open public commitment hurts trust.",
+            )
+          )
+            return;
+          if (
             a === "cancel" &&
             !confirm("Cancel this project? Money spent will be lost.")
           )
@@ -2044,6 +2051,13 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target.hasAttribute("data-slate")) {
+    for (const row of app.querySelectorAll("[data-entry]"))
+      row.hidden = !row.dataset.entry.includes(
+        e.target.value.trim().toLowerCase(),
+      );
+    return;
+  }
   if (e.target.dataset.find) {
     const input = e.target,
       box = input.closest("label").nextElementSibling.querySelector("select");

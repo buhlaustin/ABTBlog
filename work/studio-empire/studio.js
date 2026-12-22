@@ -58,11 +58,71 @@ export function studioAction(s, f, a, d, pay) {
       });
       break;
     }
+    case "deletePlan":
+      check(r);
+      if (r.public && !r.closed) trust(s, r, -12);
+      for (const character of s.characters)
+        character.parts = character.parts.filter((p) => p.plan !== r.id);
+      s.plans.splice(s.plans.indexOf(r), 1);
+      break;
+    case "editPlan":
+      check(r);
+      r.title = name(d.title);
+      r.arc = name(d.arc);
+      r.group = name(d.group);
+      break;
+    case "detachHistory":
+      check(r?.historical);
+      delete r.film;
+      delete r.historical;
+      r.closed = false;
+      r.status = "Concept";
+      for (const character of s.characters)
+        for (const part of character.parts)
+          if (part.plan === r.id) {
+            delete part.actor;
+            delete part.released;
+          }
+      break;
+    case "attachHistory": {
+      const film = s.films.find((x) => x.id === +d.film);
+      check(
+        r &&
+          !r.closed &&
+          !r.film &&
+          film?.release &&
+          film.release <= s.week &&
+          !film.distributionOnly &&
+          ["Library", "In theaters", "Streaming"].includes(film.stage) &&
+          !s.plans.some((x) => x.film === film.id),
+        "Choose an unlinked release",
+      );
+      check(
+        !!film.series === (r.format === "Series"),
+        "Match the project format",
+      );
+      Object.assign(r, {
+        film: film.id,
+        closed: true,
+        status: "Released",
+        historical: true,
+      });
+      for (const character of s.characters)
+        for (const part of character.parts)
+          if (part.plan === r.id)
+            Object.assign(part, {
+              actor: film.cast[part.slot],
+              released: film.release,
+            });
+      break;
+    }
+    case "downPlan":
     case "move": {
       const i = s.plans.indexOf(r);
-      check(i > 0);
+      const next = i + (a === "move" ? -1 : 1);
+      check(i >= 0 && next >= 0 && next < s.plans.length);
       s.plans.splice(i, 1);
-      s.plans.splice(i - 1, 0, r);
+      s.plans.splice(next, 0, r);
       break;
     }
     case "link": {

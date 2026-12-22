@@ -400,98 +400,194 @@ export function screens(s, h) {
     const brands = s.brands.map((b) => [b.id, b.title]),
       people = s.characters.map((c) => [c.id, c.name]);
     const open = s.plans.filter((r) => !r.closed);
+    const unlinked = s.films.filter(
+      (f) =>
+        !f.distributionOnly &&
+        f.stage !== "Cancelled" &&
+        !s.plans.some((p) => p.film === f.id),
+    );
+    const released = unlinked
+      .filter((f) => f.release && f.release <= s.week)
+      .sort((a, b) => b.release - a.release);
+    const overdue = open.filter((r) => r.due < s.week);
+    const timeline = [...open].sort((a, b) => a.due - b.due);
     return (
       panel(
         "Development roadmap",
-        form(
-          "plan",
-          field("Project", "title") +
-            select("Brand", "brand", [["", "Independent"], ...brands]) +
-            select("Format", "format", [
-              "Feature",
-              "Streaming film",
-              "Series",
-            ]) +
-            select("Structure", "group", groups) +
-            field("Arc or slate", "arc", "First slate") +
-            select("Type", "kind", [
-              "Original",
-              "Sequel",
-              "Prequel",
-              "Spin-off",
-              "Reboot",
-              "Crossover",
-            ]) +
-            field(
-              "Weeks until target",
-              "wait",
-              26,
-              1,
-              Number.MAX_SAFE_INTEGER - s.week,
-            ),
-          "Add concept",
-        ) +
-          s.plans
-            .map((r, i) =>
-              block(
-                i +
-                  1 +
-                  ". " +
-                  esc(r.title) +
-                  " · " +
-                  r.status +
-                  " · " +
-                  when(r.due),
-                "<p>" +
-                  esc(
+        stats([
+          ["Open", open.length],
+          ["Unlinked", open.filter((r) => !r.film).length],
+          ["Overdue", overdue.length],
+          ["Released", s.plans.filter((r) => r.status === "Released").length],
+        ]) +
+          (open.length
+            ? block(
+                "Release timeline",
+                table(
+                  "Target|Slate|Title|Timing",
+                  timeline.map((r) => [
+                    when(r.due),
+                    esc(r.arc),
+                    esc(r.title),
                     [
-                      s.brands[r.brand]?.title,
-                      r.group,
-                      r.arc,
-                      esc([r.kind, r.format].filter(Boolean).join(" · ")),
-                      r.public ? "Public" : "Internal",
-                    ].join(" · "),
-                  ) +
-                  "</p>" +
-                  (i ? btn("Move up", "move", r.id) : "") +
-                  (r.film
-                    ? filmLink(s.films.find((x) => x.id === r.film))
-                    : "") +
-                  (!r.closed
-                    ? (!r.public ? btn("Announce", "announce", r.id) : "") +
-                      form(
-                        "revisePlan",
-                        field(
-                          "Weeks to target",
-                          "wait",
-                          Math.max(1, r.due - s.week),
-                          1,
-                          Number.MAX_SAFE_INTEGER - s.week,
-                        ),
-                        "Set plan",
-                        r.id,
-                      ) +
-                      (!r.film
-                        ? btn("Cancel plan", "shelve", r.id) +
-                          form(
-                            "link",
-                            select(
-                              "Existing project",
-                              "film",
-                              s.films
-                                .filter(
-                                  (f) => !f.release && f.stage !== "Cancelled",
-                                )
-                                .map((f) => [f.id, f.title]),
-                            ),
-                            "Link production",
-                            r.id,
-                          )
-                        : "")
-                    : ""),
+                      r.due < s.week
+                        ? s.week - r.due + " wk late"
+                        : r.due === s.week
+                          ? "Due now"
+                          : r.due - s.week + " wk left",
+                      open.some((x) => x !== r && x.due === r.due)
+                        ? "Same-week clash"
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  ]),
+                ),
+              )
+            : "") +
+          form(
+            "plan",
+            field("Project", "title") +
+              select("Brand", "brand", [["", "Independent"], ...brands]) +
+              select("Format", "format", [
+                "Feature",
+                "Streaming film",
+                "Series",
+              ]) +
+              select("Structure", "group", groups) +
+              field("Arc or slate", "arc", "First slate") +
+              select("Type", "kind", [
+                "Original",
+                "Sequel",
+                "Prequel",
+                "Spin-off",
+                "Reboot",
+                "Crossover",
+              ]) +
+              field(
+                "Weeks until target",
+                "wait",
+                26,
+                1,
+                Number.MAX_SAFE_INTEGER - s.week,
               ),
+            "Add concept",
+          ) +
+          '<label>Filter by title, slate, brand or status<input type="search" data-slate></label><div>' +
+          s.plans
+            .map(
+              (r, i) =>
+                '<div data-entry="' +
+                esc(
+                  [r.title, r.arc, r.status, s.brands[r.brand]?.title]
+                    .join(" ")
+                    .toLowerCase(),
+                ) +
+                '">' +
+                block(
+                  i +
+                    1 +
+                    ". " +
+                    esc(r.title) +
+                    " · " +
+                    r.status +
+                    " · " +
+                    "Target " +
+                    when(r.due) +
+                    (r.status === "Released"
+                      ? " · Released " +
+                        when(s.films.find((f) => f.id === r.film).release)
+                      : overdue.includes(r)
+                        ? " · Overdue"
+                        : ""),
+                  "<p>" +
+                    esc(
+                      [
+                        s.brands[r.brand]?.title,
+                        r.group,
+                        r.arc,
+                        esc([r.kind, r.format].filter(Boolean).join(" · ")),
+                        r.public ? "Public" : "Internal",
+                      ].join(" · "),
+                    ) +
+                    "</p>" +
+                    form(
+                      "editPlan",
+                      field("Roadmap title", "title", r.title) +
+                        field("Slate", "arc", r.arc) +
+                        select("Structure", "group", groups, r.group),
+                      "Update entry",
+                      r.id,
+                    ) +
+                    btn("Delete from roadmap", "deletePlan", r.id) +
+                    (i < s.plans.length - 1
+                      ? btn("Move down", "downPlan", r.id)
+                      : "") +
+                    (r.historical
+                      ? btn("Unlink release", "detachHistory", r.id)
+                      : "") +
+                    (i ? btn("Move up", "move", r.id) : "") +
+                    (r.film
+                      ? filmLink(s.films.find((x) => x.id === r.film))
+                      : "") +
+                    (!r.closed
+                      ? (!r.public ? btn("Announce", "announce", r.id) : "") +
+                        form(
+                          "revisePlan",
+                          field(
+                            "Weeks to target",
+                            "wait",
+                            Math.max(1, r.due - s.week),
+                            1,
+                            Number.MAX_SAFE_INTEGER - s.week,
+                          ),
+                          "Set plan",
+                          r.id,
+                        ) +
+                        (!r.film
+                          ? btn("Cancel plan", "shelve", r.id) +
+                            (released.some(
+                              (f) => !!f.series === (r.format === "Series"),
+                            )
+                              ? form(
+                                  "attachHistory",
+                                  select(
+                                    "Previously released",
+                                    "film",
+                                    released
+                                      .filter(
+                                        (f) =>
+                                          !!f.series ===
+                                          (r.format === "Series"),
+                                      )
+                                      .map((f) => [
+                                        f.id,
+                                        f.title + " · " + when(f.release),
+                                      ]),
+                                  ),
+                                  "Link release",
+                                  r.id,
+                                )
+                              : "") +
+                            form(
+                              "link",
+                              select(
+                                "Existing project",
+                                "film",
+                                unlinked
+                                  .filter((f) => !f.release)
+                                  .map((f) => [f.id, f.title]),
+                              ),
+                              "Link production",
+                              r.id,
+                            )
+                          : "")
+                      : ""),
+                ) +
+                "</div>",
             )
-            .join(""),
+            .join("") +
+          "</div>",
       ) +
       panel(
         "Character registry",
