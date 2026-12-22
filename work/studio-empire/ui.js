@@ -330,7 +330,10 @@ function rankings(n) {
     }),
   );
 }
+import { catalog } from "./catalog.js";
 let industry;
+const libraryScreen = () =>
+  catalog(s, filters, { esc, select, btn, stats, panel, go, table });
 const contractFields = (writer = false) =>
   "<details><summary>Negotiate contract terms</summary><p>Each signing earns the selected terms. Performance pays at 75 critics. Box bonus pays at $5M worldwide.</p>" +
   field("Performance bonus ($K, thousands)", "bonus", 0, 0, 1000) +
@@ -1778,8 +1781,7 @@ function render() {
         stats(genres.map((g, i) => [g, s.demand[i]])),
       ),
     box,
-    () =>
-      go(17) + panel("Filmography", list(s.films.filter((x) => !active(x)))),
+    () => libraryScreen().view(),
     finance,
     publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
@@ -1805,7 +1807,7 @@ function render() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? go(1, "← Production slate") + report(f) : views[page]()}</main>`;
+ ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]()}</main>`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
 }
@@ -2022,8 +2024,32 @@ async function handle(a, d) {
         detail = id;
         window.scrollTo(0, 0);
         break;
+      case "libraryBack":
+        focus = undefined;
+        window.scrollTo(0, 0);
+        break;
+      case "libraryReset":
+        filters = { compare: filters.compare };
+        break;
+      case "libraryPage":
+        filters.offset = id;
+        window.scrollTo(0, 0);
+        break;
+      case "compareFilm": {
+        const chosen = filters.compare || [];
+        filters.compare = chosen.includes(id)
+          ? chosen.filter((x) => x !== id)
+          : [...chosen, id].slice(-2);
+        if (filters.compare.length === 2) window.scrollTo(0, 0);
+        break;
+      }
+      case "libraryOffers":
+        navigate(17);
+        licenses.query = s.films.find((f) => f.id === id).title;
+        break;
       case "film":
-        navigate(1);
+        if (page !== 7) navigate(1);
+        else window.scrollTo(0, 0);
         focus = id;
         break;
       case "original":
@@ -2244,6 +2270,16 @@ app.oninput = (e) => {
   }
 
   const { name, value } = e.target;
+  if (name?.startsWith("lib") && e.target.closest(".lib-tools")) {
+    filters[name] = value;
+    filters.offset = 0;
+    if (name === "libView" && value === "Cancelled") {
+      filters.libYear = "All years";
+      app.querySelector("[name=libYear]").value = filters.libYear;
+    }
+    app.querySelector("#library-results").innerHTML = libraryScreen().results();
+    return;
+  }
   if (name?.startsWith("talent") && Object.hasOwn(directory, name)) {
     directory[name] = value;
     directory.offset = 0;

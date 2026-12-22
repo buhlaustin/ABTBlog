@@ -87,6 +87,22 @@ try {
   await click("accept");
   assert.equal((await read()).films[0].deals.length, 1);
   await page.setViewportSize({ width: 385, height: 810 });
+  await click("Film Library");
+  await fill("libQuery", "missing picture xyz");
+  assert.equal(await page.locator(".lib-card").count(), 0);
+  await fill("libQuery", booked.title);
+  await click("Compare");
+  await click("Details");
+  await click("← Film Library");
+  assert.equal(
+    await page.locator("[name=libQuery]").inputValue(),
+    booked.title,
+  );
+  assert.equal(await page.locator(".lib-card").count(), 1);
+  assert.ok(
+    await page.locator("body").evaluate((e) => e.scrollWidth <= innerWidth),
+  );
+  await click("Licensing");
   for (const name of [
     "Film Festivals",
     "Awards",

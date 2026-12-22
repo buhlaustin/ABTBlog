@@ -747,3 +747,76 @@ td form {
     flex-direction: column;
   }
 }
+
+.lib-tools,
+.lib-grid,
+.lib-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.lib-tools {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+}
+.lib-tools label:first-child,
+.lib-tools > div {
+  grid-column: span 2;
+}
+.lib-tools input,
+.lib-tools select {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+.lib-pages {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lib-grid {
+  margin-top: 12px;
+}
+.lib-card {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(150deg, #203944, var(--panel) 55%);
+  margin: 0;
+  border-top: 2px solid #739b9c;
+}
+.lib-card h3 {
+  margin: 4px 0;
+}
+.lib-card .link {
+  font: inherit;
+  text-align: left;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lib-card dl {
+  gap: 8px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.lib-card dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lib-card dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.lib-card > div:last-child {
+  margin-top: auto;
+}
+@media (max-width: 900px) {
+  .lib-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lib-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

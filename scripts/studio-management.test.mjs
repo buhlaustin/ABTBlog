@@ -155,3 +155,40 @@ test("campaign desk finds late entries and prioritizes upcoming openings across 
   );
   assert.equal(s.films[0].id, 1);
 });
+
+import { catalogPage } from "../work/studio-empire/catalog.js";
+test("film library pages long careers, separates cancelled titles and searches film credits", () => {
+  const s = game();
+  s.films = Array.from({ length: 101 }, (_, i) => ({
+    id: i + 1,
+    title: "Picture " + i,
+    stage: "Library",
+    brands: [],
+    release: 52 * i,
+    dom: 101 - i,
+    int: 0,
+  }));
+  const last = s.films.at(-1);
+  Object.assign(last, {
+    original: true,
+    series: true,
+    writer: 0,
+    offers: [{}],
+    honors: 1,
+  });
+  s.films.push(
+    { title: "Lost", stage: "Cancelled", brands: [] },
+    { title: "Next", stage: "Scheduled" },
+  );
+  assert.equal(catalogPage(s).items.length, 8);
+  assert.equal(catalogPage(s, { offset: 96 }).items.length, 5);
+  assert.equal(catalogPage(s, { libSort: "Worldwide gross" }).items[0].id, 1);
+  for (const libView of ["Series", "Award winners", "Open offers"])
+    assert.deepEqual(catalogPage(s, { libView }).items, [last]);
+  assert.deepEqual(catalogPage(s, { libQuery: s.people[0].name }).items, [
+    last,
+  ]);
+  assert.equal(catalogPage(s, { libView: "Cancelled" }).items[0].title, "Lost");
+  assert.equal(catalogPage(s, { libYear: "2027" }).items[0].id, 2);
+  assert.equal(s.films[0].id, 1);
+});
