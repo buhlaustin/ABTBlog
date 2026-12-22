@@ -474,3 +474,12 @@ td form {
 }
 .trend { display:flex;gap:1px;height:110px;align-items:end }
 .trend i {background:var(--gold);flex:1}
+.money-preview {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.money-preview:empty {
+  display: none;
+}

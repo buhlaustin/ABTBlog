@@ -1,4 +1,5 @@
 import { date, genres } from "./world.js";
+import { money } from "./currency.js";
 import { types, terms, quoteIP, roles, skill } from "./empire.js";
 import {
   library,
@@ -16,10 +17,29 @@ export function office(
     p = e.service;
   const details = (heading, body) =>
     "<details><summary>" + heading + "</summary>" + body + "</details>";
+  const cashKeys = new Set([
+    "Revenue",
+    "Expenses",
+    "Profit",
+    "Cash",
+    "Commitments",
+    "Budget cap",
+    "Payroll",
+    "MRR",
+    "ARR",
+    "Subscriptions",
+    "Original spending",
+    "Platform costs",
+    "Platform net",
+  ]);
+  const measure = (k, v) =>
+    esc(
+      v == null ? "—" : cashKeys.has(k) && typeof v === "number" ? money(v) : v,
+    );
   const rows = (obj) =>
     table(
       "Measure|Value",
-      Object.entries(obj).map(([k, v]) => [esc(k), esc(v ?? "—")]),
+      Object.entries(obj).map(([k, v]) => [esc(k), measure(k, v)]),
     );
   const menu = () => [21, 22, 23, 24].map((i) => go(i)).join("");
   const yn = ["No", "Yes"];
@@ -43,7 +63,7 @@ export function office(
                 yn,
                 x.deal === "Purchase" ? "Yes" : "No",
               ) +
-              field("Price ($k)", "price", x.price ?? 500, 1, 1e8) +
+              field("Price ($K, thousands)", "price", x.price ?? 500, 1, 1e8) +
               field("License weeks", "weeks", x.weeks ?? 156, 1, 5200) +
               field("Royalty %", "rate", x.rate ?? 6, 0, 30) +
               field("Fans (thousands)", "fans", x.fans ?? 500, 0) +
@@ -203,8 +223,20 @@ export function office(
         ],
         x.territories,
       ) +
-      field("Weekly marketing ($k)", "marketing", x.marketing ?? 80, 0, 10000) +
-      field("Weekly content ($k)", "content", x.content ?? 60, 0, 10000)
+      field(
+        "Weekly marketing ($K, thousands)",
+        "marketing",
+        x.marketing ?? 80,
+        0,
+        10000,
+      ) +
+      field(
+        "Weekly content ($K, thousands)",
+        "content",
+        x.content ?? 60,
+        0,
+        10000,
+      )
     );
   }
   function streaming() {
@@ -237,14 +269,14 @@ export function office(
               [
                 "Released features",
                 "Clear streaming rights",
-                "Cash ($k)",
+                "Cash",
                 "Reputation",
               ][i],
-              v,
-              requirements[k],
+              k === "cash" ? money(v) : v,
+              k === "cash" ? money(requirements[k]) : requirements[k],
             ]),
           ) +
-            "<p>Optional · $25m launch plus $220k per territory each week, delivery and investment. Exclusive licenses can earn cash now but keep titles off your service.</p>" +
+            "<p>Optional · $25M launch plus $220K per territory each week, delivery and investment. Exclusive licenses can earn cash now but keep titles off your service.</p>" +
             (s.rules?.openStreaming ||
             Object.entries(values).every(([k, v]) => v >= requirements[k])
               ? form(
@@ -267,7 +299,7 @@ export function office(
                         )
                         .join(""),
                     ),
-                  "Invest $25m",
+                  "Invest $25M",
                 )
               : s.rules
                 ? go(18)
@@ -333,7 +365,7 @@ export function office(
                   field("Subscribers", "subs", p.subs, 0, 1e9) +
                     field("Price", "price", p.price, 1, 100) +
                     field(
-                      "Base weekly cost per territory ($k)",
+                      "Base weekly cost per territory ($K, thousands)",
                       "base",
                       p.base,
                       0,
@@ -525,7 +557,13 @@ export function office(
               field("Experience", "experience", x.experience ?? 15, 0, 80) +
               field("Skill", "skill", x.skill ?? 70, 0, 100) +
               field("Reputation", "rep", x.rep ?? 70, 0, 100) +
-              field("Annual salary ($k)", "salary", x.salary ?? 520, 0, 1e7),
+              field(
+                "Annual salary ($K, thousands)",
+                "salary",
+                x.salary ?? 520,
+                0,
+                1e7,
+              ),
             "Save executive",
             x.id ?? "new",
           ),
@@ -598,7 +636,7 @@ export function office(
     return (
       panel(
         "Annual meeting",
-        "<p>Money in $k. Rankings show cumulative worldwide box office share. Each report closes after 52 weeks.</p>" +
+        "<p>Rankings show cumulative worldwide box office share. Each report closes after 52 weeks.</p>" +
           e.reports
             .map(({ year, values, goals, advice, manual }, i) => {
               const prev = e.reports[i - 1]?.values || {};
@@ -617,11 +655,11 @@ export function office(
                     "Measure|Year end|Previous|Goal",
                     Object.entries(values).map(([k, v]) => [
                       esc(k),
-                      esc(v ?? "—"),
-                      esc(prev[k] ?? "—"),
+                      measure(k, v),
+                      measure(k, prev[k]),
                       goals[k] == null
                         ? "—"
-                        : goals[k] +
+                        : measure(k, goals[k]) +
                           ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
                             ? " · Met"
                             : " · Missed"),
@@ -645,7 +683,14 @@ export function office(
               "Subscribers",
               "Awards",
               "Budget cap",
-            ]) + field("Target", "target", 10, 0, 1e9),
+            ]) +
+              field(
+                "Target (money goals in $K, thousands)",
+                "target",
+                10,
+                0,
+                1e9,
+              ),
             "Set target",
           ),
       )

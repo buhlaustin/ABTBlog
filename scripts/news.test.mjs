@@ -182,8 +182,8 @@ test("equal box office can mean a low-budget hit or a studio loss", () => {
     loss = close(250000);
   assert.equal(hit.angle, "independent");
   assert.equal(loss.angle, "loss");
-  assert.match(loss.body.join(" "), /\$90,000,000 in receipts/);
-  assert.match(loss.body.join(" "), /loss of \$160,000,000/);
+  assert.match(loss.body.join(" "), /\$90M in receipts/);
+  assert.match(loss.body.join(" "), /loss of \$160M/);
 });
 test("directed milestones and a historical record persist once per event after reload", () => {
   const s = start();

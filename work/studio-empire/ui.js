@@ -15,7 +15,14 @@ import {
 } from "./agreements.js";
 import { target, windowInfo, future } from "./windows.js";
 import { openingRange } from "./engine.js";
-import { board, dollars, timelines, metrics } from "./legacy.js";
+import { board, timelines, metrics } from "./legacy.js";
+import {
+  money,
+  exact,
+  updatePreview,
+  decorateInputs,
+  dollars,
+} from "./currency.js";
 import { releases } from "./calendar.js";
 import {
   sandboxUI,
@@ -86,8 +93,6 @@ const esc = (x) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll('"', "&quot;");
-const money = (n) =>
-  (n < 0 ? "−" : "") + "$" + Math.abs(n).toLocaleString("en-US") + "k";
 const btn = (label, action, id = "", cls = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
 const go = (i, label = pages[i]) => btn(label, "page", i);
@@ -199,7 +204,7 @@ function setup() {
             field("Producer", "producer", "Alex West") +
             field("Starting year", "year", 2026, 1900, 2200) +
             select("Film history", "timeline", timelines, "historical") +
-            field("Capital ($k)", "cash", 10000, 1000, 200000) +
+            field("Capital ($K, thousands)", "cash", 10000, 1000, 200000) +
             select(
               "Difficulty",
               "level",
@@ -212,7 +217,7 @@ function setup() {
             ),
           "Open studio →",
         )
-  }<p>All budgets in thousands of dollars. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}</article></main>`;
+  }<p>Money inputs are entered in $K (thousands of dollars): 1500 = $1.5M, 50000 = $50M. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}</article></main>`;
 }
 const person = (id) => esc(s.people[id].name);
 const filmLink = (f) =>
@@ -309,8 +314,8 @@ function rankings(n) {
 let industry;
 const contractFields = (writer = false) =>
   "<details><summary>Negotiate contract terms</summary><p>Each signing earns the selected terms. Performance pays at 75 critics. Box bonus pays at $5M worldwide.</p>" +
-  field("Performance bonus ($k)", "bonus", 0, 0, 1000) +
-  field("Box bonus ($k)", "box", 0, 0, 1000) +
+  field("Performance bonus ($K, thousands)", "bonus", 0, 0, 1000) +
+  field("Box bonus ($K, thousands)", "box", 0, 0, 1000) +
   field("Profit share (%)", "backend", 0, 0, 5) +
   '<label><input type="checkbox" name="exclusive"> Exclusive for 52 weeks</label>' +
   (writer
@@ -521,7 +526,7 @@ function newFilm() {
         select("Audience", "audience", ["Adults", "Teens", "Families"]) +
         select("Rating", "rating", ["G", "PG", "PG-13", "R"]) +
         field(
-          "Budget ($k)",
+          "Budget ($K, thousands)",
           "budget",
           1800,
           200,
@@ -672,7 +677,7 @@ function dealView(a) {
                 (s.rules
                   ? field("Optional", "options", a.options, 0, 500)
                   : "") +
-                field("Future base ($k)", "base", a.base, 1, 1e6) +
+                field("Future base ($K, thousands)", "base", a.base, 1, 1e6) +
                 field(
                   "Weeks until expiry",
                   "end",
@@ -741,10 +746,22 @@ function contracts() {
             ) +
               field("Guaranteed appearances", "count", 8, 1, 500) +
               field("Optional appearances", "options", 0, 0, 500) +
-              field("Base per appearance ($k)", "base", p?.fee || 1, 1, 1e6) +
-              field("Signing bonus ($k)", "signing", 0, 0, 1e8) +
+              field(
+                "Base per appearance ($K, thousands)",
+                "base",
+                p?.fee || 1,
+                1,
+                1e6,
+              ) +
+              field("Signing bonus ($K, thousands)", "signing", 0, 0, 1e8) +
               field("Raise per appearance (% of base)", "raise", 5, 0, 100) +
-              field("Performance at 75 critics ($k)", "bonus", 0, 0, 1000) +
+              field(
+                "Performance at 75 critics ($K, thousands)",
+                "bonus",
+                0,
+                0,
+                1000,
+              ) +
               field("Profit share (%)", "backend", 0, 0, 5) +
               field("Start in weeks", "start", 0, 0, Number.MAX_SAFE_INTEGER) +
               field("Expire in weeks", "end", 520, 1, Number.MAX_SAFE_INTEGER) +
@@ -899,7 +916,7 @@ function scheduleForm(f) {
     wait = Math.max(1, (t.week ?? s.week + 26) - s.week);
   return panel(
     "Release plan · " + scheduleSummary(f),
-    "<p>Compare any two weeks. Before marketing, estimates assume a wide opening with $500k promotion. Book distribution in Marketing to confirm.</p>" +
+    "<p>Compare any two weeks. Before marketing, estimates assume a wide opening with $500K promotion. Book distribution in Marketing to confirm.</p>" +
       form(
         "planDate",
         field(
@@ -1141,13 +1158,21 @@ function finance() {
     ]) +
     panel(
       "Financing · " +
-        (10 + s.level * 5) +
-        "k overhead and " +
+        money(10 + s.level * 5) +
+        " overhead and " +
         [0.2, 0.3, 0.4][s.level] +
         "% interest weekly",
-      form("borrow", field("Loan ($k)", "amount", credit(s), 1), "Borrow") +
+      form(
+        "borrow",
+        field("Loan ($K, thousands)", "amount", credit(s), 1),
+        "Borrow",
+      ) +
         (s.debt
-          ? form("repay", field("Payment ($k)", "amount", s.debt, 1), "Repay")
+          ? form(
+              "repay",
+              field("Payment ($K, thousands)", "amount", s.debt, 1),
+              "Repay",
+            )
           : ""),
     ) +
     panel(
@@ -1161,7 +1186,7 @@ function finance() {
             date(s, w),
             esc(t),
             id ? filmLink(s.films.find((f) => f.id === id)) : "Studio",
-            money(n),
+            exact(n),
           ]),
       ),
     )
@@ -1244,7 +1269,7 @@ function controls(f) {
             "write",
             select("Writer", "writer", writers, selected) +
               field(
-                "Offer ($k)",
+                "Offer ($K, thousands)",
                 "price",
                 selected == null ? 1 : fee(s.people[selected]),
                 1,
@@ -1284,7 +1309,9 @@ function controls(f) {
                 )?.[0],
             ) +
             field(
-              f.series ? "Budget per episode ($k)" : "Shoot budget ($k)",
+              f.series
+                ? "Budget per episode ($K, thousands)"
+                : "Shoot budget ($K, thousands)",
               "budget",
               f.budget,
               200,
@@ -1315,7 +1342,7 @@ function controls(f) {
                   "Sound & score",
                   "Test screenings",
                   "Reshoots",
-                ][i] + " ($k)",
+                ][i] + " ($K, thousands)",
                 k,
                 [120, 100, 80, 40, 0][i],
                 0,
@@ -1345,7 +1372,7 @@ function controls(f) {
               "strategy",
               f.original ? ["Streaming"] : ["Wide", "Limited", "Streaming"],
             ) +
-              field("Marketing ($k)", "ads", 500, 0) +
+              field("Marketing ($K, thousands)", "ads", 500, 0) +
               field(
                 "Weeks to release",
                 "wait",
@@ -1504,6 +1531,7 @@ function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
     if (sandboxSetup) applyPreset(app.querySelector("form"), 0);
+    decorateInputs(app);
     return;
   }
   const f = s.films.find((x) => x.id === focus);
@@ -1592,6 +1620,7 @@ function render() {
    .join("")}
  ${f ? go(1, "← Production slate") + report(f) : views[page]()}</main>`;
   app.querySelectorAll("form").forEach(preview);
+  decorateInputs(app);
 }
 const data = (form) => ({
   ...Object.fromEntries(new FormData(form)),
@@ -1924,6 +1953,7 @@ app.oninput = (e) => {
   }
   if (name === "scenario") {
     applyPreset(e.target.form, value);
+    decorateInputs(app);
     return;
   }
   if (name === "editTalent") {
@@ -1977,10 +2007,15 @@ app.oninput = (e) => {
     return;
   }
   if (!e.target.form) return;
-  if (name === "person" && e.target.form.dataset.action === "proposeDeal")
+  if (name === "person" && e.target.form.dataset.action === "proposeDeal") {
     e.target.form.elements.base.value = s.people[value].fee;
-  if (e.target.name === "writer")
+    updatePreview(e.target.form.elements.base);
+  }
+  if (e.target.name === "writer") {
     e.target.form.elements.price.value = fee(s.people[e.target.value]);
+    updatePreview(e.target.form.elements.price);
+  }
+  updatePreview(e.target);
   preview(e.target.form);
 };
 await refreshSlots();

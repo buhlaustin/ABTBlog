@@ -1,6 +1,7 @@
 import { benchmarks } from "./benchmarks.js";
 import { all, studio } from "./season.js";
 import { news } from "./world.js";
+import { money as dollars } from "./currency.js";
 
 export const timelines = [
   ["foundation", "Foundation · films before launch"],
@@ -25,7 +26,6 @@ const archive = benchmarks
     reported,
   }))
   .sort((a, b) => b.gross - a.gross);
-export const dollars = (n) => "$" + (n * 1000).toLocaleString("en-US");
 const cutoff = (s, w) =>
   s.timeline === "fictional"
     ? 0
