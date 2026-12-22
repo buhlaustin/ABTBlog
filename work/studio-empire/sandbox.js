@@ -5,7 +5,7 @@ export const groups = {
   Empire: {
     openStreaming: "Bypass platform requirements",
     soloStreaming: "Disable streaming competitors",
-    stableTeam: "No executive retirement or rival departures",
+    stableTeam: "No applicant retirement",
   },
   Finance: {
     unlimited: "Unlimited funds",

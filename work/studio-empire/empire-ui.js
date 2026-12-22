@@ -1,5 +1,5 @@
 import { date, genres } from "./world.js";
-import { money } from "./currency.js";
+
 import { types, terms, quoteIP, roles, skill } from "./empire.js";
 import {
   library,
@@ -571,6 +571,7 @@ export function office(
   }
   function executives() {
     return (
+      "<p>Appointments continue until dismissal or replacement. Salaries are paid weekly.</p>" +
       editStaff() +
       Object.entries(roles)
         .map(([role, benefit]) =>
@@ -590,7 +591,7 @@ export function office(
                       "/100 · " +
                       money(x.salary) +
                       "/yr" +
-                      (x.end ? " · Hired" : ""),
+                      (x.hired ? " · Hired" : ""),
                     "<p>Age " +
                       x.age +
                       " · " +
@@ -607,22 +608,19 @@ export function office(
                           date(s, x.away)
                         : role === "Streaming" && !p
                           ? "Launch a service first"
-                          : (x.end
-                              ? esc(s.studio) +
-                                " until " +
-                                date(s, x.end) +
-                                btn("Dismiss", "dismiss", x.id)
-                              : "Available") +
-                            form(
-                              "appoint",
-                              field("Years", "years", 2, 1, 5),
-                              x.end
-                                ? "Renew"
-                                : e.staff.some((y) => y.role === role && y.end)
+                          : x.hired
+                            ? esc(s.studio) +
+                              " since " +
+                              date(s, x.started) +
+                              btn("Dismiss", "dismiss", x.id)
+                            : form(
+                                "appoint",
+                                "",
+                                e.staff.some((y) => y.role === role && y.hired)
                                   ? "Replace incumbent"
                                   : "Hire",
-                              x.id,
-                            )) +
+                                x.id,
+                              )) +
                       editStaff(x),
                   ),
                 )

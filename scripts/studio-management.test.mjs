@@ -80,3 +80,13 @@ test("historical studio credits cover the archive without booking rival revenue"
   );
   assert.equal(s.companies[0].gross, 0);
 });
+import { roles } from "../work/studio-empire/empire.js";
+test("every role has ten qualified applicants including a senior choice", () => {
+  const s = game();
+  for (const role of Object.keys(roles)) {
+    const pool = s.empire.staff.filter((x) => x.role === role);
+    assert.equal(pool.length, 10);
+    assert.ok(pool.every((x) => x.skill >= 65));
+    assert.ok(pool.some((x) => x.skill >= 90));
+  }
+});

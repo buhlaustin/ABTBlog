@@ -41,7 +41,7 @@ export const terms = {
   Sharing: 0.15,
 };
 export const chief = (s, role) =>
-  s.empire.staff.find((x) => x.role === role && x.end > s.week);
+  s.empire.staff.find((x) => x.role === role && x.hired);
 export const skill = (s, role) => (chief(s, role)?.skill || 0) / 100;
 export function announce(
   s,
@@ -80,7 +80,7 @@ export function announce(
 }
 function recruit(s, role) {
   const e = s.empire,
-    skill = 35 + roll(e, 65),
+    skill = 65 + roll(e, 35),
     age = 32 + roll(e, 32);
   return {
     id: e.staff.length,
@@ -92,10 +92,10 @@ function recruit(s, role) {
     age,
     experience: age - 25 - roll(e, 7),
     skill,
-    rep: clamp(skill + roll(e, 25) - 12),
+    rep: clamp(skill + roll(e, 17) - 6),
     salary: 52 * Math.ceil(skill ** 2 / 650),
     history: [s.companies[roll(e, s.companies.length)]?.label || "Independent"],
-    end: 0,
+    hired: false,
   };
 }
 function property(s, i) {
@@ -130,7 +130,10 @@ function property(s, i) {
   };
 }
 export function initEmpire(s) {
-  if (s.empire) return;
+  if (s.empire) {
+    expandStaff(s);
+    return;
+  }
   // A separate seed keeps the film simulation reproducible after migration.
   const e = (s.empire = {
     seed: s.seed ^ 123456,
@@ -147,6 +150,42 @@ export function initEmpire(s) {
     for (let i = 0; i < 2; i++) e.staff.push(recruit(s, role));
   for (let i = 0; i < 16; i++) e.ips.push(property(s, i));
   syncNetworks(s);
+  expandStaff(s);
+}
+function expandStaff(s) {
+  const e = s.empire;
+  if (e.permanentStaff) return;
+  for (const p of e.staff) {
+    if ("end" in p) {
+      p.hired = p.end > s.week;
+      if (p.hired) p.started = s.week;
+      delete p.end;
+    }
+    if (!p.manual && !p.hired && !p.retired) {
+      p.skill = Math.max(65, p.skill);
+      p.rep = Math.max(59, p.rep);
+      p.salary = 52 * Math.ceil(p.skill ** 2 / 650);
+    }
+  }
+  const seed = e.seed;
+  e.seed ^= 0x4f7392;
+  for (const role of Object.keys(roles)) {
+    const pool = e.staff.filter(
+      (p) => p.role === role && !p.retired && !p.away && !p.hired,
+    );
+    while (pool.length < 10) {
+      const candidate = recruit(s, role);
+      if (pool.length === 9 && !pool.some((p) => p.skill >= 90)) {
+        candidate.skill = 92;
+        candidate.rep = 90;
+        candidate.salary = 52 * Math.ceil(candidate.skill ** 2 / 650);
+      }
+      pool.push(candidate);
+      e.staff.push(candidate);
+    }
+  }
+  e.seed = seed;
+  e.permanentStaff = true;
 }
 export function syncNetworks(s) {
   const e = s.empire;
@@ -214,7 +253,8 @@ export function clearShoot(s, f, pay) {
 }
 function depart(s, x, reason) {
   x.history.push(s.studio + " through " + date(s));
-  x.end = 0;
+  x.hired = false;
+  delete x.started;
   announce(
     s,
     "departure",
@@ -295,7 +335,7 @@ export function empireAction(s, f, a, d, pay) {
     }
     case "directExec": {
       check(
-        Object.hasOwn(roles, d.role) && (!p || !p.end || p.role === d.role),
+        Object.hasOwn(roles, d.role) && (!p || !p.hired || p.role === d.role),
       );
       const item = p || recruit(s, d.role);
       Object.assign(item, {
@@ -409,22 +449,23 @@ export function empireAction(s, f, a, d, pay) {
         p && !p.retired && !p.away && (p.role !== "Streaming" || e.service),
       );
       const incumbent = chief(s, p.role);
-      if (incumbent && incumbent !== p)
-        depart(s, incumbent, "A successor has been named.");
-      p.end = Math.max(p.end, s.week) + 52 * num(d.years, 1, 5);
+      check(p !== incumbent);
+      if (incumbent) depart(s, incumbent, "A successor has been named.");
+      p.hired = true;
+      p.started = s.week;
       announce(
         s,
         "appointment",
         p.id,
-        p.name + (p === incumbent ? " stays at " : " joins ") + s.studio,
-        p.name + " will lead " + p.role + " through " + date(s, p.end) + ".",
+        p.name + " joins " + s.studio,
+        p.name + " will lead " + p.role + ".",
         -1,
         p.manual,
       );
       break;
     }
     case "dismiss":
-      check(p?.end);
+      check(p?.hired);
       depart(s, p, "The position is open.");
       break;
     case "goal":
@@ -495,8 +536,8 @@ export function empireWeek(s, pay) {
   syncNetworks(s);
   const e = s.empire;
   for (const p of e.staff) {
-    if (p.end) {
-      const n = p.end - s.week;
+    if (p.hired) {
+      const n = (s.week - p.started - 1) % 52;
       pay(
         s,
         null,
@@ -507,21 +548,12 @@ export function empireWeek(s, pay) {
         ),
         true,
       );
-      if (!n) {
-        depart(s, p, "The contract has expired.");
-        if (!s.rules?.stableTeam && roll(e, 3) === 0) {
-          p.away = s.week + 52;
-          p.employer =
-            s.companies[p.id % s.companies.length]?.label || "Independent";
-          p.history.push(p.employer);
-        }
-      }
     }
     if (p.away <= s.week) delete p.away;
     if (s.week % 52 === 0 && !p.retired) {
       p.age++;
       p.experience++;
-      if (!s.rules?.stableTeam && !p.end && p.age >= 68) {
+      if (!s.rules?.stableTeam && !p.hired && p.age >= 68) {
         p.retired = true;
         e.staff.push(recruit(s, p.role));
       }
@@ -594,7 +626,7 @@ export function meeting(s, commitment) {
       (f) =>
         f.release > start && f.release <= s.week && f.stage !== "Cancelled",
     ),
-    staff = e.staff.filter((x) => x.end),
+    staff = e.staff.filter((x) => x.hired),
     previous = e.reports.at(-1);
   const revenue = sum(entries, (r) => Math.max(0, r[2])),
     expenses = sum(entries, (r) => Math.max(0, -r[2]));
@@ -616,7 +648,7 @@ export function meeting(s, commitment) {
     Commitments:
       s.debt +
       sum(s.films, (f) => f.remaining || 0) +
-      sum(staff, (x) => Math.ceil((x.salary * (x.end - s.week)) / 52)) +
+      sum(staff, (x) => x.salary) +
       sum(s.agreements || [], commitment),
     Releases: released.filter((f) => f.strategy !== "Streaming").length,
     Features: released.filter((f) => !f.series).length,
@@ -687,7 +719,9 @@ export function meeting(s, commitment) {
         .sort((a, b) => b.score - a.score)[0]?.headline ?? "—",
     Payroll: -sum(entries, (r) => (r[1].startsWith("Executive ·") ? r[2] : 0)),
     Team: staff
-      .map((x) => x.name + " · " + roles[x.role] + " through " + date(s, x.end))
+      .map(
+        (x) => x.name + " · " + roles[x.role] + " since " + date(s, x.started),
+      )
       .join(", "),
   };
   if (p) {

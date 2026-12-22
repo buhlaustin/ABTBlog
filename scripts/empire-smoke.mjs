@@ -38,7 +38,7 @@ try {
   await click("Executives");
   await p.locator("summary").filter({ hasText: "/100" }).first().click();
   await click("Hire");
-  assert.ok((await read(4)).empire.staff[0].end);
+  assert.ok((await read(4)).empire.staff[0].hired);
   await click("Streaming");
   await click("Invest $25M");
   await click("+4 weeks");
