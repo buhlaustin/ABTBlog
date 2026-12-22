@@ -1,7 +1,7 @@
 import { date, sum } from "./world.js";
-import { agenda, festivals, conventions } from "./calendar.js";
+import { agenda, festivals } from "./calendar.js";
 import { media, value } from "./commerce.js";
-import { activities, groups, warning } from "./studio.js";
+import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { all, studio, participants } from "./season.js";
 import { rankings, recordValue } from "./records.js";
 
@@ -21,12 +21,6 @@ export function screens(s, h) {
     filmLink,
   } = h;
   const label = (f) => esc(f.title) + (f.manual ? " †" : "");
-  const choice = (key, text) =>
-    '<label><input type="checkbox" name="' +
-    key +
-    '"> ' +
-    esc(text) +
-    "</label>";
   const block = (title, body) =>
     "<details><summary>" + title + "</summary>" + body + "</details>";
   const lines = (a) =>
@@ -85,12 +79,62 @@ export function screens(s, h) {
           : ""),
     );
   }
+  function marketing() {
+    const { query = "", scope = "All releases" } = h.filters;
+    const total = s.films.filter((f) => f.release).length;
+    if (!total)
+      return panel("Campaign desk", "Book a release to schedule activities.");
+    return (
+      panel(
+        "Campaign desk",
+        `<div class="campaign-tools">
+    <label>Find a release<input type="search" name="campaignQuery" placeholder="Search by title" value="${esc(query)}"></label>
+    ${select("Show", "campaignScope", ["All releases", "Scheduled", "No placements", "Released"], scope)}
+    </div>`,
+      ) + `<div id="campaign-results">${campaignResults()}</div>`
+    );
+  }
+  function campaignResults() {
+    const rows = campaignList(s, h.filters);
+    if (!rows.length)
+      return panel(
+        "No matching releases",
+        btn("Show all releases", "resetCampaign"),
+      );
+    const index = Math.max(
+      0,
+      rows.findIndex((f) => f.id === h.filters.campaign),
+    );
+    const f = rows[index];
+    h.filters.campaign = f.id;
+    const picker = select(
+      "Release",
+      "campaignId",
+      rows.map((x) => [
+        x.id,
+        x.title + " · " + when(x.release) + " · " + x.stage,
+      ]),
+      f.id,
+    );
+    return (
+      `<div class="campaign-picker">${picker}
+    <div class="campaign-step">${index ? btn("Previous", "pickCampaign", rows[index - 1].id) : ""}
+    <span>${index + 1} of ${rows.length}</span>
+    ${index + 1 < rows.length ? btn("Next", "pickCampaign", rows[index + 1].id) : ""}</div></div>` +
+      campaign(f)
+    );
+  }
   function campaign(f) {
     const spend =
       (f.adsPaid ?? f.ads ?? 0) + sum(f.spots || [], (x) => x.paid ?? x.cost);
 
     return panel(
-      label(f) + " · " + when(f.release),
+      label(f) +
+        " · " +
+        when(f.release) +
+        (f.stage === "Scheduled"
+          ? " · Opens in " + (f.release - s.week) + " wk"
+          : " · " + f.stage),
       stats([
         ["Awareness", f.awareness],
         ["Anticipation", f.anticipation || 0],
@@ -120,7 +164,7 @@ export function screens(s, h) {
               "Schedule",
               f.id,
             ) +
-            "<p>Spend is committed now. Super Bowl ads require $500K in W06. Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
+            "<p>Spend is committed now. Super Bowl ads require $500K in February (W06). Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
           : "") +
         table(
           "Activity|Date|Target|Spend|Reach|Expected lift|Reaction",
@@ -136,43 +180,64 @@ export function screens(s, h) {
         ),
     );
   }
-  function deals(f) {
+  function licensing() {
+    const { view = "Offers", query = "", offset = 0 } = h.licenses || {};
+    const { groups, items, start } = licenseBook(s, view, query, offset);
     return panel(
-      label(f) + " · " + money(value(s, f)) + " rights estimate",
-      "<p>Offers refresh twice a year. A counter asks for 30% more and risks losing the offer. Royalties are paid every four weeks as a share of current rights value.</p>" +
-        table(
-          "Rights|Buyer|Region|Start|Term|Upfront|Royalty|Decision",
-          (f.offers || []).map((x, i) => [
-            x.channel,
-            x.buyer,
-            x.region,
-            when(s.week),
-            x.duration + " wk",
-            money(x.upfront),
-            x.royalty + "%",
-            ["accept", "reject", ...(!x.countered ? ["counter"] : [])]
-              .map((a) =>
-                form(
-                  a,
-                  '<input type="hidden" name="index" value="' + i + '">',
-                  a,
-                  f.id,
-                ),
-              )
-              .join(""),
-          ]),
+      "Licensing",
+      stats(Object.entries(groups).map(([key, rows]) => [key, rows.length])) +
+        form(
+          "licenseSearch",
+          select("Show", "view", Object.keys(groups), view) +
+            '<label>Title, buyer or rights<input type="search" name="query" value="' +
+            esc(query) +
+            '"></label>',
+          "Apply",
         ) +
-        table(
-          "Agreement|Licensee|Start|End|Upfront|Royalty",
-          (f.deals || []).map((x) => [
-            x.channel,
-            x.buyer,
-            when(x.start),
-            when(x.end),
-            money(x.upfront),
-            x.royalty + "%",
-          ]),
-        ),
+        "<p>Offers refresh twice yearly. Countering asks for 30% more and risks rejection. Royalties pay every four weeks on current rights value.</p>" +
+        (items.length
+          ? table(
+              "Film|Rights|Buyer|Period|Upfront|Royalty|" +
+                (view === "Offers" ? "Decision" : "Status"),
+              items.map(({ f, x, i }) => [
+                filmLink(f) + "<br>" + money(value(s, f)) + " estimate",
+                esc(x.channel) + " · " + esc(x.region || "Global"),
+                esc(x.buyer),
+                view === "Offers"
+                  ? x.duration + " wk"
+                  : when(x.start) + " – " + when(x.end),
+                money(x.upfront),
+                x.royalty + "%",
+                view === "Offers"
+                  ? ["accept", "reject", ...(!x.countered ? ["counter"] : [])]
+                      .map((a) =>
+                        form(
+                          a,
+                          '<input type="hidden" name="index" value="' +
+                            i +
+                            '">',
+                          a,
+                          f.id,
+                        ),
+                      )
+                      .join("")
+                  : x.end <= s.week
+                    ? "Expired"
+                    : x.end - s.week + " wk left",
+              ]),
+            ) +
+            (start ? btn("Previous", "licensePage", start - 20) : "") +
+            " " +
+            (start + 1) +
+            "–" +
+            (start + items.length) +
+            " of " +
+            groups[view].length +
+            " " +
+            (start + items.length < groups[view].length
+              ? btn("Next", "licensePage", start + 20)
+              : "")
+          : "<p>No matching " + view.toLowerCase() + ".</p>"),
     );
   }
   function festivalsPage() {
@@ -352,146 +417,296 @@ export function screens(s, h) {
     );
   }
   function events() {
-    const event = conventions.find((x) => x[1] === s.week % 52);
+    const season = conventionSeason(s);
+    const event =
+      season.find((x) => x.week === h.filters.eventWeek) ?? season[0];
+    const { week, name, entry, done } = event;
+    const live = week === s.week;
+    const draft = s.conventionDrafts?.[week];
+    const tabs = season
+      .map(
+        (
+          x,
+        ) => `<button type="button" data-action="chooseConvention" data-id="${x.week}" aria-pressed="${x === event}">
+    <small>${x.done ? "Presented" : x.week === s.week ? "This week" : "In " + (x.week - s.week) + " weeks"}${s.conventionDrafts?.[x.week] ? " · Draft" : ""}</small>
+    <strong>${x.name}</strong>${when(x.week)}</button>`,
+      )
+      .join("");
+    const plans = s.plans.filter((r) => !r.closed);
+    const projects = plans
+      .map(
+        (
+          r,
+        ) => `<label><input type="checkbox" name="p${r.id}" ${draft?.projects.includes(r.id) ? "checked" : ""}><span><strong>${esc(r.title)}</strong>
+    ${esc(r.arc)} · ${esc(r.status)} · ${when(r.due)}${r.due <= week ? " · Target due by event" : ""}</span></label>`,
+      )
+      .join("");
+    const hints = [
+      "Announce your slate",
+      "Introduce story arcs",
+      "Signed cast",
+      "Signed cast",
+      "Photography complete",
+      "Photography complete",
+      "Signed cast",
+      "Share key art",
+      "Future release target",
+      "Spotlight the studio",
+    ];
+    const acts = activities
+      .map(
+        (x, i) =>
+          `<label><input type="checkbox" name="a${i}" ${draft?.acts.includes(x) ? "checked" : ""}><span><strong>${x}</strong>${hints[i]}</span></label>`,
+      )
+      .join("");
+    const setup = `<p>${money(s.rules?.freeAds ? 0 : entry)} entry · ${money(s.rules?.freeAds ? 0 : 25)} per activity. ${name === "CinemaCon" ? "Exhibitor response affects theatrical distribution." : "Audience and press reactions affect buzz and recognition."}</p>
+    <p>${live ? "Present once this week. Selected projects become public." : "Save a draft now and return during event week to present. No funds are reserved."}</p>
+    ${draft ? "<p>Draft saved" + (draft.projects.some((id) => !plans.some((r) => r.id === id)) ? " · Some projects are no longer available" : "") + "</p>" : ""}`;
+    const editor = `<form class="con-editor" data-action="${live ? "present" : "saveConvention"}">
+    <input type="hidden" name="eventWeek" value="${week}"><div><h4>1 · Choose projects</h4><label>Filter by title or arc<input type="search" data-project-search></label>
+    <div class="con-projects">${projects}</div><p hidden data-no-projects>No matching projects</p></div>
+    <div><h4>2 · Plan the program</h4><div class="con-acts">${acts}</div></div>
+    <output aria-live="polite"></output>
+    <button class="gold">${live ? "Present at " + name : "Save draft"}</button>
+    </form>`;
+    const history = [...s.presentations].reverse();
+    const index = Math.min(
+      h.filters.conHistory || 0,
+      Math.max(0, history.length - 1),
+    );
+    const x = history[index];
     return (
-      panel(
-        "Convention season",
-        table(
-          "Convention|Week|Entry",
-          conventions.map(([n, w, c]) => [n, w + 1, money(c)]),
-        ) +
-          "<p>Build a roadmap first. Present during the event week for $25K per activity plus entry. CinemaCon strengthens theatrical distribution.</p>" +
-          go(16) +
-          (event && !s.presentations.some((x) => x.week === s.week)
-            ? form(
-                "present",
-                s.plans
-                  .filter((x) => !x.closed)
-                  .map((x) => choice("p" + x.id, x.arc + " · " + x.title))
-                  .join("") +
-                  activities.map((x, i) => choice("a" + i, x)).join(""),
-                "Present at " + event[0],
-              )
-            : ""),
-      ) +
-      s.presentations
-        .slice()
-        .reverse()
-        .map((x) =>
-          panel(
-            x.label + " · " + when(x.week),
-            '<div class="gala">' +
+      panel("Convention season", '<div class="con-season">' + tabs + "</div>") +
+      (done
+        ? panel(
+            name,
+            "Presented this week. Choose another event to plan your next appearance.",
+          )
+        : panel(
+            name + " · " + when(week),
+            setup +
+              (plans.length
+                ? editor
+                : "<p>Add an open roadmap project to build your lineup.</p>") +
+              go(16),
+          )) +
+      (x
+        ? panel(
+            "Presentation history · " + (index + 1) + " of " + history.length,
+            (index ? btn("Newer", "conHistory", index - 1) : "") +
+              (index + 1 < history.length
+                ? btn("Older", "conHistory", index + 1)
+                : "") +
+              '<div class="gala"><strong>' +
+              x.label +
+              " · " +
+              when(x.week) +
+              "</strong><p>" +
               esc(x.titles.join(" · ")) +
-              "<p>" +
-              x.acts.join(" · ") +
               "</p>" +
+              x.acts.join(" · ") +
               stats([
                 ["Audience", x.reaction],
                 ["Press", x.media],
                 ["Cost", money(x.cost)],
               ]) +
               "</div>",
-          ),
-        )
-        .join("")
+          )
+        : "")
     );
   }
   function roadmap() {
     const brands = s.brands.map((b) => [b.id, b.title]),
       people = s.characters.map((c) => [c.id, c.name]);
     const open = s.plans.filter((r) => !r.closed);
+    const unlinked = s.films.filter(
+      (f) =>
+        !f.distributionOnly &&
+        f.stage !== "Cancelled" &&
+        !s.plans.some((p) => p.film === f.id),
+    );
+    const released = unlinked
+      .filter((f) => f.release && f.release <= s.week)
+      .sort((a, b) => b.release - a.release);
+    const overdue = open.filter((r) => r.due < s.week);
+    const timeline = [...open].sort((a, b) => a.due - b.due);
     return (
       panel(
         "Development roadmap",
-        form(
-          "plan",
-          field("Project", "title") +
-            select("Brand", "brand", [["", "Independent"], ...brands]) +
-            select("Format", "format", [
-              "Feature",
-              "Streaming film",
-              "Series",
-            ]) +
-            select("Structure", "group", groups) +
-            field("Arc or slate", "arc", "First slate") +
-            select("Type", "kind", [
-              "Original",
-              "Sequel",
-              "Prequel",
-              "Spin-off",
-              "Reboot",
-              "Crossover",
-            ]) +
-            field(
-              "Weeks until target",
-              "wait",
-              26,
-              1,
-              Number.MAX_SAFE_INTEGER - s.week,
-            ),
-          "Add concept",
-        ) +
-          s.plans
-            .map((r, i) =>
-              block(
-                i +
-                  1 +
-                  ". " +
-                  esc(r.title) +
-                  " · " +
-                  r.status +
-                  " · " +
-                  when(r.due),
-                "<p>" +
-                  esc(
+        stats([
+          ["Open", open.length],
+          ["Unlinked", open.filter((r) => !r.film).length],
+          ["Overdue", overdue.length],
+          ["Released", s.plans.filter((r) => r.status === "Released").length],
+        ]) +
+          (open.length
+            ? block(
+                "Release timeline",
+                table(
+                  "Target|Slate|Title|Timing",
+                  timeline.map((r) => [
+                    when(r.due),
+                    esc(r.arc),
+                    esc(r.title),
                     [
-                      s.brands[r.brand]?.title,
-                      r.group,
-                      r.arc,
-                      esc([r.kind, r.format].filter(Boolean).join(" · ")),
-                      r.public ? "Public" : "Internal",
-                    ].join(" · "),
-                  ) +
-                  "</p>" +
-                  (i ? btn("Move up", "move", r.id) : "") +
-                  (r.film
-                    ? filmLink(s.films.find((x) => x.id === r.film))
-                    : "") +
-                  (!r.closed
-                    ? (!r.public ? btn("Announce", "announce", r.id) : "") +
-                      form(
-                        "revisePlan",
-                        field(
-                          "Weeks to target",
-                          "wait",
-                          Math.max(1, r.due - s.week),
-                          1,
-                          Number.MAX_SAFE_INTEGER - s.week,
-                        ),
-                        "Set plan",
-                        r.id,
-                      ) +
-                      (!r.film
-                        ? btn("Cancel plan", "shelve", r.id) +
-                          form(
-                            "link",
-                            select(
-                              "Existing project",
-                              "film",
-                              s.films
-                                .filter(
-                                  (f) => !f.release && f.stage !== "Cancelled",
-                                )
-                                .map((f) => [f.id, f.title]),
-                            ),
-                            "Link production",
-                            r.id,
-                          )
-                        : "")
-                    : ""),
+                      r.due < s.week
+                        ? s.week - r.due + " wk late"
+                        : r.due === s.week
+                          ? "Due now"
+                          : r.due - s.week + " wk left",
+                      open.some((x) => x !== r && x.due === r.due)
+                        ? "Same-week clash"
+                        : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  ]),
+                ),
+              )
+            : "") +
+          form(
+            "plan",
+            field("Project", "title") +
+              select("Brand", "brand", [["", "Independent"], ...brands]) +
+              select("Format", "format", [
+                "Feature",
+                "Streaming film",
+                "Series",
+              ]) +
+              select("Structure", "group", groups) +
+              field("Arc or slate", "arc", "First slate") +
+              select("Type", "kind", [
+                "Original",
+                "Sequel",
+                "Prequel",
+                "Spin-off",
+                "Reboot",
+                "Crossover",
+              ]) +
+              field(
+                "Weeks until target",
+                "wait",
+                26,
+                1,
+                Number.MAX_SAFE_INTEGER - s.week,
               ),
+            "Add concept",
+          ) +
+          '<label>Filter by title, slate, brand or status<input type="search" data-slate></label><div>' +
+          s.plans
+            .map(
+              (r, i) =>
+                '<div data-entry="' +
+                esc(
+                  [r.title, r.arc, r.status, s.brands[r.brand]?.title]
+                    .join(" ")
+                    .toLowerCase(),
+                ) +
+                '">' +
+                block(
+                  i +
+                    1 +
+                    ". " +
+                    esc(r.title) +
+                    " · " +
+                    r.status +
+                    " · " +
+                    "Target " +
+                    when(r.due) +
+                    (r.status === "Released"
+                      ? " · Released " +
+                        when(s.films.find((f) => f.id === r.film).release)
+                      : overdue.includes(r)
+                        ? " · Overdue"
+                        : ""),
+                  "<p>" +
+                    esc(
+                      [
+                        s.brands[r.brand]?.title,
+                        r.group,
+                        r.arc,
+                        esc([r.kind, r.format].filter(Boolean).join(" · ")),
+                        r.public ? "Public" : "Internal",
+                      ].join(" · "),
+                    ) +
+                    "</p>" +
+                    form(
+                      "editPlan",
+                      field("Roadmap title", "title", r.title) +
+                        field("Slate", "arc", r.arc) +
+                        select("Structure", "group", groups, r.group),
+                      "Update entry",
+                      r.id,
+                    ) +
+                    btn("Delete from roadmap", "deletePlan", r.id) +
+                    (i < s.plans.length - 1
+                      ? btn("Move down", "downPlan", r.id)
+                      : "") +
+                    (r.historical
+                      ? btn("Unlink release", "detachHistory", r.id)
+                      : "") +
+                    (i ? btn("Move up", "move", r.id) : "") +
+                    (r.film
+                      ? filmLink(s.films.find((x) => x.id === r.film))
+                      : "") +
+                    (!r.closed
+                      ? (!r.public ? btn("Announce", "announce", r.id) : "") +
+                        form(
+                          "revisePlan",
+                          field(
+                            "Weeks to target",
+                            "wait",
+                            Math.max(1, r.due - s.week),
+                            1,
+                            Number.MAX_SAFE_INTEGER - s.week,
+                          ),
+                          "Set plan",
+                          r.id,
+                        ) +
+                        (!r.film
+                          ? btn("Cancel plan", "shelve", r.id) +
+                            (released.some(
+                              (f) => !!f.series === (r.format === "Series"),
+                            )
+                              ? form(
+                                  "attachHistory",
+                                  select(
+                                    "Previously released",
+                                    "film",
+                                    released
+                                      .filter(
+                                        (f) =>
+                                          !!f.series ===
+                                          (r.format === "Series"),
+                                      )
+                                      .map((f) => [
+                                        f.id,
+                                        f.title + " · " + when(f.release),
+                                      ]),
+                                  ),
+                                  "Link release",
+                                  r.id,
+                                )
+                              : "") +
+                            form(
+                              "link",
+                              select(
+                                "Existing project",
+                                "film",
+                                unlinked
+                                  .filter((f) => !f.release)
+                                  .map((f) => [f.id, f.title]),
+                              ),
+                              "Link production",
+                              r.id,
+                            )
+                          : "")
+                      : ""),
+                ) +
+                "</div>",
             )
-            .join(""),
+            .join("") +
+          "</div>",
       ) +
       panel(
         "Character registry",
@@ -741,26 +956,75 @@ export function screens(s, h) {
     calendar,
     career,
     publicity,
+    campaignResults,
     menu,
     records,
     views: [
       events,
       awards,
-      () =>
-        panel("Campaign desk", "Book a release to schedule activities.") +
-        s.films
-          .filter((f) => f.release)
-          .map(campaign)
-          .join(""),
+      marketing,
       festivalsPage,
       records,
       roadmap,
-      () =>
-        panel("Licensing", "Completed films receive offers here.") +
-        s.films
-          .filter((f) => f.stage === "Library")
-          .map(deals)
-          .join(""),
+      licensing,
     ],
   };
+}
+
+export function licenseBook(s, view, query, offset) {
+  const groups = { Offers: [], Active: [], Expiring: [], History: [] };
+  const match = (f, x) =>
+    [f.title, x.buyer, x.channel, x.region]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.toLowerCase().trim());
+  for (const f of s.films) {
+    if (f.stage !== "Library") continue;
+    f.offers?.forEach((x, i) => {
+      if (match(f, x)) groups.Offers.push({ f, x, i });
+    });
+    for (const x of f.deals || []) {
+      if (!match(f, x)) continue;
+      if (x.end <= s.week) groups.History.push({ f, x });
+      else {
+        groups.Active.push({ f, x });
+        if (x.end <= s.week + 13) groups.Expiring.push({ f, x });
+      }
+    }
+  }
+  const rows = groups[view];
+  rows.sort((a, b) =>
+    view === "Offers"
+      ? b.x.upfront - a.x.upfront
+      : view === "History"
+        ? b.x.end - a.x.end
+        : a.x.end - b.x.end,
+  );
+  const start = Math.max(
+    0,
+    Math.min(offset, 20 * Math.floor((rows.length - 1) / 20)),
+  );
+  return { groups, start, items: rows.slice(start, start + 20) };
+}
+
+// Upcoming openings first, then past releases from newest to oldest.
+export function campaignList(s, { query = "", scope = "All releases" } = {}) {
+  const q = query.trim().toLowerCase();
+  return s.films
+    .filter((f) => {
+      if (!f.release || !f.title.toLowerCase().includes(q)) return false;
+      if (scope === "Scheduled") return f.stage === "Scheduled";
+      if (scope === "No placements")
+        return f.stage === "Scheduled" && !f.spots?.length;
+      if (scope === "Released") return f.release <= s.week;
+      return true;
+    })
+    .sort((a, b) => {
+      const upcoming = a.release > s.week;
+      if (upcoming !== b.release > s.week) return upcoming ? -1 : 1;
+      return (
+        (upcoming ? a.release - b.release : b.release - a.release) ||
+        a.title.localeCompare(b.title)
+      );
+    });
 }

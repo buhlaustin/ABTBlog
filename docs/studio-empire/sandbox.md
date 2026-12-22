@@ -6,7 +6,7 @@ Apply modifiers at normal validation, scheduling and settlement points. Unlimite
 
 ## Operator guide
 
-Choose Sandbox Mode on the founding screen. Pick a template, change its settings, and use Save preset to create a separate template on this device. Blank Slate starts with four professionals and no competitors. An industry of custom companies can be built from this preset. Custom studios use the same release scheduler as generated companies. Capital, reputation and intensity affect their project scale.
+Choose Sandbox Mode on the founding screen. Pick a template, change its settings, and use Save preset to create a separate template on this device. Every preset starts with 800 actors, 400 directors and 300 writers. Blank Slate removes rival studios only. An industry of custom companies can be built from this preset. Custom studios use the same release scheduler as generated companies. Capital, reputation and intensity affect their project scale.
 
 Sandbox Controls adjusts the current simulation. The duration setting applies when starting timed work. Existing commitments retain their cost and calendar. Auto-casting respects available preferred actors on linked plans and otherwise uses low-fee talent. Stage skips use a six-week writer agreement, a seven-week photography plan and a basic finishing allocation where decisions are missing. Incident decisions and release booking remain explicit. Overlapping work is optional. Disabling it prevents new conflicting hires until ongoing work completes.
 

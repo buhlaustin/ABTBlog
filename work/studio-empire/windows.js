@@ -1,5 +1,5 @@
 import { releases } from "./calendar.js";
-import { check, num, date, news, clamp } from "./world.js";
+import { check, num, date, monthIndex, news, clamp } from "./world.js";
 export const profiles = {
   Horror: [90, 88, 85, 95, 95, 100, 100, 105, 118, 145, 105, 90],
   Drama: [106, 104, 97, 94, 94, 96, 98, 96, 108, 112, 117, 124],
@@ -26,7 +26,7 @@ const events = {
 };
 export function seasonal(s, f, w) {
   const week = w % 52,
-    m = Math.floor((week * 12) / 52),
+    m = monthIndex(w),
     [event, ...strong] = events[week] || [""];
   const factor = (g) => {
     const base = (profiles[g]?.[m] ?? 100) / 100;

@@ -38,6 +38,50 @@ function trust(s, r, delta) {
   const b = s.brands[r.brand];
   if (b) b.confidence = clamp((b.confidence ?? 50) + delta);
 }
+export function conventionSeason(s) {
+  return conventions
+    .map(([name, slot, entry]) => {
+      const week = s.week + ((slot - (s.week % 52) + 52) % 52);
+      return {
+        name,
+        week,
+        entry,
+        done: week === s.week && s.presentations.some((x) => x.week === week),
+      };
+    })
+    .sort((a, b) => a.week - b.week);
+}
+export function conventionQuote(s, week, d) {
+  const event = conventionSeason(s).find((x) => x.week === week);
+  check(event && !event.done, "Choose an upcoming convention");
+  const rows = s.plans.filter((x) => !x.closed && d["p" + x.id]);
+  const acts = activities.filter((_, i) => d["a" + i]);
+  const films = rows.map((x) => planFilm(s, x)).filter(Boolean);
+  const issues = [];
+  if (!rows.length) issues.push("Choose a roadmap project.");
+  if (!acts.length) issues.push("Choose an activity.");
+  if (
+    acts.some((x) =>
+      ["Casting reveal", "Director reveal", "Cast panel"].includes(x),
+    ) &&
+    !films.some((x) => x.cast)
+  )
+    issues.push("Sign a cast first.");
+  if (acts.includes("Release dates") && !rows.some((x) => x.due > week))
+    issues.push("Schedule a release after the convention.");
+  if (
+    acts.some((x) => ["Teaser", "Official trailer"].includes(x)) &&
+    !films.some((x) => x.cut != null || x.quality != null)
+  )
+    issues.push("Finish photography first.");
+  return {
+    rows,
+    films,
+    acts,
+    issues,
+    cost: s.rules?.freeAds ? 0 : event.entry + acts.length * 25,
+  };
+}
 export function studioAction(s, f, a, d, pay) {
   const r = s.plans.find((x) => x.id === +d.id),
     c = s.characters.find((x) => x.id === +d.id);
@@ -58,11 +102,71 @@ export function studioAction(s, f, a, d, pay) {
       });
       break;
     }
+    case "deletePlan":
+      check(r);
+      if (r.public && !r.closed) trust(s, r, -12);
+      for (const character of s.characters)
+        character.parts = character.parts.filter((p) => p.plan !== r.id);
+      s.plans.splice(s.plans.indexOf(r), 1);
+      break;
+    case "editPlan":
+      check(r);
+      r.title = name(d.title);
+      r.arc = name(d.arc);
+      r.group = name(d.group);
+      break;
+    case "detachHistory":
+      check(r?.historical);
+      delete r.film;
+      delete r.historical;
+      r.closed = false;
+      r.status = "Concept";
+      for (const character of s.characters)
+        for (const part of character.parts)
+          if (part.plan === r.id) {
+            delete part.actor;
+            delete part.released;
+          }
+      break;
+    case "attachHistory": {
+      const film = s.films.find((x) => x.id === +d.film);
+      check(
+        r &&
+          !r.closed &&
+          !r.film &&
+          film?.release &&
+          film.release <= s.week &&
+          !film.distributionOnly &&
+          ["Library", "In theaters", "Streaming"].includes(film.stage) &&
+          !s.plans.some((x) => x.film === film.id),
+        "Choose an unlinked release",
+      );
+      check(
+        !!film.series === (r.format === "Series"),
+        "Match the project format",
+      );
+      Object.assign(r, {
+        film: film.id,
+        closed: true,
+        status: "Released",
+        historical: true,
+      });
+      for (const character of s.characters)
+        for (const part of character.parts)
+          if (part.plan === r.id)
+            Object.assign(part, {
+              actor: film.cast[part.slot],
+              released: film.release,
+            });
+      break;
+    }
+    case "downPlan":
     case "move": {
       const i = s.plans.indexOf(r);
-      check(i > 0);
+      const next = i + (a === "move" ? -1 : 1);
+      check(i >= 0 && next >= 0 && next < s.plans.length);
       s.plans.splice(i, 1);
-      s.plans.splice(i - 1, 0, r);
+      s.plans.splice(next, 0, r);
       break;
     }
     case "link": {
@@ -135,38 +239,24 @@ export function studioAction(s, f, a, d, pay) {
       if (r.public) news(s, r.title + " · " + r.status + " · " + r.arc);
       break;
     }
+    case "saveConvention": {
+      const week = +d.eventWeek;
+      const { rows, acts } = conventionQuote(s, week, d);
+      const drafts = (s.conventionDrafts ??= {});
+      if (rows.length || acts.length)
+        drafts[week] = { projects: rows.map((r) => r.id), acts };
+      else delete drafts[week];
+      break;
+    }
     case "present": {
       const event = conventions.find((x) => x[1] === s.week % 52);
-      const rows = s.plans.filter((x) => !x.closed && d["p" + x.id]),
-        acts = activities.filter((_, i) => d["a" + i]);
       check(
-        event &&
-          rows.length &&
-          acts.length &&
-          !s.presentations.some((x) => x.week === s.week),
-        "Choose projects and activities for one presentation",
+        event && (d.eventWeek == null || +d.eventWeek === s.week),
+        "Present during the convention week",
       );
-      const films = rows.map((x) => planFilm(s, x)).filter(Boolean);
-      if (
-        acts.some((x) =>
-          ["Casting reveal", "Director reveal", "Cast panel"].includes(x),
-        )
-      )
-        check(
-          films.some((x) => x.cast),
-          "Sign a cast first",
-        );
-      if (acts.includes("Release dates"))
-        check(
-          rows.some((x) => x.due > s.week),
-          "Schedule a release first",
-        );
-      if (acts.some((x) => ["Teaser", "Official trailer"].includes(x)))
-        check(
-          films.some((x) => x.cut != null || x.quality != null),
-          "Finish photography first",
-        );
-      const cost = event[2] + acts.length * 25;
+      const { rows, films, acts, issues, cost } = conventionQuote(s, s.week, d);
+      check(!issues.length, issues.join(" "));
+      if (s.conventionDrafts) delete s.conventionDrafts[s.week];
       pay(s, null, event[0], -cost);
       const crowd =
         s.rules?.noStudios || s.rules?.noReleases
@@ -331,6 +421,8 @@ export function syncRoles(s, f) {
   }
 }
 export function roadmapWeek(s, events = true) {
+  for (const week of Object.keys(s.conventionDrafts || {}))
+    if (+week < s.week) delete s.conventionDrafts[week];
   for (const r of s.plans) {
     if (r.closed) continue;
     const f = planFilm(s, r);

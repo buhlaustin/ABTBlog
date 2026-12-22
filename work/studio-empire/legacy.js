@@ -1,3 +1,4 @@
+import { credits } from "./studios.js";
 import { benchmarks } from "./benchmarks.js";
 import { all, studio } from "./season.js";
 import { news } from "./world.js";
@@ -23,6 +24,7 @@ const archive = benchmarks
     gross,
     dom,
     origin: "Historical",
+    studio: credits[i],
     reported,
   }))
   .sort((a, b) => b.gross - a.gross);

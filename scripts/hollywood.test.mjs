@@ -192,3 +192,36 @@ test("distribution-only rights remit every week and exclude ownership privileges
       .reduce((n, x) => n + x[2], 0),
   );
 });
+
+import {
+  conventionSeason,
+  conventionQuote,
+} from "../work/studio-empire/studio.js";
+test("convention drafts preserve cash and validate readiness at showtime", () => {
+  let s = command(start(), "plan", {
+    brand: "",
+    title: "Snow",
+    group: "Phase",
+    arc: "Ice",
+    kind: "Original",
+    wait: 30,
+  });
+  const d = { eventWeek: 14, ["p" + s.plans[0].id]: true, a0: true, a7: true };
+  const cash = s.cash;
+  s = command(s, "saveConvention", d);
+  assert.equal(s.cash, cash);
+  assert.deepEqual(s.conventionDrafts[14].acts, ["Roadmap", "Artwork"]);
+  assert.equal(conventionQuote(s, 14, d).cost, 140);
+  assert.throws(() => command(s, "present", d));
+  s = until(s, 14);
+  assert.equal(conventionSeason(s)[0].week, s.week);
+  assert.throws(() => command(s, "present", { ...d, a5: true }), /photography/);
+  const before = s.cash;
+  s = command(s, "present", d);
+  assert.equal(s.cash, before - 140);
+  assert.ok(conventionSeason(s)[0].done);
+  assert.ok(!s.conventionDrafts[14]);
+  assert.throws(() => command(s, "present", d));
+  s.week = 41;
+  assert.equal(conventionSeason(s)[0].week, 66);
+});

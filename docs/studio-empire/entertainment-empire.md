@@ -33,12 +33,12 @@ Older saves initialize the new simulation with a separate random sequence. A par
 
 Run `node --test scripts/{empire*,news,studio-empire,contracts,legacy,hollywood,sandbox,studio-audit}.test.mjs`. Serve the static export and run `CHROMIUM_PATH=/usr/bin/chromium node scripts/empire-smoke.mjs http://localhost:3000` for the 375px workflow.
 
-In seed 42, standard Career began with $15m, bought scripts and used $2.2m shoots. After 26 features the studio had $815.756m and reputation 100 in week 350. Two branches continued releasing films through week 1,040. Both produced 20 reports and reconciled their ledgers.
+In seed 42, standard Career began with $15m, bought scripts and used $2.2m shoots. After 26 features the studio had $1,386.425m and reputation 100 in week 358. Two branches continued releasing films through week 1,040. Both produced 20 reports and reconciled their ledgers.
 
 | Strategy | Ending cash | Subscribers | Final annual platform net |
 | --- | ---: | ---: | ---: |
-| Theatrical only | $1,601.278m | — | — |
-| Add a two-territory service at $11/month | $2,019.243m | 542,096 | $29.443m |
+| Theatrical only | $1,982.254m | — | — |
+| Add a two-territory service at $11/month | $2,509.150m | 610,342 | $38.062m |
 
 An empty $39 service with no promotion or content investment lost $36.44m in its first year including launch. These are seeded examples. Profitability depends on the slate and spending choices.
 

@@ -132,6 +132,9 @@ test("a paused rival cannot depress a release forecast", () => {
 });
 test("retiring the only writer leaves the market empty instead of breaking the clock", () => {
   let s = start(presets["Blank Slate"]);
+  // Explicit minimal fixture for the empty market edge case.
+  s.people.length = 4;
+  s.market = [];
   s = act(s, "sbTalent", {
     ...s.people[0],
     person: 0,

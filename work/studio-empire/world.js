@@ -1,3 +1,4 @@
+import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
 export const genres = [
@@ -8,22 +9,35 @@ export const genres = [
   "Action",
   "Fantasy",
 ];
-export const rivals = [
-  "Juniper",
-  "Silver City",
-  "Orbit",
-  "Vesper",
-  "Beacon",
-  "Night Ferry",
-];
+import { studios as rivals } from "./studios.js";
+export { rivals };
 export const clamp = (x) => Math.min(100, Math.max(0, Math.round(x)));
 export const sum = (a, f) => a.reduce((n, x) => n + f(x), 0);
 export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 export const roll = (s, n) => Math.floor(random(s) * n);
 const pick = (s, a) => a[roll(s, a.length)];
-export const date = (s, w = s.week) =>
-  s.year + Math.floor(w / 52) + " · W" + String((w % 52) + 1).padStart(2, "0");
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+// Match the 52-week release calendar, including dates before the studio opened.
+const weekOfYear = (w) => ((w % 52) + 52) % 52;
+export const monthIndex = (w) => Math.floor((weekOfYear(w) * 12) / 52);
+export function date(s, w = s.week) {
+  const year = s.year + Math.floor(w / 52);
+  return `${months[monthIndex(w)]} ${year} · W${String(weekOfYear(w) + 1).padStart(2, "0")}`;
+}
 export function check(ok, message = "Unavailable at this stage") {
   if (!ok) throw Error(message);
 }
@@ -148,27 +162,42 @@ export function create(o, seed = Date.now() >>> 0) {
       .slice(0, 4 + level)
       .map((label) => ({ label, gross: 0, brands: [] })),
   };
-  for (let id = 0; id < 80; id++) {
-    const skill = 30 + roll(s, 70),
-      pop = roll(s, 90);
+  populate(s, o.mode === "Sandbox");
+  refresh(s);
+  news(s, "Rights market open. New scripts every eight weeks.");
+  s.mode = "Career";
+  migrate(s);
+  return o.mode === "Sandbox" ? configure(s, o) : s;
+}
+
+// Old saves retain their IDs, contracts, custom talent and historical names.
+// Use an independent stream when adding missing professionals on load.
+export function populate(s, sandbox = false) {
+  if (s.rosterVersion) return;
+  const names = new Set(s.people.map((p) => normalizeName(p.name)));
+  const randomSource = s.people.length ? { seed: s.seed ^ 9173 } : s;
+  const next = { Writer: 0, Director: 0, Actor: 0 };
+  function add(role) {
+    const id = s.people.length,
+      entry = roster[role][next[role]++],
+      [name, category] = role === "Actor" ? entry : [entry];
+    if (names.has(normalizeName(name))) return;
+    const skill = 30 + roll(randomSource, 70),
+      pop = roll(randomSource, 90);
     s.people.push({
       id,
-      role: id < 16 ? "Writer" : id < 32 ? "Director" : "Actor",
-      name:
-        "Mira Theo Jules Ari Sam Rina Ellis Devon Lena Sol Remy Noor Cass Cleo Finn Kit".split(
-          " ",
-        )[id % 16] +
-        " " +
-        "Park Bell Vega Ives Khan Mori Nash West Lane Reed Soto Fox Shah Snow Day Cole".split(
-          " ",
-        )[(Math.floor(id / 16) * 3 + id) % 16],
-      age: 22 + roll(s, 40),
+      role,
+      name,
+      ...(category ? { category } : {}),
+      age: 22 + roll(randomSource, 40),
       skill,
       pop,
-      rep: roll(s, 60),
-      reliable: 50 + roll(s, 51),
-      genre: pick(s, genres),
-      fee: 20 + Math.round((skill + pop * 2) ** 2 / (id < 16 ? 220 : 65)),
+      rep: roll(randomSource, 60),
+      reliable: 50 + roll(randomSource, 51),
+      genre: pick(randomSource, genres),
+      fee:
+        20 +
+        Math.round((skill + pop * 2) ** 2 / (role === "Writer" ? 220 : 65)),
       until: 0,
       credits: [],
       awards: [],
@@ -176,9 +205,21 @@ export function create(o, seed = Date.now() >>> 0) {
       options: 0,
     });
   }
-  refresh(s);
-  news(s, "Rights market open. New scripts every eight weeks.");
-  s.mode = "Career";
-  migrate(s);
-  return o.mode === "Sandbox" ? configure(s, o) : s;
+
+  // Keep the established starting role order for both modes.
+  if (!s.people.length) {
+    for (let i = 0; i < 80; i++)
+      add(
+        sandbox
+          ? ["Writer", "Director", "Actor", "Actor", "Actor"][i % 5]
+          : i < 16
+            ? "Writer"
+            : i < 32
+              ? "Director"
+              : "Actor",
+      );
+  }
+  for (const role of Object.keys(roster))
+    while (next[role] < roster[role].length) add(role);
+  s.rosterVersion = 1;
 }

@@ -1,3 +1,4 @@
+import { normalizeName } from "./roster.js";
 import { edition } from "./editor.js";
 import { journal } from "./press-ui.js";
 let paper = {};
@@ -49,10 +50,12 @@ import {
   reserve,
   available,
   credit,
+  lineAvailable,
 } from "./engine.js";
 import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
+import { conventionSeason, conventionQuote } from "./studio.js";
 import { office } from "./empire-ui.js";
 let suite;
 const pages = [
@@ -99,6 +102,22 @@ const go = (i, label = pages[i]) => btn(label, "page", i);
 const field = (label, key, value = "", min, max = 100000) =>
   `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"'}></label>`;
 const select = (label, key, opts, v) =>
+  (opts.length > 100 &&
+  [
+    "writer",
+    "director",
+    "lead",
+    "support",
+    "actor",
+    "person",
+    "editTalent",
+  ].includes(key)
+    ? "<label>Find " +
+      esc(label) +
+      '<input type="search" data-find="' +
+      key +
+      '" placeholder="Type a name"></label>'
+    : "") +
   `<label>${label}<select name="${key}">${opts
     .map((x) => {
       const [id, t] = Array.isArray(x) ? x : [x, x];
@@ -311,7 +330,10 @@ function rankings(n) {
     }),
   );
 }
+import { catalog } from "./catalog.js";
 let industry;
+const libraryScreen = () =>
+  catalog(s, filters, { esc, select, btn, stats, panel, go, table });
 const contractFields = (writer = false) =>
   "<details><summary>Negotiate contract terms</summary><p>Each signing earns the selected terms. Performance pays at 75 critics. Box bonus pays at $5M worldwide.</p>" +
   field("Performance bonus ($K, thousands)", "bonus", 0, 0, 1000) +
@@ -363,6 +385,7 @@ function legacyPage() {
     metric = "Worldwide",
     origin = "All",
     decade = "All",
+    studio = "All",
     offset = "0",
   } = filters;
   const rows = board(s, metric);
@@ -375,6 +398,7 @@ function legacyPage() {
     .map((x, i) => ({ ...x, rank: i + 1 }))
     .filter(
       (x) =>
+        (studio === "All" || x.studio === studio) &&
         (origin === "All" || origin === x.origin) &&
         (decade === "All" || decade === Math.floor(x.year / 10) * 10 + "s"),
     );
@@ -413,6 +437,27 @@ function legacyPage() {
           ["All", "Your studio", "Rivals", "Historical", "Custom"],
           origin,
         ) +
+        select(
+          "Studio / distributor",
+          "legacy_studio",
+          [
+            "All",
+            ...new Set(
+              rows
+                .map((x) => x.studio)
+                .filter(Boolean)
+                .sort(),
+            ),
+          ],
+          studio,
+        ) +
+        (studio !== "All"
+          ? "<p>" +
+            list.length +
+            " matching films · " +
+            dollars(sum(list, (x) => x.gross)) +
+            " worldwide. Historical films use one studio or theatrical distributor per title and do not affect simulation revenue.</p>"
+          : "") +
         select("Decade", "legacy_decade", ["All", ...decades], decade) +
         (list.length > 50
           ? select(
@@ -1000,6 +1045,78 @@ function longSlate() {
   );
 }
 
+const newDirectory = () => ({
+  talentQuery: "",
+  talentRole: "All",
+  talentStatus: "All",
+  talentOrder: "Roster",
+  offset: 0,
+});
+let directory = newDirectory();
+function talentResults() {
+  const { talentQuery, talentRole, talentStatus, talentOrder } = directory;
+  const query = normalizeName(talentQuery),
+    size = 50;
+  const matches = s.people.filter(
+    (p) =>
+      (talentRole === "All" || talentRole === p.role) &&
+      normalizeName(p.name).includes(query) &&
+      (talentStatus === "All" ||
+        talentStatus ===
+          (p.retired ? "Retired" : free(s, p) ? "Available" : "Booked")),
+  );
+  const compare = {
+    Name: (a, b) => a.name.localeCompare(b.name),
+    Skill: (a, b) => b.skill - a.skill,
+    Popularity: (a, b) => b.pop - a.pop,
+    "Lowest fee": (a, b) => fee(a) - fee(b),
+  }[talentOrder];
+  if (compare) matches.sort(compare);
+  if (!matches.length)
+    return "<p>No matches. Try a different name or profession.</p>";
+  directory.offset = Math.min(
+    directory.offset,
+    Math.floor((matches.length - 1) / size) * size,
+  );
+  const { offset } = directory;
+  return (
+    '<p aria-live="polite">' +
+    (offset + 1) +
+    "–" +
+    Math.min(matches.length, offset + size) +
+    " of " +
+    matches.length.toLocaleString("en-US") +
+    "</p>" +
+    (offset ? btn("Previous 50", "talentOffset", offset - size) : "") +
+    (offset + size < matches.length
+      ? btn("Next 50", "talentOffset", offset + size)
+      : "") +
+    table(
+      "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
+      matches
+        .slice(directory.offset, directory.offset + size)
+        .map((p) => [
+          btn(esc(p.name), "person", p.id, "link"),
+          p.category || p.role,
+          p.genre,
+          p.skill,
+          p.pop,
+          p.rep,
+          p.reliable,
+          money(fee(p)),
+          p.retired && !s.rules?.available
+            ? "Retired"
+            : free(s, p)
+              ? "Now"
+              : p.rivalDeal?.left
+                ? "Rival agreement · " + p.rivalDeal.left + " left"
+                : p.job
+                  ? "On set"
+                  : date(s, p.until),
+        ]),
+    )
+  );
+}
 function talent() {
   const p = s.people[detail];
   return (
@@ -1029,28 +1146,31 @@ function talent() {
       : "") +
     panel(
       "Agency roster",
-      table(
-        "Name|Role|Genre|Skill|Popularity|Reputation|Reliability|Fee|Available",
-        s.people.map((p) => [
-          btn(esc(p.name), "person", p.id, "link"),
-          p.category || p.role,
-          p.genre,
-          p.skill,
-          p.pop,
-          p.rep,
-          p.reliable,
-          money(fee(p)),
-          p.retired && !s.rules?.available
-            ? "Retired"
-            : free(s, p)
-              ? "Now"
-              : p.rivalDeal?.left
-                ? "Rival agreement · " + p.rivalDeal.left + " left"
-                : p.job
-                  ? "On set"
-                  : date(s, p.until),
-        ]),
-      ),
+      "<p>Real names · Ages, ratings, fees and career events are fictional.</p>" +
+        '<label>Search talent<input type="search" name="talentQuery" value="' +
+        esc(directory.talentQuery) +
+        '" placeholder="Name"></label>' +
+        select(
+          "Profession",
+          "talentRole",
+          ["All", "Actor", "Director", "Writer"],
+          directory.talentRole,
+        ) +
+        select(
+          "Availability",
+          "talentStatus",
+          ["All", "Available", "Booked", "Retired"],
+          directory.talentStatus,
+        ) +
+        select(
+          "Order by",
+          "talentOrder",
+          ["Roster", "Name", "Skill", "Popularity", "Lowest fee"],
+          directory.talentOrder,
+        ) +
+        '<div id="talentResults">' +
+        talentResults() +
+        "</div>",
     )
   );
 }
@@ -1147,31 +1267,93 @@ function box() {
     )
   );
 }
+import { loans, installment, due, interest, outlook } from "./finance.js";
+import { skill as executiveSkill } from "./empire.js";
 function finance() {
+  const { income, expenses, principal } = outlook(s),
+    balance = s.debt - (s.drawn || 0),
+    base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance"));
   return (
     stats([
       ["Talent guarantees", money(obligation())],
       ["Reserved", money(reserve(s))],
       ["Free cash", money(available(s))],
       ["Debt", money(s.debt)],
-      ["Credit left", money(credit(s))],
+      ["Loan capacity", money(credit(s))],
+      ["Line available", money(lineAvailable(s))],
     ]) +
     panel(
       "Financing · " +
-        money(10 + s.level * 5) +
+        money(base) +
         " overhead and " +
         [0.2, 0.3, 0.4][s.level] +
         "% interest weekly",
-      form(
-        "borrow",
-        field("Loan ($K, thousands)", "amount", credit(s), 1),
-        "Borrow",
-      ) +
-        (s.debt
+      stats([
+        ["Receipts · last 4 wk", money(income)],
+        ["Outflows · last 4 wk", money(expenses)],
+        ["Net before financing", money(income - expenses)],
+        ["Weekly interest", money(interest(s))],
+        ["Principal due · next 4 wk", money(principal)],
+        [
+          "Cash after 4 wk fixed costs¹",
+          money(available(s) - principal - 4 * (base + interest(s))),
+        ],
+      ]) +
+        "<p>¹ Estimate includes overhead, current interest and scheduled principal only. Term loans and the revolving line have independent limits.</p>",
+    ) +
+    panel(
+      "Term loans · " + money(balance),
+      "<p>Principal is collected every four weeks over 72 installments, rounded to thousands. Interest is charged weekly. Extra payments shorten the oldest loans first.</p>" +
+        table(
+          "Opened|Balance|Next payment|Due|Paid periods",
+          loans(s).map((x) => [
+            date(s, x.start),
+            money(x.balance),
+            money(installment(x)),
+            date(s, due(x)),
+            x.paid + " / 72",
+          ]),
+        ) +
+        (credit(s)
+          ? form(
+              "borrow",
+              field("Loan ($K, thousands)", "amount", credit(s), 1, credit(s)),
+              "Borrow",
+            )
+          : "") +
+        (balance
           ? form(
               "repay",
-              field("Payment ($K, thousands)", "amount", s.debt, 1),
+              field("Payment ($K, thousands)", "amount", balance, 1, balance),
               "Repay",
+            )
+          : ""),
+    ) +
+    panel(
+      "Revolving line · " + money(s.drawn || 0) + " drawn",
+      "<p>Draw, repay and reuse up to " +
+        money(lineAvailable(s)) +
+        " available now. No scheduled principal. Drawn funds cost " +
+        [0.3, 0.4, 0.5][s.level] +
+        "% weekly.</p>" +
+        (lineAvailable(s)
+          ? form(
+              "drawCredit",
+              field(
+                "Draw ($K, thousands)",
+                "amount",
+                lineAvailable(s),
+                1,
+                lineAvailable(s),
+              ),
+              "Draw credit",
+            )
+          : "") +
+        (s.drawn
+          ? form(
+              "payCredit",
+              field("Pay line ($K, thousands)", "amount", s.drawn, 1, s.drawn),
+              "Pay line",
             )
           : ""),
     ) +
@@ -1410,6 +1592,7 @@ function report(f) {
     (f.release <= s.week
       ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
       : "") +
+    (f.release ? btn("Open marketing campaign", "openCampaign", f.id) : "") +
     suite.project(f) +
     chase(f) +
     scheduleForm(f) +
@@ -1527,6 +1710,7 @@ function report(f) {
     )
   );
 }
+let licenses = {};
 function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
@@ -1535,7 +1719,12 @@ function render() {
     return;
   }
   const f = s.films.find((x) => x.id === focus);
+  const convention = conventionSeason(s).find(
+    (x) => x.week === s.week && !x.done,
+  );
   industry = screens(s, {
+    filters,
+    licenses,
     esc,
     btn,
     form,
@@ -1550,6 +1739,7 @@ function render() {
     filmLink,
   });
   suite = office(s, {
+    filters,
     btn,
     field,
     form,
@@ -1591,8 +1781,7 @@ function render() {
         stats(genres.map((g, i) => [g, s.demand[i]])),
       ),
     box,
-    () =>
-      go(17) + panel("Filmography", list(s.films.filter((x) => !active(x)))),
+    () => libraryScreen().view(),
     finance,
     publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
@@ -1610,7 +1799,7 @@ function render() {
       "",
     )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -1618,7 +1807,7 @@ function render() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? go(1, "← Production slate") + report(f) : views[page]()}</main>`;
+ ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]()}</main>`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
 }
@@ -1632,6 +1821,25 @@ function preview(form) {
   const d = data(form),
     f = s.films.find((x) => x.id === focus);
   try {
+    if (form.classList.contains("con-editor")) {
+      const { cost, rows, acts, issues } = conventionQuote(s, +d.eventWeek, d);
+      const live = form.dataset.action === "present";
+      if (cost && !s.rules?.unlimited && cost > available(s))
+        issues.push("Insufficient free cash.");
+      form.querySelector("button").disabled = live && issues.length > 0;
+      out.textContent = [
+        rows.length +
+          " projects · " +
+          acts.length +
+          " activities · Total " +
+          money(cost),
+        rows.map((r) => r.title).join(" · "),
+        ...issues,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return;
+    }
     if (form.dataset.action === "planDate") {
       out.innerText = [d.targetWait, d.compare]
         .map((wait) => {
@@ -1696,6 +1904,8 @@ function preview(form) {
   }
 }
 function navigate(i) {
+  licenses = {};
+  directory = newDirectory();
   filters = {};
   paper = {};
   page = i;
@@ -1713,6 +1923,23 @@ async function handle(a, d) {
   try {
     const id = +d.id;
     switch (a) {
+      case "chooseConvention":
+        if (page !== 11) navigate(11);
+        filters.eventWeek = id;
+        break;
+      case "conHistory":
+        filters.conHistory = id;
+        break;
+      case "openCampaign":
+        navigate(13);
+        filters.campaign = id;
+        break;
+      case "pickCampaign":
+        filters.campaign = id;
+        break;
+      case "resetCampaign":
+        filters = {};
+        break;
       case "bulletin":
         navigate(9);
         paper.id = id;
@@ -1736,6 +1963,19 @@ async function handle(a, d) {
       case "journalProfile":
         paper.key = d.id;
         paper.id = null;
+        break;
+      case "licenseSearch":
+        licenses = { view: d.view, query: d.query };
+        break;
+      case "department":
+        filters.department = d.id;
+        filters.index = 0;
+        break;
+      case "execPage":
+        filters.index = id;
+        break;
+      case "licensePage":
+        licenses.offset = id;
         break;
       case "journalBack":
         paper.id = paper.key = null;
@@ -1775,12 +2015,41 @@ async function handle(a, d) {
         navigate(20);
         detail = id;
         break;
+      case "talentOffset":
+        directory.offset = id;
+        detail = undefined;
+        window.scrollTo(0, 0);
+        break;
       case "person":
         detail = id;
         window.scrollTo(0, 0);
         break;
+      case "libraryBack":
+        focus = undefined;
+        window.scrollTo(0, 0);
+        break;
+      case "libraryReset":
+        filters = { compare: filters.compare };
+        break;
+      case "libraryPage":
+        filters.offset = id;
+        window.scrollTo(0, 0);
+        break;
+      case "compareFilm": {
+        const chosen = filters.compare || [];
+        filters.compare = chosen.includes(id)
+          ? chosen.filter((x) => x !== id)
+          : [...chosen, id].slice(-2);
+        if (filters.compare.length === 2) window.scrollTo(0, 0);
+        break;
+      }
+      case "libraryOffers":
+        navigate(17);
+        licenses.query = s.films.find((f) => f.id === id).title;
+        break;
       case "film":
-        navigate(1);
+        if (page !== 7) navigate(1);
+        else window.scrollTo(0, 0);
         focus = id;
         break;
       case "original":
@@ -1827,6 +2096,13 @@ async function handle(a, d) {
           navigate(0);
         } else {
           if (
+            a === "deletePlan" &&
+            !confirm(
+              "Remove this entry and its character plans? Productions and financial history stay intact. Dropping an open public commitment hurts trust.",
+            )
+          )
+            return;
+          if (
             a === "cancel" &&
             !confirm("Cancel this project? Money spent will be lost.")
           )
@@ -1858,7 +2134,12 @@ async function handle(a, d) {
           )
             return;
           s = command(s, a, d);
-          if (a === "advance") paper = {};
+          if (a === "advance") {
+            paper = {};
+            if (page === 11) delete filters.eventWeek;
+          }
+          if (a === "present") filters.conHistory = 0;
+          if (a === "saveConvention") notify("Convention draft updated");
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {
             navigate(1);
@@ -1916,6 +2197,8 @@ async function handle(a, d) {
       (x) => x.querySelector("summary").textContent,
     );
     render();
+    if (a === "execPage")
+      app.querySelector(".exec-tools")?.scrollIntoView({ block: "start" });
     if (a === "negotiate")
       app
         .querySelector("form[data-action=proposeDeal]")
@@ -1944,8 +2227,86 @@ app.onsubmit = (e) => {
   e.preventDefault();
   dispatch(e.target.dataset.action, data(e.target));
 };
+const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target.hasAttribute("data-project-search")) {
+    const box = e.target.form;
+    for (const row of box.querySelectorAll(".con-projects label"))
+      row.hidden = !row.textContent
+        .toLowerCase()
+        .includes(e.target.value.toLowerCase().trim());
+    box.querySelector("[data-no-projects]").hidden = !!box.querySelector(
+      ".con-projects label:not([hidden])",
+    );
+    return;
+  }
+  if (e.target.hasAttribute("data-slate")) {
+    for (const row of app.querySelectorAll("[data-entry]"))
+      row.hidden = !row.dataset.entry.includes(
+        e.target.value.trim().toLowerCase(),
+      );
+    return;
+  }
+  if (e.target.dataset.find) {
+    const input = e.target,
+      box = input.closest("label").nextElementSibling.querySelector("select");
+    if (!lists.has(box)) lists.set(box, Array.from(box.options));
+    const q = normalizeName(input.value),
+      previous = box.value;
+    const rows = lists
+      .get(box)
+      .filter(
+        (option) =>
+          !q || normalizeName(option.text.split(" · ")[0]).includes(q),
+      );
+    box.replaceChildren(...rows);
+    input.setCustomValidity(rows.length ? "" : "No matching talent");
+    if (!rows.length) return;
+    box.value = rows.some((x) => x.value === previous)
+      ? previous
+      : rows[0].value;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+
   const { name, value } = e.target;
+  if (name?.startsWith("lib") && e.target.closest(".lib-tools")) {
+    filters[name] = value;
+    filters.offset = 0;
+    if (name === "libView" && value === "Cancelled") {
+      filters.libYear = "All years";
+      app.querySelector("[name=libYear]").value = filters.libYear;
+    }
+    app.querySelector("#library-results").innerHTML = libraryScreen().results();
+    return;
+  }
+  if (name?.startsWith("talent") && Object.hasOwn(directory, name)) {
+    directory[name] = value;
+    directory.offset = 0;
+    app.querySelector("#talentResults").innerHTML = talentResults();
+    return;
+  }
+  if (
+    name === "campaignQuery" ||
+    name === "campaignScope" ||
+    name === "campaignId"
+  ) {
+    if (name === "campaignQuery") filters.query = value;
+    if (name === "campaignScope") filters.scope = value;
+    if (name === "campaignId") filters.campaign = +value;
+    const results = app.querySelector("#campaign-results");
+    results.innerHTML = industry.campaignResults();
+    decorateInputs(results);
+    if (name === "campaignId")
+      results.querySelector("select").focus({ preventScroll: true });
+    return;
+  }
+  if (name === "execSort") {
+    filters.order = value;
+    filters.index = 0;
+    render();
+    return;
+  }
   if (name?.startsWith("legacy_")) {
     filters = { ...filters, offset: "0", [name.slice(7)]: value };
     render();

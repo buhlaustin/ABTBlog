@@ -33,7 +33,10 @@ try {
   await click("duplicate");
   await click("delete");
   await input("scenario").selectOption({ label: "B" });
-  assert.equal(await input("population").inputValue(), "4");
+  await p
+    .getByText(/Full roster/)
+    .first()
+    .waitFor();
   await layout("scenario manager");
   await click("Start Sandbox");
   await click("Sandbox Controls");

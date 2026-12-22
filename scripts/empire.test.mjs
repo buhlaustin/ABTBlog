@@ -113,21 +113,23 @@ test("launch gates, subscription accounting, losses, migration and immutable ann
   assert.deepEqual(migrate(old).empire.reports, []);
   assert.deepEqual(old.ledger, s.ledger);
 });
-test("executive bonus and salary expire exactly once", () => {
+test("executive salary and benefits continue until dismissal", () => {
   const { act, state, wait } = game();
-  act("appoint", { id: 0, years: 1 });
+  act("appoint", { id: 0 });
   const x = state().empire.staff[0];
   wait(53);
   assert.equal(
     state()
       .ledger.filter((r) => r[1] === "Executive · Finance")
       .reduce((v, r) => v - r[2], 0),
-    x.salary,
+    x.salary + x.salary / 52,
   );
   assert.ok(
     state().ledger.find((r) => r[1] === "Overhead & interest")[2] > -15,
   );
-  assert.equal(state().empire.staff[0].end, 0);
+  assert.ok(state().empire.staff[0].hired);
+  act("dismiss", { id: 0 });
+  assert.equal(state().empire.staff[0].hired, false);
 });
 test("originals use the production pipeline, respect windows and never receive box office", () => {
   const { act, state, wait, buy } = game();

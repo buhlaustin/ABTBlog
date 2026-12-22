@@ -25,15 +25,15 @@ The historical chart contains lifetime grosses. Simulated first weeks have a sep
 
 ## Seeded verification
 
-Run `node --test scripts/news.test.mjs` and `CHROMIUM_PATH=/usr/bin/chromium node scripts/news-smoke.mjs http://localhost:3000` against a served export. The ten-year fixture starts Silver in 2026 with seed 42, standard difficulty and no player productions. Its 520 simulated weeks produced 764 articles using 87 headline forms, including 11 breaking stories and 127 quiet weeks. There were zero repeated normalized headlines and one adjacent repeat of the same template ID in publication order. These are observations for this seed.
+Run `node --test scripts/news.test.mjs` and `CHROMIUM_PATH=/usr/bin/chromium node scripts/news-smoke.mjs http://localhost:3000` against a served export. The ten-year fixture starts Silver in 2026 with seed 42, standard difficulty and no player productions. Its 520 simulated weeks produced 654 articles using 85 headline forms, including 10 breaking stories and 178 quiet weeks. There were zero repeated normalized headlines and four adjacent repeats of the same template ID in publication order. These are observations for this seed.
 
 | Edition | Generated headline |
 | --- | --- |
-| 2026 W02 | Jules Lane signs 3-picture deal with Beacon |
-| 2026 W03 | Vesper Now hits 1,000,000 paid subscribers |
-| 2026 W15 | Juniper spotlights “Midnight Hearts 2” at CinemaCon |
-| 2026 W27 | Juniper wins the race for Midnight County |
-| 2026 W36 | Juniper leads the simulated opening chart with “Paper Summer” |
-| 2026 W52 | Juniper leads 2026 with 68% of the market |
-| 2027 W02 | “Paper Summer” takes Best Picture at the Golden Globe Awards |
-| 2029 W07 | “Little Run 2” becomes the highest-grossing film on the worldwide chart |
+| 2026 W02 | Actor Tom Cruise makes a film commitment to Silver City |
+| 2026 W15 | A preview of “Glass Run” from Juniper |
+| 2026 W20 | Silver City Plus hits 5,000,000 paid subscribers |
+| 2026 W27 | Silver City secures adaptation rights to Saint Mercy |
+| 2026 W32 | “Hidden Run” posts the biggest first week of the simulation at $321.11M |
+| 2026 W52 | How 27 films brought in $1.935B in 2026 |
+| 2027 W02 | “Saint Ridge” earns 4 wins at the Golden Globe Awards |
+| 2027 W46 | “Glass Run 3” becomes the highest-grossing film on the worldwide chart |

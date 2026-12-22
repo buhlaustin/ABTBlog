@@ -30,17 +30,46 @@ try {
   await input("cash").fill("150000");
   await p.getByText("Empire modifiers", { exact: true }).click();
   await input("openStreaming").check();
+  await input("producer").fill("Jordan Lee");
+  await input("studio").fill("Pine & Lake Pictures");
+  await input("year").fill("2026");
   await click("Start Sandbox");
+  assert.match(
+    await p.locator(".desk header").innerText(),
+    /January 2026 · W01/,
+  );
   await click("Company");
   await p.locator("summary").filter({ hasText: / · \$/ }).first().click();
   await click("Secure rights");
   assert.equal((await read(4)).empire.ips[0].deal, "Purchase");
   await click("Executives");
-  await p.locator("summary").filter({ hasText: "/100" }).first().click();
+  const president = p.locator(".exec-president");
+  assert.equal(await president.locator("strong").innerText(), "Jordan Lee");
+  assert.equal(
+    await president.locator("span").innerText(),
+    "President, Pine & Lake Pictures",
+  );
+  assert.equal(await p.locator(".exec-seats button").count(), 8);
+  const cards = p.locator(".exec-profile");
+  assert.equal(await cards.count(), 5);
+  const first = await cards.first().getAttribute("data-executive");
+  await click("Next");
+  assert.equal(await cards.count(), 5);
+  assert.notEqual(await cards.first().getAttribute("data-executive"), first);
+  await click("Previous");
+  await input("execSort").selectOption("Lowest salary");
+  await p.locator('[data-id="Marketing"][data-action="department"]').click();
+  const hire = Number(await cards.first().getAttribute("data-executive"));
   await click("Hire");
-  assert.ok((await read(4)).empire.staff[0].end);
+  const hired = (await read(4)).empire.staff[hire];
+  assert.ok(hired.hired);
+  assert.equal(hired.role, "Marketing");
+  assert.equal(await p.locator(".incumbent").count(), 1);
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
   await click("Streaming");
-  await click("Invest $25m");
+  await click("Invest $25M");
   await click("+4 weeks");
   assert.ok((await read(4)).empire.service.subs);
   await click("IP Marketplace");
