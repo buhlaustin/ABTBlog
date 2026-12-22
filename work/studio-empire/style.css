@@ -667,3 +667,83 @@ td form {
   justify-content: space-between;
   font-variant-numeric: tabular-nums;
 }
+
+.con-season,
+.con-acts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.con-season button {
+  text-align: left;
+  white-space: normal;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.con-season button[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: #273e46;
+}
+.con-season strong,
+.con-editor strong {
+  display: block;
+  color: #fff;
+}
+.con-season small {
+  color: var(--gold);
+}
+.con-editor {
+  align-items: start;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.con-editor h4 {
+  margin: 0 0 12px;
+}
+.con-acts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.con-projects {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 10px;
+}
+.con-editor label:has(input[type="checkbox"]):not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.con-editor label:has(:checked) {
+  border-color: var(--gold) !important;
+  background: #333126;
+}
+.con-editor input {
+  accent-color: var(--gold);
+}
+.con-editor output {
+  grid-column: 1/-1;
+  background: var(--ink);
+  padding: 12px;
+  border-left: 3px solid var(--gold);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.con-editor button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (max-width: 850px) {
+  .con-season,
+  .con-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .con-season button {
+    display: flex;
+    flex-direction: column;
+  }
+}

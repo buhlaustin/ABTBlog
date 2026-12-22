@@ -55,6 +55,7 @@ import {
 import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
+import { conventionSeason, conventionQuote } from "./studio.js";
 import { office } from "./empire-ui.js";
 let suite;
 const pages = [
@@ -1715,6 +1716,9 @@ function render() {
     return;
   }
   const f = s.films.find((x) => x.id === focus);
+  const convention = conventionSeason(s).find(
+    (x) => x.week === s.week && !x.done,
+  );
   industry = screens(s, {
     filters,
     licenses,
@@ -1793,7 +1797,7 @@ function render() {
       "",
     )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -1815,6 +1819,25 @@ function preview(form) {
   const d = data(form),
     f = s.films.find((x) => x.id === focus);
   try {
+    if (form.classList.contains("con-editor")) {
+      const { cost, rows, acts, issues } = conventionQuote(s, +d.eventWeek, d);
+      const live = form.dataset.action === "present";
+      if (cost && !s.rules?.unlimited && cost > available(s))
+        issues.push("Insufficient free cash.");
+      form.querySelector("button").disabled = live && issues.length > 0;
+      out.textContent = [
+        rows.length +
+          " projects · " +
+          acts.length +
+          " activities · Total " +
+          money(cost),
+        rows.map((r) => r.title).join(" · "),
+        ...issues,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      return;
+    }
     if (form.dataset.action === "planDate") {
       out.innerText = [d.targetWait, d.compare]
         .map((wait) => {
@@ -1898,6 +1921,13 @@ async function handle(a, d) {
   try {
     const id = +d.id;
     switch (a) {
+      case "chooseConvention":
+        if (page !== 11) navigate(11);
+        filters.eventWeek = id;
+        break;
+      case "conHistory":
+        filters.conHistory = id;
+        break;
       case "openCampaign":
         navigate(13);
         filters.campaign = id;
@@ -2078,7 +2108,12 @@ async function handle(a, d) {
           )
             return;
           s = command(s, a, d);
-          if (a === "advance") paper = {};
+          if (a === "advance") {
+            paper = {};
+            if (page === 11) delete filters.eventWeek;
+          }
+          if (a === "present") filters.conHistory = 0;
+          if (a === "saveConvention") notify("Convention draft updated");
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {
             navigate(1);
@@ -2168,6 +2203,17 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target.hasAttribute("data-project-search")) {
+    const box = e.target.form;
+    for (const row of box.querySelectorAll(".con-projects label"))
+      row.hidden = !row.textContent
+        .toLowerCase()
+        .includes(e.target.value.toLowerCase().trim());
+    box.querySelector("[data-no-projects]").hidden = !!box.querySelector(
+      ".con-projects label:not([hidden])",
+    );
+    return;
+  }
   if (e.target.hasAttribute("data-slate")) {
     for (const row of app.querySelectorAll("[data-entry]"))
       row.hidden = !row.dataset.entry.includes(

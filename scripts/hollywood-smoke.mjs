@@ -57,10 +57,21 @@ try {
   await click("Submit for awards");
   assert.ok((await read()).films[0].entered);
   await click("Industry Events");
-  while ((await read()).week < 14) await click("+1 week");
+
   await page.locator('[name^="p"]').first().check();
   await page.locator("[name=a0]").check();
+  assert.match(await page.locator(".con-editor output").innerText(), /115K/);
+  await click("Save draft");
+  await click("Dashboard");
+  while ((await read()).week < 14) await click("+1 week");
+  await click("Schedule Convention · CinemaCon");
+  assert.ok(await page.locator("[name=a0]").isChecked());
   await click("Present at CinemaCon");
+  await click("Dashboard");
+  assert.equal(
+    await page.locator('[data-action="chooseConvention"]').count(),
+    0,
+  );
   assert.equal((await read()).presentations.length, 1);
   while ((await read()).week < 53) await click("Next event ▸");
   await click("Awards");

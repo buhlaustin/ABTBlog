@@ -1,7 +1,7 @@
 import { date, sum } from "./world.js";
-import { agenda, festivals, conventions } from "./calendar.js";
+import { agenda, festivals } from "./calendar.js";
 import { media, value } from "./commerce.js";
-import { activities, groups, warning } from "./studio.js";
+import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { all, studio, participants } from "./season.js";
 import { rankings, recordValue } from "./records.js";
 
@@ -21,12 +21,6 @@ export function screens(s, h) {
     filmLink,
   } = h;
   const label = (f) => esc(f.title) + (f.manual ? " †" : "");
-  const choice = (key, text) =>
-    '<label><input type="checkbox" name="' +
-    key +
-    '"> ' +
-    esc(text) +
-    "</label>";
   const block = (title, body) =>
     "<details><summary>" + title + "</summary>" + body + "</details>";
   const lines = (a) =>
@@ -423,48 +417,102 @@ export function screens(s, h) {
     );
   }
   function events() {
-    const event = conventions.find((x) => x[1] === s.week % 52);
+    const season = conventionSeason(s);
+    const event =
+      season.find((x) => x.week === h.filters.eventWeek) ?? season[0];
+    const { week, name, entry, done } = event;
+    const live = week === s.week;
+    const draft = s.conventionDrafts?.[week];
+    const tabs = season
+      .map(
+        (
+          x,
+        ) => `<button type="button" data-action="chooseConvention" data-id="${x.week}" aria-pressed="${x === event}">
+    <small>${x.done ? "Presented" : x.week === s.week ? "This week" : "In " + (x.week - s.week) + " weeks"}${s.conventionDrafts?.[x.week] ? " · Draft" : ""}</small>
+    <strong>${x.name}</strong>${when(x.week)}</button>`,
+      )
+      .join("");
+    const plans = s.plans.filter((r) => !r.closed);
+    const projects = plans
+      .map(
+        (
+          r,
+        ) => `<label><input type="checkbox" name="p${r.id}" ${draft?.projects.includes(r.id) ? "checked" : ""}><span><strong>${esc(r.title)}</strong>
+    ${esc(r.arc)} · ${esc(r.status)} · ${when(r.due)}${r.due <= week ? " · Target due by event" : ""}</span></label>`,
+      )
+      .join("");
+    const hints = [
+      "Announce your slate",
+      "Introduce story arcs",
+      "Signed cast",
+      "Signed cast",
+      "Photography complete",
+      "Photography complete",
+      "Signed cast",
+      "Share key art",
+      "Future release target",
+      "Spotlight the studio",
+    ];
+    const acts = activities
+      .map(
+        (x, i) =>
+          `<label><input type="checkbox" name="a${i}" ${draft?.acts.includes(x) ? "checked" : ""}><span><strong>${x}</strong>${hints[i]}</span></label>`,
+      )
+      .join("");
+    const setup = `<p>${money(s.rules?.freeAds ? 0 : entry)} entry · ${money(s.rules?.freeAds ? 0 : 25)} per activity. ${name === "CinemaCon" ? "Exhibitor response affects theatrical distribution." : "Audience and press reactions affect buzz and recognition."}</p>
+    <p>${live ? "Present once this week. Selected projects become public." : "Save a draft now and return during event week to present. No funds are reserved."}</p>
+    ${draft ? "<p>Draft saved" + (draft.projects.some((id) => !plans.some((r) => r.id === id)) ? " · Some projects are no longer available" : "") + "</p>" : ""}`;
+    const editor = `<form class="con-editor" data-action="${live ? "present" : "saveConvention"}">
+    <input type="hidden" name="eventWeek" value="${week}"><div><h4>1 · Choose projects</h4><label>Filter by title or arc<input type="search" data-project-search></label>
+    <div class="con-projects">${projects}</div><p hidden data-no-projects>No matching projects</p></div>
+    <div><h4>2 · Plan the program</h4><div class="con-acts">${acts}</div></div>
+    <output aria-live="polite"></output>
+    <button class="gold">${live ? "Present at " + name : "Save draft"}</button>
+    </form>`;
+    const history = [...s.presentations].reverse();
+    const index = Math.min(
+      h.filters.conHistory || 0,
+      Math.max(0, history.length - 1),
+    );
+    const x = history[index];
     return (
-      panel(
-        "Convention season",
-        table(
-          "Convention|Week|Entry",
-          conventions.map(([n, w, c]) => [n, w + 1, money(c)]),
-        ) +
-          "<p>Build a roadmap first. Present during the event week for $25K per activity plus entry. CinemaCon strengthens theatrical distribution.</p>" +
-          go(16) +
-          (event && !s.presentations.some((x) => x.week === s.week)
-            ? form(
-                "present",
-                s.plans
-                  .filter((x) => !x.closed)
-                  .map((x) => choice("p" + x.id, x.arc + " · " + x.title))
-                  .join("") +
-                  activities.map((x, i) => choice("a" + i, x)).join(""),
-                "Present at " + event[0],
-              )
-            : ""),
-      ) +
-      s.presentations
-        .slice()
-        .reverse()
-        .map((x) =>
-          panel(
-            x.label + " · " + when(x.week),
-            '<div class="gala">' +
+      panel("Convention season", '<div class="con-season">' + tabs + "</div>") +
+      (done
+        ? panel(
+            name,
+            "Presented this week. Choose another event to plan your next appearance.",
+          )
+        : panel(
+            name + " · " + when(week),
+            setup +
+              (plans.length
+                ? editor
+                : "<p>Add an open roadmap project to build your lineup.</p>") +
+              go(16),
+          )) +
+      (x
+        ? panel(
+            "Presentation history · " + (index + 1) + " of " + history.length,
+            (index ? btn("Newer", "conHistory", index - 1) : "") +
+              (index + 1 < history.length
+                ? btn("Older", "conHistory", index + 1)
+                : "") +
+              '<div class="gala"><strong>' +
+              x.label +
+              " · " +
+              when(x.week) +
+              "</strong><p>" +
               esc(x.titles.join(" · ")) +
-              "<p>" +
-              x.acts.join(" · ") +
               "</p>" +
+              x.acts.join(" · ") +
               stats([
                 ["Audience", x.reaction],
                 ["Press", x.media],
                 ["Cost", money(x.cost)],
               ]) +
               "</div>",
-          ),
-        )
-        .join("")
+          )
+        : "")
     );
   }
   function roadmap() {
