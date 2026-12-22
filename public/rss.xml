@@ -6,6 +6,14 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>localStorage Is Fine Until Your Game Has Two Tabs Open</title>
+      <link>https://austinbuhltech.com/blog/localstorage-vs-indexeddb-browser-game-saves/</link>
+      <guid>https://austinbuhltech.com/blog/localstorage-vs-indexeddb-browser-game-saves/</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <description>localStorage is the easy place to keep a browser game save. Here's where it breaks (a 5 MiB cap, synchronous writes, no transactions) and how IndexedDB fixes cross-tab overwrites.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>AI Didn't Give Me My Ideas. It Removed the Execution Barrier.</title>
       <link>https://austinbuhltech.com/blog/ai-didnt-give-me-my-ideas/</link>
       <guid>https://austinbuhltech.com/blog/ai-didnt-give-me-my-ideas/</guid>
