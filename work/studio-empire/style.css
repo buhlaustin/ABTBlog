@@ -492,7 +492,60 @@ td form {
   display: none;
 }
 
+.exec-president {
+  position: relative;
+  width: min(100%, 340px);
+  margin: 0 auto 32px;
+  padding: 14px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  text-align: center;
+  background: linear-gradient(135deg, #253e46, var(--ink));
+  overflow-wrap: anywhere;
+}
+.exec-president strong {
+  display: block;
+  font-size: 19px;
+  color: var(--gold);
+}
+.exec-president::after,
+.exec-seats::before,
+.exec-seats button::before {
+  content: "";
+  position: absolute;
+  background: #82969c;
+  pointer-events: none;
+}
+.exec-president::after {
+  top: 100%;
+  left: 50%;
+  width: 1px;
+  height: 17px;
+}
+.exec-seats::before {
+  top: -16px;
+  inset-inline: calc(12.5% - 3px);
+  height: 1px;
+}
+.exec-seats button {
+  position: relative;
+}
+.exec-seats button:nth-child(-n+4)::before {
+  left: 50%;
+  bottom: 100%;
+  height: 17px;
+  width: 1px;
+}
+@media (max-width: 800px) {
+  .exec-seats::before {
+    inset-inline: calc(25% - 2px);
+  }
+  .exec-seats button:nth-child(n+3)::before {
+    display: none;
+  }
+}
 .exec-seats {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;

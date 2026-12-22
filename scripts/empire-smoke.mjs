@@ -30,12 +30,21 @@ try {
   await input("cash").fill("150000");
   await p.getByText("Empire modifiers", { exact: true }).click();
   await input("openStreaming").check();
+  await input("producer").fill("Jordan Lee");
+  await input("studio").fill("Pine & Lake Pictures");
   await click("Start Sandbox");
   await click("Company");
   await p.locator("summary").filter({ hasText: / · \$/ }).first().click();
   await click("Secure rights");
   assert.equal((await read(4)).empire.ips[0].deal, "Purchase");
   await click("Executives");
+  const president = p.locator(".exec-president");
+  assert.equal(await president.locator("strong").innerText(), "Jordan Lee");
+  assert.equal(
+    await president.locator("span").innerText(),
+    "President, Pine & Lake Pictures",
+  );
+  assert.equal(await p.locator(".exec-seats button").count(), 8);
   const cards = p.locator(".exec-profile");
   assert.equal(await cards.count(), 5);
   const first = await cards.first().getAttribute("data-executive");

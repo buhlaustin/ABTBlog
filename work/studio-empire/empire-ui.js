@@ -623,13 +623,17 @@ export function office(
     }
     return (
       stats([
-        ["Leadership", team.length + " / " + positions.length],
+        ["Department heads", team.length + " / " + positions.length],
         ["Annual payroll", money(payroll)],
         ["Weekly average", money(payroll / 52)],
       ]) +
       panel(
         "Leadership team",
-        `<div class="exec-seats">${seats}</div><p>Choose a department to review candidates. Executives stay until dismissed or replaced.</p>`,
+        `<div class="exec-president">
+          <strong>${esc(s.producer)}</strong>
+          <span>President, ${esc(s.studio)}</span>
+        </div>
+        <div class="exec-seats" role="group" aria-label="Departments reporting to the president">${seats}</div><p>Choose a department to review candidates. Executives stay until dismissed or replaced.</p>`,
       ) +
       panel(
         department === "Finance"
