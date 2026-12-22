@@ -1239,7 +1239,12 @@ function box() {
     )
   );
 }
+import { loans, installment, due, interest, outlook } from "./finance.js";
+import { skill as executiveSkill } from "./empire.js";
 function finance() {
+  const { income, expenses, principal } = outlook(s),
+    balance = s.debt - (s.drawn || 0),
+    base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance"));
   return (
     stats([
       ["Talent guarantees", money(obligation())],
@@ -1250,20 +1255,70 @@ function finance() {
     ]) +
     panel(
       "Financing · " +
-        money(10 + s.level * 5) +
+        money(base) +
         " overhead and " +
         [0.2, 0.3, 0.4][s.level] +
         "% interest weekly",
-      form(
-        "borrow",
-        field("Loan ($K, thousands)", "amount", credit(s), 1),
-        "Borrow",
-      ) +
-        (s.debt
+      stats([
+        ["Receipts · last 4 wk", money(income)],
+        ["Outflows · last 4 wk", money(expenses)],
+        ["Net before financing", money(income - expenses)],
+        ["Weekly interest", money(interest(s))],
+        ["Principal due · next 4 wk", money(principal)],
+        [
+          "Cash after 4 wk fixed costs¹",
+          money(available(s) - principal - 4 * (base + interest(s))),
+        ],
+      ]) +
+        "<p>¹ Estimate includes overhead, current interest and scheduled principal only. Loans and the revolving facility share your unused credit.</p>",
+    ) +
+    panel(
+      "Term loans · " + money(balance),
+      "<p>Principal is collected every four weeks over 72 installments, rounded to thousands. Interest is charged weekly. Extra payments shorten the oldest loans first.</p>" +
+        table(
+          "Opened|Balance|Next payment|Due|Paid periods",
+          loans(s).map((x) => [
+            date(s, x.start),
+            money(x.balance),
+            money(installment(x)),
+            date(s, due(x)),
+            x.paid + " / 72",
+          ]),
+        ) +
+        (credit(s)
+          ? form(
+              "borrow",
+              field("Loan ($K, thousands)", "amount", credit(s), 1),
+              "Borrow",
+            )
+          : "") +
+        (balance
           ? form(
               "repay",
-              field("Payment ($K, thousands)", "amount", s.debt, 1),
+              field("Payment ($K, thousands)", "amount", balance, 1, balance),
               "Repay",
+            )
+          : ""),
+    ) +
+    panel(
+      "Revolving line · " + money(s.drawn || 0) + " drawn",
+      "<p>Draw, repay and reuse up to " +
+        money(credit(s)) +
+        " available now. No scheduled principal. Drawn funds cost " +
+        [0.3, 0.4, 0.5][s.level] +
+        "% weekly.</p>" +
+        (credit(s)
+          ? form(
+              "drawCredit",
+              field("Draw ($K, thousands)", "amount", credit(s), 1, credit(s)),
+              "Draw credit",
+            )
+          : "") +
+        (s.drawn
+          ? form(
+              "payCredit",
+              field("Pay line ($K, thousands)", "amount", s.drawn, 1, s.drawn),
+              "Pay line",
             )
           : ""),
     ) +

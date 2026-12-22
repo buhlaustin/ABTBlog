@@ -51,3 +51,15 @@ test("license history pages independently and filtered offers retain their decis
   assert.equal(book.items.length, 1);
   assert.equal(book.groups.Expiring.length, 1);
 });
+test("four-week installments, early payoff and reusable credit", () => {
+  let s = command(game(), "borrow", { amount: 720 });
+  s = command(s, "drawCredit", { amount: 200 });
+  while (s.week < 4) s = command(s, "advance", { weeks: 4 - s.week });
+  assert.equal(s.debt, 910);
+  assert.equal(s.drawn, 200);
+  s = command(s, "repay", { amount: 710 });
+  assert.deepEqual(s.loans, []);
+  s = command(s, "payCredit", { amount: 200 });
+  assert.equal(s.debt, 0);
+  assert.equal(command(s, "drawCredit", { amount: 200 }).debt, 200);
+});

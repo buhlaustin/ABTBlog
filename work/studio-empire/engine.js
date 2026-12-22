@@ -60,6 +60,7 @@ import {
   refresh,
   date,
 } from "./world.js";
+import { loans, term, serviceDebt, interest } from "./finance.js";
 export const reserve = (s) => sum(s.films, (f) => f.remaining || 0);
 export const available = (s) => s.cash - reserve(s);
 export const credit = (s) =>
@@ -548,6 +549,7 @@ function skip(s, f, target) {
 function perform(state, action, d = {}) {
   const s = cloneWorld(state),
     f = s.films.find((x) => x.id === +d.id);
+  s.loans = loans(s);
   if (action.startsWith("sb")) {
     check(s.mode === "Sandbox", "Sandbox only");
     if (action === "sbSkip") return skip(s, f, d.target);
@@ -671,14 +673,36 @@ function perform(state, action, d = {}) {
     case "advance":
       advance(s, num(d.weeks, 1, 104));
       break;
+    case "drawCredit": {
+      const n = num(d.amount, 1, credit(s));
+      pay(s, null, "Credit draw", n);
+      s.drawn = (s.drawn || 0) + n;
+      s.debt += n;
+      break;
+    }
+    case "payCredit": {
+      const n = num(d.amount, 1, s.drawn || 0);
+      pay(s, null, "Credit payment", -n);
+      s.drawn -= n;
+      s.debt -= n;
+      break;
+    }
     case "borrow": {
       const n = num(d.amount, 1, credit(s));
       pay(s, null, "Loan", n);
+      s.loans.push(term(n, s.week));
       s.debt += n;
       break;
     }
     case "repay": {
-      const n = num(d.amount, 1, s.debt);
+      const n = num(d.amount, 1, s.debt - (s.drawn || 0));
+      let remaining = n;
+      for (const loan of s.loans) {
+        const payment = Math.min(remaining, loan.balance);
+        loan.balance -= payment;
+        remaining -= payment;
+      }
+      s.loans = s.loans.filter((x) => x.balance);
       pay(s, null, "Repayment", -n);
       s.debt -= n;
       break;
@@ -1444,11 +1468,9 @@ function advance(s, n) {
     const protect = guard(s);
     s.week++;
     const overhead =
-      10 -
-      Math.round(2 * skill(s, "Finance")) +
-      s.level * 5 +
-      Math.ceil(s.debt * (0.002 + s.level * 0.001));
+      10 - Math.round(2 * skill(s, "Finance")) + s.level * 5 + interest(s);
     pay(s, null, "Overhead & interest", -overhead, true);
+    serviceDebt(s, pay);
     if (s.week % 52 === 0) {
       s.people.forEach((p) => p.age++);
       if (!s.rules?.noRetire) retire(s);

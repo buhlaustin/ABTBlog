@@ -581,6 +581,8 @@ export function meeting(s, commitment) {
         ![
           "Loan",
           "Repayment",
+          "Credit draw",
+          "Credit payment",
           "Sandbox capital",
           "Sandbox adjustment",
           "Capital",
