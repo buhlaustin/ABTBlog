@@ -128,7 +128,7 @@ export function sandboxUI(s, h) {
         field("Producer", "producer", "Alex West") +
         field("Starting year", "year", 2026, 1900, 2200) +
         select("Film history", "timeline", timelines, "historical") +
-        field("Capital ($k)", "cash", 10000, 0, 100000000) +
+        field("Capital ($K, thousands)", "cash", 10000, 0, 100000000) +
         field("Talent population", "population", 80, 4, 240) +
         field("Studios", "rivals", 5, 0, 16) +
         settings(defaults),
@@ -157,7 +157,7 @@ export function sandboxUI(s, h) {
         pct("Popularity", "pop", p?.pop ?? 25) +
         pct("Reputation", "rep", p?.rep ?? 25) +
         pct("Reliability", "reliable", p?.reliable ?? 90) +
-        field("Salary ($k)", "fee", p?.fee ?? 120, 1, 1000000) +
+        field("Salary ($K, thousands)", "fee", p?.fee ?? 120, 1, 1000000) +
         field(
           "Weeks unavailable",
           "wait",
@@ -176,7 +176,13 @@ export function sandboxUI(s, h) {
         (i ?? "") +
         '">' +
         field("Name", "title", c?.label) +
-        field("Capital ($k)", "capital", c?.capital ?? 20000, 0, 100000000) +
+        field(
+          "Capital ($K, thousands)",
+          "capital",
+          c?.capital ?? 20000,
+          0,
+          100000000,
+        ) +
         pct("Reputation", "rep", c?.rep ?? 30) +
         pct("Prestige", "prestige", c?.prestige ?? 30) +
         select("Preferred genre", "genre", ["", ...genres], c?.genre) +
@@ -219,7 +225,7 @@ export function sandboxUI(s, h) {
       '" min="0" placeholder="Simulated"></label>';
     return details(
       "Advanced outcome editor · " + f.title,
-      "<p>Set future results only. Leave fields blank for simulation. Amounts in $k. Directed records carry †.</p>" +
+      "<p>Set future results only. Leave fields blank for simulation. Amounts in $K (thousands). Directed records carry †.</p>" +
         (!["Library", "Cancelled"].includes(f.stage)
           ? form(
               "sbOutcome",
@@ -229,14 +235,14 @@ export function sandboxUI(s, h) {
                   : optional("quality", "Quality") +
                     optional("critics", "Critics") +
                     optional("audienceScore", "Audience") +
-                    optional("opening", "Opening gross") +
+                    optional("opening", "Opening gross ($K, thousands)") +
                     select("Festival decision", "selection", [
                       "",
                       "Accept",
                       "Reject",
                     ])) +
-                '<label>Next weekly grosses ($k)<input name="weekly" placeholder="800,500,300"></label>' +
-                optional("total", "Final theatrical gross"),
+                '<label>Next weekly grosses ($K, thousands)<input name="weekly" placeholder="800,500,300"></label>' +
+                optional("total", "Final theatrical gross ($K, thousands)"),
               "Direct results",
               f.id,
             )
@@ -323,11 +329,11 @@ export function sandboxUI(s, h) {
     return (
       panel(
         "Sandbox · " + esc(s.preset),
-        "<p>All amounts in $k. Unlimited funds cover shortfalls while retaining costs and profits. Auto-casting hires the lowest-fee available team. Changes apply to future decisions.</p>" +
+        "<p>All amounts in $K (thousands). Unlimited funds cover shortfalls while retaining costs and profits. Auto-casting hires the lowest-fee available team. Changes apply to future decisions.</p>" +
           form(
             "sbMoney",
             field(
-              "Add or remove funds",
+              "Add or remove funds ($K, thousands)",
               "amount",
               10000,
               -100000000,
@@ -347,8 +353,14 @@ export function sandboxUI(s, h) {
                   1888,
                   s.year + Math.floor(s.week / 52),
                 ) +
-                field("Worldwide ($k)", "gross", 3000000, 1, 100000000) +
-                field("Domestic ($k)", "dom", 900000, 0, 100000000),
+                field(
+                  "Worldwide ($K, thousands)",
+                  "gross",
+                  3000000,
+                  1,
+                  100000000,
+                ) +
+                field("Domestic ($K, thousands)", "dom", 900000, 0, 100000000),
               "Add benchmark",
             ),
           ) +

@@ -12,6 +12,7 @@ import {
 import { weeklyCoverage, publicAction, dated, story } from "./coverage.js";
 import { publish, cloneWorld } from "./editor.js";
 import { track } from "./legacy.js";
+import { money } from "./currency.js";
 import {
   windowInfo,
   seasonal,
@@ -1265,7 +1266,7 @@ function run(s, f) {
       }
     }
     record(f, n);
-    if (!prev) news(s, f.title + " opens to $" + n + "k worldwide");
+    if (!prev) news(s, f.title + " opens to " + money(n) + " worldwide");
     remit(s, f, "Theatrical rentals", Math.round(n * 0.45));
     if (
       o?.total != null

@@ -3,7 +3,8 @@ import { publish, initPress } from "./editor.js";
 import { date } from "./world.js";
 import { seasonal } from "./windows.js";
 
-export const money = (n) => "$" + (n * 1000).toLocaleString("en-US");
+import { money } from "./currency.js";
+export { money };
 const studio = (s, f) => s.companies[f.company]?.label ?? s.studio;
 const gross = (f) => f.dom + f.int;
 const title = (f) => "“" + f.title + "”";

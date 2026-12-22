@@ -3,7 +3,7 @@ import { agenda, festivals, conventions } from "./calendar.js";
 import { media, value } from "./commerce.js";
 import { activities, groups, warning } from "./studio.js";
 import { all, studio, participants } from "./season.js";
-import { rankings } from "./records.js";
+import { rankings, recordValue } from "./records.js";
 
 export function screens(s, h) {
   const {
@@ -98,9 +98,9 @@ export function screens(s, h) {
         ["Trailer", f.trailer ?? "—"],
         ["Advance demand", f.tickets || 0],
         ["Momentum", f.buzz || 0],
-        ["Spend ($k)", spend],
+        ["Campaign spend", money(spend)],
         [
-          "Lift per $100k",
+          "Lift per $100K",
           spend ? Math.round((100 * (f.buzz || 0)) / spend) : "—",
         ],
       ]) +
@@ -109,7 +109,7 @@ export function screens(s, h) {
               "spot",
               select("Activity", "kind", media) +
                 select("Target", "target", ["Adults", "Families", "Teens"]) +
-                field("Spend ($k)", "cost", 100, 10) +
+                field("Spend ($K, thousands)", "cost", 100, 10) +
                 field(
                   "Weeks before opening",
                   "before",
@@ -120,7 +120,7 @@ export function screens(s, h) {
               "Schedule",
               f.id,
             ) +
-            "<p>Spend is committed now. Super Bowl ads require $500k in W06. Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
+            "<p>Spend is committed now. Super Bowl ads require $500K in W06. Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
           : "") +
         table(
           "Activity|Date|Target|Spend|Reach|Expected lift|Reaction",
@@ -309,7 +309,12 @@ export function screens(s, h) {
                   ? "Entered"
                   : form(
                       "consider",
-                      field("Screenings & interviews ($k)", "cost", 100, 0),
+                      field(
+                        "Screenings & interviews ($K, thousands)",
+                        "cost",
+                        100,
+                        0,
+                      ),
                       "Submit for awards",
                       f.id,
                     )),
@@ -355,7 +360,7 @@ export function screens(s, h) {
           "Convention|Week|Entry",
           conventions.map(([n, w, c]) => [n, w + 1, money(c)]),
         ) +
-          "<p>Build a roadmap first. Present during the event week for $25k per activity plus entry. CinemaCon strengthens theatrical distribution.</p>" +
+          "<p>Build a roadmap first. Present during the event week for $25K per activity plus entry. CinemaCon strengthens theatrical distribution.</p>" +
           go(16) +
           (event && !s.presentations.some((x) => x.week === s.week)
             ? form(
@@ -598,7 +603,7 @@ export function screens(s, h) {
                   " · " +
                   esc(list[0].label) +
                   " · " +
-                  list[0].value.toLocaleString(),
+                  recordValue(key, list[0].value),
                 table(
                   "Rank|Holder|Result",
                   list
@@ -606,7 +611,7 @@ export function screens(s, h) {
                     .map((x, i) => [
                       i + 1,
                       esc(x.label),
-                      x.value.toLocaleString(),
+                      recordValue(key, x.value),
                     ]),
                 ),
               ),
@@ -627,7 +632,7 @@ export function screens(s, h) {
                 " · " +
                 esc(x.label) +
                 " · " +
-                x.value.toLocaleString(),
+                recordValue(x.key, x.value),
             ),
         ),
       ) +
@@ -726,7 +731,7 @@ export function screens(s, h) {
           "Address dispute",
           "Franchise update",
         ]) + field("Statement", "text"),
-        "Publish · $30k",
+        "Publish · $30K",
         f.id,
       ) + profile([f], f),
     );

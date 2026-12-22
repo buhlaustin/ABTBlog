@@ -1,5 +1,6 @@
 import { all, participants, studio } from "./season.js";
 import { news, clamp } from "./world.js";
+import { money } from "./currency.js";
 export function rankings(s, year) {
   const groups = new Map();
   const rows = {};
@@ -69,6 +70,8 @@ export function rankings(s, year) {
     list.sort((a, b) => b.value - a.value);
   return rows;
 }
+export const recordValue = (key, value) =>
+  /awards|Weeks in theaters/.test(key) ? value.toLocaleString() : money(value);
 export function milestones(s) {
   for (const [key, [top]] of Object.entries(rankings(s))) {
     const old = s.records[key];
@@ -88,7 +91,7 @@ export function milestones(s) {
         " · " +
         top.label +
         " · " +
-        top.value,
+        recordValue(key, top.value),
     );
     if (key === "Worldwide" && top.id > 0) s.rep = clamp(s.rep + 2);
   }

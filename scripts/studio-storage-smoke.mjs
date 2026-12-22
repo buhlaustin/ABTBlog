@@ -118,6 +118,8 @@ try {
   console.log(
     "Cross-tab autosave protection, manual recovery and partial save rejection passed",
   );
+  const { checkCurrency } = await import("./studio-currency-smoke.mjs");
+  await checkCurrency(chromium);
 } finally {
   await browser.close();
 }
