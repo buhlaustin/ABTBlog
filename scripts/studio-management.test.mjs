@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { create } from "../work/studio-empire/world.js";
+import { create, date } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 const game = () =>
   create(
@@ -113,4 +113,14 @@ test("term and revolving capacity can each be exhausted and restored independent
     assert.equal(credit(s), 50);
     assert.equal(lineAvailable(s), 100);
   }
+});
+
+test("calendar labels follow seasonal release windows and roll over after week 52", () => {
+  const s = { year: 2026, week: 26 };
+  assert.equal(date(s), "July 2026 · W27");
+  assert.equal(date(s, 5), "February 2026 · W06");
+  assert.equal(date(s, 43), "October 2026 · W44");
+  assert.equal(date(s, 51), "December 2026 · W52");
+  assert.equal(date(s, 52), "January 2027 · W01");
+  assert.equal(date(s, -1), "December 2025 · W52");
 });

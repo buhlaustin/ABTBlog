@@ -32,7 +32,12 @@ try {
   await input("openStreaming").check();
   await input("producer").fill("Jordan Lee");
   await input("studio").fill("Pine & Lake Pictures");
+  await input("year").fill("2026");
   await click("Start Sandbox");
+  assert.match(
+    await p.locator(".desk header").innerText(),
+    /January 2026 · W01/,
+  );
   await click("Company");
   await p.locator("summary").filter({ hasText: / · \$/ }).first().click();
   await click("Secure rights");

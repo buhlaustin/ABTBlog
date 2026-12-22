@@ -120,7 +120,7 @@ export function screens(s, h) {
               "Schedule",
               f.id,
             ) +
-            "<p>Spend is committed now. Super Bowl ads require $500K in W06. Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
+            "<p>Spend is committed now. Super Bowl ads require $500K in February (W06). Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
           : "") +
         table(
           "Activity|Date|Target|Spend|Reach|Expected lift|Reaction",

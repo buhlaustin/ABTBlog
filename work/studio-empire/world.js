@@ -17,8 +17,27 @@ export const random = (s) =>
   (s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 export const roll = (s, n) => Math.floor(random(s) * n);
 const pick = (s, a) => a[roll(s, a.length)];
-export const date = (s, w = s.week) =>
-  s.year + Math.floor(w / 52) + " · W" + String((w % 52) + 1).padStart(2, "0");
+const months = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+// Match the 52-week release calendar, including dates before the studio opened.
+const weekOfYear = (w) => ((w % 52) + 52) % 52;
+export const monthIndex = (w) => Math.floor((weekOfYear(w) * 12) / 52);
+export function date(s, w = s.week) {
+  const year = s.year + Math.floor(w / 52);
+  return `${months[monthIndex(w)]} ${year} · W${String(weekOfYear(w) + 1).padStart(2, "0")}`;
+}
 export function check(ok, message = "Unavailable at this stage") {
   if (!ok) throw Error(message);
 }
