@@ -22,7 +22,7 @@ try {
   await click("Start Sandbox");
   await click("Studio Legacy");
   const first = p.locator("tbody tr").first();
-  assert.match(await first.innerText(), /Avatar.*2,923,706,000/s);
+  assert.match(await first.innerText(), /Avatar.*\$2\.924B/s);
   await input("legacy_offset").selectOption("50");
   assert.match(
     await p.locator("tbody").first().innerText(),
