@@ -39,6 +39,16 @@ try {
   await fill("wait", "5");
   await click("Book release");
   await click("Marketing");
+  await fill("campaignQuery", "no results xyz");
+  assert.equal(await page.locator('form[data-action="spot"]').count(), 0);
+  await click("Show all releases");
+  await page.locator("[name=campaignScope]").selectOption("Scheduled");
+  const booked = (await read()).films[0];
+  await fill("campaignQuery", booked.title);
+  assert.equal(
+    await page.locator("[name=campaignId]").inputValue(),
+    String(booked.id),
+  );
   await click("Schedule");
   await click("+4 weeks");
   assert.ok((await read()).films[0].spots[0].response >= 0);

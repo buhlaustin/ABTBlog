@@ -124,3 +124,34 @@ test("calendar labels follow seasonal release windows and roll over after week 5
   assert.equal(date(s, 52), "January 2027 · W01");
   assert.equal(date(s, -1), "December 2025 · W52");
 });
+
+import { campaignList } from "../work/studio-empire/industry-ui.js";
+test("campaign desk finds late entries and prioritizes upcoming openings across a long career", () => {
+  const s = {
+    week: 101,
+    films: Array.from({ length: 100 }, (_, i) => ({
+      id: i + 1,
+      title: "Film " + (i + 1),
+      release: i + 1,
+      stage: "Library",
+    })),
+  };
+  s.films.push(
+    { title: "Late premiere", release: 150, stage: "Scheduled" },
+    { title: "Near premiere", release: 102, stage: "Scheduled", spots: [{}] },
+    { title: "Draft" },
+  );
+  assert.deepEqual(
+    campaignList(s)
+      .slice(0, 3)
+      .map((f) => f.release),
+    [102, 150, 100],
+  );
+  assert.equal(campaignList(s, { query: " LATE " })[0].release, 150);
+  assert.equal(campaignList(s, { scope: "Released" }).length, 100);
+  assert.deepEqual(
+    campaignList(s, { scope: "No placements" }).map((f) => f.release),
+    [150],
+  );
+  assert.equal(s.films[0].id, 1);
+});

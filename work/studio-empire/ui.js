@@ -1588,6 +1588,7 @@ function report(f) {
     (f.release <= s.week
       ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
       : "") +
+    (f.release ? btn("Open marketing campaign", "openCampaign", f.id) : "") +
     suite.project(f) +
     chase(f) +
     scheduleForm(f) +
@@ -1715,6 +1716,7 @@ function render() {
   }
   const f = s.films.find((x) => x.id === focus);
   industry = screens(s, {
+    filters,
     licenses,
     esc,
     btn,
@@ -1896,6 +1898,16 @@ async function handle(a, d) {
   try {
     const id = +d.id;
     switch (a) {
+      case "openCampaign":
+        navigate(13);
+        filters.campaign = id;
+        break;
+      case "pickCampaign":
+        filters.campaign = id;
+        break;
+      case "resetCampaign":
+        filters = {};
+        break;
       case "bulletin":
         navigate(9);
         paper.id = id;
@@ -2190,6 +2202,21 @@ app.oninput = (e) => {
     directory[name] = value;
     directory.offset = 0;
     app.querySelector("#talentResults").innerHTML = talentResults();
+    return;
+  }
+  if (
+    name === "campaignQuery" ||
+    name === "campaignScope" ||
+    name === "campaignId"
+  ) {
+    if (name === "campaignQuery") filters.query = value;
+    if (name === "campaignScope") filters.scope = value;
+    if (name === "campaignId") filters.campaign = +value;
+    const results = app.querySelector("#campaign-results");
+    results.innerHTML = industry.campaignResults();
+    decorateInputs(results);
+    if (name === "campaignId")
+      results.querySelector("select").focus({ preventScroll: true });
     return;
   }
   if (name === "execSort") {

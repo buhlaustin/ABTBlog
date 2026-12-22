@@ -85,12 +85,62 @@ export function screens(s, h) {
           : ""),
     );
   }
+  function marketing() {
+    const { query = "", scope = "All releases" } = h.filters;
+    const total = s.films.filter((f) => f.release).length;
+    if (!total)
+      return panel("Campaign desk", "Book a release to schedule activities.");
+    return (
+      panel(
+        "Campaign desk",
+        `<div class="campaign-tools">
+    <label>Find a release<input type="search" name="campaignQuery" placeholder="Search by title" value="${esc(query)}"></label>
+    ${select("Show", "campaignScope", ["All releases", "Scheduled", "No placements", "Released"], scope)}
+    </div>`,
+      ) + `<div id="campaign-results">${campaignResults()}</div>`
+    );
+  }
+  function campaignResults() {
+    const rows = campaignList(s, h.filters);
+    if (!rows.length)
+      return panel(
+        "No matching releases",
+        btn("Show all releases", "resetCampaign"),
+      );
+    const index = Math.max(
+      0,
+      rows.findIndex((f) => f.id === h.filters.campaign),
+    );
+    const f = rows[index];
+    h.filters.campaign = f.id;
+    const picker = select(
+      "Release",
+      "campaignId",
+      rows.map((x) => [
+        x.id,
+        x.title + " · " + when(x.release) + " · " + x.stage,
+      ]),
+      f.id,
+    );
+    return (
+      `<div class="campaign-picker">${picker}
+    <div class="campaign-step">${index ? btn("Previous", "pickCampaign", rows[index - 1].id) : ""}
+    <span>${index + 1} of ${rows.length}</span>
+    ${index + 1 < rows.length ? btn("Next", "pickCampaign", rows[index + 1].id) : ""}</div></div>` +
+      campaign(f)
+    );
+  }
   function campaign(f) {
     const spend =
       (f.adsPaid ?? f.ads ?? 0) + sum(f.spots || [], (x) => x.paid ?? x.cost);
 
     return panel(
-      label(f) + " · " + when(f.release),
+      label(f) +
+        " · " +
+        when(f.release) +
+        (f.stage === "Scheduled"
+          ? " · Opens in " + (f.release - s.week) + " wk"
+          : " · " + f.stage),
       stats([
         ["Awareness", f.awareness],
         ["Anticipation", f.anticipation || 0],
@@ -858,17 +908,13 @@ export function screens(s, h) {
     calendar,
     career,
     publicity,
+    campaignResults,
     menu,
     records,
     views: [
       events,
       awards,
-      () =>
-        panel("Campaign desk", "Book a release to schedule activities.") +
-        s.films
-          .filter((f) => f.release)
-          .map(campaign)
-          .join(""),
+      marketing,
       festivalsPage,
       records,
       roadmap,
@@ -911,4 +957,26 @@ export function licenseBook(s, view, query, offset) {
     Math.min(offset, 20 * Math.floor((rows.length - 1) / 20)),
   );
   return { groups, start, items: rows.slice(start, start + 20) };
+}
+
+// Upcoming openings first, then past releases from newest to oldest.
+export function campaignList(s, { query = "", scope = "All releases" } = {}) {
+  const q = query.trim().toLowerCase();
+  return s.films
+    .filter((f) => {
+      if (!f.release || !f.title.toLowerCase().includes(q)) return false;
+      if (scope === "Scheduled") return f.stage === "Scheduled";
+      if (scope === "No placements")
+        return f.stage === "Scheduled" && !f.spots?.length;
+      if (scope === "Released") return f.release <= s.week;
+      return true;
+    })
+    .sort((a, b) => {
+      const upcoming = a.release > s.week;
+      if (upcoming !== b.release > s.week) return upcoming ? -1 : 1;
+      return (
+        (upcoming ? a.release - b.release : b.release - a.release) ||
+        a.title.localeCompare(b.title)
+      );
+    });
 }
