@@ -17,6 +17,8 @@ import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
 import { studioArchivesPanel, managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
+import { renderTalentProfile } from "./talent-profile-ui.js";
+import { hasRole, personRoles, roleSkill } from "./talent.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import {
   UNIVERSE_STATUSES,
@@ -111,6 +113,7 @@ import {
   forecast,
   active,
   free,
+  freeForFilm,
   fee,
   profit,
   gross,
@@ -126,7 +129,7 @@ import { conventionSeason, conventionQuote } from "./studio.js";
 import { office } from "./empire-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerRole: "All", careerLbRole: "All", careerLbSort: "totalGross" };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
 let p4dState = { archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
@@ -165,6 +168,7 @@ const pages = [
   "Management Hub",
   "Research & Development",
   "IP & Acquisitions",
+  "Compensation & Talents",
 ];
 // Sidebar groups start collapsed; at most one group is open at a time (accordion).
 let openNavGroup = null;
@@ -331,9 +335,9 @@ function setup() {
 }
 const person = (id) =>
   id === "PLAYER"
-    ? "<strong>" + esc(s.producer || "President") + "</strong> (President)"
+    ? btn("<strong>" + esc(s.producer || "President") + "</strong> (President)", "page", 25, "link")
     : s.people[id]
-      ? esc(s.people[id].name)
+      ? btn(esc(s.people[id].name), "openPerson", id, "link")
       : "TBA";
 const filmLink = (f) =>
   btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link");
@@ -1237,7 +1241,7 @@ function talentResults() {
     size = 50;
   const matches = s.people.filter(
     (p) =>
-      (talentRole === "All" || talentRole === p.role) &&
+      (talentRole === "All" || hasRole(p, talentRole, s)) &&
       (directory.talentGenre === "All" ||
         [p.genre, p.secondary].includes(directory.talentGenre)) &&
       normalizeName(p.name).includes(query) &&
@@ -1277,8 +1281,8 @@ function talentResults() {
       matches
         .slice(directory.offset, directory.offset + size)
         .map((p) => [
-          btn(esc(p.name), "person", p.id, "link"),
-          p.category || p.role,
+          btn(esc(p.name), "openPerson", p.id, "link"),
+          esc(personRoles(p, s).join(" · ")),
           esc(p.genre + " / " + p.secondary),
           p.skill,
           p.pop,
@@ -1304,36 +1308,18 @@ function talent() {
   const p = s.people[detail];
   return (
     (p
-      ? panel(
-          esc(p.name),
-          "<p>" +
-            esc(p.genre + " / " + p.secondary) +
-            " · Popularity " +
-            p.pop +
-            " · Skill " +
-            p.skill +
-            " · Reputation " +
-            p.rep +
-            "</p><p>Age " +
-            p.age +
-            " · " +
-            (p.credits.length + (p.experience || 0)) +
-            " credits · " +
-            money(p.gross) +
-            " worldwide · " +
-            p.awards.filter((a) => a.win).length +
-            " awards · " +
-            p.options +
-            " pictures under option</p>" +
-            (p.bio ? "<p>" + esc(p.bio) + "</p>" : "") +
-            esc(p.credits.join(" · ")) +
-            btn("Negotiate agreement", "negotiate", p.id) +
-            deals(s)
-              .filter((a) => a.person === p.id)
-              .map(dealLabel)
-              .join("<br>") +
-            industry.career(p),
-        )
+      ? renderTalentProfile(s, p, p4aState, {
+          esc,
+          btn,
+          form,
+          select,
+          table,
+          stats,
+          panel,
+          money,
+          person,
+          dealLabel,
+        })
       : "") +
     panel(
       "Agency roster",
@@ -1344,7 +1330,7 @@ function talent() {
         select(
           "Profession",
           "talentRole",
-          ["All", "Actor", "Director", "Writer"],
+          ["All", "Actor", "Director", "Writer", "Producer", "Showrunner"],
           directory.talentRole,
         ) +
         select(
@@ -1896,12 +1882,12 @@ function controls(f) {
   const submit = (a, html, t) => form(a, html, t, f.id);
   const pool = (role, slot = null) =>
     s.people
-      .filter((p) => p.role === role && free(s, p))
-      .sort((a, b) => fee(a) - fee(b))
+      .filter((p) => hasRole(p, role, s) && freeForFilm(s, p, f.id))
+      .sort((a, b) => fee(a, role) - fee(b, role))
       .map((p) => {
         const info = slot != null ? inspectDeal(s, f, p, slot) : null;
         const m = info?.match;
-        const shownFee = m ? (m.revision ? 0 : m.x.price) : fee(p);
+        const shownFee = m ? (m.revision ? 0 : m.x.price) : fee(p, role);
         const tag = m
           ? m.revision
             ? " · Contract revision (#" + m.x.n + ")"
@@ -2004,7 +1990,7 @@ function controls(f) {
         (sal.deferred ? "salary deferred" : money(sal.annual) + "/yr salary") +
         (pc.creativeFees.Writer ? ", plus a " + money(pc.creativeFees.Writer) + " writing fee when the film is released" : "") +
         (pc.backendPct ? " and " + pc.backendPct + "% backend participation" : "") +
-        '. Adjust salary, creative fees, and backend on the <button type="button" class="linklike" data-action="page" data-id="23">Company → Executives</button> page.</p>';
+        '. Adjust salary, creative fees, and backend on the <button type="button" class="linklike" data-action="page" data-id="36">Founder → Compensation &amp; Talents</button> page.</p>';
       const offerField =
         '<div data-writer-offer' +
         (presSelected ? " hidden" : "") +
@@ -2203,7 +2189,7 @@ function controls(f) {
                 "Director",
                 "director",
                 s.people
-                  .filter((p) => p.role === "Director" && !p.retired && !(p.debutWeek > s.week))
+                  .filter((p) => hasRole(p, "Director", s) && !p.retired && !(p.debutWeek > s.week))
                   .slice(0, 60)
                   .map((p) => [
                     p.id,
@@ -2214,7 +2200,7 @@ function controls(f) {
                   "Lead actor",
                   "lead",
                   s.people
-                    .filter((p) => p.role === "Actor" && !p.retired && !(p.debutWeek > s.week))
+                    .filter((p) => hasRole(p, "Actor", s) && !p.retired && !(p.debutWeek > s.week))
                     .slice(0, 80)
                     .map((p) => [
                       p.id,
@@ -2775,7 +2761,7 @@ function render() {
     suite.views[1],
     suite.views[2],
     suite.views[3],
-    () => personalCareerPanel(s, p4aState, { panel, stats, table, select, esc, money }),
+    () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, esc, money, filmLink }),
     () => realEstatePanel(s, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
@@ -2790,6 +2776,7 @@ function render() {
         "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and distribution technology to give your films and series a competitive edge, and license proven breakthroughs to rival studios.</p>",
       ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => acquisitionsPanel(s, { panel, stats, table, form, field, select, btn, esc, money }),
+    () => suite.founderSettings(),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   const corporateTechMenu = () =>
@@ -2821,7 +2808,7 @@ function render() {
   )}${navGroup(
     "Industry",
     navItem(9) + navItem(11) + navItem(32) + navItem(19),
-  )}${navGroup("Founder", navItem(25))}${navGroup(
+  )}${navGroup("Founder", navItem(25) + navItem(36))}${navGroup(
     "Game",
     navItem(10) + (s.rules ? navItem(18) : ""),
   )}</nav><p>${esc(s.producer)}<br>President</p></aside>
@@ -3363,6 +3350,7 @@ async function handle(a, d) {
       case "journalTalent":
         navigate(3);
         detail = id;
+        p4aState.talentTab = "overview";
         break;
       case "preset":
         managePreset(d.id, app.querySelector("form"));
@@ -3401,8 +3389,23 @@ async function handle(a, d) {
         window.scrollTo(0, 0);
         break;
       case "person":
+      case "openPerson":
+        if (page !== 3) navigate(3);
         detail = id;
+        p4aState.talentTab = "overview";
         window.scrollTo(0, 0);
+        break;
+      case "closePerson":
+        detail = undefined;
+        break;
+      case "talentProfileTab":
+        p4aState.talentTab = d.id || "overview";
+        break;
+      case "careerSubTab":
+        p4aState.careerSubTab = d.id || "overview";
+        break;
+      case "careerFilmPage":
+        p4aState.careerFilmOffset = Math.max(0, Number(id) || 0);
         break;
       case "libraryBack":
         focus = undefined;
@@ -3946,8 +3949,9 @@ app.oninput = (e) => {
   if (name === "mgmtProdQuery") { p4dState.prodQuery = value; p4dState.prodPage = 1; render(); return; }
   if (name === "mgmtProdKind") { p4dState.prodKind = value; p4dState.prodPage = 1; render(); return; }
   if (name === "mgmtProdSort") { p4dState.prodSort = value; p4dState.prodPage = 1; render(); return; }
-  if (["careerRole", "careerLbRole", "careerLbSort"].includes(name)) {
+  if (["careerRole", "careerFilmStatus", "careerFilmKind", "careerFilmGenre", "careerFilmYear", "careerFilmSort", "careerFilmQuery", "careerLbRole", "careerLbSort", "talentFilmSource", "talentFilmRole"].includes(name)) {
     p4aState[name] = value;
+    if (name.startsWith("careerFilm") || name === "careerRole") p4aState.careerFilmOffset = 0;
     render();
     return;
   }

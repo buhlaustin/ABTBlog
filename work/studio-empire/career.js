@@ -1,5 +1,8 @@
 import { check, clamp, date, news, sum } from "./world.js";
-import { PRODUCER_ROSTER } from "./production.js";
+import { PRODUCER_ROSTER, studioValuation } from "./production.js";
+import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
+import { computePersonCareer } from "./talent.js";
+import { capTable } from "./ownership.js";
 
 export const CREATIVE_ROLES = [
   "Producer",
@@ -11,26 +14,8 @@ export const CREATIVE_ROLES = [
   "Showrunner",
 ];
 
-// Curated industry legends across roles so All-Time Career Leaderboards
-// provide meaningful cross-role comparisons from Day 1.
-const CAREER_LEGENDS = [
-  { name: "Steven Spielberg", roles: ["Director", "Producer", "Executive Producer"], credits: 36, totalGross: 10700000, avgQuality: 83, wins: 3, nominations: 9, reputation: 98, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Christopher Nolan", roles: ["Director", "Writer", "Producer"], credits: 12, totalGross: 6150000, avgQuality: 86, wins: 2, nominations: 8, reputation: 97, hallOfFame: true, lifetimeAchievement: true },
-  { name: "James Cameron", roles: ["Director", "Writer", "Producer"], credits: 9, totalGross: 8700000, avgQuality: 82, wins: 3, nominations: 6, reputation: 96, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Kevin Feige", roles: ["Producer", "Executive Producer"], credits: 34, totalGross: 30500000, avgQuality: 76, wins: 0, nominations: 2, reputation: 96, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Kathleen Kennedy", roles: ["Producer", "Executive Producer"], credits: 42, totalGross: 14200000, avgQuality: 78, wins: 0, nominations: 8, reputation: 92, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Quentin Tarantino", roles: ["Director", "Writer", "Cameo"], credits: 10, totalGross: 1920000, avgQuality: 85, wins: 2, nominations: 8, reputation: 94, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Stan Lee", roles: ["Executive Producer", "Cameo"], credits: 38, totalGross: 26800000, avgQuality: 75, wins: 0, nominations: 0, reputation: 95, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Alfred Hitchcock", roles: ["Director", "Producer", "Cameo"], credits: 53, totalGross: 1450000, avgQuality: 84, wins: 1, nominations: 5, reputation: 97, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Tom Cruise", roles: ["Actor", "Producer"], credits: 44, totalGross: 12500000, avgQuality: 77, wins: 0, nominations: 4, reputation: 95, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Scarlett Johansson", roles: ["Actor", "Executive Producer"], credits: 38, totalGross: 14800000, avgQuality: 75, wins: 0, nominations: 2, reputation: 93, hallOfFame: true, lifetimeAchievement: false },
-  { name: "Meryl Streep", roles: ["Actor"], credits: 50, totalGross: 4200000, avgQuality: 81, wins: 3, nominations: 21, reputation: 98, hallOfFame: true, lifetimeAchievement: true },
-  { name: "Aaron Sorkin", roles: ["Writer", "Showrunner", "Director"], credits: 14, totalGross: 1350000, avgQuality: 83, wins: 1, nominations: 4, reputation: 91, hallOfFame: false, lifetimeAchievement: false },
-  { name: "Vince Gilligan", roles: ["Showrunner", "Writer", "Executive Producer"], credits: 8, totalGross: 820000, avgQuality: 90, wins: 4, nominations: 12, reputation: 94, hallOfFame: true, lifetimeAchievement: false },
-  { name: "Shonda Rhimes", roles: ["Showrunner", "Writer", "Executive Producer"], credits: 12, totalGross: 1100000, avgQuality: 80, wins: 2, nominations: 8, reputation: 92, hallOfFame: true, lifetimeAchievement: false },
-  { name: "Greta Gerwig", roles: ["Director", "Writer", "Actor"], credits: 11, totalGross: 1950000, avgQuality: 82, wins: 0, nominations: 4, reputation: 91, hallOfFame: false, lifetimeAchievement: false },
-  { name: "Jordan Peele", roles: ["Director", "Writer", "Producer", "Actor"], credits: 8, totalGross: 1120000, avgQuality: 81, wins: 1, nominations: 4, reputation: 90, hallOfFame: false, lifetimeAchievement: false },
-];
+// Industry legends are dynamically computed from dated historical records in talent-history.js
+// so 2016 and other historical starts never leak future real-world releases, gross, or awards.
 
 export function initCareer(s) {
   if (!s.career) {
@@ -41,6 +26,7 @@ export function initCareer(s) {
       earningsLog: [],
       awards: [],
       milestones: [],
+      timeline: [],
       showCredits: [],
       lifetimeAchievement: null,
       hallOfFame: null,
@@ -54,6 +40,7 @@ export function initCareer(s) {
   if (!Array.isArray(c.earningsLog)) c.earningsLog = [];
   if (!Array.isArray(c.awards)) c.awards = [];
   if (!Array.isArray(c.milestones)) c.milestones = [];
+  if (!Array.isArray(c.timeline)) c.timeline = [];
   if (!Array.isArray(c.showCredits)) c.showCredits = [];
   if (c.lifetimeAchievement === undefined) c.lifetimeAchievement = null;
   if (c.hallOfFame === undefined) c.hallOfFame = null;
@@ -413,30 +400,61 @@ export function recordFounderAward(s, { film, show, category, won, week }) {
   return true;
 }
 
-export function founderFilmography(s, roleFilter = "All") {
+export function founderFilmography(s, filterOrOpts = "All") {
   const c = initCareer(s);
-  const released = (s.films || [])
-    .filter((f) => f.company == null && f.release != null && f.release <= s.week && f.stage !== "Cancelled")
+  const opts =
+    typeof filterOrOpts === "string"
+      ? { role: filterOrOpts, includeUnreleased: false }
+      : { role: "All", includeUnreleased: false, ...(filterOrOpts || {}) };
+  const roleFilter = opts.role || "All";
+
+  const statusOf = (f) => {
+    if (f.release != null && f.release <= s.week) return "Released";
+    if (["Scheduled", "Filming", "Post", "Marketing"].includes(f.stage)) return "Upcoming";
+    return "In Development";
+  };
+
+  const films = (s.films || [])
+    .filter((f) => {
+      if (f.company != null || f.stage === "Cancelled") return false;
+      if (!opts.includeUnreleased) {
+        return f.release != null && f.release <= s.week;
+      }
+      return true;
+    })
     .map((f) => {
       const roles = filmFounderRoles(f);
       const ww = (f.dom || 0) + (f.int || 0);
       const awards = c.awards.filter((a) => a.filmId === f.id);
-      const earnings = sum(
+      const legacyEarn = sum(
         c.earningsLog.filter((e) => e.filmId === f.id),
         (e) => e.amount,
       );
+      const ledgerEarn = sum(
+        (c.comp?.ledger || []).filter((e) => e.projectId === "film-" + f.id),
+        (e) => e.amount,
+      );
+      const relWeek = f.actualRelease ?? f.release ?? f.targetWeek ?? s.week;
       return {
         id: f.id,
         title: f.title,
-        kind: "Film",
-        year: (s.year || 2026) + Math.floor((f.actualRelease ?? f.release) / 52),
-        week: f.actualRelease ?? f.release,
+        kind: f.series ? "Series" : "Film",
+        genre: f.genre || "Drama",
+        status: statusOf(f),
+        stage: f.stage || "Development",
+        year: (s.year || 2026) + Math.floor(Math.max(0, relWeek) / 52),
+        week: relWeek,
         roles,
         totalGross: ww,
+        cost: f.cost || 0,
+        revenue: f.revenue || 0,
+        profitable: (f.revenue || 0) > (f.cost || 0),
         quality: f.quality ?? 0,
+        critics: f.critics ?? f.quality ?? null,
+        audience: f.audienceScore ?? f.quality ?? null,
         wins: awards.filter((a) => a.won).length,
         nominations: awards.length,
-        earnings,
+        earnings: legacyEarn + ledgerEarn,
       };
     })
     .filter((x) => x.roles.length > 0);
@@ -445,24 +463,155 @@ export function founderFilmography(s, roleFilter = "All") {
     id: sh.id,
     title: sh.title,
     kind: "Series",
+    genre: sh.genre || "Drama",
+    status: "Released",
+    stage: "Library",
     year: sh.year,
     week: sh.week,
     roles: sh.roles,
     totalGross: sh.gross,
+    cost: 0,
+    revenue: sh.gross,
+    profitable: sh.gross > 0,
     quality: sh.quality,
+    critics: sh.quality,
+    audience: sh.quality,
     wins: c.awards.filter((a) => a.filmId === sh.id && a.won).length,
     nominations: c.awards.filter((a) => a.filmId === sh.id).length,
     earnings: sh.earnings,
   }));
 
-  const all = [...released, ...shows].sort((a, b) => b.week - a.week);
-  if (!roleFilter || roleFilter === "All") return all;
-  return all.filter((x) => x.roles.includes(roleFilter));
+  let all = [...films, ...shows];
+  if (roleFilter && roleFilter !== "All") {
+    all = all.filter((x) => x.roles.includes(roleFilter));
+  }
+  if (opts.status && opts.status !== "All") {
+    all = all.filter((x) => x.status === opts.status);
+  }
+  if (opts.kind && opts.kind !== "All") {
+    all = all.filter((x) => x.kind === opts.kind);
+  }
+  if (opts.genre && opts.genre !== "All") {
+    all = all.filter((x) => x.genre === opts.genre);
+  }
+  if (opts.year && opts.year !== "All") {
+    all = all.filter((x) => String(x.year) === String(opts.year));
+  }
+  if (opts.query && String(opts.query).trim()) {
+    const q = String(opts.query).trim().toLowerCase();
+    all = all.filter((x) => x.title.toLowerCase().includes(q));
+  }
+
+  const sortBy = opts.sortBy || "newest";
+  if (sortBy === "gross") all.sort((a, b) => b.totalGross - a.totalGross || b.week - a.week);
+  else if (sortBy === "quality") all.sort((a, b) => (b.quality || 0) - (a.quality || 0) || b.week - a.week);
+  else if (sortBy === "awards") all.sort((a, b) => b.wins - a.wins || b.nominations - a.nominations || b.week - a.week);
+  else if (sortBy === "earnings") all.sort((a, b) => b.earnings - a.earnings || b.week - a.week);
+  else all.sort((a, b) => b.week - a.week);
+
+  return all;
+}
+
+export function computeCareerStage(stats) {
+  if (stats.hallOfFame || stats.lifetimeAchievement) {
+    return { label: "Cinema Legend", detail: "Honored among the all-time greats of the motion picture industry." };
+  }
+  if (stats.totalCredits >= 10 || stats.totalGross >= 3000000 || stats.totalWins >= 3) {
+    return { label: "Industry Mogul", detail: "Proven commercial and critical force shaping the modern studio landscape." };
+  }
+  if (stats.totalCredits >= 6 || stats.totalGross >= 1000000 || stats.totalWins >= 1) {
+    return { label: "Established Studio Leader", detail: "Recognized creative executive with major theatrical and awards impact." };
+  }
+  if (stats.totalCredits >= 3 || stats.totalGross >= 250000) {
+    return { label: "Rising Auteur", detail: "Building momentum across multiple released productions." };
+  }
+  if (stats.totalCredits >= 1) {
+    return { label: "Independent Filmmaker", detail: "Debut release completed; expanding slate and industry standing." };
+  }
+  return { label: "Emerging Founder", detail: "Newly founded studio preparing its debut production slate." };
+}
+
+// Persistent, chronological career timeline generated strictly from actual
+// simulation events (zero invented/premature milestones, zero duplicates).
+export function syncCareerTimeline(s) {
+  const c = initCareer(s);
+  const has = (id) => c.timeline.some((e) => e.id === id);
+  const add = (id, week, category, title, detail) => {
+    if (has(id)) return;
+    const w = Math.max(0, Number(week) || 0);
+    c.timeline.push({
+      id,
+      week: w,
+      year: (s.year || 2026) + Math.floor(w / 52),
+      category,
+      title,
+      detail,
+    });
+  };
+
+  // 1. Company founding
+  add("founded", 0, "Corporate", "Founded " + (s.studio || "Studio"), "Launched studio operations as President.");
+
+  // 2. Financing & IPO milestones from actual corporate history
+  for (const r of s.ownership?.rounds || []) {
+    add("round_" + r.id, r.week || s.week, "Financing", "Closed " + r.stage + " Round", "Raised funding with " + r.investor + ".");
+  }
+  if (s.ownership?.ipo) {
+    add("ipo", s.ownership.ipo.week || s.week, "Corporate", "Initial Public Offering (" + s.ownership.ipo.ticker + ")", "Took " + (s.studio || "the studio") + " public.");
+  }
+  for (const ev of s.startupFinance?.history || []) {
+    if (/Accelerator|Grant|Crowdfunding/i.test(ev.type || ev.label || "")) {
+      add("sf_" + (ev.week || 0) + "_" + (ev.label || ev.type), ev.week || s.week, "Financing", ev.label || ev.type, "Secured early-stage studio capital.");
+    }
+  }
+
+  // 3. Released filmography milestones
+  const released = founderFilmography(s, "All").slice().sort((a, b) => a.week - b.week);
+  if (released.length) {
+    const first = released[0];
+    add("first_release", first.week, "Release", "First Released Production: " + first.title, "Released as " + first.roles.join(", ") + ".");
+    const firstProfit = released.find((x) => x.profitable);
+    if (firstProfit) {
+      add("first_profitable", firstProfit.week, "Box Office", "First Profitable Release: " + firstProfit.title, "Turned a net profit at the box office.");
+    }
+    const seenRoles = new Set();
+    for (const x of released) {
+      for (const role of x.roles) {
+        if (!seenRoles.has(role)) {
+          seenRoles.add(role);
+          add("first_role_" + role.toLowerCase().replace(/s+/g, "_"), x.week, "Creative", "First " + role + " Credit", "Credited as " + role + " on " + x.title + ".");
+        }
+      }
+    }
+  }
+
+  // 4. Awards milestones
+  const sortedAwards = [...c.awards].sort((a, b) => (a.week || 0) - (b.week || 0));
+  if (sortedAwards.length) {
+    const nom = sortedAwards[0];
+    add("first_nomination", nom.week, "Awards", "First Award Nomination", nom.category + " (" + nom.show + ") for " + nom.filmTitle + ".");
+  }
+  const firstWin = sortedAwards.find((a) => a.won);
+  if (firstWin) {
+    add("first_award_win", firstWin.week, "Awards", "First Major Award Win", "Won " + firstWin.category + " (" + firstWin.show + ") for " + firstWin.filmTitle + ".");
+  }
+
+  // 5. Existing career milestones (box office thresholds, Lifetime Achievement, Hall of Fame)
+  for (const m of c.milestones || []) {
+    if (["gross_1b", "gross_5b", "gross_10b", "dir_100m", "dir_1b", "lifetime_achievement", "hall_of_fame", "triple_threat", "polymath", "multi_role_winner"].includes(m.id)) {
+      add("ms_" + m.id, m.week, m.id.includes("gross") || m.id.includes("dir_") ? "Box Office" : "Legacy", m.label, m.detail);
+    }
+  }
+
+  c.timeline.sort((a, b) => a.week - b.week);
+  return c.timeline;
 }
 
 export function computeCareerStats(s) {
   const c = initCareer(s);
   const allEntries = founderFilmography(s, "All");
+  const allIncludingActive = founderFilmography(s, { role: "All", includeUnreleased: true });
+  const activeCommitments = allIncludingActive.filter((x) => x.status !== "Released");
   const byRole = {};
 
   for (const role of CREATIVE_ROLES) {
@@ -473,8 +622,12 @@ export function computeCareerStats(s) {
     const avgQuality = credits
       ? Math.round(sum(items, (x) => x.quality) / credits)
       : 0;
-    const earnings = sum(
+    const legacyRoleEarn = sum(
       c.earningsLog.filter((e) => e.role === role),
+      (e) => e.amount,
+    );
+    const ledgerRoleEarn = sum(
+      (c.comp?.ledger || []).filter((e) => e.role === role),
       (e) => e.amount,
     );
     const roleAwards = c.awards.filter((a) => a.role === role);
@@ -484,12 +637,14 @@ export function computeCareerStats(s) {
       totalGross,
       avgGross,
       avgQuality,
-      earnings,
+      earnings: legacyRoleEarn + ledgerRoleEarn,
       nominations: roleAwards.length,
       wins: roleAwards.filter((a) => a.won).length,
     };
   }
 
+  // Deduplicated aggregate totals: a multi-role film is ONE entry in allEntries,
+  // so its WW gross is counted ONCE in totalGross (never multiplied by role count!).
   const totalCredits = allEntries.length;
   const totalGross = sum(allEntries, (x) => x.totalGross);
   const avgQuality = totalCredits
@@ -499,11 +654,29 @@ export function computeCareerStats(s) {
   const totalNominations = c.awards.length;
   const distinctRoles = CREATIVE_ROLES.filter((r) => byRole[r].credits > 0);
 
-  return {
+  // Strict personal vs corporate accounting separation
+  const personalCash = Math.round(c.personalWealth || 0);
+  const founderPct = s.ownership ? capTable(s).founderPct : 100;
+  const valuation = studioValuation(s).total;
+  const unrealizedEquityValue = Math.round((valuation * founderPct) / 100);
+  const estimatedNetWorth = personalCash + unrealizedEquityValue;
+  const talents = presidentTalents(s);
+  const timeline = syncCareerTimeline(s);
+
+  const out = {
     name: s.producer || "Studio Founder",
     title: "President",
+    studio: s.studio || "Studio",
+    startYear: s.year || 2026,
     reputation: c.reputation,
-    personalWealth: c.personalWealth,
+    popularity: talents.popularity,
+    personalWealth: personalCash,
+    personalCash,
+    unrealizedEquityValue,
+    estimatedNetWorth,
+    founderPct,
+    studioValuation: valuation,
+    companyCash: Math.round(s.cash || 0),
     totalCredits,
     totalGross,
     avgGross: totalCredits ? Math.round(totalGross / totalCredits) : 0,
@@ -511,11 +684,15 @@ export function computeCareerStats(s) {
     totalWins,
     totalNominations,
     distinctRoles,
+    activeCommitments,
     byRole,
     milestones: c.milestones,
+    timeline,
     lifetimeAchievement: c.lifetimeAchievement,
     hallOfFame: c.hallOfFame,
   };
+  out.careerStage = computeCareerStage(out);
+  return out;
 }
 
 export function checkCareerMilestones(s) {
@@ -602,16 +779,19 @@ export function checkCareerMilestones(s) {
     );
   }
 
+  syncCareerTimeline(s);
   return c;
 }
 
 export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
   const stats = computeCareerStats(s);
   const roleStats = role !== "All" && stats.byRole[role] ? stats.byRole[role] : null;
+  const cutoff = historicalCutoffYear(s);
 
   const playerRow = {
     name: (s.producer || "Studio Founder") + " (You · President)",
     isPlayer: true,
+    personId: null,
     roles: role !== "All" ? [role] : stats.distinctRoles.length ? stats.distinctRoles : ["Producer"],
     credits: roleStats ? roleStats.credits : stats.totalCredits,
     totalGross: roleStats ? roleStats.totalGross : stats.totalGross,
@@ -623,30 +803,112 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
     lifetimeAchievement: Boolean(stats.lifetimeAchievement),
   };
 
-  const legends = CAREER_LEGENDS.filter(
-    (l) => role === "All" || l.roles.includes(role),
-  ).map((l) => ({ ...l, isPlayer: false }));
+  const peopleByName = new Map((s.people || []).map((p) => [p.name, p]));
+  const legends = [];
+  const seen = new Set();
 
-  // Include notable producers from PRODUCER_ROSTER when viewing Producer or All
-  const seen = new Set(legends.map((l) => l.name));
-  if (role === "All" || role === "Producer") {
-    for (const p of PRODUCER_ROSTER) {
-      if (seen.has(p.name)) continue;
-      if ((p.historicalGross || 0) < 1200000) continue;
-      legends.push({
-        name: p.name,
-        isPlayer: false,
-        roles: ["Producer"],
-        credits: p.historicalFilms || 10,
-        totalGross: p.historicalGross || 0,
-        avgQuality: Math.round((p.skill || 78) * 0.92),
-        wins: p.historicalWins || 0,
-        nominations: p.historicalNods || 0,
-        reputation: p.rep || 80,
-        hallOfFame: (p.historicalGross || 0) >= 5000000 || (p.historicalWins || 0) >= 2,
-        lifetimeAchievement: (p.historicalGross || 0) >= 4000000,
-      });
+  if (Number.isFinite(cutoff)) {
+    for (const legendName of HISTORICAL_LEGEND_NAMES) {
+      const p = peopleByName.get(legendName) || null;
+      if (p) {
+        const pc = computePersonCareer(s, p);
+        if (role !== "All" && !pc.roles.includes(role)) continue;
+        const rStat = role !== "All" ? pc.byRole[role] : null;
+        const credits = rStat ? rStat.credits : pc.totalCredits;
+        if (credits <= 0 && (rStat ? rStat.totalGross : pc.totalGross) <= 0) continue;
+        seen.add(legendName);
+        legends.push({
+          name: legendName,
+          isPlayer: false,
+          personId: p.id,
+          roles: pc.roles,
+          credits,
+          totalGross: rStat ? rStat.totalGross : pc.totalGross,
+          avgQuality: rStat ? rStat.avgQuality : pc.avgQuality,
+          wins: rStat ? rStat.wins : pc.wins,
+          nominations: rStat ? rStat.nominations : pc.nominations,
+          reputation: p.rep ?? 88,
+          hallOfFame: pc.hallOfFame,
+          lifetimeAchievement: pc.lifetimeAchievement,
+          estimated: pc.estimated,
+        });
+      } else {
+        const hs = historicalSummaryAsOf(legendName, cutoff, role);
+        if (role !== "All" && !hs.roles.includes(role)) continue;
+        if (hs.credits <= 0 && hs.totalGross <= 0) continue;
+        seen.add(legendName);
+        legends.push({
+          name: legendName,
+          isPlayer: false,
+          personId: null,
+          roles: hs.roles,
+          credits: hs.credits,
+          totalGross: hs.totalGross,
+          avgQuality: hs.avgQuality,
+          wins: hs.wins,
+          nominations: hs.nominations,
+          reputation: hs.reputation,
+          hallOfFame: hs.hallOfFame,
+          lifetimeAchievement: hs.lifetimeAchievement,
+          estimated: hs.estimated,
+        });
+      }
     }
+
+    // Include notable active producers from PRODUCER_ROSTER (start-year scaled so pre-2026 starts don't leak future gross)
+    if (role === "All" || role === "Producer") {
+      const eraScale = cutoff >= 2025 ? 1 : Math.max(0.25, Math.min(1, (cutoff - 1995) / 30));
+      for (const pr of PRODUCER_ROSTER) {
+        if (seen.has(pr.name)) continue;
+        if (pr.debutYear && pr.debutYear > cutoff) continue;
+        const scaledGross = Math.round((pr.historicalGross || 0) * eraScale);
+        if (scaledGross < 1200000) continue;
+        const p = peopleByName.get(pr.name) || null;
+        seen.add(pr.name);
+        legends.push({
+          name: pr.name,
+          isPlayer: false,
+          personId: p ? p.id : null,
+          roles: ["Producer"],
+          credits: Math.max(1, Math.round((pr.historicalFilms || 10) * eraScale)),
+          totalGross: scaledGross,
+          avgQuality: Math.round((pr.skill || 78) * 0.92),
+          wins: Math.round((pr.historicalWins || 0) * eraScale),
+          nominations: Math.round((pr.historicalNods || 0) * eraScale),
+          reputation: pr.rep || 80,
+          hallOfFame: scaledGross >= 5000000 || (pr.historicalWins || 0) >= 2,
+          lifetimeAchievement: scaledGross >= 4000000,
+          estimated: cutoff < 2025,
+        });
+      }
+    }
+  }
+
+  // Also include active simulated stars who have released films in-game
+  for (const p of s.people || []) {
+    if (seen.has(p.name) || !(p.credits?.length > 0)) continue;
+    const pc = computePersonCareer(s, p);
+    if (role !== "All" && !pc.roles.includes(role)) continue;
+    const rStat = role !== "All" ? pc.byRole[role] : null;
+    const totalGross = rStat ? rStat.totalGross : pc.totalGross;
+    const credits = rStat ? rStat.credits : pc.totalCredits;
+    if (credits <= 0) continue;
+    seen.add(p.name);
+    legends.push({
+      name: p.name,
+      isPlayer: false,
+      personId: p.id,
+      roles: pc.roles,
+      credits,
+      totalGross,
+      avgQuality: rStat ? rStat.avgQuality : pc.avgQuality,
+      wins: rStat ? rStat.wins : pc.wins,
+      nominations: rStat ? rStat.nominations : pc.nominations,
+      reputation: p.rep ?? 70,
+      hallOfFame: pc.hallOfFame,
+      lifetimeAchievement: pc.lifetimeAchievement,
+      estimated: pc.estimated,
+    });
   }
 
   const rows = [playerRow, ...legends];

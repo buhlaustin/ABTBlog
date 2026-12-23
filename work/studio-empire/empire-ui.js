@@ -868,19 +868,23 @@ export function office(
       ];
     });
 
-    const filledRoles = EXEC_ROLE_IDS.filter((id) => ex.seats[id]).map((id) => [
+    const filledRoles = EXEC_ROLE_IDS.filter((id) => id !== "President" && ex.seats[id]).map((id) => [
       id,
       id + " (" + ex.seats[id].name + ")",
     ]);
-    const renegForm = form(
-      "renegotiateExecutive",
-      select("Executive Seat", "role", filledRoles) +
-        field("Annual Base Salary ($K)", "baseSalary", pres?.baseSalary || 0, 0, 50000) +
-        field("Performance Bonus (%)", "performanceBonusPct", 10, 0, 50) +
-        field("Profit Participation (%)", "profitParticipationPct", 0, 0, 15) +
-        field("Additional Equity Grant (%)", "equityGrantPct", 0, 0, 5),
-      "Update Compensation Package",
-    );
+    const renegForm = filledRoles.length
+      ? form(
+          "renegotiateExecutive",
+          select("Executive Seat", "role", filledRoles) +
+            field("Annual Base Salary ($K)", "baseSalary", 800, 0, 50000) +
+            field("Performance Bonus (%)", "performanceBonusPct", 10, 0, 50) +
+            field("Profit Participation (%)", "profitParticipationPct", 0, 0, 15) +
+            field("Additional Equity Grant (%)", "equityGrantPct", 0, 0, 5),
+          "Update Compensation Package",
+        )
+      : '<p class="panel-hint">No C-Suite leadership seats are filled yet. Hire or appoint an executive above to manage their compensation, or configure your own pay under ' +
+        btn("Founder → Compensation &amp; Talents", "page", 36, "link") +
+        ".</p>";
 
     const customExecRoles = EXEC_ROLES.filter((r) => r.id !== "President").map((r) => [r.id, r.label]);
     const sandboxCustomExecPanel = s.mode === "Sandbox"
@@ -944,8 +948,7 @@ export function office(
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
-      presidentCompensationPanel() +
-      presidentTalentsPanel() +
+
       panel(
         selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
         inspectorBody,
@@ -957,7 +960,9 @@ export function office(
       sandboxCustomExecPanel +
       panel(
         "Executive Compensation & Equity",
-        '<p class="panel-lead">Adjust base salary, performance bonus, profit participation, or equity grants for any filled leadership seat.</p>' +
+        '<p class="panel-lead">Adjust base salary, performance bonus, profit participation, or equity grants for any filled C-Suite leadership seat. President compensation is managed under ' +
+          btn("Founder → Compensation &amp; Talents", "page", 36, "link") +
+          ".</p>" +
           renegForm +
           (histRows.length
             ? details("Executive Lifecycle & Moves (" + histRows.length + ")", table("Week|Event|Executive|Role", histRows))
@@ -1115,8 +1120,12 @@ export function office(
       )
     );
   }
+  function founderSettings() {
+    return presidentCompensationPanel() + presidentTalentsPanel();
+  }
   return {
     views: [marketplace, streaming, executives, reports],
+    founderSettings,
     project,
     menu,
   };

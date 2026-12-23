@@ -1,12 +1,15 @@
 import { sum } from "./world.js";
 import { presidentPerson, filmFounderRoles } from "./career.js";
+import { roleSkill } from "./talent.js";
 
 function castPerson(s, id) {
   if (id === "PLAYER") {
     const p = presidentPerson(s);
     return { ...p, skill: p.acting };
   }
-  return s.people?.[id] ?? null;
+  const p = s.people?.[id] ?? null;
+  if (!p) return null;
+  return { ...p, skill: roleSkill(p, "Actor") };
 }
 
 // The President acting on screen (credited Actor or Cameo) joins the cast pool.

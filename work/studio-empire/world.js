@@ -1,4 +1,4 @@
-import { baseline, rebaseTalent } from "./talent.js";
+import { baseline, rebaseTalent, ensureAllPersonRoles } from "./talent.js";
 import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
@@ -255,4 +255,5 @@ export function populate(s, sandbox = false) {
   for (const role of Object.keys(roster))
     while (next[role] < roster[role].length) add(role);
   s.rosterVersion = 2;
+  ensureAllPersonRoles(s);
 }

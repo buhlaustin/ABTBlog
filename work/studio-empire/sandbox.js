@@ -1,4 +1,5 @@
 import { moveDate, future } from "./windows.js";
+import { ALL_TALENT_ROLES, setPersonMultiRoles } from "./talent.js";
 import { eligible, eligibleShow } from "./season.js";
 import { rivals, check, name, num, genres, refresh, news } from "./world.js";
 export const groups = {
@@ -284,6 +285,19 @@ export function edit(s, f, a, d, pay) {
           options: 0,
           gross: 0,
         });
+      break;
+    }
+    case "sbTalentRoles": {
+      const p = s.people[+d.person];
+      check(p, "Choose a talent profile");
+      const chosen = ALL_TALENT_ROLES.filter((r) => d["role_" + r] || d[r]);
+      const skills = {};
+      for (const r of ALL_TALENT_ROLES) {
+        const raw = d["skill_" + r];
+        if (raw !== undefined && raw !== "") skills[r] = Number(raw);
+      }
+      setPersonMultiRoles(s, p, { roles: chosen, roleSkills: skills });
+      news(s, "Updated multi-role eligibility for " + p.name + " in Sandbox Mode");
       break;
     }
     case "sbStudio": {

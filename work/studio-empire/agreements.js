@@ -1,4 +1,5 @@
 import { talentDeal } from "./coverage.js";
+import { hasRole, personRoles } from "./talent.js";
 import { filmUniverse, getUniverse } from "./universes.js";
 import { MAX_CAST } from "./casting.js";
 import { check, num, news, clamp, date, sum } from "./world.js";
@@ -78,16 +79,16 @@ export function eligible(s, a, f, slot, opts = {}) {
 export function matchingRole(s, a, p, slot, preferredRole) {
   if (!p) return null;
   if (slot === -1)
-    return p.role === "Writer" &&
+    return hasRole(p, "Writer", s) &&
       (s.rules?.relaxDeals || a.types.includes("Writer"))
       ? "Writer"
       : null;
   if (slot === 0)
-    return p.role === "Director" &&
+    return hasRole(p, "Director", s) &&
       (s.rules?.relaxDeals || a.types.includes("Director"))
       ? "Director"
       : null;
-  if (p.role !== "Actor") return null;
+  if (!hasRole(p, "Actor", s)) return null;
   if (preferredRole && roles.slice(0, 4).includes(preferredRole)) {
     if (preferredRole === "Cameo")
       return s.rules?.relaxDeals || a.types.includes("Cameo") ? "Cameo" : null;
@@ -304,7 +305,7 @@ export function agreementAction(s, f, action, d, pay) {
     const character = +d.character || 0;
     check(
       !character ||
-        (p.role === "Actor" &&
+        (hasRole(p, "Actor", s) &&
           ((brand != null &&
             s.characters.some((c) => c.id === character && c.brand === brand)) ||
             (universe != null &&
@@ -320,7 +321,7 @@ export function agreementAction(s, f, action, d, pay) {
     const end =
       s.week + num(d.end, start - s.week + 1, Number.MAX_SAFE_INTEGER - s.week);
     const types =
-      p.role === "Actor" ? roles.slice(0, 4).filter((r) => d[r]) : [p.role];
+      p.role === "Actor" ? roles.slice(0, 4).filter((r) => d[r]) : personRoles(p, s).filter((r) => roles.includes(r));
     check(types.length, "Select a role that counts");
     list.push({
       id: ++s.seq,
@@ -452,10 +453,10 @@ export function agreementAction(s, f, action, d, pay) {
     const slot = num(d.slot, -1, MAX_CAST);
     check(
       slot === -1
-        ? p.role === "Writer" && ["Development", "Review"].includes(f.stage)
+        ? hasRole(p, "Writer", s) && ["Development", "Review"].includes(f.stage)
         : slot === 0
-          ? p.role === "Director"
-          : p.role === "Actor" && roles.slice(0, 4).includes(d.role),
+          ? hasRole(p, "Director", s)
+          : hasRole(p, "Actor", s) && roles.slice(0, 4).includes(d.role),
       "Choose a matching role and production stage",
     );
     const role = slot < 1 ? p.role : d.role;
@@ -666,7 +667,7 @@ export function repairAgreements(s) {
       if (!t) continue;
       let slot = null;
       const castIndex = f.cast ? f.cast.indexOf(a.person) : -1;
-      if (p.role === "Writer" && f.writer === a.person) slot = -1;
+      if (hasRole(p, "Writer", s) && f.writer === a.person) slot = -1;
       else if (castIndex >= 0) slot = castIndex;
       if (slot == null) continue;
       if (remaining(a) <= 0) break;
