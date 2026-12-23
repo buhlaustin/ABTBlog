@@ -3,6 +3,7 @@ import { agenda, festivals } from "./calendar.js";
 import { studioDisplayNameAt } from "./history.js";
 import { media, value } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
+import { slateBuilderPanel, slateArchiveSection } from "./slate-presentation-ui.js";
 import { all, studio, participants, credit } from "./season.js";
 import { MAX_CAST, castEntries } from "./casting.js";
 import { rankings, recordValue } from "./records.js";
@@ -543,12 +544,19 @@ export function screens(s, h) {
                 : "<p>Add an open roadmap project to build your lineup.</p>") +
               go(16),
           )) +
+      (h.getSlateBuilder
+        ? slateBuilderPanel(s, event, h.getSlateBuilder(event), { panel, select, btn, esc })
+        : "") +
+      slateArchiveSection(s, { panel, table, btn, esc }, { title: "Convention Visual Slate Archives" }) +
       (x
         ? panel(
             "Presentation history · " + (index + 1) + " of " + history.length,
             (index ? btn("Newer", "conHistory", index - 1) : "") +
               (index + 1 < history.length
                 ? btn("Older", "conHistory", index + 1)
+                : "") +
+              (x.slatePresentationId
+                ? " " + btn("Replay Visual Slate", "slateReplayArchive", x.slatePresentationId, "gold")
                 : "") +
               '<div class="gala"><strong>' +
               x.label +

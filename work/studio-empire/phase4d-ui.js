@@ -23,6 +23,7 @@ import {
 } from "./sandbox-p4d.js";
 import { simDate } from "./history.js";
 import { sections } from "./editor.js";
+import { slateArchiveSection } from "./slate-presentation-ui.js";
 
 export function studioArchivesPanel(s, state, h) {
   const { panel, stats, table, select, btn, form, field, esc, money } = h;
@@ -162,6 +163,7 @@ export function studioArchivesPanel(s, state, h) {
     panel("Financials, Ownership, Leadership & Industry Events (" + selectedYear + ")", corpAndEventsHtml) +
     panel("Film & Television Releases (" + selectedYear + ")", releasesHtml) +
     panel("Multi-Studio Side-by-Side Comparison", compareForm) +
+    slateArchiveSection(s, { panel, table, btn, esc }, { title: "Comic-Con & Convention Visual Slate Archives" }) +
     panel("The Backlot · Expanded Industry News Archive", backlotHtml)
   );
 }
