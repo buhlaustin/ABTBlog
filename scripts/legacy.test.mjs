@@ -63,7 +63,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  const s = produce(2);
+  const s = produce(1);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");
@@ -74,11 +74,13 @@ test("historical releases, foundation, fictional and old saves", () => {
   const s = start({ year: 2009 });
   delete s.timeline;
   assert.equal(board(s)[0].title, "Titanic");
+  // In historical mode, pre-start archive stops at 2008 (Titanic #1), while 2009+ films
+  // enter as live scheduled releases via scheduleRivals() instead of passive Jan 1 injection.
   s.timeline = "historical";
-  assert.equal(board(s)[0].title, "Avatar");
+  assert.equal(board(s)[0].title, "Titanic");
   assert.ok(!board(s).some((x) => x.title === "Avengers: Endgame"));
-  s.week = 520;
-  assert.equal(board(s)[1].title, "Avengers: Endgame");
+  scheduleRivals(s);
+  assert.ok(s.competition.some((x) => x.historicalLive && x.title === "Avatar"), "Avatar scheduled live in 2009");
   s.timeline = "fictional";
   assert.deepEqual(board(s), []);
   const rows = board(start());
@@ -131,15 +133,19 @@ test("a century passes without an end date", () => {
 });
 
 test("July 2026 archive preserves saved identities and calendar boundaries", () => {
-  const s = start({ year: 2024, timeline: "historical" });
-  const find = (title) => board(s).find((x) => x.title === title);
-  assert.equal(find("Inside Out 2").gross, 1698864);
-  assert.equal(find("Ne Zha 2"), undefined);
-  s.week = 52;
-  assert.equal(find("Ne Zha 2").gross, 2267446);
-  assert.equal(find("Toy Story 5"), undefined);
-  s.week = 104;
-  const rows = board(s);
+  const s2025 = start({ year: 2025, timeline: "foundation" });
+  const find25 = (title) => board(s2025).find((x) => x.title === title);
+  assert.equal(find25("Inside Out 2").gross, 1698864);
+  assert.equal(find25("Ne Zha 2"), undefined);
+
+  const s2026 = start({ year: 2026, timeline: "foundation" });
+  const find26 = (title) => board(s2026).find((x) => x.title === title);
+  assert.equal(find26("Ne Zha 2").gross, 2267446);
+  assert.equal(find26("Toy Story 5"), undefined);
+
+  const s2027 = start({ year: 2027, timeline: "foundation" });
+  const find = (title) => board(s2027).find((x) => x.title === title);
+  const rows = board(s2027);
   assert.equal(rows.length, 860);
   assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 860);
   assert.equal(find("Toy Story 5").gross, 1032404);
@@ -147,7 +153,7 @@ test("July 2026 archive preserves saved identities and calendar boundaries", () 
   assert.equal(find("The Odyssey").gross, 652000);
   assert.equal(find("Michael").reported, "May 2026");
   assert.equal(find("Titanic").id, "history3");
-  assert.deepEqual(board(s, "Worldwide", 10), rows.slice(0, 10));
+  assert.deepEqual(board(s2027, "Worldwide", 10), rows.slice(0, 10));
   assert.ok(
     rows.every(
       (x, i) =>

@@ -1,3 +1,4 @@
+import { studioDisplayNameAt } from "./history.js";
 import { check, news, sum, date, monthIndex } from "./world.js";
 import { loans, interest, installment, due } from "./finance.js";
 import { facilityWeeklyUpkeep, filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
@@ -188,7 +189,7 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
       title: x.title,
       week: x.release,
       date: date(s, x.release),
-      studio: s.companies?.[x.company]?.label || "Rival",
+      studio: s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival",
       genre: x.genre,
       major: (x.budget || 0) >= 50000 || (x.power || 0) >= 60000,
     });

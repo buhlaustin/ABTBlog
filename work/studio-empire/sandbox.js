@@ -1,3 +1,5 @@
+import { initRivalCapital } from "./live-historical.js";
+import { historicalValuationScale, simDate } from "./history.js";
 import { moveDate, future } from "./windows.js";
 import { ALL_TALENT_ROLES, setPersonMultiRoles } from "./talent.js";
 import { eligible, eligibleShow } from "./season.js";
@@ -124,6 +126,7 @@ export function configure(s, d) {
     });
   s.companies.length = m;
   refresh(s);
+  initRivalCapital(s, historicalValuationScale(simDate(s).year));
   return s;
 }
 export function guard(s) {

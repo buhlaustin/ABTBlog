@@ -173,6 +173,13 @@ export function releaseDelta(f) {
 export function filmRolesForPerson(f, personId) {
   const found = [];
   if (!f || personId == null) return found;
+  if (Array.isArray(f.historicalCredits)) {
+    const hc = f.historicalCredits.find((c) => c.personId === personId);
+    if (hc && Array.isArray(hc.roles) && hc.roles.length) {
+      return [...hc.roles];
+    }
+    return found;
+  }
   if (f.writer === personId || f.coWriter === personId) found.push("Writer");
   if (Array.isArray(f.cast)) {
     if (f.cast[0] === personId) found.push("Director");
@@ -235,7 +242,13 @@ export function computePersonCareer(s, p) {
   for (const f of s.competition || []) addSimFilm(f, true);
 
   const simulatedEntries = [...simMap.values()].sort((a, b) => b.year - a.year || (b.week || 0) - (a.week || 0));
-  const entries = [...simulatedEntries, ...historicalEntries].sort((a, b) => b.year - a.year);
+  const simTitleYears = new Set(
+    simulatedEntries.map((e) => String(e.title || "").toLowerCase().trim() + "::" + e.year),
+  );
+  const dedupedHistorical = historicalEntries.filter(
+    (e) => !simTitleYears.has(String(e.title || "").toLowerCase().trim() + "::" + e.year),
+  );
+  const entries = [...simulatedEntries, ...dedupedHistorical].sort((a, b) => b.year - a.year);
 
   const simCredits = simulatedEntries.length;
   const simGross = simulatedEntries.reduce((n, e) => n + (e.gross || 0), 0);

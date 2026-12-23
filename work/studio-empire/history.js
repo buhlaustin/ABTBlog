@@ -197,7 +197,11 @@ export const STUDIO_PROFILES = [
     focus: "Variety",
     founded: 1912,
     cadence: 11,
-    ownership: [{ parent: "Paramount Global", fromYear: 1912 }],
+    ownership: [
+      { parent: "Viacom", fromYear: 1912, toYear: 2019, toMonth: 11 },
+      { parent: "ViacomCBS", fromYear: 2019, fromMonth: 12, toYear: 2022, toMonth: 1 },
+      { parent: "Paramount Global", fromYear: 2022, fromMonth: 2 },
+    ],
     executives: [
       { name: "Brad Grey", title: "Chairman & CEO, Paramount Pictures", startYear: 2005, endYear: 2017, age2026: 68, skill: 86, rep: 86, dualProducer: true },
       { name: "Jim Gianopulos", title: "Chairman & CEO, Paramount Pictures", startYear: 2017, endYear: 2021, age2026: 74, skill: 90, rep: 91, dualProducer: false },
@@ -284,6 +288,34 @@ export function studioProfile(label) {
   return PROFILE_BY_LABEL.get(label) || null;
 }
 
+export function studioDisplayName(label, year, month = 1) {
+  void month;
+  if (label === "20th Century Studios") {
+    return year < 2020 ? "20th Century Fox" : "20th Century Studios";
+  }
+  if (label === "Searchlight Pictures") {
+    return year < 2020 ? "Fox Searchlight Pictures" : "Searchlight Pictures";
+  }
+  return label;
+}
+
+export function studioDisplayNameAt(s, label, week = s?.week ?? 0) {
+  const { year, month } = simDate(s || { year: 2026, week: 0 }, week);
+  return studioDisplayName(label, year, month);
+}
+
+// Historical valuation scaling (2026 = 1.0; earlier eras scaled down realistically)
+export function historicalValuationScale(year = 2026) {
+  const y = Number(year) || 2026;
+  if (y < 2026) {
+    return Math.max(0.25, Math.min(1.0, 1 / 1.045 ** (2026 - y)));
+  }
+  if (y > 2026) {
+    return Math.min(1.6, 1.02 ** (y - 2026));
+  }
+  return 1.0;
+}
+
 export function parentAtDate(studioLabel, year, month = 1) {
   const profile = PROFILE_BY_LABEL.get(studioLabel);
   if (!profile) return studioLabel + " (Independent)";
@@ -309,9 +341,11 @@ export function historicalExecutiveAtYear(studioLabel, year) {
 
 // Return all historical benchmark films strictly gated by the simulation timeline & date.
 export function eligibleHistoricalFilms(s, week = s.week) {
+  void week;
   if (s.timeline === "fictional") return [];
-  const simYear = s.year + Math.floor(week / 52);
-  const maxYear = s.timeline === "historical" ? simYear : s.year - 1;
+  // Strictly pre-start (< s.year): in historical mode, post-start films (>= s.year)
+  // enter as live scheduled releases in s.competition with zero static duplicates.
+  const maxYear = (s.year || 2026) - 1;
   const rows = [];
   for (let i = 0; i < benchmarks.length; i++) {
     const [title, year, gross, dom, reported, estimated] = benchmarks[i];
@@ -463,6 +497,7 @@ export function computeStudioMetrics(s) {
     if (!buckets.has(label)) {
       buckets.set(label, {
         label,
+        displayName: opts.isPlayer ? label : studioDisplayName(label, simYear, simMonth),
         isPlayer: Boolean(opts.isPlayer),
         companyIndex: opts.companyIndex ?? null,
         acquired: Boolean(opts.acquired),
@@ -639,6 +674,7 @@ export function computeStudioMetrics(s) {
     const exec = company ? studioExecutive(s, company) : null;
     rows.push({
       label: b.label,
+      displayName: b.displayName || (b.isPlayer ? b.label : studioDisplayName(b.label, simYear, simMonth)),
       isPlayer: b.isPlayer,
       companyIndex: b.companyIndex,
       acquired: b.acquired,
@@ -860,21 +896,54 @@ export const STUDIO_GROUNDING_MAP = {
   },
 };
 
+export const FRANCHISE_DEBUT_YEAR = {
+  "Spider-Verse": 2018,
+  "Everything Everywhere": 2022,
+  "Hereditary / Midsommar": 2018,
+  "X / Pearl": 2022,
+  "Five Nights at Freddy's": 2023,
+  "A Quiet Place": 2018,
+  "Coco": 2017,
+  "Super Mario Bros.": 2023,
+  "Dune": 2021,
+  "It": 2017,
+  "Black Panther": 2018,
+  "Downton Abbey": 2019,
+  "Sing": 2017,
+  "Trolls": 2017,
+  "The Secret Life of Pets": 2017,
+  "Zootopia": 2017,
+  "Deadpool": 2017,
+  "Doctor Strange": 2017,
+  "Neon Prestige Slate": 2017,
+};
+
+export function studioFranchisesAtYear(studioLabel, year, timeline = "historical") {
+  if (timeline === "fictional") return [];
+  const g = STUDIO_GROUNDING_MAP[studioLabel];
+  if (!g || !Array.isArray(g.franchises)) return [];
+  return g.franchises.filter((fn) => {
+    const since = FRANCHISE_DEBUT_YEAR[fn];
+    return since == null || year >= since;
+  });
+}
+
 export function studioGrounding(label) {
   return STUDIO_GROUNDING_MAP[label] || null;
 }
 
 export function historicalStudioLibrary(s, studioLabel) {
+  const { year } = simDate(s || { year: 2026, week: 0 });
   const hist = eligibleHistoricalFilms(s).filter((f) => f.studio === studioLabel);
   const lifetimeGross = hist.reduce((acc, f) => acc + (f.gross || 0), 0);
   const g = studioGrounding(studioLabel);
   return {
     count: hist.length,
     lifetimeGross,
-    franchises: g?.franchises || [],
+    franchises: studioFranchisesAtYear(studioLabel, year, s?.timeline),
     focus: g?.focus || studioProfile(studioLabel)?.focus || "General",
     tier: g?.tier || "Mid-Major",
-    baseValuationK: g?.baseValuationK || 120000,
+    baseValuationK: Math.round((g?.baseValuationK || 120000) * historicalValuationScale(year)),
   };
 }
 

@@ -86,10 +86,23 @@ export function setSandboxControl(s, controlId, enabled) {
   const val = enabled === true || enabled === "true" || enabled === "1" || enabled === 1 || enabled === "on";
   s.sandboxConfig.controls[controlId] = val;
   if (controlId === "historicalTimeline") {
-    s.timeline = val ? "historical" : "fictional";
+    s.timeline = val ? (s.sandboxConfig.preferredTimeline || "historical") : "fictional";
   }
   syncRulesFromControls(s);
   return { controlId, enabled: val };
+}
+
+export function setTimelineMode(s, mode) {
+  initSandboxExpansion(s);
+  check(
+    ["historical", "foundation", "fictional"].includes(mode),
+    "Timeline mode must be historical, foundation, or fictional",
+  );
+  s.timeline = mode;
+  if (mode !== "fictional") s.sandboxConfig.preferredTimeline = mode;
+  s.sandboxConfig.controls.historicalTimeline = mode !== "fictional";
+  syncRulesFromControls(s);
+  return mode;
 }
 
 export function toggleClassicFilmMode(s, enabled) {
