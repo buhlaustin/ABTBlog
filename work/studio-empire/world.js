@@ -63,7 +63,7 @@ export function news(s, text) {
   s.news.length = Math.min(s.news.length, 150);
 }
 export function refresh(s) {
-  const writers = s.people.filter((p) => p.role === "Writer" && !p.retired);
+  const writers = s.people.filter((p) => p.role === "Writer" && !p.retired && !(p.debutWeek > s.week));
   s.market = Array.from({ length: writers.length ? 7 : 0 }, () => {
     const writer = writers[roll(s, writers.length)].id,
       genre = pick(s, genres),
