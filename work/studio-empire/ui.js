@@ -10,6 +10,7 @@ import {
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
+import { studioArchivesPanel, managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
@@ -120,6 +121,7 @@ import { office } from "./empire-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerRole: "All", careerLbRole: "All", careerLbSort: "totalGross" };
+let p4dState = { archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
   "Productions",
@@ -153,6 +155,8 @@ const pages = [
   "Cap Table & Startup",
   "C-Suite Executives",
   "OpEx & Restructuring",
+  "Studio Archives",
+  "Management Hub",
 ];
 let s,
   page = 0,
@@ -2633,7 +2637,7 @@ function render() {
     () => panel("Local saves", slots() + btn("New game", "newGame")),
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
     ...industry.views.slice(1),
-    () => boxUI().controls(),
+    () => sandboxExpansionPanel(s, { panel, table, form, field, select, esc }) + boxUI().controls(),
     legacyPage,
     contracts,
     ...suite.views,
@@ -2646,6 +2650,8 @@ function render() {
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => studioArchivesPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }),
+    () => managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   app.innerHTML = `<aside>${logo}<nav>${pages
@@ -2653,7 +2659,7 @@ function render() {
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
     .join(
       "",
-    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}${go(27)}${go(28)}${go(29)}${go(30)}${go(31)}</nav><p>${esc(s.producer)}<br>President</p></aside>
+    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}${go(27)}${go(28)}${go(29)}${go(30)}${go(31)}${go(32)}${go(33)}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
  <h2>${pages[page]}</h2>${page >= 21 && page <= 24 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
@@ -3157,6 +3163,14 @@ async function handle(a, d) {
           window.print();
         } catch {}
         break;
+      case "mgmtCalPage":
+        p4dState.calPage = Math.max(1, +d.id || 1);
+        render();
+        return;
+      case "mgmtProdPage":
+        p4dState.prodPage = Math.max(1, +d.id || 1);
+        render();
+        return;
       case "calYear":
         calSelectedYear = +d.id;
         break;
@@ -3614,6 +3628,19 @@ app.oninput = (e) => {
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
     return;
   }
+  if (name === "archiveYear") { p4dState.archiveYear = +value; render(); return; }
+  if (name === "archiveCompareA") { p4dState.compareA = value; render(); return; }
+  if (name === "archiveCompareB") { p4dState.compareB = value; render(); return; }
+  if (name === "archiveCompareC") { p4dState.compareC = value; render(); return; }
+  if (name === "archiveBacklotQuery") { p4dState.backlotQuery = value; render(); return; }
+  if (name === "archiveBacklotTopic") { p4dState.backlotTopic = value; render(); return; }
+  if (name === "archiveBacklotSection") { p4dState.backlotSection = value; render(); return; }
+  if (name === "mgmtCalQuery") { p4dState.calQuery = value; p4dState.calPage = 1; render(); return; }
+  if (name === "mgmtCalType") { p4dState.calType = value; p4dState.calPage = 1; render(); return; }
+  if (name === "mgmtCalSort") { p4dState.calSort = value; p4dState.calPage = 1; render(); return; }
+  if (name === "mgmtProdQuery") { p4dState.prodQuery = value; p4dState.prodPage = 1; render(); return; }
+  if (name === "mgmtProdKind") { p4dState.prodKind = value; p4dState.prodPage = 1; render(); return; }
+  if (name === "mgmtProdSort") { p4dState.prodSort = value; p4dState.prodPage = 1; render(); return; }
   if (["careerRole", "careerLbRole", "careerLbSort"].includes(name)) {
     p4aState[name] = value;
     render();

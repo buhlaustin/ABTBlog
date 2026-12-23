@@ -1,0 +1,614 @@
+// Phase 4D: Studio Archives, Historical Records & Expanded Backlot Categorization
+import { check } from "./world.js";
+import { publish, sections } from "./editor.js";
+import {
+  simDate,
+  computeStudioMetrics,
+  eligibleHistoricalFilms,
+  parentAtDate,
+} from "./history.js";
+import { computeCareerStats } from "./career.js";
+import {
+  capTable,
+  currentEquityValuation,
+  activeBondPrincipal,
+} from "./ownership.js";
+import {
+  computeOpexBreakdown,
+  consolidatedFinancialStatements,
+} from "./opex.js";
+import { computeBalanceSheet } from "./corporate.js";
+
+export const BACKLOT_TOPICS = [
+  "All Topics",
+  "Corporate & M&A",
+  "Executive Leadership",
+  "Funding & Markets",
+  "Television & Emmys",
+  "Industry Disruptions",
+  "Career Milestones",
+  "Box Office & Releases",
+  "Awards & Festivals",
+];
+
+export function initArchives(s) {
+  if (!s) return s;
+  if (!s.archives) {
+    s.archives = {
+      years: {},
+      eventsLog: [],
+      lastCapturedYear: null,
+      backlotTopics: {},
+    };
+  }
+  s.archives.years ??= {};
+  s.archives.eventsLog ??= [];
+  s.archives.backlotTopics ??= {};
+  return s;
+}
+
+export function recordArchiveEvent(s, opts = {}) {
+  initArchives(s);
+  const {
+    category = "Milestone",
+    title = "",
+    detail = "",
+    year = null,
+    week = null,
+    studio = null,
+    meta = {},
+    key = null,
+  } = opts;
+  const w = week ?? s.week ?? 0;
+  const y = year ?? simDate(s, w).year;
+  if (key && s.archives.eventsLog.some((e) => e.key === key)) return null;
+  const entry = {
+    id: "arc-" + (s.archives.eventsLog.length + 1),
+    key: key || null,
+    year: y,
+    week: w,
+    category,
+    title: String(title || category).slice(0, 180),
+    detail: String(detail || "").slice(0, 500),
+    studio: studio || s.studio,
+    meta: meta || {},
+  };
+  s.archives.eventsLog.push(entry);
+  if (s.archives.eventsLog.length > 2000) {
+    s.archives.eventsLog.splice(0, s.archives.eventsLog.length - 2000);
+  }
+  return entry;
+}
+
+export function publishBacklotEvent(s, opts = {}) {
+  initArchives(s);
+  const {
+    source,
+    section = "Business",
+    topic = "Corporate & M&A",
+    angle = "event",
+    score = 72,
+    breaking = false,
+    refs = ["s-1"],
+    headline,
+    body = [],
+    week = null,
+  } = opts;
+  const validSection = sections.includes(section) ? section : "Business";
+  const w = week ?? s.week ?? 0;
+  const art = publish(s, {
+    source: source || "p4d/" + angle + "/" + w + "/" + (s.press?.items?.length || 0),
+    week: w,
+    section: validSection,
+    angle,
+    score,
+    breaking,
+    refs,
+    heads: [headline],
+    body: Array.isArray(body) ? body : [String(body || "")],
+  });
+  if (art && art.id) {
+    s.archives.backlotTopics[art.id] = topic;
+  }
+  return art;
+}
+
+export function inferBacklotTopic(s, article) {
+  initArchives(s);
+  if (!article) return "Box Office & Releases";
+  if (s.archives.backlotTopics[article.id]) {
+    return s.archives.backlotTopics[article.id];
+  }
+  const text = (
+    (article.headline || "") + " " +
+    (article.body || []).join(" ") + " " +
+    (article.angle || "") + " " +
+    (article.source || "")
+  ).toLowerCase();
+  if (/acquir|merger|subsidiary|divest|buyout|parent company|m&a/.test(text)) return "Corporate & M&A";
+  if (/executive|president|cfo|coo|cmo|poach|appointed|steps down|retires from|succession/.test(text)) return "Executive Leadership";
+  if (/ipo|funding|seed|series|bond|buyback|dividend|y combinator|techstars|investor|valuation|share price/.test(text)) return "Funding & Markets";
+  if (/television|tv series|showrunner|emmy|season|syndicat|binge|episodic|limited series/.test(text)) return "Television & Emmys";
+  if (/strike|recession|shock|disruption|bankrupt|pandemic|boycott|tariff|industry event/.test(text)) return "Industry Disruptions";
+  if (/hall of fame|lifetime achievement|career milestone|founder career/.test(text)) return "Career Milestones";
+  if (article.section === "Awards" || /award|oscar|golden globe|festival/.test(text)) return "Awards & Festivals";
+  return "Box Office & Releases";
+}
+
+export function searchBacklotArticles(s, opts = {}) {
+  initArchives(s);
+  const {
+    query = "",
+    section = "All News",
+    topic = "All Topics",
+    fromYear = null,
+    toYear = null,
+    limit = 60,
+  } = opts;
+  const items = s.press?.items || [];
+  const q = String(query || "").trim().toLowerCase();
+  const out = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const a = items[i];
+    if (!a) continue;
+    const yr = simDate(s, a.week ?? 0).year;
+    if (fromYear != null && yr < +fromYear) continue;
+    if (toYear != null && yr > +toYear) continue;
+    if (section && section !== "All News" && a.section !== section) continue;
+    const inferredTopic = inferBacklotTopic(s, a);
+    if (topic && topic !== "All Topics" && inferredTopic !== topic) continue;
+    if (q) {
+      const hay = ((a.headline || "") + " " + (a.body || []).join(" ") + " " + (a.section || "") + " " + inferredTopic).toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    out.push({ ...a, topic: inferredTopic, year: yr });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function filmYear(s, week) {
+  return s.year + Math.floor((week ?? 0) / 52);
+}
+
+function buildSnapshotForYear(s, year) {
+  initArchives(s);
+  const metrics = computeStudioMetrics(s).rows || [];
+  const customHistory = (s.sandboxWorld?.customHistory || []).filter((h) => Number(h.year) === Number(year));
+  const customSubs = s.sandboxWorld?.subsidiaryLinks || [];
+
+  const filmAwardCounts = new Map();
+  const filmAwardRecords = [];
+  for (const c of s.ceremonies || []) {
+    if (filmYear(s, c.week) !== year) continue;
+    const winners = [];
+    for (const [cat, win] of Object.entries(c.winners || {})) {
+      const filmId = win?.film ?? win?.id;
+      const film = filmId != null
+        ? s.films.find((f) => f.id === filmId) || s.competition.find((f) => f.id === filmId)
+        : null;
+      const studioLabel = film
+        ? film.company != null ? (s.companies?.[film.company]?.label || s.studio) : s.studio
+        : s.studio;
+      filmAwardCounts.set(studioLabel, (filmAwardCounts.get(studioLabel) || 0) + 1);
+      winners.push({ category: cat, title: film?.title || win?.title || "Winner", studio: studioLabel });
+    }
+    filmAwardRecords.push({ ceremony: c.show || c.name || "Film Awards", week: c.week, winners });
+  }
+
+  const tvAwardRecords = (s.television?.awards || []).filter((a) => a.year === year);
+  for (const ta of tvAwardRecords) {
+    for (const w of ta.winners || []) {
+      const st = w.studio || s.studio;
+      filmAwardCounts.set(st, (filmAwardCounts.get(st) || 0) + 1);
+    }
+  }
+
+  const filmReleases = [];
+  const studioYearGross = new Map();
+  const studioYearCount = new Map();
+
+  for (const f of s.films || []) {
+    if (f.release == null || f.release > s.week) continue;
+    if (filmYear(s, f.release) !== year) continue;
+    const gross = (f.dom || 0) + (f.int || 0);
+    studioYearGross.set(s.studio, (studioYearGross.get(s.studio) || 0) + gross);
+    studioYearCount.set(s.studio, (studioYearCount.get(s.studio) || 0) + 1);
+    filmReleases.push({
+      title: f.title,
+      studio: s.studio,
+      genre: f.genre,
+      gross,
+      critics: f.critics || 0,
+      audience: f.audienceScore || 0,
+      isPlayer: true,
+      reRelease: Boolean(f.reReleases?.length),
+    });
+  }
+  for (const x of s.competition || []) {
+    if (x.release == null || x.release > s.week) continue;
+    if (filmYear(s, x.release) !== year) continue;
+    const st = s.companies?.[x.company]?.label || "Rival Studio";
+    const gross = (x.dom || 0) + (x.int || 0);
+    studioYearGross.set(st, (studioYearGross.get(st) || 0) + gross);
+    studioYearCount.set(st, (studioYearCount.get(st) || 0) + 1);
+    filmReleases.push({
+      title: x.title,
+      studio: st,
+      genre: x.genre || "Drama",
+      gross,
+      critics: x.critics || 55,
+      audience: x.audienceScore || 55,
+      isPlayer: false,
+      reRelease: false,
+    });
+  }
+  for (const h of eligibleHistoricalFilms(s)) {
+    if (h.year !== year) continue;
+    studioYearGross.set(h.studio, (studioYearGross.get(h.studio) || 0) + (h.gross || 0));
+    studioYearCount.set(h.studio, (studioYearCount.get(h.studio) || 0) + 1);
+    filmReleases.push({
+      title: h.title,
+      studio: h.studio,
+      genre: h.genre || "Historical",
+      gross: h.gross || 0,
+      critics: h.critics || 75,
+      audience: h.audience || 75,
+      isPlayer: false,
+      historical: true,
+    });
+  }
+  for (const ch of customHistory) {
+    if (ch.category === "Film") {
+      const st = ch.studio || s.studio;
+      const gross = Number(ch.boxOffice) || 0;
+      studioYearGross.set(st, (studioYearGross.get(st) || 0) + gross);
+      studioYearCount.set(st, (studioYearCount.get(st) || 0) + 1);
+      filmReleases.push({
+        title: ch.title,
+        studio: st,
+        genre: ch.genre || "Custom",
+        gross,
+        critics: 80,
+        audience: 80,
+        isPlayer: st === s.studio,
+        custom: true,
+      });
+    }
+  }
+  filmReleases.sort((a, b) => b.gross - a.gross);
+
+  const tvReleases = [];
+  for (const show of s.television?.series || []) {
+    const startYear = filmYear(s, show.createdWeek ?? 0);
+    const airedSeasons = (show.seasons || []).filter((sn) => {
+      const sy = sn.releaseWeek != null ? filmYear(s, sn.releaseWeek) : startYear;
+      return sy === year || (sn.status === "Airing" && year === simDate(s).year);
+    });
+    if (airedSeasons.length || startYear === year) {
+      tvReleases.push({
+        id: show.id,
+        title: show.title,
+        studio: s.studio,
+        format: show.format,
+        distribution: show.distribution,
+        season: show.currentSeason || airedSeasons.length || 1,
+        status: show.status,
+        rating: show.criticsScore || show.quality || 0,
+        revenue: show.totalRevenue || 0,
+      });
+    }
+  }
+
+  const totalYearGross = [...studioYearGross.values()].reduce((a, b) => a + b, 0);
+
+  const rankings = metrics
+    .map((m) => {
+      const yGross = studioYearGross.get(m.label) ?? (year === simDate(s).year ? m.annualGross : 0);
+      const yShare = totalYearGross > 0 ? Number(((100 * yGross) / totalYearGross).toFixed(2)) : (m.annualMarketShare || 0);
+      const subCount = m.isPlayer
+        ? (s.corporate?.subsidiaries?.length || 0) + (s.companies || []).filter((c) => c.acquired).length + customSubs.filter((l) => l.parentName === s.studio).length
+        : customSubs.filter((l) => l.parentName === m.label).length;
+      const valuation = m.isPlayer
+        ? currentEquityValuation(s)
+        : Math.round((m.lifetimeBoxOffice || 0) * 0.35 + (m.prestige || 30) * 400);
+      return {
+        studio: m.label,
+        isPlayer: m.isPlayer,
+        parent: m.isPlayer ? s.studio : m.acquired ? s.studio : parentAtDate(m.label, year, 6),
+        executive: m.executive?.name || (m.isPlayer ? s.producer : "Studio President"),
+        yearGross: yGross,
+        lifetimeBoxOffice: m.lifetimeBoxOffice || 0,
+        rolling52WeekGross: m.rolling52WeekGross || 0,
+        studioRevenue: m.studioRevenue || 0,
+        marketShare: {
+          annualShare: yShare,
+          rolling52WeekShare: m.rolling52WeekShare ?? m.rollingShare ?? 0,
+          lifetimeBoxOffice: m.lifetimeBoxOffice || 0,
+          studioRevenue: m.studioRevenue || 0,
+          historicalCount: m.historicalRecords?.count || 0,
+        },
+        filmsReleased: studioYearCount.get(m.label) || 0,
+        awards: filmAwardCounts.get(m.label) || 0,
+        valuation,
+        subsidiaries: subCount,
+      };
+    })
+    .sort((a, b) => b.yearGross - a.yearGross || b.lifetimeBoxOffice - a.lifetimeBoxOffice)
+    .map((row, idx) => ({ rank: idx + 1, ...row }));
+
+  const executiveChanges = [];
+  for (const e of s.archives.eventsLog) {
+    if (e.year === year && e.category === "Executive") executiveChanges.push(e);
+  }
+  for (const ex of s.execSuite?.history || []) {
+    if (filmYear(s, ex.week ?? 0) === year) {
+      executiveChanges.push({
+        year,
+        week: ex.week ?? s.week,
+        studio: s.studio,
+        title: ex.summary || ex.event || "Executive change",
+        detail: ex.detail || "",
+      });
+    }
+  }
+  for (const ex of s.studioExecutives || []) {
+    for (const stint of ex.history || []) {
+      if (stint.startYear === year || stint.endYear === year) {
+        executiveChanges.push({
+          year,
+          week: s.week,
+          studio: stint.studio || "Industry",
+          title: stint.startYear === year
+            ? ex.name + " appointed " + (stint.title || "President")
+            : ex.name + " departs " + (stint.studio || "studio"),
+          detail: stint.title || "",
+        });
+      }
+    }
+  }
+
+  const mergersAndAcquisitions = [
+    ...s.archives.eventsLog.filter((e) => e.year === year && e.category === "M&A"),
+    ...(s.corporate?.subsidiaries || [])
+      .filter((sub) => filmYear(s, sub.foundedWeek ?? 0) === year)
+      .map((sub) => ({
+        year,
+        studio: s.studio,
+        title: "Subsidiary formed: " + sub.name,
+        detail: sub.kind || "Subsidiary",
+      })),
+    ...(s.opex?.divestitures || [])
+      .filter((d) => filmYear(s, d.week ?? 0) === year)
+      .map((d) => ({
+        year,
+        studio: s.studio,
+        title: "Divested " + d.name,
+        detail: "Proceeds $" + (d.proceeds || 0) + "K",
+      })),
+    ...customHistory
+      .filter((h) => h.category === "Acquisition")
+      .map((h) => ({
+        year,
+        studio: h.studio || s.studio,
+        title: h.title,
+        detail: h.detail || "",
+        custom: true,
+      })),
+  ];
+
+  const ct = capTable(s);
+  const ownershipAndFinancing = {
+    founderPct: ct.founderPct,
+    investorPct: ct.investorPct,
+    publicFloatPct: ct.publicFloatPct,
+    isPublic: Boolean(s.ownership?.isPublic),
+    ticker: s.ownership?.ticker || null,
+    sharePrice: s.ownership?.sharePrice || 0,
+    valuation: currentEquityValuation(s),
+    bondPrincipal: activeBondPrincipal(s),
+    roundsInYear: (s.ownership?.rounds || []).filter((r) => filmYear(s, r.week ?? 0) === year),
+    startupFundingInYear: (s.startupFinance?.applications || []).filter((a) => a.approved && filmYear(s, a.week ?? 0) === year),
+  };
+
+  const industryMilestones = [
+    ...(s.industryEvents?.history || [])
+      .filter((ev) => filmYear(s, ev.startWeek ?? ev.week ?? 0) === year)
+      .map((ev) => ({
+        year,
+        title: ev.name || ev.type,
+        category: "Industry Event",
+        detail: ev.mitigated ? "Mitigated" : (ev.description || "Active shock"),
+      })),
+    ...(s.milestones || [])
+      .filter((m) => filmYear(s, m.week ?? 0) === year)
+      .map((m) => ({
+        year,
+        title: m.title || m.label || String(m),
+        category: "Studio Milestone",
+        detail: "",
+      })),
+    ...s.archives.eventsLog
+      .filter((e) => e.year === year && e.category === "Milestone")
+      .map((e) => ({ year, title: e.title, category: e.category, detail: e.detail })),
+    ...customHistory
+      .filter((h) => h.category === "Milestone" || h.category === "Award")
+      .map((h) => ({ year, title: h.title, category: h.category, detail: h.detail || "", custom: true })),
+  ];
+
+  const franchisesAndUniverses = {
+    franchises: (s.brands || []).map((b) => ({
+      title: b.title,
+      entries: (b.films || []).length,
+      fatigue: b.fatigue || 0,
+      strength: b.strength || 50,
+    })),
+    universes: (s.universes || []).map((u) => ({
+      name: u.name,
+      phaseCount: (u.phases || []).length,
+      filmCount: (u.films || []).length,
+      cohesion: u.cohesion || 0,
+    })),
+  };
+
+  const stmt = consolidatedFinancialStatements(s, 52);
+  const opex = computeOpexBreakdown(s);
+  const bs = computeBalanceSheet(s);
+  const financials = {
+    revenue: stmt.consolidated.revenue,
+    opex: opex.totalWeekly * 52,
+    netProfit: stmt.consolidated.netIncome,
+    cash: s.cash || 0,
+    valuation: currentEquityValuation(s),
+    assets: bs.totalAssets,
+    liabilities: bs.totalLiabilities,
+    equity: bs.shareholdersEquity,
+  };
+
+  const careerStats = computeCareerStats(s);
+  const career = {
+    founder: s.producer,
+    totalGross: careerStats.totalGross || 0,
+    creditsCount: careerStats.creditsCount || 0,
+    awardsWon: careerStats.awardsWon || 0,
+    milestones: (s.career?.milestones || []).slice(),
+    lifetimeAchievement: Boolean(s.career?.lifetimeAchievement),
+    hallOfFame: Boolean(s.career?.hallOfFame),
+  };
+
+  return {
+    year,
+    capturedAtWeek: s.week,
+    annualRankings: rankings,
+    marketShare: rankings.slice(0, 10).map((r) => ({
+      studio: r.studio,
+      isPlayer: r.isPlayer,
+      ...r.marketShare,
+    })),
+    executiveChanges,
+    mergersAndAcquisitions,
+    ownershipAndFinancing,
+    releases: { films: filmReleases, television: tvReleases },
+    awards: { filmAwards: filmAwardRecords, tvAwards: tvAwardRecords },
+    industryMilestones,
+    franchisesAndUniverses,
+    financials,
+    career,
+  };
+}
+
+export function captureAnnualArchive(s, targetYear = null) {
+  initArchives(s);
+  const y = targetYear ?? simDate(s).year;
+  const snapshot = buildSnapshotForYear(s, y);
+  s.archives.years[y] = snapshot;
+  s.archives.lastCapturedYear = y;
+  return snapshot;
+}
+
+export function getArchiveYear(s, year) {
+  initArchives(s);
+  const y = Number(year);
+  check(Number.isFinite(y) && y >= 1900 && y <= 2500, "Invalid archive year");
+  if (s.archives.years[y]) return s.archives.years[y];
+  return buildSnapshotForYear(s, y);
+}
+
+export function listArchiveYears(s) {
+  initArchives(s);
+  const set = new Set();
+  for (const k of Object.keys(s.archives.years)) set.add(Number(k));
+  set.add(simDate(s).year);
+  if (s.year) set.add(s.year);
+  for (const h of s.sandboxWorld?.customHistory || []) {
+    if (Number.isFinite(Number(h.year))) set.add(Number(h.year));
+  }
+  for (const h of eligibleHistoricalFilms(s)) {
+    if (Number.isFinite(Number(h.year))) set.add(Number(h.year));
+  }
+  return [...set].sort((a, b) => b - a);
+}
+
+export function compareStudiosAcrossYears(s, studioNames, opts = {}) {
+  initArchives(s);
+  const { fromYear = null, toYear = null } = opts;
+  const names = (Array.isArray(studioNames) ? studioNames : [studioNames])
+    .map((x) => String(x || "").trim())
+    .filter(Boolean);
+  check(names.length >= 2, "Select at least 2 studios to compare");
+
+  let years = listArchiveYears(s).sort((a, b) => a - b);
+  if (fromYear != null) years = years.filter((y) => y >= Number(fromYear));
+  if (toYear != null) years = years.filter((y) => y <= Number(toYear));
+  if (!years.length) years = [simDate(s).year];
+
+  const snapshots = years.map((y) => getArchiveYear(s, y));
+  const studiosOut = names.map((studioLabel) => {
+    let totalBoxOffice = 0;
+    let totalReleases = 0;
+    let totalAwards = 0;
+    let latestValuation = 0;
+    let latestSubsidiaries = 0;
+    let latestParent = studioLabel;
+    const shareSamples = [];
+    const series = [];
+
+    for (const snap of snapshots) {
+      const row = snap.annualRankings.find((r) => r.studio.toLowerCase() === studioLabel.toLowerCase());
+      if (row) {
+        totalBoxOffice += row.yearGross || 0;
+        totalReleases += row.filmsReleased || 0;
+        totalAwards += row.awards || 0;
+        latestValuation = row.valuation || latestValuation;
+        latestSubsidiaries = row.subsidiaries || 0;
+        latestParent = row.parent || latestParent;
+        shareSamples.push(row.marketShare?.annualShare || 0);
+        series.push({
+          year: snap.year,
+          rank: row.rank,
+          boxOffice: row.yearGross || 0,
+          marketShare: row.marketShare?.annualShare || 0,
+          releases: row.filmsReleased || 0,
+          awards: row.awards || 0,
+          valuation: row.valuation || 0,
+          subsidiaries: row.subsidiaries || 0,
+        });
+      } else {
+        series.push({
+          year: snap.year,
+          rank: null,
+          boxOffice: 0,
+          marketShare: 0,
+          releases: 0,
+          awards: 0,
+          valuation: 0,
+          subsidiaries: 0,
+        });
+      }
+    }
+    const avgMarketShare = shareSamples.length
+      ? Number((shareSamples.reduce((a, b) => a + b, 0) / shareSamples.length).toFixed(2))
+      : 0;
+    return {
+      studio: studioLabel,
+      parent: latestParent,
+      totalBoxOffice,
+      avgMarketShare,
+      totalReleases,
+      totalAwards,
+      valuation: latestValuation,
+      subsidiaries: latestSubsidiaries,
+      series,
+    };
+  });
+
+  return { years, studios: studiosOut };
+}
+
+export function archiveWeek(s) {
+  initArchives(s);
+  if (s.week > 0 && s.week % 52 === 0) {
+    const completedYear = s.year + Math.floor((s.week - 1) / 52);
+    captureAnnualArchive(s, completedYear);
+  }
+}
