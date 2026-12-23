@@ -1,6 +1,8 @@
 import { check, clamp, num, news, sum } from "./world.js";
 import { grantEquityShares, initOwnership } from "./ownership.js";
 import { recordPersonalEarning } from "./career.js";
+import { payPresidentExecBonus, setPresidentSalary, setPresidentCreativePay } from "./president-comp.js";
+import { setPresidentTalents } from "./career.js";
 import { money } from "./currency.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
@@ -662,13 +664,8 @@ export function execSuiteWeek(s, pay) {
     }
 
     // Track President personal salary credit into career if paid
-    if (pres && !pres.deferredComp && (pres.baseSalary || 0) > 0) {
-      recordPersonalEarning(s, {
-        amount: pres.baseSalary,
-        role: "Producer",
-        source: "President Annual Salary",
-      });
-    }
+    // President salary is now credited weekly as it is paid through OpEx (no annual lump sum).
+    payPresidentExecBonus(s);
   }
 }
 
@@ -688,6 +685,15 @@ export function execSuiteAction(s, a, d, pay, availableCash) {
       return true;
     case "terminateExecutive":
       terminateExecutive(s, d, pay);
+      return true;
+    case "setPresidentSalary":
+      setPresidentSalary(s, d);
+      return true;
+    case "setPresidentCreativePay":
+      setPresidentCreativePay(s, d);
+      return true;
+    case "setPresidentTalents":
+      setPresidentTalents(s, d);
       return true;
     case "refreshExecutiveCandidates":
       refreshExecutiveCandidates(s, d);

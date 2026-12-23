@@ -456,13 +456,13 @@ test("6. Idempotent save migration preserves pre-Phase-4A saves without mutating
   assert.equal(JSON.stringify(m2), snap1, "migrate(migrate(s)) must be strictly idempotent");
 });
 
-test("President creative participation: default Executive Producer, Showrunner TV-only", async () => {
+test("President creative participation: default Producer, Showrunner TV-only", async () => {
   const { filmFounderRoles } = await import("../work/studio-empire/career.js");
   const { founderRolesFilmPanel } = await import("../work/studio-empire/phase4a-ui.js");
   const s = freshStudio();
   const film = { id: 9001, title: "Feature", company: undefined, stage: "Development" };
   const tv = { id: 9002, title: "Series", stage: "Development", series: true };
-  assert.deepEqual(filmFounderRoles(film), ["Executive Producer"], "Default founder role must be Executive Producer");
+  assert.deepEqual(filmFounderRoles(film), ["Producer"], "Default founder role must be Producer");
   assert.deepEqual(filmFounderRoles({ ...film, founderRoles: ["Producer"] }), ["Producer"], "Explicit credits preserved");
   const roles = setFounderRoles(s, film, ["Showrunner", "Director"]);
   assert.deepEqual(roles, ["Director"], "Showrunner must be rejected on feature films");
@@ -473,8 +473,10 @@ test("President creative participation: default Executive Producer, Showrunner T
   const box = filmHtml.match(new RegExp('<input type="checkbox" name="role_' + idx + '"[^>]*>'))[0];
   assert.match(box, /disabled/, "Showrunner checkbox disabled on feature films");
   assert.match(filmHtml, /TV only/);
+  const pIdx = CREATIVE_ROLES.indexOf("Producer");
+  assert.match(filmHtml.match(new RegExp('<input type="checkbox" name="role_' + pIdx + '"[^>]*>'))[0], /checked/, "Producer checked by default");
   const epIdx = CREATIVE_ROLES.indexOf("Executive Producer");
-  assert.match(filmHtml.match(new RegExp('<input type="checkbox" name="role_' + epIdx + '"[^>]*>'))[0], /checked/, "Executive Producer checked by default");
+  assert.doesNotMatch(filmHtml.match(new RegExp('<input type="checkbox" name="role_' + epIdx + '"[^>]*>'))[0], /checked/, "Executive Producer stays an optional credit");
   const tvHtml = founderRolesFilmPanel(s, tv, h);
   assert.doesNotMatch(tvHtml.match(new RegExp('<input type="checkbox" name="role_' + idx + '"[^>]*>'))[0], /disabled/, "Showrunner enabled on TV");
 });

@@ -1,7 +1,8 @@
 import { check, num, news, sum, roll, date, genres } from "./world.js";
 const clamp = (x, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 import { money } from "./currency.js";
-import { CREATIVE_ROLES, recordShowCredit, recordFounderAward } from "./career.js";
+import { CREATIVE_ROLES, recordShowCredit, recordFounderAward, presidentTalents } from "./career.js";
+import { settlePresidentShowComp } from "./president-comp.js";
 import { eventModifiers } from "./events.js";
 import { realEstateBonuses } from "./realestate.js";
 import { initIpPortfolio, ipDemandModifier, syncIpPortfolio } from "./ip.js";
@@ -185,7 +186,7 @@ function seasonQualityEstimate(s, show, season) {
   const people = s.people || [];
   let showrunnerSkill = 68;
   if (season.showrunnerId === "PLAYER") {
-    showrunnerSkill = clamp(Math.round(58 + (s.career?.reputation || 50) * 0.35), 50, 95);
+    showrunnerSkill = presidentTalents(s).showrunning;
   } else if (season.showrunnerId != null && people[season.showrunnerId]) {
     const p = people[season.showrunnerId];
     showrunnerSkill = clamp(Math.round((p.skill || p.craft || 68) * 1.0), 40, 96);
@@ -647,6 +648,7 @@ function stepSeasonAiring(s, show, season, pay) {
         gross: Math.round(season.revenue || season.viewership * 12000),
         year: (s.year || 2026) + Math.floor((s.week || 0) / 52),
       });
+      settlePresidentShowComp(s, show, season);
     }
 
     news(

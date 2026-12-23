@@ -297,6 +297,7 @@ export function issueNewShares(s, { name, category, targetPct, investedAmount = 
       round,
       week: s.week || 0,
       dividendsPaid: 0,
+      ...(investedAmount > 0 && pct > 0 ? { postMoneyAtEntry: Math.round((investedAmount * 100) / pct) } : {}),
       ...(role ? { role } : {}),
     };
     o.shareholders.push(holder);
@@ -349,6 +350,7 @@ export function raiseFundingRound(s, d, pay) {
   });
 
   pay(s, null, "Funding Round · " + spec.label + " (" + investorName + ")", amount);
+  snapshotPricedRoundBook(s);
   const postMoney = Math.round((amount * 100) / Math.max(0.1, postPct));
   const record = {
     id: o.rounds.length + 1,
@@ -847,5 +849,21 @@ export function ownershipAction(s, a, d, pay, availableCash) {
       return true;
     default:
       return false;
+  }
+}
+
+// Record the studio book value right after a priced round closes, so later
+// performance is measured against the studio as it stood when investors priced it.
+export function snapshotPricedRoundBook(s) {
+  const o = initOwnership(s);
+  const book = studioValuation(s).book;
+  const wk = s.week || 0;
+  const last = o.rounds[o.rounds.length - 1];
+  if (last && (last.week || 0) === wk && last.bookAtRound == null) last.bookAtRound = book;
+  for (const h of o.shareholders) {
+    if (h.category !== "Founder" && (h.week || 0) === wk && h.investedAmount > 0 && h.bookAtRound == null) h.bookAtRound = book;
+  }
+  for (const inv of s.corporate?.investors || []) {
+    if ((inv.week || 0) === wk && inv.valuationAtRound > 0 && inv.bookAtRound == null) inv.bookAtRound = book;
   }
 }

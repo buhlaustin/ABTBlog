@@ -1,0 +1,266 @@
+import { check, news, sum } from "./world.js";
+import { money } from "./currency.js";
+import { initCareer, filmFounderRoles } from "./career.js";
+import { initExecSuite } from "./executives-p4c.js";
+import { studioValuation } from "./production.js";
+import { initOwnership, capTable } from "./ownership.js";
+
+// President compensation: executive salary (weekly OpEx) and creative pay
+// (per-credit fees + backend participation) are configured separately, charged
+// to the studio exactly once each, and roll up into one personal ledger.
+export const CREATIVE_FEE_ROLES = ["Writer", "Director", "Actor", "Cameo", "Producer", "Executive Producer", "Showrunner"];
+
+export const COMP_BUCKETS = [
+  ["execSalary", "Executive salary"],
+  ["execBonus", "Executive performance bonuses"],
+  ["writing", "Writing compensation"],
+  ["directing", "Directing compensation"],
+  ["acting", "Acting compensation"],
+  ["producing", "Producing compensation"],
+  ["showrunning", "Showrunning compensation"],
+  ["backend", "Creative backend participation"],
+];
+
+const ROLE_BUCKET = {
+  Writer: "writing",
+  Director: "directing",
+  Actor: "acting",
+  Cameo: "acting",
+  Producer: "producing",
+  "Executive Producer": "producing",
+  Showrunner: "showrunning",
+};
+
+export const yearOf = (s, week = s.week || 0) => (s.year || 2026) + Math.floor(Math.max(0, week) / 52);
+
+export function initPresidentComp(s) {
+  const c = initCareer(s);
+  if (!c.comp || typeof c.comp !== "object") c.comp = {};
+  const k = c.comp;
+  if (!k.creativeFees || typeof k.creativeFees !== "object") k.creativeFees = {};
+  for (const r of CREATIVE_FEE_ROLES) if (typeof k.creativeFees[r] !== "number") k.creativeFees[r] = 0;
+  if (typeof k.backendPct !== "number") k.backendPct = 0;
+  if (typeof k.execBonusAnnual !== "number") k.execBonusAnnual = 0;
+  if (!Array.isArray(k.ledger)) k.ledger = [];
+  return k;
+}
+
+function numIn(v, lo, hi, label) {
+  const n = Number(v);
+  check(Number.isFinite(n) && n >= lo && n <= hi, label + " must be between " + money(lo) + " and " + money(hi));
+  return Math.round(n * 100) / 100;
+}
+
+export function presidentSalary(s) {
+  const pres = initExecSuite(s).seats.President;
+  return { annual: pres?.baseSalary || 0, deferred: Boolean(pres?.deferredComp) };
+}
+
+// Configure executive salary (separate from creative pay).
+export function setPresidentSalary(s, d = {}) {
+  const ex = initExecSuite(s);
+  const pres = ex.seats.President;
+  const cap = s.mode === "Sandbox" ? 1000000 : 50000;
+  if (d.baseSalary != null && d.baseSalary !== "") {
+    pres.baseSalary = numIn(d.baseSalary, 0, cap, "Annual salary");
+    if (pres.baseSalary > 0) pres.deferredComp = false;
+  }
+  if (d.deferredComp != null && d.deferredComp !== "") {
+    pres.deferredComp = d.deferredComp === true || d.deferredComp === "1" || d.deferredComp === "true" || d.deferredComp === "on";
+  }
+  if (s.corporate?.execComp) s.corporate.execComp.ceoSalary = pres.baseSalary;
+  const k = initPresidentComp(s);
+  if (d.execBonusAnnual != null && d.execBonusAnnual !== "") {
+    k.execBonusAnnual = numIn(d.execBonusAnnual, 0, cap, "Annual executive bonus");
+  }
+  news(s, (s.producer || "The President") + "'s executive compensation set to " + money(pres.baseSalary) + "/yr" + (pres.deferredComp ? " (deferred)" : ""));
+  return pres;
+}
+
+// Configure creative compensation (separate from executive salary).
+export function setPresidentCreativePay(s, d = {}) {
+  const k = initPresidentComp(s);
+  const cap = s.mode === "Sandbox" ? 1000000 : 100000;
+  for (const r of CREATIVE_FEE_ROLES) {
+    const key = "fee" + r.replace(/\s+/g, "");
+    const v = d[key] ?? d[r];
+    if (v != null && v !== "") k.creativeFees[r] = numIn(v, 0, cap, r + " fee");
+  }
+  if (d.backendPct != null && d.backendPct !== "") k.backendPct = numIn(d.backendPct, 0, 25, "Backend participation");
+  news(s, (s.producer || "The President") + "'s creative compensation terms updated");
+  return k;
+}
+
+function record(s, entry) {
+  const k = initPresidentComp(s);
+  const amount = Math.round(entry.amount || 0);
+  if (amount <= 0) return null;
+  const row = {
+    week: s.week || 0,
+    year: yearOf(s),
+    bucket: entry.bucket,
+    role: entry.role || null,
+    source: entry.source || "",
+    amount,
+    projectId: entry.projectId ?? null,
+    projectTitle: entry.projectTitle ?? null,
+    projectKind: entry.projectKind ?? null,
+  };
+  k.ledger.push(row);
+  if (k.ledger.length > 2000) k.ledger.splice(0, k.ledger.length - 2000);
+  if (row.bucket !== "dividend") {
+    const c = initCareer(s);
+    c.personalWealth += amount;
+  }
+  return row;
+}
+
+function chargeStudio(s, f, type, amount) {
+  if (amount <= 0) return;
+  s.cash -= amount;
+  s.ledger.push([s.week || 0, type, -amount, f?.id || 0]);
+  if (f) f.cost = (f.cost || 0) + amount;
+}
+
+// Called once per advanced week from the OpEx tick, after executive salaries are charged.
+export function recordPresidentSalaryWeek(s, execPartCharged) {
+  const pres = s.execSuite?.seats?.President;
+  if (!pres || pres.deferredComp || !((pres.baseSalary || 0) > 0)) return 0;
+  if (!(execPartCharged > 0)) return 0;
+  const weekly = Math.max(1, Math.round(pres.baseSalary / 52));
+  record(s, { bucket: "execSalary", role: "President", source: "Weekly executive salary", amount: weekly });
+  return weekly;
+}
+
+// Called once per year from the executive lifecycle tick.
+export function payPresidentExecBonus(s) {
+  const k = initPresidentComp(s);
+  const bonus = Math.round(k.execBonusAnnual || 0);
+  if (bonus <= 0) return 0;
+  const yr = yearOf(s);
+  if (k.lastExecBonusYear === yr) return 0;
+  k.lastExecBonusYear = yr;
+  chargeStudio(s, null, "Executive · President Performance Bonus", bonus);
+  record(s, { bucket: "execBonus", role: "President", source: "Annual executive performance bonus", amount: bonus });
+  news(s, (s.producer || "The President") + " received a " + money(bonus) + " executive performance bonus");
+  return bonus;
+}
+
+function payCreative(s, f, roles, { projectId, projectTitle, projectKind, profit }) {
+  const k = initPresidentComp(s);
+  let fees = 0;
+  for (const role of roles) {
+    const fee = Math.round(k.creativeFees[role] || 0);
+    if (fee <= 0) continue;
+    chargeStudio(s, f, "President creative fee · " + role + " · " + projectTitle, fee);
+    record(s, { bucket: ROLE_BUCKET[role] || "producing", role, source: projectTitle + " · " + role + " fee", amount: fee, projectId, projectTitle, projectKind });
+    fees += fee;
+  }
+  let backend = 0;
+  if ((k.backendPct || 0) > 0 && roles.length && profit > 0) {
+    backend = Math.round((profit * k.backendPct) / 100);
+    if (backend > 0) {
+      chargeStudio(s, f, "President backend participation · " + projectTitle, backend);
+      record(s, { bucket: "backend", role: roles.join(", "), source: projectTitle + " · " + k.backendPct + "% backend", amount: backend, projectId, projectTitle, projectKind });
+    }
+  }
+  return { fees, backend };
+}
+
+// Film settles into the library: pay the President's credited roles once.
+export function settlePresidentFilmComp(s, f) {
+  if (!f || f.company != null || f.presidentCompSettled) return null;
+  const roles = filmFounderRoles(f).filter((r) => CREATIVE_FEE_ROLES.includes(r));
+  f.presidentCompSettled = true;
+  if (!roles.length) return null;
+  const profit = Math.max(0, (f.revenue || 0) - (f.cost || 0));
+  return payCreative(s, f.series ? null : f, roles, { projectId: "film-" + f.id, projectTitle: f.title, projectKind: f.series ? "TV" : "Film", profit });
+}
+
+// TV season completes: pay the President's credited roles on that season once.
+export function settlePresidentShowComp(s, show, season) {
+  if (!season || season.presidentCompSettled) return null;
+  season.presidentCompSettled = true;
+  const roles = (season.founderRoles || []).filter((r) => CREATIVE_FEE_ROLES.includes(r));
+  if (!roles.length) return null;
+  const title = show.title + " (Season " + season.seasonNumber + ")";
+  const profit = Math.max(0, (season.revenue || 0) - (season.cost || 0));
+  return payCreative(s, null, roles, { projectId: "show-" + show.id + "-s" + season.seasonNumber, projectTitle: title, projectKind: "TV", profit });
+}
+
+export function recordFounderDividend(s, amount, founderPct) {
+  return record(s, { bucket: "dividend", role: "Shareholder", source: "Shareholder dividend (" + founderPct + "% ownership)", amount });
+}
+
+// Legacy personal earnings (before this ledger existed) mapped into buckets.
+function legacyRows(s) {
+  const c = initCareer(s);
+  const rows = [];
+  for (const e of c.earningsLog || []) {
+    const src = String(e.source || "");
+    let bucket;
+    if (/^Studio Dividend/i.test(src)) bucket = "dividend";
+    else if (/President Annual Salary/i.test(src)) bucket = "execSalary";
+    else bucket = ROLE_BUCKET[e.role] || "producing";
+    rows.push({
+      week: e.week || 0,
+      year: yearOf(s, e.week || 0),
+      bucket,
+      role: e.role || null,
+      source: src,
+      amount: Math.round(e.amount || 0),
+      projectId: e.filmId != null ? (String(e.filmId).startsWith("show-") ? String(e.filmId) : "film-" + e.filmId) : null,
+      projectTitle: bucket === "dividend" || bucket === "execSalary" ? null : src.split(" · ")[0].replace(/ \(.+\)$/, ""),
+      projectKind: String(e.filmId || "").startsWith("show-") ? "TV" : "Film",
+      legacy: true,
+    });
+  }
+  return rows;
+}
+
+function emptyBuckets() {
+  const o = {};
+  for (const [b] of COMP_BUCKETS) o[b] = 0;
+  o.dividend = 0;
+  return o;
+}
+
+function totalsOf(rows) {
+  const t = emptyBuckets();
+  for (const r of rows) t[r.bucket] = (t[r.bucket] || 0) + r.amount;
+  t.totalCompensation = COMP_BUCKETS.reduce((n, [b]) => n + t[b], 0);
+  t.totalCashReceived = t.totalCompensation + t.dividend;
+  return t;
+}
+
+export function compensationSummary(s) {
+  const k = initPresidentComp(s);
+  const rows = [...legacyRows(s), ...k.ledger].sort((a, b) => a.week - b.week);
+  const currentYear = yearOf(s);
+  const years = [...new Set(rows.map((r) => r.year))].sort((a, b) => b - a);
+  if (!years.includes(currentYear)) years.unshift(currentYear);
+  const byYear = years.map((y) => ({ year: y, ...totalsOf(rows.filter((r) => r.year === y)) }));
+  const lifetime = totalsOf(rows);
+  const annual = byYear.find((y) => y.year === currentYear);
+
+  // Expandable credited projects
+  const projects = new Map();
+  for (const r of rows) {
+    if (!r.projectId || r.bucket === "dividend" || r.bucket === "execSalary" || r.bucket === "execBonus") continue;
+    if (!projects.has(r.projectId)) projects.set(r.projectId, { id: r.projectId, title: r.projectTitle || r.source, kind: r.projectKind || "Film", year: r.year, roles: [], upfront: 0, backend: 0, items: [] });
+    const p = projects.get(r.projectId);
+    if (r.role) for (const role of String(r.role).split(", ")) if (role && !projects.get(r.projectId).roles.includes(role)) p.roles.push(role);
+    if (r.bucket === "backend") p.backend += r.amount;
+    else p.upfront += r.amount;
+    p.items.push(r);
+    p.year = Math.max(p.year, r.year);
+  }
+  const credits = [...projects.values()].map((p) => ({ ...p, total: p.upfront + p.backend })).sort((a, b) => b.year - a.year);
+
+  const own = initOwnership(s);
+  const founderPct = capTable(s).founderPct;
+  const valuation = studioValuation(s).total;
+  const equityValue = Math.round((valuation * founderPct) / 100);
+  const dividendsFromCapTable = sum(own.shareholders.filter((h) => h.category === "Founder"), (h) => h.dividendsPaid || 0);
+  return { rows: rows.slice().reverse(), currentYear, byYear, annual, lifetime, credits, founderPct, valuation, equityValue, dividendsFromCapTable, config: k, salary: presidentSalary(s) };
+}

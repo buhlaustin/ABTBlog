@@ -98,6 +98,9 @@ import {
   careerAction,
   settleFounderFilmCareer,
   personOrPlayer,
+  presidentPerson,
+  presidentFit,
+  presidentTalents,
   filmFounderRoles,
 } from "./career.js";
 import {
@@ -123,6 +126,7 @@ import {
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
+import { settlePresidentFilmComp } from "./president-comp.js";
 import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
 import { startupFinanceAction, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek } from "./opex.js";
@@ -491,7 +495,7 @@ export function quote(s, d) {
 }
 function releasePower(s, f) {
   if (f.original) return 0;
-  const director = f.cast ? (personOrPlayer(s, f.cast[0]) || { rep: 50 }) : { rep: 50 };
+  const director = f.cast ? ((f.cast[0] === "PLAYER" ? presidentPerson(s) : personOrPlayer(s, f.cast[0])) || { rep: 50 }) : { rep: 50 };
   const popScore = f.cast ? castPopularity(s, f) : 100;
   const primaryId = primaryBrandOf(f);
   const brand = sum(f.brands, (id) => {
@@ -2136,6 +2140,7 @@ function run(s, f) {
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
   careers(s, f, [f.writer, ...f.cast].filter((x) => typeof x === "number"), releaseDelta(f));
   settleFounderFilmCareer(s, f);
+  settlePresidentFilmComp(s, f);
   recordNovuxSphereProof(s, f);
   updateBrands(s, f);
   f.license = s.week + 8;
@@ -2221,7 +2226,11 @@ function tick(s, f) {
     case "Writing": {
       if (--f.left) return false;
       complete(s, f, true);
-      const p = personOrPlayer(s, f.writer) || { skill: 72, genre: f.genre };
+      const writerIsPlayer = f.writer === "PLAYER" || f.writer == null;
+      const p = writerIsPlayer
+        ? presidentPerson(s)
+        : personOrPlayer(s, f.writer) || { skill: 72, genre: f.genre };
+      const writerFit = writerIsPlayer ? presidentFit(s, f, genreFit) : genreFit(p, f);
       const co = f.coWriter != null ? s.people[f.coWriter] : null;
       const coBonus = co
         ? Math.min(
@@ -2235,11 +2244,12 @@ function tick(s, f) {
           p.skill * 0.68 +
           coBonus +
           Math.min(14, f.duration) +
-          12 * genreFit(p, f) +
+          12 * writerFit +
           Math.min(9, 3 * f.revisions) +
           roll(s, 21) -
           7,
       );
+      f.draftComplete = true;
       stage(s, f, "Review");
       return true;
     }
@@ -2293,15 +2303,23 @@ function tick(s, f) {
             )
           : 0;
         const virtualBonus = VIRTUAL_STAGES[f.virtualTier || 0]?.qualityBonus || 0;
+        // President producing craft: contributes when the President produces or
+        // executive-produces and no outside producer is attached.
+        const founderRolesNow = filmFounderRoles(f);
+        const presidentProdBonus =
+          !prod && (founderRolesNow.includes("Producer") || founderRolesNow.includes("Executive Producer"))
+            ? Math.max(0, Math.round((presidentTalents(s).producing - 65) * 0.2))
+            : 0;
         f.cut =
           0.34 * f.script +
-          0.28 * cast[0].skill +
-          2 * genreFit(cast[0], f) +
+          0.28 * (cast[0]?.isPlayer ? presidentTalents(s).directing : cast[0].skill) +
+          2 * (cast[0]?.isPlayer ? presidentFit(s, f, genreFit) : genreFit(cast[0], f)) +
           fitScore +
           skillScore +
           f.chemistry * 0.45 +
           f.bonus +
           prodBonus +
+          presidentProdBonus +
           virtualBonus +
           Math.min(
             10,

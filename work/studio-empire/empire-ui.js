@@ -1,4 +1,6 @@
 import { date, genres } from "./world.js";
+import { presidentTalents, PRESIDENT_TALENTS } from "./career.js";
+import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
 import { generateFinancialReport, computeBalanceSheet } from "./corporate.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
@@ -629,6 +631,58 @@ export function office(
           ),
         );
   }
+  function presidentCompensationPanel() {
+    const sum = compensationSummary(s);
+    const k = sum.config;
+    const sal = sum.salary;
+    const sandbox = s.mode === "Sandbox";
+    const salCap = sandbox ? 1000000 : 50000;
+    const feeCap = sandbox ? 1000000 : 100000;
+    const lt = sum.lifetime;
+    return panel(
+      "President Executive Compensation · " + esc(s.producer || "President"),
+      '<p class="panel-lead">Your executive salary is paid weekly through operating expenses. Creative fees and backend participation are paid once, from the project, when a credited film or season finishes. Both are tracked together in your Personal Career compensation tracker.</p>' +
+        stats([
+          ["Executive Salary", sal.deferred ? "Deferred" : money(sal.annual) + "/yr"],
+          ["Annual Executive Bonus", money(k.execBonusAnnual || 0) + "/yr"],
+          ["Executive Salary Earned", money(lt.execSalary)],
+          ["Executive Bonuses Earned", money(lt.execBonus)],
+          ["Creative Compensation Earned", money(lt.writing + lt.directing + lt.acting + lt.producing + lt.showrunning + lt.backend)],
+          ["Total Compensation", money(lt.totalCompensation)],
+        ]) +
+        '<div class="action-grid"><div class="action-card"><h4>Executive Salary &amp; Bonus</h4>' +
+        form(
+          "setPresidentSalary",
+          field("Annual salary ($K)", "baseSalary", sal.annual, 0, salCap) +
+            field("Annual executive bonus ($K)", "execBonusAnnual", k.execBonusAnnual || 0, 0, salCap) +
+            select("Salary status", "deferredComp", [["false", "Paid weekly"], ["true", "Deferred (no cash paid)"]], sal.deferred ? "true" : "false"),
+          "Save Executive Compensation",
+        ) +
+        '</div><div class="action-card"><h4>Creative Compensation</h4>' +
+        form(
+          "setPresidentCreativePay",
+          CREATIVE_FEE_ROLES.map((r) => field(r + " fee per credit ($K)", "fee" + r.replace(/\s+/g, ""), k.creativeFees[r] || 0, 0, feeCap)).join("") +
+            field("Backend participation (% of project profit)", "backendPct", k.backendPct || 0, 0, 25),
+          "Save Creative Compensation",
+        ) +
+        "</div></div>",
+    );
+  }
+  function presidentTalentsPanel() {
+    if (s.mode !== "Sandbox") return "";
+    const t = presidentTalents(s);
+    return panel(
+      "Sandbox · Edit President Talents",
+      '<p class="panel-lead">Set your President\'s creative and leadership talents. Changes apply immediately to scripts, films, series, and audience draw.</p>' +
+        form(
+          "setPresidentTalents",
+          PRESIDENT_TALENTS.map(([k, label]) => field(label + " (1–99)", k, t[k], 1, 99)).join("") +
+            select("Genre specialty", "genre", [["", "— Generalist —"], ...genres.map((g) => [g, g])], t.genre || "") +
+            select("Secondary specialty", "secondary", [["", "— None —"], ...genres.map((g) => [g, g])], t.secondary || ""),
+          "Save President Talents",
+        ),
+    );
+  }
   function executives() {
     const { department = "Finance", order = "Skill", index = 0 } = filters;
     const ex = initExecSuite(s);
@@ -889,6 +943,8 @@ export function office(
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
+      presidentCompensationPanel() +
+      presidentTalentsPanel() +
       panel(
         selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
         inspectorBody,

@@ -66,6 +66,74 @@ export function playerCreativeSkill(s) {
   return clamp(Math.round(58 + rep * 0.38), 52, 96);
 }
 
+// The President's seven editable talent attributes (Sandbox Mode).
+export const PRESIDENT_TALENTS = [
+  ["writing", "Writing"],
+  ["directing", "Directing"],
+  ["acting", "Acting"],
+  ["producing", "Producing"],
+  ["showrunning", "Showrunning"],
+  ["popularity", "Popularity"],
+  ["reputation", "Reputation"],
+];
+
+// Defaults reproduce the classic President profile, so existing saves play the same
+// until the talents are edited in Sandbox Mode.
+export function presidentTalents(s) {
+  const c = s?.career;
+  const base = playerCreativeSkill(s);
+  const rep = c?.reputation ?? s?.rep ?? 55;
+  const defaults = {
+    writing: base,
+    directing: base,
+    acting: base,
+    producing: base,
+    showrunning: clamp(Math.round(58 + (c?.reputation || 50) * 0.35), 50, 95),
+    popularity: clamp(Math.round(rep * 0.85), 35, 96),
+    reputation: clamp(Math.round(rep), 40, 100),
+  };
+  const t = c?.talents && typeof c.talents === "object" ? c.talents : {};
+  const out = {};
+  for (const [k] of PRESIDENT_TALENTS) {
+    const v = Number(t[k]);
+    out[k] = Number.isFinite(v) ? clamp(Math.round(v), 1, 99) : defaults[k];
+  }
+  out.genre = typeof t.genre === "string" && t.genre ? t.genre : null;
+  out.secondary = typeof t.secondary === "string" && t.secondary ? t.secondary : null;
+  out.customized = PRESIDENT_TALENTS.some(([k]) => Number.isFinite(Number(t[k])));
+  return out;
+}
+
+export function setPresidentTalents(s, d = {}) {
+  check(s?.mode === "Sandbox", "President talents can only be edited in Sandbox Mode");
+  const c = initCareer(s);
+  const cur = presidentTalents(s);
+  const next = { ...(c.talents || {}) };
+  for (const [k, label] of PRESIDENT_TALENTS) {
+    if (d[k] === undefined || d[k] === "") {
+      if (next[k] == null) next[k] = cur[k];
+      continue;
+    }
+    const v = Number(d[k]);
+    check(Number.isFinite(v) && v >= 1 && v <= 99, label + " must be a whole number from 1 to 99");
+    next[k] = Math.round(v);
+  }
+  if (d.genre !== undefined) next.genre = d.genre ? String(d.genre) : null;
+  if (d.secondary !== undefined) next.secondary = d.secondary ? String(d.secondary) : null;
+  c.talents = next;
+  news(s, (s.producer || "The President") + "'s creative talents were updated in Sandbox Mode");
+  return presidentTalents(s);
+}
+
+// True once a screenplay draft has actually been delivered for this project.
+export function hasCompletedDraft(f) {
+  if (!f) return false;
+  if (f.draftComplete) return true;
+  if ((f.script || 0) > 0) return true;
+  if ((f.revisions || 0) > 0) return true;
+  return !["Development", "Writing"].includes(f.stage);
+}
+
 export function personOrPlayer(s, id) {
   if (id === "PLAYER") {
     const sk = playerCreativeSkill(s);
@@ -78,6 +146,10 @@ export function personOrPlayer(s, id) {
       skill: sk,
       rep: clamp(Math.round(rep), 40, 100),
       pop: clamp(Math.round(rep * 0.85), 35, 96),
+      writing: sk,
+      directing: sk,
+      acting: sk,
+      producing: sk,
       fee: 0,
       loyalty: 100,
       credits: [],
@@ -87,13 +159,39 @@ export function personOrPlayer(s, id) {
   return id != null ? s?.people?.[id] ?? null : null;
 }
 
+export function presidentPerson(s) {
+  const p = personOrPlayer(s, "PLAYER");
+  const t = presidentTalents(s);
+  return {
+    ...p,
+    skill: t.writing,
+    writing: t.writing,
+    directing: t.directing,
+    acting: t.acting,
+    producing: t.producing,
+    showrunning: t.showrunning,
+    pop: t.popularity,
+    rep: t.reputation,
+    genre: t.genre,
+    secondary: t.secondary,
+  };
+}
+
+// Genre suitability for the President: without a declared specialty the President is
+// treated as a neutral generalist (0.5) rather than a mismatch (0).
+export function presidentFit(s, f, genreFitFn) {
+  const t = presidentTalents(s);
+  if (!t.genre && !t.secondary) return 0.5;
+  return genreFitFn({ genre: t.genre, secondary: t.secondary }, f);
+}
+
 export function filmFounderRoles(f) {
   if (!f) return [];
   if (Array.isArray(f.founderRoles)) {
     return f.founderRoles.filter((r) => CREATIVE_ROLES.includes(r));
   }
-  // Legacy / player films without explicit founderRoles default to Executive Producer when studio-produced
-  return f.company == null && !f.distributionOnly ? ["Executive Producer"] : [];
+  // Legacy / player films without explicit founderRoles default to Producer when studio-produced
+  return f.company == null && !f.distributionOnly ? ["Producer"] : [];
 }
 
 export function setFounderRoles(s, f, rolesInput) {

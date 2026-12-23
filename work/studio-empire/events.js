@@ -144,7 +144,7 @@ export function evaluateMitigation(s, eventType, extra = {}) {
   const notes = [];
   let score = 0;
 
-  const totalDebt = (s.debt || 0) + (s.drawn || 0);
+  const totalDebt = (s.debt || 0);
   const cash = Math.max(0, s.cash || 0);
   const hasNovuxSphere = Boolean(s.novux?.techs?.novux_sphere?.unlocked);
   const hasNovuxVision = Boolean(s.novux?.techs?.novux_vision?.unlocked);

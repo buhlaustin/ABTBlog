@@ -550,11 +550,18 @@ export function upgradeFacility(s, kind, pay, availableCash) {
   return f;
 }
 
+// Outstanding corporate bonds & acquisition debt (kept separate from s.debt).
+export function activeBondPrincipalOf(s) {
+  const bonds = s.ownership?.bonds;
+  if (!Array.isArray(bonds)) return 0;
+  return bonds.filter((b) => b.status === "Active").reduce((n, b) => n + (b.remainingPrincipal || 0), 0);
+}
+
 // Comprehensive studio valuation that properly credits work-in-progress
 // productions, facilities, IP/brands, and film library alongside cash & debt.
 export function studioValuation(s) {
   const cash = s.cash || 0;
-  const liabilities = (s.debt || 0) + (s.drawn || 0);
+  const liabilities = (s.debt || 0) + activeBondPrincipalOf(s);
   const wip = sum(
     (s.films || []).filter(
       (f) => !["Library", "Cancelled"].includes(f.stage) && !f.writtenOff,
@@ -596,11 +603,25 @@ export function studioValuation(s) {
     earnedTrackRecord > 0
       ? Math.max(0, Math.round(Math.max(0, (s.rep || 0) - 6) * 200 * Math.min(1, earnedTrackRecord / 3)))
       : 0;
-  const total = Math.round(
+  // Book value (net assets): can legitimately be negative when debt exceeds assets.
+  const book = Math.round(
     cash + totalWip + totalLibrary + facilities + ip + goodwill - liabilities,
   );
+  // Company (market) valuation: a priced equity round anchors an implied post-money
+  // valuation; later performance moves it by the change in book value since the round.
+  const priced = latestPricedRound(s);
+  let market = book;
+  if (priced) {
+    const baseline = priced.bookAtRound != null ? priced.bookAtRound : priced.amount;
+    market = Math.round(priced.postMoney + (book - baseline));
+  }
+  const total = Math.max(0, market);
   return {
     total,
+    book,
+    marketUnfloored: market,
+    pricedPostMoney: priced ? priced.postMoney : null,
+    pricedRoundName: priced ? priced.name : null,
     cash,
     wip: totalWip,
     library: totalLibrary,
@@ -609,6 +630,38 @@ export function studioValuation(s) {
     goodwill,
     liabilities,
   };
+}
+
+
+// Latest priced equity round (investment for a known equity stake) and its implied post-money valuation.
+// Non-dilutive money (grants, crowdfunding) never sets a price.
+export function latestPricedRound(s) {
+  const o = s.ownership;
+  if (!o || !Array.isArray(o.shareholders)) return null;
+  const cands = [];
+  for (const r of o.rounds || []) {
+    if ((r.amount || 0) > 0 && (r.postMoney || 0) > 0 && (r.equityPct || 0) > 0)
+      cands.push({ week: r.week || 0, postMoney: r.postMoney, amount: r.amount, name: r.roundName || r.type, bookAtRound: r.bookAtRound ?? null });
+  }
+  for (const inv of s.corporate?.investors || []) {
+    if ((inv.investedAmount || 0) > 0 && (inv.valuationAtRound || 0) > 0 && (inv.equityPct || 0) > 0)
+      cands.push({ week: inv.week || 0, postMoney: inv.valuationAtRound, amount: inv.investedAmount, name: inv.round || inv.name, bookAtRound: inv.bookAtRound ?? null });
+  }
+  const totalShares = o.totalShares || 0;
+  for (const h of o.shareholders) {
+    if (h.category === "Founder" || !(h.investedAmount > 0) || !(h.shares > 0) || !totalShares) continue;
+    if (h.postMoneyAtEntry > 0) {
+      cands.push({ week: h.week || 0, postMoney: h.postMoneyAtEntry, amount: h.investedAmount, name: h.round || h.name, bookAtRound: h.bookAtRound ?? null });
+      continue;
+    }
+    // Legacy saves: infer the stake this holder received from their invested capital.
+    const pct = h.shares / totalShares;
+    if (pct <= 0 || pct >= 1) continue;
+    cands.push({ week: h.week || 0, postMoney: Math.round(h.investedAmount / pct), amount: h.investedAmount, name: h.round || h.name, bookAtRound: h.bookAtRound ?? null });
+  }
+  if (!cands.length) return null;
+  cands.sort((a, b) => a.week - b.week || a.postMoney - b.postMoney);
+  return cands[cands.length - 1];
 }
 
 // Historical industry conditions by active calendar year (e.g. 2016 vs 2026).
