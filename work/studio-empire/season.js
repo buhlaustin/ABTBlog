@@ -1,4 +1,5 @@
 import { initProducers } from "./production.js";
+import { recordFounderAward } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
@@ -452,6 +453,15 @@ function honor(s, c, cat, n, win) {
     p.fee = Math.max(20, Math.round(p.fee * (1 + delta * 0.02)));
   }
   if (studio === s) {
+    if (!bad) {
+      recordFounderAward(s, {
+        film: f,
+        show: c.label,
+        category: cat,
+        won: win,
+        week: c.week,
+      });
+    }
     s.rep = clamp(s.rep + delta);
     if (s.prestige != null) s.prestige = clamp(s.prestige + delta);
     if (cat.includes("Picture") && f.coProduction?.partnerCompany != null) {

@@ -1,4 +1,5 @@
 import { eligibleHistoricalFilms } from "./history.js";
+import { realEstateBonuses, realEstateBookValue } from "./realestate.js";
 import { check, clamp, date, news, sum } from "./world.js";
 
 export const MAX_FACILITY = 10;
@@ -469,11 +470,13 @@ export function virtualStageInfo(s) {
 export function filmingCapacity(s) {
   const f = initFacilities(s);
   const vs = virtualStageInfo(s);
-  return Math.min(f.soundstages + (vs.bonusStages || 0), f.crews);
+  const re = realEstateBonuses(s);
+  return Math.min(f.soundstages + (vs.bonusStages || 0), f.crews) + (re.filmingSlots || 0);
 }
 
 export function postCapacity(s) {
-  return initFacilities(s).postFacilities;
+  const re = realEstateBonuses(s);
+  return initFacilities(s).postFacilities + (re.postSlots || 0);
 }
 
 export function activeFilming(s) {
@@ -566,7 +569,9 @@ export function studioValuation(s) {
     (s.films || []).filter((f) => f.stage === "Library"),
     (f) => Math.round((f.revenue || 0) * 0.25),
   );
-  const facilities = Math.round((initFacilities(s).invested || 0) * 0.65);
+  const facilities =
+    Math.round((initFacilities(s).invested || 0) * 0.65) +
+    realEstateBookValue(s);
   const ownedIps = sum(
     (s.empire?.ips || []).filter((ip) => ip.holder === s.studio),
     (ip) => Math.round((ip.value || 0) * 0.5),

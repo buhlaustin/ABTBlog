@@ -94,6 +94,31 @@ import {
 } from "./corporate.js";
 import { qolAction } from "./qol.js";
 import {
+  initCareer,
+  careerAction,
+  settleFounderFilmCareer,
+} from "./career.js";
+import {
+  initIndustryEvents,
+  eventModifiers,
+  industryEventsWeek,
+} from "./events.js";
+import {
+  initRealEstate,
+  realEstateAction,
+  realEstateBonuses,
+  realEstateWeek,
+} from "./realestate.js";
+import {
+  initNovux,
+  novuxAction,
+  novuxProductionModifiers,
+  calculateMultiFormatLift,
+  recordNovuxSphereProof,
+  novuxWeek,
+  PREMIUM_FORMATS,
+} from "./novux.js";
+import {
   VIRTUAL_STAGES,
   initFacilities,
   initProducers,
@@ -507,11 +532,25 @@ function releasePower(s, f) {
         uniMult,
     ),
   );
+  const evFx = eventModifiers(s, { subject: "player", genre: f.genre });
+  const novuxFx = novuxProductionModifiers(s, f);
+  const reFx = realEstateBonuses(s, f.genre);
+  const multiFmt = calculateMultiFormatLift(
+    s,
+    f.strategy,
+    f.releaseFormats || [],
+    f.genre,
+  );
+  const eventStratMult =
+    f.strategy === "Streaming" ? evFx.streamingMult : evFx.theatricalMult;
+  const intlCampusAndSync = 1 + (novuxFx.intlReachBoost || 0) * 0.5 + (reFx.intlBoost || 0) * 0.5;
   const raw = Math.round(
     (globalReach +
       450 +
       Math.sqrt(f.budget) * 36 +
-      Math.sqrt(f.ads) * 65 * (1 + 0.08 * skill(s, "Marketing"))) *
+      Math.sqrt(f.ads) *
+        65 *
+        (1 + 0.08 * skill(s, "Marketing") + (novuxFx.marketingLift || 0))) *
       (0.32 + (popScore + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       brandMult *
@@ -520,6 +559,9 @@ function releasePower(s, f) {
       scale(s, "demand") *
       scale(s, "economy") *
       era.marketMultiplier *
+      eventStratMult *
+      intlCampusAndSync *
+      multiFmt.multiplier *
       (f.strategy === "Streaming" ? era.streamingShare : era.theatricalBoost) *
       season *
       reach *
@@ -550,21 +592,34 @@ export function forecast(s, f, d) {
     release = future(s, d.wait),
     strategy = d.strategy;
   check(["Wide", "Limited", "Streaming"].includes(strategy));
+  const rawFormats = Array.isArray(d.releaseFormats)
+    ? d.releaseFormats
+    : PREMIUM_FORMATS.filter((_, i) => d["fmt_" + i]);
+  const multiFmt = calculateMultiFormatLift(s, strategy, rawFormats, f.genre);
   const distribution =
-    s.rules?.theaters && strategy !== "Streaming"
+    (s.rules?.theaters && strategy !== "Streaming"
       ? 0
-      : { Wide: 500, Limited: 80, Streaming: 40 }[strategy];
+      : { Wide: 500, Limited: 80, Streaming: 40 }[strategy]) +
+    multiFmt.masteringCost;
   return {
     ads,
     release,
     strategy,
+    releaseFormats: multiFmt.formats,
+    multiFormatMultiplier: multiFmt.multiplier,
     distribution,
     awareness: clamp(
       (f.awareness || 0) + 100 * (1 - Math.exp(-Math.sqrt(ads) / 40)),
     ),
     estimate: f.original
       ? 0
-      : releasePower(s, { ...f, ads, release, strategy }),
+      : releasePower(s, {
+          ...f,
+          ads,
+          release,
+          strategy,
+          releaseFormats: multiFmt.formats,
+        }),
   };
 }
 export function command(state, action, d = {}) {
@@ -762,6 +817,18 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (qolAction(s, action, d)) {
+    restore();
+    return s;
+  }
+  if (careerAction(s, f, action, d)) {
+    restore();
+    return s;
+  }
+  if (realEstateAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (novuxAction(s, f, action, d, pay, available(s))) {
     restore();
     return s;
   }
@@ -1455,7 +1522,10 @@ function perform(state, action, d = {}) {
             Math.min(6, Math.sqrt(n / f.budget) * 17) *
             (key === "effects" && ["Action","Fantasy","Sci-Fi","Superhero","Disaster","War","Historical Epic","Animation"].includes(f.genre) ? 1.6 : 1);
       }
-      f.quality = f.override?.quality ?? clamp(f.cut + boost - 10);
+      const novuxPost = novuxProductionModifiers(s, f);
+      const rePost = realEstateBonuses(s, f.genre);
+      const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4);
+      f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
       stage(
         s,
         f,
@@ -1776,7 +1846,8 @@ function rivalsTick(s) {
     if (x.release > s.week || x.done) continue;
     if (!x.weekly.length)
       x.power = Math.round(x.power * windowInfo(s, x, x.release).score);
-    const n = Math.round(x.power * (x.retention ?? 0.57) ** x.weekly.length),
+    const rivalEv = eventModifiers(s, { subject: "rival", genre: x.genre });
+    const n = Math.round(x.power * rivalEv.theatricalMult * (x.retention ?? 0.57) ** x.weekly.length),
       c = s.companies[x.company];
     record(x, n);
     c.gross += n;
@@ -1986,6 +2057,8 @@ function run(s, f) {
   const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
   careers(s, f, [f.writer, ...f.cast], releaseDelta(f));
+  settleFounderFilmCareer(s, f);
+  recordNovuxSphereProof(s, f);
   updateBrands(s, f);
   f.license = s.week + 8;
   offers(s, f);
@@ -2244,9 +2317,10 @@ function advance(s, n) {
     pay(s, null, "Overhead & interest", -overhead, true);
     const facUpkeep = facilityWeeklyUpkeep(s);
     if (facUpkeep > 0) pay(s, null, "Facilities upkeep", -facUpkeep, true);
+    const vaultFee = Math.round(15 * (1 - (novuxProductionModifiers(s).vaultCostDisc || 0)));
     for (const sf of s.films) {
       if (sf.stage === "Shelved" && !sf.writtenOff) {
-        pay(s, sf, "Vault storage", -15, true);
+        pay(s, sf, "Vault storage", -vaultFee, true);
         sf.buzz = clamp((sf.buzz || 0) * 0.96);
       }
     }
@@ -2284,7 +2358,10 @@ function advance(s, n) {
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
     empireWeek(s, pay);
     corporateWeek(s, pay);
-  executiveWeek(s);
+    realEstateWeek(s, pay);
+    novuxWeek(s, pay);
+    industryEventsWeek(s);
+    executiveWeek(s);
     milestones(s);
     track(s);
     weeklyCoverage(s);
