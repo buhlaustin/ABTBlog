@@ -387,6 +387,10 @@ function honor(s, c, cat, n, win) {
     bad = c.index === 4,
     delta = (bad ? -1 : 1) * (win ? 3 : 1);
   const studio = s.companies[f.company] || s;
+  const coProducers =
+    cat.includes("Picture") && f.coProduction?.eligibleProducers?.length
+      ? f.coProduction.eligibleProducers.map((ep) => ({ ...ep }))
+      : null;
   const item = {
     week: c.week,
     show: c.label,
@@ -394,6 +398,7 @@ function honor(s, c, cat, n, win) {
     film: f.id,
     win,
     manual: !!f.ballot?.[c.index + "-" + cat],
+    ...(coProducers ? { producers: coProducers, coProduction: true } : {}),
   };
   if (!bad) {
     const key = win ? "honors" : "nods";
@@ -409,6 +414,13 @@ function honor(s, c, cat, n, win) {
   if (studio === s) {
     s.rep = clamp(s.rep + delta);
     if (s.prestige != null) s.prestige = clamp(s.prestige + delta);
+    if (cat.includes("Picture") && f.coProduction?.partnerCompany != null) {
+      const partner = s.companies?.[f.coProduction.partnerCompany];
+      if (partner) {
+        (partner.awards ??= []).push({ ...item, coProduction: true });
+        partner.prestige = clamp((partner.prestige || 30) + delta);
+      }
+    }
   } else studio.prestige = clamp(studio.prestige + delta);
 }
 function nominate(s, i, label) {

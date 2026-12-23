@@ -29,6 +29,22 @@ import {
   actorAvailability,
 } from "./production.js";
 import { edition } from "./editor.js";
+import {
+  generateFinancialReport,
+  formatFinancialReportText,
+} from "./corporate.js";
+import {
+  balanceSheetPanel,
+  acquisitionsPanel,
+  equityAndCompPanel,
+  commitmentsPanel,
+  expirationAlertsPanel,
+  bulkProductionPanel,
+  coProductionPanel,
+  visualReleaseCalendarPanel,
+  autoLicensingPanel,
+  financialReportModal,
+} from "./corporate-ui.js";
 import { journal } from "./press-ui.js";
 let paper = {};
 const publication = () => journal(s, paper, { btn, esc, select });
@@ -630,6 +646,7 @@ function dashboard() {
         ),
     ) +
     "</div>" +
+    expirationAlertsPanel(s, { panel, table, btn, esc }) +
     industry.brief() +
     panel("Weekly box office", rankings(5))
   );
@@ -1691,7 +1708,12 @@ function finance() {
     balance = s.debt - (s.drawn || 0),
     base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance")),
     val = studioValuation(s);
+  const corpHelpers = { panel, stats, table, form, field, select, btn, esc, money };
   return (
+    balanceSheetPanel(s, corpHelpers) +
+    acquisitionsPanel(s, corpHelpers) +
+    equityAndCompPanel(s, corpHelpers) +
+    commitmentsPanel(s, corpHelpers) +
     panel(
       "Studio valuation · " + money(val.total),
       stats([
@@ -2316,6 +2338,7 @@ function report(f) {
     suite.project(f) +
     chase(f) +
     scheduleForm(f) +
+    coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
     castingDeals(f) +
     panel(
       esc(f.title) + " · " + f.stage,
@@ -2509,6 +2532,9 @@ function report(f) {
   );
 }
 let licenses = {};
+let finReportPeriod = null;
+let finReportCopied = false;
+let calSelectedYear = null;
 function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
@@ -2556,6 +2582,7 @@ function render() {
       original
         ? newFilm()
         : panel("In development", actions() + list(slate())) +
+          bulkProductionPanel(s, slate(), { panel, table, select, btn, esc }) +
           (s.films.some((x) => x.stage === "Shelved")
             ? panel(
                 "Studio vault · shelved films",
@@ -2567,6 +2594,7 @@ function render() {
     talent,
     brands,
     () =>
+      visualReleaseCalendarPanel(s, { panel, stats, btn, esc }, calSelectedYear) +
       longSlate() +
       industry.calendar() +
       panel("Release calendar", calendar()) +
@@ -2588,7 +2616,7 @@ function render() {
         stats(genres.map((g, i) => [g, s.demand[i]])),
       ),
     box,
-    () => libraryScreen().view(),
+    () => libraryScreen().view() + autoLicensingPanel(s, { panel, table, btn, esc, money }),
     finance,
     publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
@@ -2614,7 +2642,7 @@ function render() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]()}</main>`;
+ ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
 }
@@ -3085,6 +3113,32 @@ async function handle(a, d) {
       case "ledgerPage":
         filters.ledgerPage = id;
         break;
+      case "openFinReport":
+        finReportPeriod = d.id || "Quarterly";
+        finReportCopied = false;
+        break;
+      case "closeFinReport":
+        finReportPeriod = null;
+        finReportCopied = false;
+        break;
+      case "copyFinReport": {
+        const rep = generateFinancialReport(s, d.id || finReportPeriod || "Quarterly");
+        const txt = formatFinancialReportText(rep);
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+        } catch {}
+        finReportCopied = true;
+        notify("Financial report copied");
+        break;
+      }
+      case "printFinReport":
+        try {
+          window.print();
+        } catch {}
+        break;
+      case "calYear":
+        calSelectedYear = +d.id;
+        break;
       case "roadmapView":
         filters.roadmapView = d.view || d.id || "timeline";
         break;
@@ -3247,6 +3301,14 @@ async function handle(a, d) {
             !confirm("Confirm this decision?")
           )
             return;
+          if (a === "acquireIpCatalog") d = { ...d, catalogId: d.id };
+          if (a === "acquireRivalStudio") d = { ...d, companyIndex: +d.id };
+          if (a === "raiseInvestment") d = { ...d, roundId: d.id };
+          if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
+          if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
+            const [fid, en] = d.id.split(":");
+            d = { ...d, id: +fid, enabled: en === "1" || en === "true" };
+          }
           s = command(s, a, d);
           if (a === "advance") {
             paper = {};
@@ -3398,7 +3460,13 @@ app.onclick = (e) => {
 };
 app.onsubmit = (e) => {
   e.preventDefault();
-  dispatch(e.target.dataset.action, data(e.target));
+  const payload = data(e.target);
+  if (e.target.dataset.action === "bulkProduction") {
+    payload.filmIds = Array.from(
+      e.target.querySelectorAll('input[name="bulkFilm"]:checked'),
+    ).map((el) => +el.value);
+  }
+  dispatch(e.target.dataset.action, payload);
 };
 const lists = new WeakMap();
 app.oninput = (e) => {

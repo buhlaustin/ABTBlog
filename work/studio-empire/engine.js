@@ -85,6 +85,14 @@ import {
 } from "./world.js";
 import { loans, term, serviceDebt, interest } from "./finance.js";
 import {
+  corporateAction,
+  corporateWeek,
+  playerBudgetFraction,
+  playerMarketingFraction,
+  playerRevenueFraction,
+} from "./corporate.js";
+import { qolAction } from "./qol.js";
+import {
   VIRTUAL_STAGES,
   initFacilities,
   initProducers,
@@ -175,6 +183,7 @@ function pay(s, f, type, n, forced = false) {
 export function scheduleRivals(s) {
   if (s.rules?.noStudios) return;
   for (const [i, c] of s.companies.entries()) {
+    if (c.acquired) continue;
     if (s.competition.some((x) => x.company === i && x.release > s.week))
       continue;
     const crew = ["Writer", "Director", "Actor", "Actor"]
@@ -414,12 +423,16 @@ export function quote(s, d) {
     : 0;
   const stageDiscount = Math.min(0.32, (vs.costDiscount || 0) + producerDiscount);
   const budget = shootBudget(s, film, d),
+    budgetFrac = playerBudgetFraction(film),
     remaining = Math.max(
       100,
-      Math.round(shootCost(s, budget) * (1 - stageDiscount)),
+      Math.round(shootCost(s, budget) * (1 - stageDiscount) * budgetFrac),
     ),
     producerFee =
-      producer && !s.rules?.freeCast ? Math.round(producer.fee) : 0;
+      producer && !s.rules?.freeCast ? Math.round(producer.fee * budgetFrac) : 0;
+  if (budgetFrac < 1) {
+    for (let i = 0; i < fees.length; i++) fees[i] = Math.round(fees[i] * budgetFrac);
+  }
   return {
     budget,
     remaining,
@@ -739,6 +752,14 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (agreementAction(s, f, action, d, pay)) {
+    restore();
+    return s;
+  }
+  if (corporateAction(s, f, action, d, pay)) {
+    restore();
+    return s;
+  }
+  if (qolAction(s, action, d)) {
     restore();
     return s;
   }
@@ -1602,9 +1623,11 @@ function perform(state, action, d = {}) {
       );
       planDate(s, f, future(s, d.wait), true);
       Object.assign(f, forecast(s, f, d));
-      f.adsPaid = s.rules?.freeAds ? 0 : f.ads;
+      const mktFrac = playerMarketingFraction(f);
+      f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac);
+      const distPaid = Math.round(f.distribution * mktFrac);
       pay(s, f, "Marketing", -f.adsPaid);
-      pay(s, f, "Distribution", -f.distribution);
+      pay(s, f, "Distribution", -distPaid);
       f.confirmed = f.release;
       stage(s, f, "Scheduled", f.release - s.week);
       break;
@@ -1849,7 +1872,8 @@ function rivalsTick(s) {
 // Settle the producer share with every remittance so cash earmarked
 // for another rights holder is never available for a new shoot.
 function remit(s, f, channel, amount) {
-  pay(s, f, channel, amount);
+  const playerShare = Math.round(amount * playerRevenueFraction(f));
+  pay(s, f, channel, playerShare);
   const rate = f.distributionOnly ? 0.5 : f.partner ? 0.25 : 0;
   if (!rate) return;
   const due = Math.round((f.revenue - (f.partner ? f.offer : 0)) * rate);
@@ -2257,6 +2281,7 @@ function advance(s, n) {
         ));
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
     empireWeek(s, pay);
+    corporateWeek(s, pay);
     milestones(s);
     track(s);
     weeklyCoverage(s);

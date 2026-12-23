@@ -1,0 +1,1250 @@
+import { check, clamp, num, news, sum, date, genres } from "./world.js";
+import { studioValuation, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
+import { loans, interest, installment } from "./finance.js";
+import { commitment } from "./agreements.js";
+import { money } from "./currency.js";
+
+// Acquirable external IP publishers / catalogs (Top Cow Comics-style multi-property libraries)
+export const EXTERNAL_IP_CATALOGS = [
+  {
+    id: "apex-comics",
+    name: "Apex Comics Group",
+    category: "Comic Publisher",
+    askPrice: 18500,
+    annualCatalogRevenue: 1400,
+    description:
+      "Independent comic powerhouse with supernatural anti-heroes, sci-fi vigilantes, and mythic ensembles.",
+    properties: [
+      {
+        title: "Nightblade",
+        hero: "Kira Vance",
+        type: "Comic",
+        genre: "Action",
+        pop: 78,
+        value: 5200,
+        description: "Supernatural relic-wielding detective caught between ancient orders.",
+      },
+      {
+        title: "Shadowcrest",
+        hero: "Dante Reyes",
+        type: "Comic",
+        genre: "Sci-Fi",
+        pop: 74,
+        value: 4600,
+        description: "Darkness-powered syndicate heir battling cosmic warlords.",
+      },
+      {
+        title: "Cyberforce Prime",
+        hero: "Commander Steele",
+        type: "Comic",
+        genre: "Sci-Fi",
+        pop: 70,
+        value: 4100,
+        description: "Bionic strike team rebelling against the megacorp that built them.",
+      },
+      {
+        title: "Aphrodite IX",
+        hero: "Unit Nine",
+        type: "Comic",
+        genre: "Thriller",
+        pop: 66,
+        value: 3400,
+        description: "Rogue android assassin uncovering the truth of a fractured future.",
+      },
+    ],
+  },
+  {
+    id: "vanguard-pulp",
+    name: "Vanguard Pulp & Genre Press",
+    category: "Literary & Pulp Library",
+    askPrice: 12000,
+    annualCatalogRevenue: 920,
+    description:
+      "Decades of bestselling thrillers, espionage serials, and cult horror novels.",
+    properties: [
+      {
+        title: "The Obsidian Protocol",
+        hero: "Elena Rostova",
+        type: "Novel",
+        genre: "Thriller",
+        pop: 73,
+        value: 3800,
+        description: "Cold-case intelligence analyst chasing a shadow arms network.",
+      },
+      {
+        title: "Hollow Pines",
+        hero: "Sheriff Boone",
+        type: "Novel",
+        genre: "Horror",
+        pop: 71,
+        value: 3200,
+        description: "Pacific Northwest logging town haunted by a century-old pact.",
+      },
+      {
+        title: "Red Meridian",
+        hero: "Captain Hale",
+        type: "Novel",
+        genre: "Adventure",
+        pop: 67,
+        value: 2900,
+        description: "Deep-sea salvage crew racing rival navies to an uncharted trench.",
+      },
+    ],
+  },
+  {
+    id: "starlight-interactive",
+    name: "Starlight Interactive IP Vault",
+    category: "Video Game Catalog",
+    askPrice: 24000,
+    annualCatalogRevenue: 1950,
+    description:
+      "High-recognition gaming franchises ready for theatrical and streaming adaptation.",
+    properties: [
+      {
+        title: "Aetherfall",
+        hero: "Lyra Thorne",
+        type: "Video game",
+        genre: "Fantasy",
+        pop: 84,
+        value: 7400,
+        description: "Sky-island kingdoms colliding over the last living starforge.",
+      },
+      {
+        title: "Neon Drift",
+        hero: "Kaito Sato",
+        type: "Video game",
+        genre: "Action",
+        pop: 79,
+        value: 6200,
+        description: "Underground cyber-racing syndicate in a rain-soaked megacity.",
+      },
+      {
+        title: "Starbound Protocol",
+        hero: "Vex Mercer",
+        type: "Video game",
+        genre: "Sci-Fi",
+        pop: 76,
+        value: 5600,
+        description: "Frontier colony rangers defending an interstellar wormhole.",
+      },
+    ],
+  },
+];
+
+export const INVESTOR_ROUNDS = [
+  {
+    id: "angel",
+    round: "Angel",
+    name: "Westside Media Angels",
+    equityPct: 8,
+    valuationMult: 1.0,
+    minRaise: 1500,
+    expectation: "Release at least 2 profitable films over the next 2 years.",
+  },
+  {
+    id: "vc",
+    round: "Venture Capital",
+    name: "Catalyst Entertainment Ventures",
+    equityPct: 15,
+    valuationMult: 1.1,
+    minRaise: 5000,
+    expectation: "Grow studio valuation by 25%+ within 24 months.",
+  },
+  {
+    id: "strategic",
+    round: "Strategic Equity",
+    name: "Pacific Global Media Partners",
+    equityPct: 20,
+    valuationMult: 1.2,
+    minRaise: 10000,
+    expectation: "Expand franchise & international distribution footprint.",
+  },
+];
+
+// Idempotent initializer — safe for existing saves; never advances RNG or mutates historical films.
+export function initCorporate(s) {
+  if (!s) return null;
+  if (!s.corporate) {
+    s.corporate = {
+      subsidiaries: [],
+      ipCatalogs: EXTERNAL_IP_CATALOGS.map((c) => ({
+        ...c,
+        properties: c.properties.map((p) => ({ ...p })),
+        acquired: false,
+        acquiredWeek: null,
+        subsidiaryId: null,
+      })),
+      investors: [],
+      founderEquityPct: 100,
+      dividends: [],
+      execComp: {
+        ceoSalary: 0,
+        bonusPoolPct: 5,
+        equityGrantPct: 0,
+        totalPaid: 0,
+        lastPaidWeek: 0,
+      },
+      autoLicenseDefault: false,
+      autoLicenseLog: [],
+      seq: 0,
+    };
+  }
+  const c = s.corporate;
+  c.subsidiaries ??= [];
+  c.investors ??= [];
+  c.dividends ??= [];
+  c.autoLicenseLog ??= [];
+  c.autoLicenseDefault = !!c.autoLicenseDefault;
+  c.seq ??= c.subsidiaries.length + c.investors.length;
+  if (typeof c.founderEquityPct !== "number") {
+    const ext = sum(c.investors, (inv) => inv.equityPct || 0);
+    c.founderEquityPct = Math.max(10, 100 - ext);
+  }
+  c.execComp ??= {
+    ceoSalary: 0,
+    bonusPoolPct: 5,
+    equityGrantPct: 0,
+    totalPaid: 0,
+    lastPaidWeek: 0,
+  };
+  if (!Array.isArray(c.ipCatalogs) || !c.ipCatalogs.length) {
+    c.ipCatalogs = EXTERNAL_IP_CATALOGS.map((cat) => ({
+      ...cat,
+      properties: cat.properties.map((p) => ({ ...p })),
+      acquired: false,
+      acquiredWeek: null,
+      subsidiaryId: null,
+    }));
+  } else {
+    for (const def of EXTERNAL_IP_CATALOGS) {
+      if (!c.ipCatalogs.some((x) => x.id === def.id)) {
+        c.ipCatalogs.push({
+          ...def,
+          properties: def.properties.map((p) => ({ ...p })),
+          acquired: false,
+          acquiredWeek: null,
+          subsidiaryId: null,
+        });
+      }
+    }
+  }
+  return c;
+}
+
+export function quoteRivalStudio(s, companyIndex) {
+  const company = s.companies?.[companyIndex];
+  if (!company) return null;
+  const libFilms = (s.competition || []).filter(
+    (x) => x.company === companyIndex && x.release <= s.week,
+  );
+  const libraryGross = sum(libFilms, (x) => (x.dom || 0) + (x.int || 0));
+  const libraryValue = Math.round(libraryGross * 0.08 + libFilms.length * 450);
+  const brandCount = (company.brands || []).length;
+  const brandValue = brandCount * 1600;
+  const prestigeValue = (company.prestige || 30) * 140;
+  const price = Math.max(
+    12000,
+    Math.round((libraryValue + brandValue + prestigeValue) / 100) * 100,
+  );
+  const annualCatalogRevenue = Math.max(
+    600,
+    Math.round(libraryValue * 0.09 + brandCount * 180),
+  );
+  return {
+    companyIndex,
+    label: company.label,
+    focus: company.focus || "General",
+    prestige: company.prestige || 30,
+    filmCount: libFilms.length,
+    libraryGross,
+    brandCount,
+    price,
+    annualCatalogRevenue,
+    acquired: !!company.acquired,
+  };
+}
+
+export function acquireIpCatalog(s, catalogId, pay) {
+  const c = initCorporate(s);
+  const cat = c.ipCatalogs.find((x) => x.id === catalogId);
+  check(cat && !cat.acquired, "IP catalog unavailable or already acquired");
+  pay(s, null, "IP Acquisition · " + cat.name, -cat.askPrice);
+
+  const subId = ++c.seq;
+  const ipIds = [];
+  const brandIds = [];
+  s.empire ??= { ips: [], networks: [], staff: [], reports: [] };
+  const nextIpId = () =>
+    s.empire.ips.reduce((m, x) => Math.max(m, x.id || 0), 0) + 1;
+
+  for (const prop of cat.properties) {
+    let brand = s.brands.find(
+      (b) => b.title.toLowerCase() === prop.title.toLowerCase(),
+    );
+    if (!brand) {
+      brand = {
+        id: s.brands.length,
+        title: prop.title,
+        genre: genres.includes(prop.genre) ? prop.genre : "Action",
+        recognition: clamp(Math.round(prop.pop * 0.7)),
+        fatigue: 0,
+        entries: 0,
+        gross: 0,
+        subsidiaryId: subId,
+      };
+      s.brands.push(brand);
+    } else {
+      brand.subsidiaryId ??= subId;
+    }
+    brandIds.push(brand.id);
+
+    const ipId = nextIpId();
+    s.empire.ips.push({
+      id: ipId,
+      title: prop.title,
+      hero: prop.hero,
+      description: prop.description,
+      type: prop.type,
+      genre: brand.genre,
+      holder: s.studio,
+      pop: prop.pop,
+      value: prop.value,
+      deal: "Purchase",
+      rightsScope: "Full IP Ownership",
+      brand: brand.id,
+      subsidiaryId: subId,
+      end: 0,
+      deadline: 0,
+    });
+    ipIds.push(ipId);
+  }
+
+  const sub = {
+    id: subId,
+    name: cat.name,
+    kind: "IP Publisher",
+    acquiredWeek: s.week,
+    purchasePrice: cat.askPrice,
+    companyIndex: null,
+    libraryFilmIds: [],
+    ipIds,
+    brandIds,
+    annualCatalogRevenue: cat.annualCatalogRevenue,
+    valuation: Math.round(cat.askPrice * 0.85),
+    active: true,
+    totalRevenue: 0,
+    totalCosts: cat.askPrice,
+  };
+  c.subsidiaries.push(sub);
+  cat.acquired = true;
+  cat.acquiredWeek = s.week;
+  cat.subsidiaryId = subId;
+  s.rep = clamp((s.rep || 0) + 3);
+  news(
+    s,
+    s.studio +
+      " acquires " +
+      cat.name +
+      " (" +
+      cat.properties.length +
+      " properties) for " +
+      money(cat.askPrice),
+  );
+  return sub;
+}
+
+export function acquireRivalStudio(s, companyIndex, pay) {
+  const c = initCorporate(s);
+  const idx = +companyIndex;
+  const company = s.companies?.[idx];
+  check(company && !company.acquired, "Rival studio unavailable or already acquired");
+  const q = quoteRivalStudio(s, idx);
+  pay(s, null, "Studio Acquisition · " + company.label, -q.price);
+
+  const subId = ++c.seq;
+  company.acquired = true;
+  company.parent = s.studio;
+  company.acquiredWeek = s.week;
+  company.subsidiaryId = subId;
+
+  // Link historical rival films as acquired catalog WITHOUT copying into s.films
+  // and WITHOUT double-counting historical box office as new cash receipts.
+  const libraryFilmIds = [];
+  for (const x of s.competition || []) {
+    if (x.company === idx) {
+      x.acquiredByPlayer = true;
+      x.subsidiaryId = subId;
+      libraryFilmIds.push(x.id);
+    }
+  }
+
+  // Transfer rival franchises into player brands tagged with subsidiaryId
+  const brandIds = [];
+  for (const rb of company.brands || []) {
+    let existing = s.brands.find(
+      (b) => b.title.toLowerCase() === rb.title.toLowerCase(),
+    );
+    if (!existing) {
+      existing = {
+        id: s.brands.length,
+        title: rb.title,
+        genre: genres.includes(rb.genre) ? rb.genre : "Action",
+        recognition: clamp(rb.recognition || 55),
+        fatigue: 0,
+        entries: 0,
+        gross: 0,
+        subsidiaryId: subId,
+        acquiredFrom: company.label,
+      };
+      s.brands.push(existing);
+    }
+    brandIds.push(existing.id);
+  }
+
+  // Transfer any IP held by the rival studio to the player's parent studio
+  const ipIds = [];
+  for (const ip of s.empire?.ips || []) {
+    if (ip.holder === company.label) {
+      ip.holder = s.studio;
+      ip.deal = "Purchase";
+      ip.subsidiaryId = subId;
+      ipIds.push(ip.id);
+    }
+  }
+
+  const sub = {
+    id: subId,
+    name: company.label,
+    kind: "Rival Studio",
+    acquiredWeek: s.week,
+    purchasePrice: q.price,
+    companyIndex: idx,
+    libraryFilmIds,
+    ipIds,
+    brandIds,
+    annualCatalogRevenue: q.annualCatalogRevenue,
+    valuation: Math.round(q.price * 0.9),
+    active: true,
+    totalRevenue: 0,
+    totalCosts: q.price,
+  };
+  c.subsidiaries.push(sub);
+  s.rep = clamp((s.rep || 0) + 5);
+  news(
+    s,
+    s.studio +
+      " acquires " +
+      company.label +
+      " (" +
+      libraryFilmIds.length +
+      " library films, " +
+      brandIds.length +
+      " franchises) for " +
+      money(q.price),
+  );
+  return sub;
+}
+
+export function createSubsidiary(s, nameInput, kindInput, pay) {
+  const c = initCorporate(s);
+  const label = String(nameInput || "").trim();
+  check(label.length >= 2 && label.length <= 50, "Enter a subsidiary name (2-50 chars)");
+  check(
+    !c.subsidiaries.some((x) => x.name.toLowerCase() === label.toLowerCase()),
+    "Subsidiary already exists",
+  );
+  const kind = ["Imprint", "Specialty Label", "Animation Division", "Genre Label"].includes(
+    kindInput,
+  )
+    ? kindInput
+    : "Imprint";
+  const setupCost = 250;
+  pay(s, null, "Subsidiary formation · " + label, -setupCost);
+  const sub = {
+    id: ++c.seq,
+    name: label,
+    kind,
+    acquiredWeek: s.week,
+    purchasePrice: setupCost,
+    companyIndex: null,
+    libraryFilmIds: [],
+    ipIds: [],
+    brandIds: [],
+    annualCatalogRevenue: 0,
+    valuation: setupCost,
+    active: true,
+    totalRevenue: 0,
+    totalCosts: setupCost,
+  };
+  c.subsidiaries.push(sub);
+  news(s, s.studio + " launches subsidiary label " + label + " (" + kind + ")");
+  return sub;
+}
+
+export function subsidiarySummary(s, sub) {
+  const catalogFilms = (s.competition || []).filter(
+    (x) => x.subsidiaryId === sub.id || (sub.companyIndex != null && x.company === sub.companyIndex),
+  );
+  const playerSubFilms = (s.films || []).filter((f) => f.subsidiaryId === sub.id);
+  const activeSlate = playerSubFilms.filter(
+    (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage),
+  );
+  const playerSubGross = sum(playerSubFilms, (f) => (f.dom || 0) + (f.int || 0));
+  const historicalCatalogGross = sum(
+    catalogFilms,
+    (x) => (x.dom || 0) + (x.int || 0),
+  );
+  const playerSubRevenue = sum(playerSubFilms, (f) => f.revenue || 0);
+  const currentValuation = Math.max(
+    sub.valuation || 0,
+    Math.round(
+      (sub.purchasePrice || 0) * 0.75 +
+        (sub.annualCatalogRevenue || 0) * 3.5 +
+        playerSubRevenue * 0.25,
+    ),
+  );
+  return {
+    id: sub.id,
+    name: sub.name,
+    kind: sub.kind,
+    acquiredWeek: sub.acquiredWeek,
+    catalogFilmCount: catalogFilms.length,
+    newFilmCount: playerSubFilms.length,
+    activeSlateCount: activeSlate.length,
+    ipCount: (sub.ipIds || []).length,
+    brandCount: (sub.brandIds || []).length,
+    historicalCatalogGross,
+    newFilmsGross: playerSubGross,
+    catalogRevenueEarned: sub.totalRevenue || 0,
+    annualCatalogRevenue: sub.annualCatalogRevenue || 0,
+    valuation: currentValuation,
+  };
+}
+
+// Consolidated parent roll-up with ZERO double-counting of film grosses or revenues.
+export function consolidatedParentSummary(s) {
+  const c = initCorporate(s);
+  const subs = c.subsidiaries.map((sub) => subsidiarySummary(s, sub));
+
+  // Deduplicated film set: every player film in s.films appears ONCE (whether parent or subsidiary-tagged).
+  // Acquired rival catalog films live in s.competition (distinct IDs < 0) and are tracked separately as historical catalog.
+  const parentOwnFilms = (s.films || []).filter((f) => !f.subsidiaryId);
+  const subsidiaryNewFilms = (s.films || []).filter((f) => !!f.subsidiaryId);
+  const allGroupNewFilms = s.films || [];
+
+  const parentWorldwideGross = sum(
+    parentOwnFilms,
+    (f) => (f.dom || 0) + (f.int || 0),
+  );
+  const subsidiaryNewWorldwideGross = sum(
+    subsidiaryNewFilms,
+    (f) => (f.dom || 0) + (f.int || 0),
+  );
+  // Consolidated new-release worldwide gross = exact sum across unique films in s.films
+  const consolidatedWorldwideGross =
+    parentWorldwideGross + subsidiaryNewWorldwideGross;
+
+  const acquiredHistoricalCatalogGross = sum(
+    subs,
+    (x) => x.historicalCatalogGross,
+  );
+  const parentFilmRevenue = sum(allGroupNewFilms, (f) => f.revenue || 0);
+  const subsidiaryCatalogRevenue = sum(subs, (x) => x.catalogRevenueEarned);
+  const consolidatedRevenue = parentFilmRevenue + subsidiaryCatalogRevenue;
+
+  return {
+    subsidiaries: subs,
+    subsidiaryCount: subs.length,
+    parentFilmCount: parentOwnFilms.length,
+    subsidiaryNewFilmCount: subsidiaryNewFilms.length,
+    acquiredCatalogFilmCount: sum(subs, (x) => x.catalogFilmCount),
+    parentWorldwideGross,
+    subsidiaryNewWorldwideGross,
+    consolidatedWorldwideGross,
+    acquiredHistoricalCatalogGross,
+    parentFilmRevenue,
+    subsidiaryCatalogRevenue,
+    consolidatedRevenue,
+    totalSubsidiaryValuation: sum(subs, (x) => x.valuation),
+  };
+}
+
+export function investorOffers(s) {
+  const c = initCorporate(s);
+  const baseVal = Math.max(5000, studioValuation(s).total);
+  return INVESTOR_ROUNDS.map((r) => {
+    const preMoney = Math.round(baseVal * r.valuationMult);
+    const amount = Math.max(
+      r.minRaise,
+      Math.round((preMoney * (r.equityPct / 100)) / 100) * 100,
+    );
+    const available = c.founderEquityPct - r.equityPct >= 10;
+    return {
+      ...r,
+      preMoney,
+      amount,
+      available,
+    };
+  });
+}
+
+export function raiseInvestment(s, d, pay) {
+  const c = initCorporate(s);
+  const offers = investorOffers(s);
+  const picked = offers.find((o) => o.id === d.roundId || o.round === d.round);
+  check(picked, "Select an investment round");
+  const equityPct = d.equityPct != null ? num(d.equityPct, 1, 49) : picked.equityPct;
+  check(
+    c.founderEquityPct - equityPct >= 10,
+    "Founder must retain at least 10% equity",
+  );
+  const amount = d.amount != null ? num(d.amount, 500, 5000000) : picked.amount;
+  const investorName = String(d.name || picked.name).trim();
+
+  pay(s, null, "Equity Round · " + picked.round, amount);
+  c.founderEquityPct = Math.round((c.founderEquityPct - equityPct) * 100) / 100;
+  const inv = {
+    id: ++c.seq,
+    name: investorName,
+    round: picked.round,
+    equityPct,
+    investedAmount: amount,
+    week: s.week,
+    expectation: picked.expectation,
+    valuationAtRound: Math.round((amount * 100) / equityPct),
+    dividendsPaid: 0,
+  };
+  c.investors.push(inv);
+  news(
+    s,
+    s.studio +
+      " raises " +
+      money(amount) +
+      " (" +
+      picked.round +
+      ") from " +
+      investorName +
+      " for " +
+      equityPct +
+      "% equity",
+  );
+  return inv;
+}
+
+export function declareDividend(s, amountInput, pay) {
+  const c = initCorporate(s);
+  const amount = num(amountInput, 50, 100000000);
+  pay(s, null, "Dividend distribution", -amount);
+
+  const founderPct = c.founderEquityPct;
+  const founderPayout = Math.round((amount * founderPct) / 100);
+  const investorPayout = amount - founderPayout;
+  const totalInvPct = sum(c.investors, (i) => i.equityPct || 0);
+  if (totalInvPct > 0 && investorPayout > 0) {
+    let distributed = 0;
+    c.investors.forEach((inv, idx) => {
+      const share =
+        idx === c.investors.length - 1
+          ? investorPayout - distributed
+          : Math.round((investorPayout * inv.equityPct) / totalInvPct);
+      inv.dividendsPaid = (inv.dividendsPaid || 0) + share;
+      distributed += share;
+    });
+  }
+  const entry = {
+    week: s.week,
+    totalAmount: amount,
+    founderPayout,
+    investorPayout,
+    founderPct,
+  };
+  c.dividends.push(entry);
+  news(
+    s,
+    s.studio +
+      " declares " +
+      money(amount) +
+      " dividend (Founder: " +
+      money(founderPayout) +
+      ", Investors: " +
+      money(investorPayout) +
+      ")",
+  );
+  return entry;
+}
+
+export function configureExecComp(s, d) {
+  const c = initCorporate(s);
+  if (d.ceoSalary != null && d.ceoSalary !== "") {
+    c.execComp.ceoSalary = num(d.ceoSalary, 0, 50000);
+  }
+  if (d.bonusPoolPct != null && d.bonusPoolPct !== "") {
+    c.execComp.bonusPoolPct = num(d.bonusPoolPct, 0, 30);
+  }
+  if (d.equityGrantPct != null && d.equityGrantPct !== "") {
+    c.execComp.equityGrantPct = num(d.equityGrantPct, 0, 10);
+  }
+  news(
+    s,
+    "Updated executive compensation: CEO salary " +
+      money(c.execComp.ceoSalary) +
+      "/yr, bonus pool " +
+      c.execComp.bonusPoolPct +
+      "%",
+  );
+  return c.execComp;
+}
+
+export function payExecBonus(s, amountInput, pay) {
+  const c = initCorporate(s);
+  const amount = num(amountInput, 25, 10000000);
+  pay(s, null, "Executive compensation", -amount);
+  c.execComp.totalPaid = (c.execComp.totalPaid || 0) + amount;
+  c.execComp.lastPaidWeek = s.week;
+  news(s, s.studio + " pays " + money(amount) + " in executive compensation");
+  return amount;
+}
+
+// Weekly corporate tick: CEO salary + quarterly subsidiary catalog licensing revenue
+export function corporateWeek(s, pay) {
+  const c = initCorporate(s);
+  if (c.execComp.ceoSalary > 0) {
+    const weekly = Math.max(1, Math.round(c.execComp.ceoSalary / 52));
+    pay(s, null, "Executive · CEO Salary", -weekly, true);
+    c.execComp.totalPaid = (c.execComp.totalPaid || 0) + weekly;
+  }
+  // Quarterly catalog licensing revenue for acquired subsidiaries (every 13 weeks since acquisition)
+  for (const sub of c.subsidiaries) {
+    if (!sub.active || !sub.annualCatalogRevenue) continue;
+    const elapsed = s.week - (sub.acquiredWeek || 0);
+    if (elapsed > 0 && elapsed % 13 === 0) {
+      const quarterly = Math.max(50, Math.round(sub.annualCatalogRevenue / 4));
+      pay(s, null, "Subsidiary catalog · " + sub.name, quarterly, true);
+      sub.totalRevenue = (sub.totalRevenue || 0) + quarterly;
+    }
+  }
+}
+
+// Full Balance Sheet reconciling cleanly with studioValuation(s) and Assets = Liabilities + Equity.
+export function computeBalanceSheet(s) {
+  const c = initCorporate(s);
+  const val = studioValuation(s);
+
+  // Assets
+  const cash = val.cash;
+  const wip = val.wip;
+  const libraryAndIp = val.library + val.ip;
+  const infrastructure = val.facilities;
+  // Subsidiary equity/value counts acquired catalog/goodwill not already in player film library or player IP valuation
+  const subsidiaries = sum(c.subsidiaries, (sub) => {
+    if (sub.kind === "Rival Studio") {
+      return Math.round((sub.annualCatalogRevenue || 0) * 3.5 + (sub.libraryFilmIds?.length || 0) * 180);
+    }
+    if (sub.kind === "IP Publisher") {
+      return Math.round((sub.annualCatalogRevenue || 0) * 2.5);
+    }
+    return Math.round(sub.valuation || 0);
+  });
+  const goodwill = val.goodwill;
+  const totalAssets =
+    cash + wip + libraryAndIp + infrastructure + subsidiaries + goodwill;
+
+  // Liabilities
+  const debt = (s.debt || 0) + (s.drawn || 0);
+  const productionReserves = sum(s.films || [], (f) => f.remaining || 0);
+  const talentGuarantees = commitment(s) || 0;
+  const contractualCommitments = productionReserves + talentGuarantees;
+  const upcomingSpots = sum(s.films || [], (f) =>
+    sum((f.spots || []).filter((sp) => sp.week >= s.week), (sp) => sp.cost || 0),
+  );
+  const accruedInterest = interest(s) || 0;
+  const deferredObligations = accruedInterest + Math.round(upcomingSpots * 0.25);
+  const totalLiabilities = debt + contractualCommitments + deferredObligations;
+
+  // Equity — exact accounting identity: Assets = Liabilities + Total Equity
+  const netWorth = totalAssets - totalLiabilities;
+  const paidInCapital = sum(c.investors, (i) => i.investedAmount || 0);
+  const founderPct = c.founderEquityPct;
+  const externalPct = Math.round((100 - founderPct) * 100) / 100;
+  const founderEquity = Math.round((netWorth * founderPct) / 100);
+  const externalInvestorEquity = netWorth - founderEquity;
+  const retainedEarnings = netWorth - paidInCapital;
+
+  // Studio Valuation reconciliation: studioValuation(s).total + subsidiaries === totalAssets - debt
+  const valuationWithSubsidiaries = val.total + subsidiaries;
+
+  return {
+    assets: {
+      cash,
+      wip,
+      library: val.library,
+      ip: val.ip,
+      libraryAndIp,
+      infrastructure,
+      subsidiaries,
+      goodwill,
+      total: totalAssets,
+    },
+    liabilities: {
+      debt,
+      productionReserves,
+      talentGuarantees,
+      contractualCommitments,
+      deferredObligations,
+      total: totalLiabilities,
+    },
+    equity: {
+      founderPct,
+      externalPct,
+      founderEquity,
+      externalInvestorEquity,
+      paidInCapital,
+      retainedEarnings,
+      netWorth,
+    },
+    studioValuationTotal: val.total,
+    valuationWithSubsidiaries,
+    reconciles:
+      totalAssets ===
+      totalLiabilities + founderEquity + externalInvestorEquity,
+  };
+}
+
+// ---- Studio Co-Productions (Sony + Marvel / Spider-Man style) ----
+
+export function eligibleCoProducers(s, f, partnerCompany) {
+  const partner = s.companies?.[partnerCompany];
+  const partnerLabel = partner?.label || "Partner Studio";
+  const producers = initProducers(s);
+  const assigned = producers.find((p) => p.id === f.producerId);
+  const playerProducers = [
+    { name: s.producer || "Studio Founder", studio: s.studio, side: "player" },
+  ];
+  if (assigned && assigned.name !== s.producer) {
+    playerProducers.push({
+      name: assigned.name,
+      studio: s.studio,
+      side: "player",
+    });
+  }
+  const partnerProducers = [
+    {
+      name: partnerLabel + " Head of Production",
+      studio: partnerLabel,
+      side: "partner",
+    },
+  ];
+  return {
+    playerProducers,
+    partnerProducers,
+    eligibleProducers: [...playerProducers, ...partnerProducers],
+  };
+}
+
+export function configureCoProduction(s, f, d) {
+  check(f, "Select a film");
+  check(
+    !["In theaters", "Library", "Cancelled"].includes(f.stage),
+    "Co-production terms must be set before theatrical release",
+  );
+  if (d.remove || d.partnerCompany === "" || d.partnerCompany == null) {
+    delete f.coProduction;
+    return null;
+  }
+  const idx = +d.partnerCompany;
+  const partner = s.companies?.[idx];
+  check(partner && !partner.acquired, "Choose an active rival studio as co-production partner");
+
+  const budgetSplitPct = num(d.budgetSplitPct ?? 50, 20, 80);
+  const marketingSplitPct = num(d.marketingSplitPct ?? budgetSplitPct, 20, 80);
+  const revenueSplitPct = num(d.revenueSplitPct ?? budgetSplitPct, 20, 80);
+  const ipOwner = ["Player", "Partner", "Shared"].includes(d.ipOwner)
+    ? d.ipOwner
+    : "Shared";
+
+  const { playerProducers, partnerProducers, eligibleProducers } =
+    eligibleCoProducers(s, f, idx);
+
+  f.coProduction = {
+    partnerCompany: idx,
+    partnerName: partner.label,
+    budgetSplitPct,
+    marketingSplitPct,
+    revenueSplitPct,
+    ipOwner,
+    playerProducers,
+    partnerProducers,
+    eligibleProducers,
+    configuredWeek: s.week,
+  };
+  news(
+    s,
+    s.studio +
+      " & " +
+      partner.label +
+      " form co-production on " +
+      f.title +
+      " (" +
+      budgetSplitPct +
+      "% budget / " +
+      revenueSplitPct +
+      "% receipts)",
+  );
+  return f.coProduction;
+}
+
+export const playerBudgetFraction = (f) =>
+  f?.coProduction ? (f.coProduction.budgetSplitPct ?? 50) / 100 : 1;
+
+export const playerMarketingFraction = (f) =>
+  f?.coProduction ? (f.coProduction.marketingSplitPct ?? 50) / 100 : 1;
+
+export const playerRevenueFraction = (f) =>
+  f?.coProduction ? (f.coProduction.revenueSplitPct ?? 50) / 100 : 1;
+
+// Returns a studio's filmography including co-productions (with badge metadata) without duplicating industry records
+export function studioFilmography(s, companyIndex) {
+  if (companyIndex == null || companyIndex === -1) {
+    return (s.films || []).map((f) => ({
+      ...f,
+      isCoProduction: !!f.coProduction,
+      coProdBadge: f.coProduction
+        ? "Co-Prod w/ " +
+          f.coProduction.partnerName +
+          " (" +
+          f.coProduction.revenueSplitPct +
+          "%)"
+        : null,
+    }));
+  }
+  const own = (s.competition || [])
+    .filter((x) => x.company === companyIndex)
+    .map((x) => ({ ...x, isCoProduction: false, coProdBadge: null }));
+  const coProds = (s.films || [])
+    .filter((f) => f.coProduction?.partnerCompany === companyIndex)
+    .map((f) => ({
+      ...f,
+      isCoProduction: true,
+      coProdBadge:
+        "Co-Prod w/ " +
+        s.studio +
+        " (" +
+        (100 - (f.coProduction.revenueSplitPct ?? 50)) +
+        "%)",
+    }));
+  return [...own, ...coProds].sort((a, b) => (b.release || 0) - (a.release || 0));
+}
+
+// ---- Branded Financial Report Generator ----
+
+export function generateFinancialReport(s, period = "Quarterly") {
+  const c = initCorporate(s);
+  const validPeriod = ["Quarterly", "Annual", "All-Time"].includes(period)
+    ? period
+    : "Quarterly";
+  const lookback =
+    validPeriod === "Quarterly" ? 13 : validPeriod === "Annual" ? 52 : Infinity;
+  const minWeek = lookback === Infinity ? -Infinity : s.week - lookback;
+  const rows = (s.ledger || []).filter(([w]) => w > minWeek);
+
+  const financingTypes = new Set([
+    "Loan",
+    "Repayment",
+    "Credit draw",
+    "Credit payment",
+    "Dividend distribution",
+  ]);
+  const isEquityRound = (t) => String(t).startsWith("Equity Round");
+  const isInvesting = (t) =>
+    String(t).startsWith("IP Acquisition") ||
+    String(t).startsWith("Studio Acquisition") ||
+    String(t).startsWith("Subsidiary formation") ||
+    String(t).includes("Facility") ||
+    String(t).includes("Virtual Stage");
+
+  let theatricalRevenue = 0;
+  let streamingLicensingRevenue = 0;
+  let catalogSubsidiaryRevenue = 0;
+  let otherOperatingRevenue = 0;
+
+  let productionCosts = 0;
+  let marketingCosts = 0;
+  let overheadInterestCosts = 0;
+  let execFacilitiesCosts = 0;
+  let otherOperatingCosts = 0;
+
+  let financingCashFlow = 0;
+  let investingCashFlow = 0;
+
+  for (const [, type, amt] of rows) {
+    const t = String(type || "");
+    if (financingTypes.has(t) || isEquityRound(t)) {
+      financingCashFlow += amt;
+      continue;
+    }
+    if (isInvesting(t)) {
+      investingCashFlow += amt;
+      continue;
+    }
+    if (amt > 0) {
+      if (t.includes("Theatrical")) theatricalRevenue += amt;
+      else if (t.startsWith("Subsidiary catalog") || t.includes("Catalogue"))
+        catalogSubsidiaryRevenue += amt;
+      else if (
+        t.includes("Streaming") ||
+        t.includes("Licensing") ||
+        t.includes("Auto-License") ||
+        t.includes("royalties")
+      )
+        streamingLicensingRevenue += amt;
+      else otherOperatingRevenue += amt;
+    } else if (amt < 0) {
+      const abs = -amt;
+      if (
+        t.includes("Marketing") ||
+        t.includes("Distribution") ||
+        t.includes("trailer") ||
+        t.includes("TV advertising") ||
+        t.includes("Super Bowl") ||
+        t.includes("Press tour")
+      )
+        marketingCosts += abs;
+      else if (t.includes("Overhead") || t.includes("interest"))
+        overheadInterestCosts += abs;
+      else if (
+        t.includes("Executive") ||
+        t.includes("Facilities") ||
+        t.includes("Vault")
+      )
+        execFacilitiesCosts += abs;
+      else if (
+        t.includes("Production") ||
+        t.includes("Shoot") ||
+        t.includes("Actor") ||
+        t.includes("Director") ||
+        t.includes("Writer") ||
+        t.includes("Script") ||
+        t.includes("Post") ||
+        t.includes("editing") ||
+        t.includes("sound") ||
+        t.includes("effects")
+      )
+        productionCosts += abs;
+      else otherOperatingCosts += abs;
+    }
+  }
+
+  const totalRevenue =
+    theatricalRevenue +
+    streamingLicensingRevenue +
+    catalogSubsidiaryRevenue +
+    otherOperatingRevenue;
+  const totalExpenses =
+    productionCosts +
+    marketingCosts +
+    overheadInterestCosts +
+    execFacilitiesCosts +
+    otherOperatingCosts;
+  const netOperatingIncome = totalRevenue - totalExpenses;
+  const operatingCashFlow = netOperatingIncome;
+  const netCashChange = operatingCashFlow + financingCashFlow + investingCashFlow;
+
+  const balanceSheet = computeBalanceSheet(s);
+  const consolidated = consolidatedParentSummary(s);
+
+  const topFilms = [...(s.films || [])]
+    .filter((f) => f.release != null && f.release <= s.week)
+    .sort((a, b) => (b.dom || 0) + (b.int || 0) - ((a.dom || 0) + (a.int || 0)))
+    .slice(0, 5)
+    .map((f) => ({
+      id: f.id,
+      title: f.title,
+      worldwideGross: (f.dom || 0) + (f.int || 0),
+      studioReceipts: f.revenue || 0,
+      cost: f.cost || 0,
+      net: (f.revenue || 0) - (f.cost || 0),
+      coProduction: f.coProduction
+        ? f.coProduction.partnerName + " (" + f.coProduction.revenueSplitPct + "%)"
+        : null,
+    }));
+
+  const topFranchises = [...(s.brands || [])]
+    .filter((b) => (b.entries || 0) > 0 || (b.gross || 0) > 0)
+    .sort((a, b) => (b.gross || 0) - (a.gross || 0))
+    .slice(0, 5)
+    .map((b) => ({
+      id: b.id,
+      title: b.title,
+      entries: b.entries || 0,
+      gross: b.gross || 0,
+      recognition: b.recognition || 0,
+    }));
+
+  const currentYear = (s.year || 2026) + Math.floor((s.week || 0) / 52);
+  const quarter = Math.floor(((s.week || 0) % 52) / 13) + 1;
+
+  return {
+    branding: {
+      studio: s.studio,
+      producer: s.producer,
+      date: date(s),
+      period: validPeriod,
+      year: currentYear,
+      quarter,
+      reputation: s.rep || 0,
+      founderEquityPct: c.founderEquityPct,
+      subsidiaryCount: c.subsidiaries.length,
+    },
+    incomeStatement: {
+      theatricalRevenue,
+      streamingLicensingRevenue,
+      catalogSubsidiaryRevenue,
+      otherOperatingRevenue,
+      totalRevenue,
+      productionCosts,
+      marketingCosts,
+      overheadInterestCosts,
+      execFacilitiesCosts,
+      otherOperatingCosts,
+      totalExpenses,
+      netOperatingIncome,
+    },
+    balanceSheet,
+    cashFlow: {
+      operatingCashFlow,
+      investingCashFlow,
+      financingCashFlow,
+      netCashChange,
+      endingCash: s.cash || 0,
+    },
+    consolidated,
+    topFilms,
+    topFranchises,
+  };
+}
+
+export function formatFinancialReportText(report) {
+  const b = report.branding;
+  const inc = report.incomeStatement;
+  const bs = report.balanceSheet;
+  const cf = report.cashFlow;
+  const lines = [
+    "============================================================",
+    b.studio.toUpperCase() + " — " + b.period.toUpperCase() + " EXECUTIVE FINANCIAL REPORT",
+    "As of " + b.date + " (Q" + b.quarter + " " + b.year + ") | Head of Studio: " + b.producer,
+    "Reputation: " + b.reputation + "/100 | Founder Equity: " + b.founderEquityPct + "% | Subsidiaries: " + b.subsidiaryCount,
+    "============================================================",
+    "",
+    "INCOME STATEMENT (" + b.period + ")",
+    "  Theatrical Rentals:        " + money(inc.theatricalRevenue),
+    "  Streaming & Licensing:     " + money(inc.streamingLicensingRevenue),
+    "  Catalog & Subsidiaries:    " + money(inc.catalogSubsidiaryRevenue),
+    "  Other Operating Revenue:   " + money(inc.otherOperatingRevenue),
+    "  TOTAL REVENUE:             " + money(inc.totalRevenue),
+    "  Production & Talent Costs: " + money(-inc.productionCosts),
+    "  Marketing & Distribution:  " + money(-inc.marketingCosts),
+    "  Overhead & Interest:       " + money(-inc.overheadInterestCosts),
+    "  Facilities & Exec Comp:    " + money(-inc.execFacilitiesCosts),
+    "  Other Operating Costs:     " + money(-inc.otherOperatingCosts),
+    "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),
+    "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
+    "",
+    "BALANCE SHEET",
+    "  ASSETS",
+    "    Cash:                    " + money(bs.assets.cash),
+    "    Work-in-Progress:        " + money(bs.assets.wip),
+    "    Film Library & IP:       " + money(bs.assets.libraryAndIp),
+    "    Studio Infrastructure:   " + money(bs.assets.infrastructure),
+    "    Subsidiaries:            " + money(bs.assets.subsidiaries),
+    "    Reputation Goodwill:     " + money(bs.assets.goodwill),
+    "    TOTAL ASSETS:            " + money(bs.assets.total),
+    "  LIABILITIES",
+    "    Debt & Credit Line:      " + money(bs.liabilities.debt),
+    "    Contractual Commitments: " + money(bs.liabilities.contractualCommitments),
+    "    Deferred/Accrued:        " + money(bs.liabilities.deferredObligations),
+    "    TOTAL LIABILITIES:       " + money(bs.liabilities.total),
+    "  EQUITY",
+    "    Founder Equity (" + bs.equity.founderPct + "%):  " + money(bs.equity.founderEquity),
+    "    Investor Equity (" + bs.equity.externalPct + "%): " + money(bs.equity.externalInvestorEquity),
+    "    TOTAL NET WORTH:         " + money(bs.equity.netWorth),
+    "",
+    "CASH FLOW SUMMARY (" + b.period + ")",
+    "  Operating Cash Flow:       " + money(cf.operatingCashFlow),
+    "  Investing Cash Flow:       " + money(cf.investingCashFlow),
+    "  Financing Cash Flow:       " + money(cf.financingCashFlow),
+    "  Net Cash Change:           " + money(cf.netCashChange),
+    "  Ending Cash Balance:       " + money(cf.endingCash),
+  ];
+  if (report.topFilms.length) {
+    lines.push("", "TOP PERFORMING FILMS");
+    for (const f of report.topFilms) {
+      lines.push(
+        "  - " +
+          f.title +
+          (f.coProduction ? " [Co-Prod w/ " + f.coProduction + "]" : "") +
+          " | WW Gross: " +
+          money(f.worldwideGross) +
+          " | Net: " +
+          money(f.net),
+      );
+    }
+  }
+  return lines.join("\n");
+}
+
+// Command dispatcher for corporate & co-production actions
+export function corporateAction(s, f, a, d, pay) {
+  initCorporate(s);
+  switch (a) {
+    case "acquireIpCatalog":
+      acquireIpCatalog(s, d.catalogId || d.id, pay);
+      return true;
+    case "acquireRivalStudio":
+      acquireRivalStudio(s, d.companyIndex ?? d.id, pay);
+      return true;
+    case "createSubsidiary":
+      createSubsidiary(s, d.name, d.kind, pay);
+      return true;
+    case "assignFilmSubsidiary":
+      check(f, "Select a film");
+      if (d.subsidiaryId === "" || d.subsidiaryId == null) {
+        delete f.subsidiaryId;
+      } else {
+        const sub = s.corporate.subsidiaries.find((x) => x.id === +d.subsidiaryId);
+        check(sub, "Invalid subsidiary");
+        f.subsidiaryId = sub.id;
+      }
+      return true;
+    case "raiseInvestment":
+      raiseInvestment(s, d, pay);
+      return true;
+    case "declareDividend":
+      declareDividend(s, d.amount, pay);
+      return true;
+    case "configureExecComp":
+      configureExecComp(s, d);
+      return true;
+    case "payExecBonus":
+      payExecBonus(s, d.amount, pay);
+      return true;
+    case "configureCoProduction":
+      configureCoProduction(s, f, d);
+      return true;
+    case "setAutoLicenseDefault":
+      s.corporate.autoLicenseDefault =
+        d.enabled === true || d.enabled === "true" || d.enabled === "1" || d.enabled === 1;
+      news(
+        s,
+        "Studio-wide automatic licensing renewals " +
+          (s.corporate.autoLicenseDefault ? "enabled" : "disabled"),
+      );
+      return true;
+    case "setFilmAutoLicense":
+      check(f, "Select a film");
+      f.autoLicense =
+        d.enabled === true || d.enabled === "true" || d.enabled === "1" || d.enabled === 1;
+      return true;
+    default:
+      return false;
+  }
+}
