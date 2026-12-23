@@ -1978,3 +1978,18 @@ aside .logo {
   color: #ff8e84;
 }
 .fin-export-details { margin-top: 12px; }
+
+/* Flexible Department Staffing & Operational Effectiveness */
+.dept-staffing-table td { vertical-align: top; }
+.dept-sub { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+.dept-hint { font-size: 11.5px; color: var(--muted); opacity: 0.85; margin-top: 2px; line-height: 1.35; }
+.dept-stepper { display: flex; align-items: center; gap: 4px; }
+.dept-step-btn { padding: 3px 9px; min-width: 28px; font-weight: 700; }
+.dept-hc-input { width: 68px; text-align: center; padding: 4px 6px; }
+.dept-selects { display: flex; flex-direction: column; gap: 4px; min-width: 110px; }
+.dept-select { font-size: 12px; padding: 4px 6px; }
+.dept-preview { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(212, 168, 79, 0.1); border: 1px solid rgba(212, 168, 79, 0.35); font-size: 12px; line-height: 1.4; }
+.dept-preview-note { color: var(--gold); margin-top: 2px; }
+.dept-preview-warn { color: #f08a6c; margin-top: 2px; }
+.dept-preview-actions { margin-top: 6px; display: flex; gap: 6px; }
+.dept-suspend-btn { margin-top: 6px; font-size: 11.5px; padding: 3px 8px; }

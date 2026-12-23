@@ -16,6 +16,7 @@ import {
 import {
   computeOpexBreakdown,
   consolidatedFinancialStatements,
+  workforceSummary,
 } from "./opex.js";
 import { computeBalanceSheet } from "./corporate.js";
 
@@ -453,11 +454,12 @@ function buildSnapshotForYear(s, year) {
 
   const stmt = consolidatedFinancialStatements(s, 52);
   const opex = computeOpexBreakdown(s);
+  const wf = workforceSummary(s);
   const bs = computeBalanceSheet(s);
   const financials = {
     revenue: stmt.consolidated.revenue,
-    opex: opex.totalWeekly * 52,
-    netProfit: stmt.consolidated.netIncome,
+    opex: opex.annualizedOpex,
+    netProfit: stmt.consolidated.netOperatingIncome,
     cash: s.cash || 0,
     valuation: currentEquityValuation(s),
     assets: bs.totalAssets,
@@ -493,6 +495,15 @@ function buildSnapshotForYear(s, year) {
     industryMilestones,
     franchisesAndUniverses,
     financials,
+    workforce: {
+      totalEmployees: wf.totalEmployees,
+      departmentStaff: wf.departmentStaff,
+      departmentHeads: wf.departmentHeads,
+      executives: wf.executives,
+      president: wf.president,
+      outsourcedContractors: wf.outsourcedContractors,
+      totalWorkforce: wf.totalWorkforce,
+    },
     career,
   };
 }

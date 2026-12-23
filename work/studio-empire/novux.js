@@ -1,4 +1,5 @@
 import { check, clamp, news, sum } from "./world.js";
+import { departmentOperationalEffects } from "./staffing.js";
 
 function novuxRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 7, 2246822519) ^ Math.imul(salt + 3, 2654435761)) >>> 0;
@@ -267,7 +268,8 @@ export function startResearch(s, techId, pay, availableCash) {
   } else {
     check(!entry.unlocked, spec.name + " is already unlocked");
   }
-  const cost = spec.cost;
+  const rdCostDisc = departmentOperationalEffects(s).rdCostDiscount || 0;
+  const cost = Math.max(1, Math.round(spec.cost * (1 - rdCostDisc)));
   if (!s.rules?.unlimited) {
     check(cost <= availableCash, "Insufficient available cash for " + spec.name + " R&D");
   } else if (cost > availableCash) {
@@ -454,7 +456,8 @@ export function licenseTechToRival(s, { techId, companyIndex = null, filmTitle =
         : 0;
   const partnerName = companies[targetIdx]?.label || "Competing Studio";
   const levelBoost = techId === "novux_sphere" && n.techs.novux_sphere.level >= 2 ? 1.5 : 1;
-  const upfrontFee = Math.round(spec.baseLicenseFee * levelBoost);
+  const techLicBoost = departmentOperationalEffects(s).techLicenseBoost || 0;
+  const upfrontFee = Math.round(spec.baseLicenseFee * levelBoost * (1 + techLicBoost));
   const royaltyFee = spec.royaltyRate
     ? Math.round(Math.max(0, expectedGross) * spec.royaltyRate)
     : 0;
@@ -496,7 +499,11 @@ export function novuxWeek(s, pay) {
   for (const t of NOVUX_TECHS) {
     const entry = n.techs[t.id];
     if (!entry?.researching) continue;
-    entry.weeksLeft = Math.max(0, (entry.weeksLeft || 1) - 1);
+    const rdSpeed = 1 + (departmentOperationalEffects(s).rdSpeedBoost || 0);
+    entry.progressCarry = (entry.progressCarry || 0) + rdSpeed;
+    const step = Math.floor(entry.progressCarry);
+    entry.progressCarry -= step;
+    entry.weeksLeft = Math.max(0, (entry.weeksLeft || 1) - Math.max(1, step));
     if (entry.weeksLeft === 0) {
       entry.researching = false;
       entry.unlocked = true;

@@ -8,6 +8,7 @@ import {
   computeBurnAndRunway,
   consolidatedFinancialStatements,
   updateDepartment,
+  workforceSummary,
 } from "./opex.js";
 import { computeBalanceSheet, consolidatedParentSummary } from "./corporate.js";
 import { filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
@@ -96,21 +97,27 @@ export function buildExecutiveOrgChart(s) {
         kind: "Acquired Studio",
       })),
   ];
-  const departmentHeads = DEPARTMENT_SPECS.map((spec) => {
-    const dept = s.opex?.departments?.[spec.id] || { level: 1, mode: "inhouse" };
-    return {
-      id: spec.id,
-      name: (spec.name || spec.label),
-      level: dept.level ?? 1,
-      mode: dept.outsourced ? "Outsourced" : (dept.level > 0 ? "In-House" : "Lean / Inactive"),
-      headTitle: "VP, " + (spec.name || spec.label),
-    };
-  });
+  const workforce = workforceSummary(s);
+  const departmentHeads = workforce.byDepartment.map((d) => ({
+    id: d.id,
+    name: d.name,
+    headcount: d.headcount,
+    inHouseStaff: d.inHouseStaff,
+    contractors: d.contractors,
+    hasVp: d.hasVp,
+    deptEmployees: d.deptEmployees,
+    reportsTo: d.reportsTo,
+    mode: d.suspended ? "Suspended" : d.headcount === 0 ? "Lean / Unstaffed" : d.staffingModelLabel,
+    workArrangement: d.workArrangementLabel,
+    headTitle: d.leadershipLabel,
+    vpTitle: d.vpTitle,
+  }));
   return {
     president: { role: "President", name: s.producer, isPlayer: true },
     cSuite,
     studioPresidents,
     departmentHeads,
+    workforce,
   };
 }
 

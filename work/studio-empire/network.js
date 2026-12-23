@@ -1,4 +1,5 @@
 import { platformForStudio } from "./streamers.js";
+import { departmentOperationalEffects } from "./staffing.js";
 import { announce, skill } from "./empire.js";
 import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
 export const requirements = {
@@ -416,8 +417,10 @@ export function networkWeek(s, pay) {
         (c.quality + Math.min(20, c.library / 10) + c.marketing / 100) /
         c.price,
     ) / 400;
+  const streamFx = departmentOperationalEffects(s);
   const satisfaction = clamp(
     score * 0.55 +
+      (streamFx.streamingSatisfactionBonus || 0) +
       Math.min(20, count * 0.7) +
       Math.min(15, fresh.length * 6) +
       Math.min(10, Math.sqrt(p.content)) +
@@ -449,7 +452,8 @@ export function networkWeek(s, pay) {
         pressure * 0.02 +
         (fresh.length ? 0 : 0.006),
     ) *
-    (1 - 0.08 * boost);
+    (1 - 0.08 * boost) *
+    (1 - (streamFx.streamingChurnReduction || 0));
   p.drops = p.fixed ? 0 : Math.min(p.subs, Math.round(p.subs * churn));
   p.churn = p.subs ? (100 * p.drops) / p.subs : 0;
   p.lost += p.drops;

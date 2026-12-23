@@ -22,6 +22,9 @@ import {
   initOpex,
   OFFICE_TIERS,
   OFFICE_TIER_ORDER,
+  STAFFING_MODELS,
+  WORK_ARRANGEMENTS,
+  MAX_DEPT_HEADCOUNT,
   computeOpexBreakdown,
   computeBurnAndRunway,
   consolidatedFinancialStatements,
@@ -380,6 +383,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
 export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }) {
   const op = initOpex(s);
   const b = computeOpexBreakdown(s);
+  const wf = b.workforce;
   const burn = computeBurnAndRunway(s);
   const stmt = consolidatedFinancialStatements(s, 52);
   const corp = initCorporate(s);
@@ -389,16 +393,23 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     ["Annualized OpEx", money(b.annualizedOpex) + "/yr"],
     ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? "$0 (Self-sustaining)" : money(burn.netWeeklyBurn) + "/wk"],
     ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
-    ["Total Headcount", String(b.totalHeadcount)],
-    ["Office Footprint", esc(b.officeLabel)],
-    ["Automation", "L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)"],
-    ["Exec Efficiency", "-" + b.execEfficiencyDiscountPct + "% waste"],
+    [
+      "Total Employees",
+      wf.totalEmployees + " (" + wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres.)",
+    ],
+    ["Outsourced Contractors", String(wf.outsourcedContractors) + " (separate)"],
+    [
+      "Office Capacity",
+      wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site (" + esc(b.officeLabel) + ")" + (wf.overcrowded ? " · Overcrowded" : ""),
+    ],
+    ["Morale · Automation", op.morale + "/100 · L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)"],
   ]);
 
   const catRows = [
-    ["Studio Departments", money(b.categories.departments), "Operating Expenses"],
-    ["Executive Salaries", money(b.categories.execSuite), "Operating Expenses"],
-    ["Department Head Payroll", money(b.categories.legacyStaff), "Studio Payroll"],
+    ["Department Staff Payroll (" + wf.departmentStaff + " staff, " + wf.outsourcedContractors + " contractors)", money(b.categories.departmentStaff), "Operating Expenses"],
+    ["Department Heads · Automatic VPs (" + wf.departmentHeads + " active at 5+ staff)", money(b.categories.departmentVps), "Operating Expenses"],
+    ["C-Suite Executive Salaries", money(b.categories.execSuite), "Operating Expenses"],
+    ["Legacy Studio Payroll", money(b.categories.legacyStaff), "Studio Payroll"],
     ["Office Footprint (" + b.officeLabel + ")", money(b.categories.offices), "Operating Expenses"],
     ["Owned & Leased Facilities", money(b.categories.facilities), "Real Estate & Facilities"],
     ["Tech Infrastructure & Support", money(b.categories.techInfra), "Operating Expenses"],
@@ -410,22 +421,79 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     ["Public Company Compliance", money(b.categories.publicCompliance), "Public Companies"],
   ];
 
-  const deptRows = b.departmentRows.map((d) => [
-    esc(d.name) + (d.essential ? "" : ' <span class="badge-muted">Optional</span>'),
-    "L" + d.level,
-    String(d.headcount),
-    d.outsourced ? '<span class="badge-gold">Outsourced</span>' : "In-House",
-    d.suspended ? '<span class="badge-warn">Suspended</span>' : '<span class="badge-ok">Active</span>',
-    money(d.weeklyCost) + "/wk",
-    '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="expand">Expand</button> ' +
-      '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="reduce">Reduce</button> ' +
-      '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="outsource">' + (d.outsourced ? "In-House" : "Outsource") + "</button>",
-  ]);
+  const modelOpts = Object.values(STAFFING_MODELS);
+  const arrOpts = Object.values(WORK_ARRANGEMENTS);
+
+  const deptTableHtml =
+    '<div class="table-wrap"><table class="dept-staffing-table"><thead><tr>' +
+    "<th>Department</th><th>Headcount (0–" + MAX_DEPT_HEADCOUNT + ")</th><th>Staffing Model</th><th>Workload</th><th>Operational Effectiveness</th><th>Weekly Cost</th><th>Status</th>" +
+    "</tr></thead><tbody>" +
+    b.departmentRows
+      .map((d) => {
+        const vpBadge = d.hasVp
+          ? '<span class="badge-gold">Auto VP Active</span>'
+          : d.inHouseStaff > 0
+            ? '<span class="badge-muted">Founder/Exec Oversight (VP at 5+)</span>'
+            : "";
+        const essBadge = d.essential ? "" : ' <span class="badge-muted">Optional</span>';
+        const modelSelect =
+          '<select class="dept-select" aria-label="Staffing model for ' + esc(d.name) + '" data-dept-model="' + d.id + '">' +
+          modelOpts
+            .map((m) => '<option value="' + m.id + '"' + (m.id === d.staffingModel ? " selected" : "") + ">" + esc(m.label) + "</option>")
+            .join("") +
+          "</select>";
+        const arrSelect =
+          '<select class="dept-select" aria-label="Work arrangement for ' + esc(d.name) + '" data-dept-arrangement="' + d.id + '">' +
+          arrOpts
+            .map((a) => '<option value="' + a.id + '"' + (a.id === d.workArrangement ? " selected" : "") + ">" + esc(a.label) + "</option>")
+            .join("") +
+          "</select>";
+        const statusBadge =
+          d.status === "Suspended"
+            ? '<span class="badge-warn">Suspended</span>'
+            : d.status === "Lean"
+              ? '<span class="badge-muted">Lean (0)</span>'
+              : '<span class="badge-ok">Active</span>';
+        const suspendBtn = !d.essential
+          ? '<div><button type="button" class="dept-suspend-btn" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="suspend">' + (d.suspended ? "Resume" : "Suspend") + "</button></div>"
+          : "";
+        const effClass = d.effectivenessPct >= 65 ? "badge-ok" : d.effectivenessPct > 0 ? "badge-gold" : "badge-muted";
+        const staffDetail =
+          d.headcount === 0
+            ? "0 staff"
+            : d.staffingModel === "outsourced"
+              ? d.contractors + " contractors"
+              : d.staffingModel === "hybrid"
+                ? d.inHouseStaff + " emp" + (d.hasVp ? " + 1 VP" : "") + " · " + d.contractors + " ext"
+                : d.inHouseStaff + " emp" + (d.hasVp ? " + 1 VP (" + d.deptEmployees + " total)" : "");
+        return (
+          '<tr data-dept-row="' + d.id + '" data-cur-headcount="' + d.headcount + '" data-cur-model="' + d.staffingModel + '" data-cur-arrangement="' + d.workArrangement + '">' +
+          "<td><strong>" + esc(d.name) + "</strong>" + essBadge + (vpBadge ? " " + vpBadge : "") +
+          '<div class="dept-sub">' + esc(d.summary) + "</div>" +
+          '<div class="dept-hint">' + esc(d.hiringHint) + " Reports to " + esc(d.reportsTo) + ".</div></td>" +
+          '<td><div class="dept-stepper">' +
+          '<button type="button" class="dept-step-btn" data-dept-step="-1" data-department-id="' + d.id + '" aria-label="Decrease ' + esc(d.name) + ' headcount">−</button>' +
+          '<input type="number" class="dept-hc-input" min="0" max="' + MAX_DEPT_HEADCOUNT + '" step="1" value="' + d.headcount + '" data-dept-headcount="' + d.id + '" aria-label="' + esc(d.name) + ' headcount">' +
+          '<button type="button" class="dept-step-btn" data-dept-step="1" data-department-id="' + d.id + '" aria-label="Increase ' + esc(d.name) + ' headcount">+</button>' +
+          "</div>" +
+          '<div class="dept-sub">' + esc(staffDetail) + "</div>" +
+          '<div class="dept-preview" data-dept-preview="' + d.id + '" hidden></div></td>' +
+          '<td><div class="dept-selects">' + modelSelect + arrSelect + "</div></td>" +
+          "<td><div>" + esc(d.workloadLabel) + '</div><div class="dept-sub">' + (d.recommendedStaff > 0 ? "Target ~" + d.recommendedStaff + " staff" : "Solo / no staff required") + "</div></td>" +
+          '<td><span class="' + effClass + '">' + d.effectivenessPct + '%</span><div class="dept-sub">' + esc(d.bonusSummary) + "</div></td>" +
+          "<td><strong>" + money(d.weeklyCost) + "/wk</strong>" +
+          '<div class="dept-sub">' + money(d.annualizedCost) + "/yr" + (d.hasVp ? " (incl. " + money(d.weeklyVpCost) + "/wk VP)" : "") + "</div></td>" +
+          "<td>" + statusBadge + suspendBtn + "</td>" +
+          "</tr>"
+        );
+      })
+      .join("") +
+    "</tbody></table></div>";
 
   const officeCard =
     '<div class="action-card">' +
     "<h4>Office Footprint</h4>" +
-    '<p class="action-card-desc">Upgrade headquarters capacity as headcount grows or downsize to cut weekly lease overhead.</p>' +
+    '<p class="action-card-desc">Upgrade headquarters seating capacity as on-site headcount grows, use Hybrid/Remote arrangements to save seats, or downsize to cut weekly lease overhead.</p>' +
     cardForm(
       "setOfficeTier",
       select(
@@ -433,7 +501,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
         "targetTier",
         OFFICE_TIER_ORDER.map((id) => [
           id,
-          OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk)",
+          OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk · " + OFFICE_TIERS[id].maxHeadcount + " seats)",
         ]),
         op.officeTier,
       ),
@@ -491,12 +559,13 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     panel(
       "Operating Expenses & Overhead",
       summary +
-        "<p class=\"panel-lead\">Weekly overhead reflects your studio's actual footprint — departments, executive salaries, office space, facilities, and distribution operations.</p>" +
+        '<p class="panel-lead">Weekly overhead reflects your studio\'s actual footprint — department staff, automatic VPs (added automatically above 4 in-house staff), C-Suite executives, office space, facilities, and operations.</p>' +
         table("Category|Weekly Cost|Cost Center", catRows),
     ) +
     panel(
-      "Studio Departments",
-      table("Department|Level|Headcount|Model|Status|Weekly OpEx|Actions", deptRows),
+      "Studio Departments · Flexible Headcount & Operational Effectiveness",
+      '<p class="panel-lead">Adjust headcount individually with −/+ or enter any number from 0 to ' + MAX_DEPT_HEADCOUNT + '. Departments with 1–4 in-house staff stay under founder/executive oversight; crossing 5+ automatically appoints a paid VP (and downsizing to ≤4 removes the VP with VP-tier severance). Preview projected payroll and severance before confirming.</p>' +
+        deptTableHtml,
     ) +
     panel("Restructuring & Cost Reduction", restructuringControls) +
     panel(
