@@ -9,6 +9,7 @@ import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
 import { skill as empireExecSkill } from "./empire.js";
 import { interest as loanInterestFn } from "./finance.js";
+import { computeBenefitsSummary, applyRestructuringCommunication } from "./corporate-life.js";
 import {
   MAX_DEPT_HEADCOUNT,
   AUTO_VP_THRESHOLD,
@@ -265,9 +266,13 @@ export function computeOpexBreakdown(s) {
   const legacyFinReduction = legacyFinSkill > 0 ? Math.min(Math.floor(deptWeekly * 0.4), Math.max(6, Math.round(legacyFinSkill * 3))) : 0;
   deptWeekly = Math.max(0, deptWeekly - legacyFinReduction);
 
+  // 12. Company-wide employee benefits (strictly scaled by eligible direct employees; $0 if 0 direct staff or Corporate Life disabled)
+  const employeeBenefitsWeekly = computeBenefitsSummary(s).weeklyCost;
+
   const directChargedWeekly =
     deptWeekly +
     execSuiteWeekly +
+    employeeBenefitsWeekly +
     officeWeekly +
     techInfraWeekly +
     legalComplianceWeekly +
@@ -298,6 +303,7 @@ export function computeOpexBreakdown(s) {
       departmentStaff: deptStaffWeekly,
       departmentVps: deptVpWeekly,
       execSuite: execSuiteWeekly,
+      employeeBenefits: employeeBenefitsWeekly,
       legacyStaff: legacyStaffWeekly,
       offices: officeWeekly,
       facilities: facilitiesChargedElsewhere,
@@ -459,7 +465,7 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
 }
 
 // Primary flexible headcount staffing action: set exact headcount (0..500), staffing model, work arrangement, or suspend state.
-export function setDepartmentStaffing(s, { departmentId, headcount, staffingModel, workArrangement, suspended }, pay) {
+export function setDepartmentStaffing(s, { departmentId, headcount, staffingModel, workArrangement, suspended, communicationMode }, pay) {
   const op = initOpex(s);
   const spec = DEPARTMENT_MAP[departmentId];
   check(spec, "Select a valid department");
@@ -488,18 +494,25 @@ export function setDepartmentStaffing(s, { departmentId, headcount, staffingMode
   dept.workArrangement = nextArr;
   dept.suspended = nextSuspended;
 
+  let commResult = null;
   if (preview.severanceCost > 0) {
     pay(s, null, "Restructuring Severance · " + spec.name, -preview.severanceCost, true);
-    op.morale = clampNum(op.morale - preview.moraleDrop, 20, 100);
+    const layoffDetail =
+      spec.name +
+      " -" +
+      preview.cutInHouse +
+      " staff" +
+      (preview.vpRemoved ? " (incl. VP)" : "");
+    commResult = applyRestructuringCommunication(
+      s,
+      { modeId: communicationMode, baseMoraleDrop: preview.moraleDrop, actionSummary: "Layoffs · " + layoffDetail },
+      pay,
+    );
+    op.morale = clampNum(op.morale - commResult.adjustedMoraleDrop, 20, 100);
     op.restructuringLog.push({
       week: s.week || 0,
       type: "Layoffs",
-      detail:
-        spec.name +
-        " -" +
-        preview.cutInHouse +
-        " staff" +
-        (preview.vpRemoved ? " (incl. VP)" : ""),
+      detail: layoffDetail + (commResult.mitigationPct > 0 ? " · " + commResult.modeLabel : ""),
       cost: preview.severanceCost,
     });
     news(
@@ -539,7 +552,7 @@ export function setDepartmentStaffing(s, { departmentId, headcount, staffingMode
         ")",
     );
   }
-  return { dept, preview };
+  return { dept, preview, communication: commResult };
 }
 
 export function adjustDepartmentHeadcount(s, { departmentId, delta }, pay) {
@@ -582,7 +595,7 @@ export function updateDepartment(s, { departmentId, mode }, pay) {
 }
 
 // Restructuring: Layoffs / downsizing with proportional severance & VP severance when crossing <= 4
-export function executeLayoffs(s, { departmentId, headcountToCut, levelsToCut }, pay) {
+export function executeLayoffs(s, { departmentId, headcountToCut, levelsToCut, communicationMode }, pay) {
   const op = initOpex(s);
   const spec = DEPARTMENT_MAP[departmentId];
   check(spec, "Select a valid department for downsizing");
@@ -590,7 +603,7 @@ export function executeLayoffs(s, { departmentId, headcountToCut, levelsToCut },
   const rawCut = headcountToCut != null ? num(headcountToCut, 1, MAX_DEPT_HEADCOUNT) : num(levelsToCut ?? 1, 1, 4) * spec.legacyHeadcountPerLevel;
   const cut = Math.min(dept.headcount, rawCut);
   check(cut > 0, spec.name + " has no headcount to reduce");
-  const { preview } = setDepartmentStaffing(s, { departmentId, headcount: dept.headcount - cut }, pay);
+  const { preview, communication } = setDepartmentStaffing(s, { departmentId, headcount: dept.headcount - cut, communicationMode }, pay);
   return {
     week: s.week || 0,
     type: "Layoffs",
@@ -598,6 +611,7 @@ export function executeLayoffs(s, { departmentId, headcountToCut, levelsToCut },
     cost: preview.severanceCost,
     vpRemoved: preview.vpRemoved,
     vpSeverance: preview.vpSeverance,
+    communication,
   };
 }
 
@@ -693,7 +707,8 @@ export function opexWeek(s, pay) {
 
   const loanInt = loanInterestFn(s);
   const execPart = s.rules?.noOpex ? 0 : breakdown.categories.execSuite;
-  const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart;
+  const benefitsPart = s.rules?.noOpex ? 0 : (breakdown.categories.employeeBenefits || 0);
+  const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart - benefitsPart;
   if (execPart > 0) {
     pay(s, null, "Executive · C-Suite Base Salaries", -execPart, true);
     recordPresidentSalaryWeek(s, execPart);
@@ -701,6 +716,9 @@ export function opexWeek(s, pay) {
     if (pres && !pres.deferredComp && (pres.baseSalary || 0) > 0 && s.corporate?.execComp) {
       s.corporate.execComp.totalPaid = (s.corporate.execComp.totalPaid || 0) + Math.max(1, Math.round(pres.baseSalary / 52));
     }
+  }
+  if (benefitsPart > 0) {
+    pay(s, null, "Operating Expenses · Employee Benefits", -benefitsPart, true);
   }
   const overheadAndInt = otherStructural + loanInt;
   if (overheadAndInt > 0) {

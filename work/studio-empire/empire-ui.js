@@ -70,7 +70,7 @@ export function office(
       Object.entries(obj).map(([k, v]) => [esc(k), measure(k, v)]),
     );
   const menu = () =>
-    [go(33, "Management Hub"), go(23), go(21), go(22), go(24)].join("");
+    [go(33, "Management Hub"), go(37, "Corporate Life"), go(23), go(21), go(22), go(24)].join("");
   const yn = ["No", "Yes"];
   const directed = (x) => (x?.manual ? " †" : "");
   function editIP(x = {}) {

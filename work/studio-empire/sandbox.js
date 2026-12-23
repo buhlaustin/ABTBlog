@@ -9,6 +9,7 @@ export const groups = {
     openStreaming: "Bypass platform requirements",
     soloStreaming: "Disable streaming competitors",
     stableTeam: "No applicant retirement",
+    noCorporateLife: "Disable Corporate Life (events, culture & benefits upkeep)",
   },
   Finance: {
     unlimited: "Unlimited funds",

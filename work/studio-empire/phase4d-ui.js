@@ -24,6 +24,7 @@ import {
 import { simDate } from "./history.js";
 import { sections } from "./editor.js";
 import { slateArchiveSection } from "./slate-presentation-ui.js";
+import { initCorporateLife, isCorporateLifeEnabled } from "./corporate-life.js";
 
 export function studioArchivesPanel(s, state, h) {
   const { panel, stats, table, select, btn, form, field, esc, money } = h;
@@ -367,9 +368,28 @@ export function sandboxExpansionPanel(s, h) {
     }),
   );
 
+  const cl = initCorporateLife(s);
+  const clOn = isCorporateLifeEnabled(s);
+  const corpLifeCard =
+    '<div class="action-card"><h4>Corporate Life Experience</h4>' +
+    '<p class="action-card-desc">Enable or disable employee benefits upkeep, corporate events, and culture evolution, or set morale and culture metrics directly.</p>' +
+    '<div class="action-bar">' +
+    '<button type="button" class="' + (clOn ? "" : "gold") + '" data-action="configureSandboxCorporateLife" data-id="' + (clOn ? "0" : "1") + '">' +
+    (clOn ? "Disable Corporate Life" : "Enable Corporate Life") +
+    "</button></div>" +
+    form(
+      "configureSandboxCorporateLife",
+      field("Employee Morale (20–100)", "morale", Math.round(s.opex?.morale ?? 85), 20, 100) +
+      field("Employer Reputation (10–100)", "employerReputation", Math.round(cl.employerReputation ?? 60), 10, 100) +
+      field("Leadership Confidence (10–100)", "leadershipConfidence", Math.round(cl.leadershipConfidence ?? 68), 10, 100),
+      "Apply Corporate Life Overrides",
+    ) +
+    "</div>";
+
   const studioOptions = [s.studio, ...(s.companies || []).map((c) => c.label)].map((n) => [n, n]);
   const worldForms =
     '<div class="action-grid">' +
+    corpLifeCard +
     '<div class="action-card"><h4>Create Custom Company</h4>' +
     form(
       "sbCreateCompany",

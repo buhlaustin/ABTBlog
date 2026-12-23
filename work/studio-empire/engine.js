@@ -138,6 +138,7 @@ import { settlePresidentFilmComp } from "./president-comp.js";
 import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
 import { startupFinanceAction, startupFinanceWeek, syncLifecycleStage, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
+import { corporateLifeAction, corporateLifeWeek } from "./corporate-life.js";
 import { archiveWeek, captureAnnualArchive } from "./archives.js";
 import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
@@ -932,6 +933,10 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (opexAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (corporateLifeAction(s, action, d, pay, available(s))) {
     restore();
     return s;
   }
@@ -2567,6 +2572,7 @@ function advance(s, n) {
     ipWeek(s, pay);
     tvWeek(s, pay);
     opexWeek(s, pay);
+    corporateLifeWeek(s);
     ownershipWeek(s, pay);
     startupFinanceWeek(s);
     execSuiteWeek(s, pay);

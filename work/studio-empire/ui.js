@@ -141,10 +141,11 @@ import {
   exportSlatePngFile,
 } from "./slate-presentation-ui.js";
 import { office } from "./empire-ui.js";
+import { corporateLifePanel } from "./corporate-life-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
-let p4dState = { industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
+let p4dState = { corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
   "Productions",
@@ -183,6 +184,7 @@ const pages = [
   "Research & Development",
   "IP & Acquisitions",
   "Compensation & Talents",
+  "Corporate Life",
 ];
 // Sidebar groups start collapsed; at most one group is open at a time (accordion).
 let openNavGroup = null;
@@ -2817,6 +2819,7 @@ function render() {
       ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => acquisitionsPanel(s, { panel, stats, table, form, field, select, btn, esc, money }),
     () => suite.founderSettings(),
+    () => corporateLifePanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   const corporateTechMenu = () =>
@@ -2827,7 +2830,7 @@ function render() {
     "</div>";
   const navActive = (i) =>
     i === page ||
-    (i === 21 && ([22, 23, 24, 33].includes(page))) ||
+    (i === 21 && ([22, 23, 24, 33, 37].includes(page))) ||
     (i === 8 && [29, 31, 35].includes(page)) ||
     (i === 32 && page === 19);
   const navItem = (i, label = pages[i]) =>
@@ -2854,7 +2857,7 @@ function render() {
     navItem(10) + (s.rules ? navItem(18) : ""),
   )}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 ? suite.menu() : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 || page === 37 ? suite.menu() : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -3748,6 +3751,24 @@ async function handle(a, d) {
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");
             d = { ...d, id: +fid, enabled: en === "1" || en === "true" };
+          }
+          if (a === "corpLifeTab") {
+            p4dState.corpLifeTab = d.id || "culture";
+            render();
+            return;
+          }
+          if (a === "corpLifeScale") {
+            p4dState.corpLifeScale = d.id || "standard";
+            render();
+            return;
+          }
+          if (a === "corpLifeHistPage") {
+            p4dState.corpLifeHistPage = Math.max(1, Number(d.id) || 1);
+            render();
+            return;
+          }
+          if (a === "configureSandboxCorporateLife" && d.id !== "" && d.id != null && d.enabled === undefined) {
+            d = { ...d, enabled: d.id === "1" || d.id === "true" };
           }
           if (a === "terminateExecutive" && !d.role) d = { ...d, role: d.id };
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
