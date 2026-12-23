@@ -156,16 +156,24 @@ export function personalCareerPanel(s, uiState, h) {
 export function founderRolesFilmPanel(s, f, h) {
   if (!f || f.company != null || ["Library", "Cancelled"].includes(f.stage)) return "";
   const current = filmFounderRoles(f);
-  const boxes = CREATIVE_ROLES.map(
-    (role, i) =>
-      '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><input type="checkbox" name="role_' +
+  const isTv = Boolean(f.series);
+  const boxes = CREATIVE_ROLES.map((role, i) => {
+    const tvOnly = role === "Showrunner" && !isTv;
+    return (
+      '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px' +
+      (tvOnly ? ";opacity:0.45;cursor:not-allowed" : "") +
+      '"' +
+      (tvOnly ? ' title="TV only"' : "") +
+      '><input type="checkbox" name="role_' +
       i +
       '" value="1"' +
-      (current.includes(role) ? " checked" : "") +
+      (tvOnly ? ' disabled title="TV only"' : current.includes(role) ? " checked" : "") +
       "> " +
       h.esc(role) +
-      "</label>",
-  ).join("");
+      (tvOnly ? " <small>(TV only)</small>" : "") +
+      "</label>"
+    );
+  }).join("");
   return h.panel(
     "President Creative Participation · " + h.esc(s.producer || "Founder"),
     "<p>Assign yourself to any creative role on this production. Each role tracks independent credits, box office, earnings, and award eligibility.</p>" +
@@ -282,7 +290,7 @@ export function realEstatePanel(s, h) {
   });
 
   return h.panel(
-    "Studio Infrastructure & Real Estate (9 Asset Classes)",
+    "Studio Infrastructure & Real Estate",
     h.stats([
       ["Owned Properties", bonuses.ownedCount],
       ["Leased Properties", bonuses.leasedCount],
@@ -364,7 +372,7 @@ export function novuxPanel(s, h) {
 
   return (
     h.panel(
-      "Novux R&D Suite (17 Technologies)",
+      "Novux Technology Portfolio",
       h.stats([
         ["Unlocked Technologies", unlockedCount + " / 17"],
         ["Active R&D Tracks", researchingCount],

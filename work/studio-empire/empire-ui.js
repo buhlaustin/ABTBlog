@@ -2,7 +2,8 @@ import { date, genres } from "./world.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
-import { types, terms, rightsScopes, defaultScopeFor, quoteIP, roles, skill } from "./empire.js";
+import { types, terms, rightsScopes, defaultScopeFor, quoteIP, roles, skill, chief } from "./empire.js";
+import { initExecSuite, DEPARTMENT_TO_EXEC_ROLE } from "./executives-p4c.js";
 import {
   library,
   eligibility,
@@ -56,7 +57,8 @@ export function office(
       "Measure|Value",
       Object.entries(obj).map(([k, v]) => [esc(k), measure(k, v)]),
     );
-  const menu = () => [21, 22, 23, 24].map((i) => go(i)).join("");
+  const menu = () =>
+    [go(33, "Management Hub"), go(23), go(21), go(22), go(24)].join("");
   const yn = ["No", "Yes"];
   const directed = (x) => (x?.manual ? " †" : "");
   function editIP(x = {}) {
@@ -620,7 +622,21 @@ export function office(
   function executives() {
     const { department = "Finance", order = "Skill", index = 0 } = filters;
     const team = e.staff.filter((x) => x.hired);
-    const head = (role) => team.find((x) => x.role === role);
+    initExecSuite(s);
+    const head = (role) => {
+      const holder = chief(s, role);
+      if (!holder) return null;
+      if (Array.isArray(holder.history)) return holder;
+      // C-Suite / founder occupant of the unified seat: adapt for display.
+      return {
+        ...holder,
+        unifiedSeat: true,
+        salary: holder.deferredComp ? 0 : holder.baseSalary || 0,
+        rep: holder.satisfaction ?? 80,
+        started: holder.contractStart ?? 0,
+        history: [holder.holderType === "player" ? "Founder self-appointed" : "C-Suite appointment"],
+      };
+    };
     const current = head(department);
     const locked = department === "Streaming" && !p;
     const sorts = {
@@ -652,7 +668,7 @@ export function office(
       <span>Rep ${x.rep} · ${x.experience} years of experience</span>
       ${incumbent ? `<span>In office since ${date(s, x.started)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(payroll - current.salary + x.salary)} team payroll if hired</span>` : ""}</div>
       <div class="exec-pay">${money(x.salary)} / yr
-      ${incumbent ? btn("Dismiss", "dismiss", x.id) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
+      ${incumbent ? (x.unifiedSeat ? btn("Vacate / Terminate", "terminateExecutive", DEPARTMENT_TO_EXEC_ROLE[department] || department) : btn("Dismiss", "dismiss", x.id)) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
       ${details("Career history · " + esc(x.history.at(-1)), `Age ${x.age} · ${esc(x.history.join(" → "))}` + editStaff(x))}
       </div>`;
     }

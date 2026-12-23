@@ -222,13 +222,16 @@ export function managementHubPanel(s, state, h) {
   const orgHtml =
     "<p><strong>President (Founder):</strong> " + esc(org.president.name) + "</p>" +
     table(
-      "Role|Executive|Skill|Base Salary/yr|Equity",
+      "Seat|Department|Executive|Skill|Base Salary/yr|Equity|Satisfaction|Source",
       org.cSuite.map((e) => [
         esc(e.role),
+        esc(e.department || "—"),
         esc(e.holder) + (e.isPlayer ? " (Founder)" : ""),
         e.skill,
         money(e.baseSalary),
         e.equityPct.toFixed(2) + "%",
+        e.satisfaction == null ? "—" : e.satisfaction + "/100",
+        esc(e.source || "—"),
       ]),
     ) +
     "<h4>Department Heads (" + org.departmentHeads.length + " Departments)</h4>" +

@@ -66,8 +66,8 @@ export function filmFounderRoles(f) {
   if (Array.isArray(f.founderRoles)) {
     return f.founderRoles.filter((r) => CREATIVE_ROLES.includes(r));
   }
-  // Legacy / player films without explicit founderRoles default to Producer when studio-produced
-  return f.company == null && !f.distributionOnly ? ["Producer"] : [];
+  // Legacy / player films without explicit founderRoles default to Executive Producer when studio-produced
+  return f.company == null && !f.distributionOnly ? ["Executive Producer"] : [];
 }
 
 export function setFounderRoles(s, f, rolesInput) {
@@ -77,9 +77,11 @@ export function setFounderRoles(s, f, rolesInput) {
     !["Library", "Cancelled"].includes(f.stage),
     "Cannot change creative credits after release",
   );
-  const roles = Array.isArray(rolesInput)
+  let roles = Array.isArray(rolesInput)
     ? [...new Set(rolesInput.filter((r) => CREATIVE_ROLES.includes(r)))]
     : [];
+  // Showrunner is a television-only credit.
+  if (!f.series) roles = roles.filter((r) => r !== "Showrunner");
   f.founderRoles = roles;
   return roles;
 }

@@ -33,6 +33,7 @@ try {
   assert.doesNotMatch(body, /Bankrupt/i, "$0 Bootstrapped Founder must NOT bankrupt before initial funding");
 
   // 3. Open Cap Table & Startup tab, prepare free pitch, apply to Y Combinator & Gov Grant
+  await click("Finances");
   await click("Cap Table & Startup");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Capitalization Table & Ownership/i);
@@ -48,7 +49,8 @@ try {
   assert.match(body, /Recent Applications/i, "Startup financing applications must be logged");
 
   // 4. Inspect C-Suite Executives (President top slot, NO separate CEO)
-  await click("C-Suite Executives");
+  await click("Company");
+  await click("Executives");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Executive Leadership Roster \(President = Founder/i);
   assert.match(body, /President/i);
@@ -58,6 +60,7 @@ try {
   assert.match(body, /Alex West.*Founder/i);
 
   // 5. Inspect OpEx & Restructuring (10 departments, office consolidation, consolidated statements)
+  await click("Finances");
   await click("OpEx & Restructuring");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Dynamic Structural Operating Expenses/i);
@@ -76,6 +79,7 @@ try {
     const loadBtn = p.locator('button[data-action="load"]').first();
     if (await loadBtn.count()) await loadBtn.click();
   }
+  await click("Finances");
   await click("OpEx & Restructuring");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i, "OpEx department state must survive save/load round-trip");
