@@ -1,0 +1,646 @@
+import { date } from "./world.js";
+import {
+  initCorporate,
+  quoteRivalStudio,
+  consolidatedParentSummary,
+  investorOffers,
+  computeBalanceSheet,
+  generateFinancialReport,
+  formatFinancialReportText,
+} from "./corporate.js";
+import {
+  MARKETING_TIERS,
+  PRIORITIES,
+  productionBottlenecks,
+  buildVisualReleaseCalendar,
+  getContractExpirationAlerts,
+  getFinancialCommitments,
+} from "./qol.js";
+
+export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
+  const bs = computeBalanceSheet(s);
+  const a = bs.assets;
+  const l = bs.liabilities;
+  const eq = bs.equity;
+  return panel(
+    "Balance Sheet · " + (bs.reconciles ? "Balanced ✓" : "Check"),
+    '<div class="report-toolbar">' +
+      btn("Quarterly Financial Report", "openFinReport", "Quarterly", "gold") +
+      btn("Annual Financial Report", "openFinReport", "Annual") +
+      btn("All-Time Executive Report", "openFinReport", "All-Time") +
+      "</div>" +
+      stats([
+        ["Total Assets", money(a.total)],
+        ["Total Liabilities", money(l.total)],
+        ["Total Equity (Net Worth)", money(eq.netWorth)],
+        ["Founder Equity (" + eq.founderPct + "%)", money(eq.founderEquity)],
+        ["Investor Equity (" + eq.externalPct + "%)", money(eq.externalInvestorEquity)],
+        ["Studio Valuation", money(bs.valuationWithSubsidiaries)],
+      ]) +
+      '<div class="grid">' +
+      "<div><h4>Assets</h4>" +
+      table("Asset Class|Value", [
+        ["Cash & Equivalents", money(a.cash)],
+        ["Work-in-Progress (Active Films)", money(a.wip)],
+        ["Film Library", money(a.library)],
+        ["Owned IP & Brands", money(a.ip)],
+        ["Studio Infrastructure & Facilities", money(a.infrastructure)],
+        ["Subsidiaries & Acquired Catalogs", money(a.subsidiaries)],
+        ["Reputation Goodwill", money(a.goodwill)],
+        ["<strong>Total Assets</strong>", "<strong>" + money(a.total) + "</strong>"],
+      ]) +
+      "</div><div><h4>Liabilities &amp; Equity</h4>" +
+      table("Liability / Equity Account|Value", [
+        ["Debt & Credit Line", money(l.debt)],
+        ["Production Reserves", money(l.productionReserves)],
+        ["Talent Guarantees", money(l.talentGuarantees)],
+        ["Deferred & Accrued Obligations", money(l.deferredObligations)],
+        ["<strong>Total Liabilities</strong>", "<strong>" + money(l.total) + "</strong>"],
+        ["Paid-in Investor Capital", money(eq.paidInCapital)],
+        ["Retained Earnings", money(eq.retainedEarnings)],
+        ["<strong>Total Net Worth</strong>", "<strong>" + money(eq.netWorth) + "</strong>"],
+      ]) +
+      "</div></div>",
+  );
+}
+
+export function acquisitionsPanel(
+  s,
+  { panel, stats, table, form, field, select, btn, esc, money },
+) {
+  const c = initCorporate(s);
+  const cons = consolidatedParentSummary(s);
+  const rivalQuotes = (s.companies || []).map((_, i) => quoteRivalStudio(s, i));
+
+  return panel(
+    "Acquisitions & Subsidiaries · Consolidated Roll-Up",
+    stats([
+      ["Subsidiaries", cons.subsidiaryCount],
+      ["Consolidated New WW Gross", money(cons.consolidatedWorldwideGross)],
+      ["Acquired Catalog Films", cons.acquiredCatalogFilmCount],
+      ["Subsidiary Catalog Revenue", money(cons.subsidiaryCatalogRevenue)],
+      ["Subsidiary Valuation", money(cons.totalSubsidiaryValuation)],
+    ]) +
+      "<p><small>Zero double-counting: every film's worldwide box office is counted once across parent and subsidiaries; acquired rival catalog films generate ongoing licensing revenue without re-booking historical box office as cash.</small></p>" +
+      "<h4>External IP Publishers &amp; Catalogs</h4>" +
+      table(
+        "Publisher|Category|Properties|Annual Catalog Rev|Ask Price|Action",
+        c.ipCatalogs.map((cat) => [
+          "<strong>" + esc(cat.name) + "</strong>",
+          esc(cat.category),
+          esc(cat.properties.map((p) => p.title).join(", ")),
+          money(cat.annualCatalogRevenue) + "/yr",
+          money(cat.askPrice),
+          cat.acquired
+            ? '<span class="badge-ok">Owned Subsidiary</span>'
+            : btn("Acquire Catalog", "acquireIpCatalog", cat.id, "gold"),
+        ]),
+      ) +
+      "<h4>Rival Studio Acquisitions</h4>" +
+      table(
+        "Studio|Focus|Library Films|Franchises|Est. Catalog Rev|Acquisition Price|Action",
+        rivalQuotes.map((q) => [
+          "<strong>" + esc(q.label) + "</strong>",
+          esc(q.focus),
+          q.filmCount,
+          q.brandCount,
+          money(q.annualCatalogRevenue) + "/yr",
+          money(q.price),
+          q.acquired
+            ? '<span class="badge-ok">Subsidiary</span>'
+            : btn("Acquire Studio", "acquireRivalStudio", q.companyIndex),
+        ]),
+      ) +
+      (cons.subsidiaries.length
+        ? "<h4>Owned Subsidiaries</h4>" +
+          table(
+            "Subsidiary|Type|Catalog Films|Active Slate|Catalog Rev Earned|Valuation",
+            cons.subsidiaries.map((sub) => [
+              "<strong>" + esc(sub.name) + "</strong>",
+              esc(sub.kind),
+              sub.catalogFilmCount,
+              sub.activeSlateCount,
+              money(sub.catalogRevenueEarned),
+              money(sub.valuation),
+            ]),
+          )
+        : "") +
+      "<details><summary>Launch New Subsidiary Imprint ($250K)</summary>" +
+      form(
+        "createSubsidiary",
+        field("Subsidiary name", "name") +
+          select("Division type", "kind", [
+            "Imprint",
+            "Specialty Label",
+            "Animation Division",
+            "Genre Label",
+          ]),
+        "Create Subsidiary",
+      ) +
+      "</details>",
+  );
+}
+
+export function equityAndCompPanel(
+  s,
+  { panel, stats, table, form, field, btn, esc, money },
+) {
+  const c = initCorporate(s);
+  const offers = investorOffers(s);
+  const totalRaised = c.investors.reduce((n, x) => n + (x.investedAmount || 0), 0);
+  const totalDivs = c.dividends.reduce((n, x) => n + (x.totalAmount || 0), 0);
+
+  return panel(
+    "Equity Ownership, External Investors, Dividends & Executive Comp",
+    stats([
+      ["Founder Ownership", c.founderEquityPct + "%"],
+      ["External Ownership", Math.round((100 - c.founderEquityPct) * 100) / 100 + "%"],
+      ["Capital Raised", money(totalRaised)],
+      ["Dividends Distributed", money(totalDivs)],
+      ["CEO Annual Salary", money(c.execComp.ceoSalary || 0)],
+      ["Exec Comp Paid", money(c.execComp.totalPaid || 0)],
+    ]) +
+      "<h4>Raise External Equity Round</h4>" +
+      table(
+        "Round|Investor|Equity Offered|Capital Raised|Expectation|Action",
+        offers.map((o) => [
+          esc(o.round),
+          esc(o.name),
+          o.equityPct + "%",
+          money(o.amount),
+          esc(o.expectation),
+          o.available
+            ? btn("Raise " + o.round, "raiseInvestment", o.id, "gold")
+            : '<span class="badge-muted">Equity limit</span>',
+        ]),
+      ) +
+      (c.investors.length
+        ? "<h4>Cap Table · External Investors</h4>" +
+          table(
+            "Investor|Round|Equity %|Invested|Dividends Paid|Expectation",
+            c.investors.map((inv) => [
+              esc(inv.name),
+              esc(inv.round),
+              inv.equityPct + "%",
+              money(inv.investedAmount),
+              money(inv.dividendsPaid || 0),
+              esc(inv.expectation),
+            ]),
+          )
+        : "") +
+      '<div class="grid">' +
+      "<div><h4>Declare Cash Dividend</h4>" +
+      form(
+        "declareDividend",
+        field("Dividend total ($K, thousands)", "amount", 500, 50, 1000000),
+        "Distribute Dividend",
+      ) +
+      (c.dividends.length
+        ? table(
+            "Date|Total|Founder Share|Investor Share",
+            c.dividends
+              .slice(-5)
+              .reverse()
+              .map((dv) => [
+                date(s, dv.week),
+                money(dv.totalAmount),
+                money(dv.founderPayout),
+                money(dv.investorPayout),
+              ]),
+          )
+        : "") +
+      "</div><div><h4>Executive Compensation</h4>" +
+      form(
+        "configureExecComp",
+        field("CEO annual salary ($K)", "ceoSalary", c.execComp.ceoSalary || 0, 0, 50000) +
+          field("Bonus pool (%)", "bonusPoolPct", c.execComp.bonusPoolPct ?? 5, 0, 30),
+        "Save Comp Settings",
+      ) +
+      form(
+        "payExecBonus",
+        field("Executive bonus payout ($K)", "amount", 250, 25, 100000),
+        "Pay Executive Bonus",
+      ) +
+      "</div></div>",
+  );
+}
+
+export function commitmentsPanel(s, { panel, stats, table, esc, money }) {
+  const sched = getFinancialCommitments(s, 26);
+  return panel(
+    "Upcoming Financial Commitments Calendar (Next 26 Weeks)",
+    stats([
+      ["Next 4 Weeks", money(sched.byPeriod.next4Weeks)],
+      ["Next 13 Weeks (Quarter)", money(sched.byPeriod.next13Weeks)],
+      ["Next 26 Weeks (Half-Year)", money(sched.byPeriod.next26Weeks)],
+    ]) +
+      table(
+        "Window|Operating & Payroll|Debt Service|Production|Marketing|Talent|Total Outflow",
+        sched.buckets.map((b) => [
+          esc(b.label),
+          money(b.byCategory["Operating & Payroll"] || 0),
+          money(b.byCategory["Debt Service"] || 0),
+          money(b.byCategory["Production Tranche"] || 0),
+          money(b.byCategory["Marketing"] || 0),
+          money(b.byCategory["Talent Guarantee"] || 0),
+          "<strong>" + money(b.total) + "</strong>",
+        ]),
+      ),
+  );
+}
+
+export function expirationAlertsPanel(s, { panel, table, btn, esc }) {
+  const alerts = getContractExpirationAlerts(s, 26);
+  if (!alerts.length) {
+    return panel(
+      "Contract & Rights Expiration Alerts",
+      "<p>No talent agreements, exclusive locks, IP rights, or licensing deals expiring within the next 26 weeks.</p>",
+    );
+  }
+  return panel(
+    "Contract & Rights Expiration Alerts (" + alerts.length + ")",
+    table(
+      "Type|Item|Status|Weeks Left|Action",
+      alerts.slice(0, 12).map((al) => [
+        '<span class="badge-' + (al.severity === "urgent" ? "warn" : "muted") + '">' + esc(al.kind) + "</span>",
+        "<strong>" + esc(al.title) + "</strong>",
+        esc(al.detail),
+        al.weeksLeft + " wk",
+        btn("Review →", "page", al.targetPage),
+      ]),
+    ),
+  );
+}
+
+export function bulkProductionPanel(
+  s,
+  slateFilms,
+  { panel, table, select, btn, esc },
+) {
+  const bottlenecks = productionBottlenecks(s);
+  if (!slateFilms.length) return "";
+  return panel(
+    "Bulk Production Management & Bottlenecks",
+    (bottlenecks.length
+      ? '<div class="bottleneck-bar"><strong>Bottlenecks (' +
+        bottlenecks.length +
+        "):</strong> " +
+        bottlenecks
+          .slice(0, 5)
+          .map((b) => esc(b.title + " — " + b.reason))
+          .join(" · ") +
+        "</div>"
+      : "<p><small>No active production bottlenecks detected.</small></p>") +
+      '<form data-action="bulkProduction" class="bulk-form">' +
+      '<div class="bulk-select-list">' +
+      slateFilms
+        .map(
+          (f) =>
+            '<label class="bulk-item"><input type="checkbox" name="bulkFilm" value="' +
+            f.id +
+            '" checked> ' +
+            esc(f.title) +
+            " <small>(" +
+            esc(f.stage) +
+            (f.priority ? " · " + esc(f.priority) : "") +
+            (f.marketingTier ? " · " + esc(f.marketingTier) : "") +
+            (f.autoLicense ? " · Auto-License" : "") +
+            (f.coProduction ? " · Co-Prod" : "") +
+            ")</small></label>",
+        )
+        .join("") +
+      "</div>" +
+      select("Bulk operation", "op", [
+        ["setPriority", "Set Priority"],
+        ["setMarketingTier", "Set Marketing Tier"],
+        ["toggleAutoLicense", "Set Auto-Licensing"],
+        ["toggleHold", "Toggle Hold"],
+      ]) +
+      select("Priority", "priority", PRIORITIES) +
+      select("Marketing tier", "tier", MARKETING_TIERS) +
+      select("Auto-license / Hold value", "enabled", [
+        ["true", "Enable / On"],
+        ["false", "Disable / Off"],
+      ]) +
+      '<button type="submit" class="gold">Apply Bulk Action</button>' +
+      "</form>",
+  );
+}
+
+export function coProductionPanel(
+  s,
+  f,
+  { panel, stats, form, field, select, btn, esc },
+) {
+  if (!f) return "";
+  const rivals = (s.companies || [])
+    .map((c, i) => ({ i, c }))
+    .filter(({ c }) => !c.acquired);
+  const cp = f.coProduction;
+  const canEdit = !["In theaters", "Library", "Cancelled"].includes(f.stage);
+  const c = initCorporate(s);
+
+  return panel(
+    "Studio Co-Production & Corporate Attribution",
+    (cp
+      ? '<p><span class="badge-gold">Co-Production</span> Partner: <strong>' +
+        esc(cp.partnerName) +
+        "</strong> · IP Owner: " +
+        esc(cp.ipOwner) +
+        "</p>" +
+        stats([
+          ["Your Budget Split", cp.budgetSplitPct + "%"],
+          ["Your Marketing Split", cp.marketingSplitPct + "%"],
+          ["Your Receipts Split", cp.revenueSplitPct + "%"],
+          [
+            "Eligible Producers (Best Picture)",
+            cp.eligibleProducers.map((p) => p.name + " (" + p.studio + ")").join(", "),
+          ],
+        ])
+      : "<p>Solo studio production (100% cost &amp; receipts). Configure a rival studio co-production partner to split budget, marketing, and theatrical receipts with dual-studio Best Picture producer attribution and zero WW gross double-counting.</p>") +
+      (canEdit && rivals.length
+        ? "<details><summary>" +
+          (cp ? "Edit Co-Production Terms" : "Configure Studio Co-Production") +
+          "</summary>" +
+          form(
+            "configureCoProduction",
+            '<input type="hidden" name="id" value="' +
+              f.id +
+              '">' +
+              select(
+                "Partner studio",
+                "partnerCompany",
+                [["", "None (Solo Production)"], ...rivals.map(({ i, c: co }) => [String(i), co.label])],
+                cp ? String(cp.partnerCompany) : "",
+              ) +
+              field("Your budget split (%)", "budgetSplitPct", cp?.budgetSplitPct ?? 50, 20, 80) +
+              field("Your marketing split (%)", "marketingSplitPct", cp?.marketingSplitPct ?? 50, 20, 80) +
+              field("Your receipts split (%)", "revenueSplitPct", cp?.revenueSplitPct ?? 50, 20, 80) +
+              select("IP ownership", "ipOwner", ["Shared", "Player", "Partner"], cp?.ipOwner || "Shared"),
+            "Save Co-Production",
+            f.id,
+          ) +
+          "</details>"
+        : "") +
+      (c.subsidiaries.length
+        ? "<details><summary>Assign Subsidiary Label</summary>" +
+          form(
+            "assignFilmSubsidiary",
+            '<input type="hidden" name="id" value="' +
+              f.id +
+              '">' +
+              select(
+                "Subsidiary label",
+                "subsidiaryId",
+                [["", s.studio + " (Parent)"], ...c.subsidiaries.map((sub) => [String(sub.id), sub.name])],
+                f.subsidiaryId != null ? String(f.subsidiaryId) : "",
+              ),
+            "Save Label",
+            f.id,
+          ) +
+          "</details>"
+        : "") +
+      '<div class="auto-lic-row"><span>Automatic licensing renewal for this film: <strong>' +
+      ((f.autoLicense ?? c.autoLicenseDefault) ? "Enabled" : "Disabled") +
+      "</strong></span> " +
+      btn(
+        (f.autoLicense ?? c.autoLicenseDefault)
+          ? "Disable Auto-License"
+          : "Enable Auto-License",
+        "setFilmAutoLicense",
+        f.id + ":" + (!(f.autoLicense ?? c.autoLicenseDefault) ? "1" : "0"),
+      ) +
+      "</div>",
+  );
+}
+
+export function visualReleaseCalendarPanel(
+  s,
+  { panel, stats, btn, esc },
+  selectedYear,
+) {
+  const cal = buildVisualReleaseCalendar(s, { year: selectedYear });
+  return panel(
+    "Visual Release Calendar · " + cal.year,
+    '<div class="cal-toolbar">' +
+      btn("◀ " + (cal.year - 1), "calYear", cal.year - 1) +
+      "<strong>" +
+      cal.year +
+      " Theatrical &amp; Streaming Grid</strong>" +
+      btn((cal.year + 1) + " ▶", "calYear", cal.year + 1) +
+      "</div>" +
+      stats([
+        ["Your Releases (" + cal.year + ")", cal.totalPlayerReleases],
+        ["Rival Releases", cal.totalRivalReleases],
+        ["Conflict Months", cal.totalConflicts],
+      ]) +
+      '<div class="cal-grid">' +
+      cal.months
+        .map(
+          (m) =>
+            '<div class="cal-cell' +
+            (m.hasConflict ? " cal-conflict" : "") +
+            '">' +
+            '<div class="cal-cell-head"><strong>' +
+            m.label +
+            " Q" +
+            m.quarter +
+            '</strong><span class="cal-density cal-d-' +
+            m.density.toLowerCase().replace(/\s+/g, "-") +
+            '">' +
+            esc(m.density) +
+            " (" +
+            m.totalCount +
+            ")</span></div>" +
+            (m.playerReleases.length
+              ? m.playerReleases
+                  .map(
+                    (pf) =>
+                      '<div class="cal-item cal-player">★ ' +
+                      esc(pf.title) +
+                      (pf.coProd ? " <small>[Co-Prod]</small>" : "") +
+                      "</div>",
+                  )
+                  .join("")
+              : "") +
+            (m.rivalReleases.length
+              ? m.rivalReleases
+                  .slice(0, 3)
+                  .map(
+                    (rf) =>
+                      '<div class="cal-item cal-rival">' +
+                      esc(rf.studio + ": " + rf.title) +
+                      "</div>",
+                  )
+                  .join("") +
+                (m.rivalReleases.length > 3
+                  ? '<div class="cal-more">+' + (m.rivalReleases.length - 3) + " more rival(s)</div>"
+                  : "")
+              : '<div class="cal-empty">Open window</div>') +
+            (m.conflicts.length
+              ? '<div class="cal-warn">⚠ ' + esc(m.conflicts[0]) + "</div>"
+              : "") +
+            "</div>",
+        )
+        .join("") +
+      "</div>",
+  );
+}
+
+export function autoLicensingPanel(s, { panel, table, btn, esc, money }) {
+  const c = initCorporate(s);
+  const libFilms = (s.films || []).filter((f) => f.stage === "Library");
+  return panel(
+    "Automatic Licensing Renewals",
+    '<div class="auto-lic-row"><span>Studio-wide default: <strong>' +
+      (c.autoLicenseDefault ? "Enabled" : "Disabled") +
+      "</strong></span> " +
+      btn(
+        c.autoLicenseDefault ? "Disable Studio Auto-Licensing" : "Enable Studio Auto-Licensing",
+        "setAutoLicenseDefault",
+        c.autoLicenseDefault ? "0" : "1",
+        "gold",
+      ) +
+      "</div>" +
+      "<p><small>When enabled, expired streaming/licensing contracts on Library titles automatically renew with the highest-value non-blocked buyer and record cleanly in the financial ledger.</small></p>" +
+      (libFilms.length
+        ? table(
+            "Library Film|Auto-Renew|Active Deals|Action",
+            libFilms.slice(0, 15).map((f) => {
+              const on = f.autoLicense ?? c.autoLicenseDefault;
+              return [
+                esc(f.title),
+                on ? '<span class="badge-ok">Auto</span>' : '<span class="badge-muted">Manual</span>',
+                (f.deals || []).filter((d) => d.end > s.week).length,
+                btn(
+                  on ? "Set Manual" : "Set Auto",
+                  "setFilmAutoLicense",
+                  f.id + ":" + (on ? "0" : "1"),
+                ),
+              ];
+            }),
+          )
+        : "") +
+      (c.autoLicenseLog.length
+        ? "<h4>Recent Automatic Renewals</h4>" +
+          table(
+            "Date|Film|Channel|Buyer|Upfront",
+            c.autoLicenseLog
+              .slice(-8)
+              .reverse()
+              .map((l) => [
+                date(s, l.week),
+                esc(l.title),
+                esc(l.channel),
+                esc(l.buyer),
+                money(l.upfront),
+              ]),
+          )
+        : ""),
+  );
+}
+
+export function financialReportModal(
+  s,
+  period,
+  { stats, table, btn, esc, money },
+  copied = false,
+) {
+  if (!period) return "";
+  const rep = generateFinancialReport(s, period);
+  const b = rep.branding;
+  const inc = rep.incomeStatement;
+  const bs = rep.balanceSheet;
+  const cf = rep.cashFlow;
+  const plainText = formatFinancialReportText(rep);
+
+  return (
+    '<div class="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Studio Financial Report">' +
+    '<div class="fin-modal">' +
+    '<div class="fin-modal-header">' +
+    "<div><small>OFFICIAL STUDIO FINANCIAL STATEMENT · " +
+    esc(b.period.toUpperCase()) +
+    "</small><h3>" +
+    esc(b.studio) +
+    "</h3><p>As of " +
+    esc(b.date) +
+    " (Q" +
+    b.quarter +
+    " " +
+    b.year +
+    ") · Head of Studio: " +
+    esc(b.producer) +
+    " · Founder Equity: " +
+    b.founderEquityPct +
+    "%</p></div>" +
+    '<div class="fin-modal-actions">' +
+    btn(copied ? "Copied ✓" : "Copy Report", "copyFinReport", period, "gold") +
+    btn("Print", "printFinReport", period) +
+    btn("Close", "closeFinReport", 0) +
+    "</div></div>" +
+    '<div class="fin-modal-tabs">' +
+    ["Quarterly", "Annual", "All-Time"]
+      .map((p) => btn(p, "openFinReport", p, p === period ? "selected" : ""))
+      .join("") +
+    "</div>" +
+    stats([
+      ["Period Revenue", money(inc.totalRevenue)],
+      ["Period Expenses", money(inc.totalExpenses)],
+      ["Net Operating Income", money(inc.netOperatingIncome)],
+      ["Ending Cash", money(cf.endingCash)],
+      ["Total Assets", money(bs.assets.total)],
+      ["Total Net Worth", money(bs.equity.netWorth)],
+    ]) +
+    '<div class="grid">' +
+    "<div><h4>Income Statement (" +
+    esc(b.period) +
+    ")</h4>" +
+    table("Line Item|Amount", [
+      ["Theatrical Rentals", money(inc.theatricalRevenue)],
+      ["Streaming & Licensing", money(inc.streamingLicensingRevenue)],
+      ["Catalog & Subsidiaries", money(inc.catalogSubsidiaryRevenue)],
+      ["Other Operating Revenue", money(inc.otherOperatingRevenue)],
+      ["<strong>Total Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
+      ["Production & Talent Costs", money(-inc.productionCosts)],
+      ["Marketing & Distribution", money(-inc.marketingCosts)],
+      ["Overhead & Interest", money(-inc.overheadInterestCosts)],
+      ["Facilities & Exec Comp", money(-inc.execFacilitiesCosts)],
+      ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
+    ]) +
+    "</div><div><h4>Cash Flow Summary (" +
+    esc(b.period) +
+    ")</h4>" +
+    table("Cash Flow Activity|Amount", [
+      ["Operating Cash Flow", money(cf.operatingCashFlow)],
+      ["Investing Cash Flow (Acquisitions/Facilities)", money(cf.investingCashFlow)],
+      ["Financing Cash Flow (Debt/Equity/Dividends)", money(cf.financingCashFlow)],
+      ["<strong>Net Cash Change</strong>", "<strong>" + money(cf.netCashChange) + "</strong>"],
+      ["<strong>Ending Cash Balance</strong>", "<strong>" + money(cf.endingCash) + "</strong>"],
+    ]) +
+    "<h4>Balance Sheet Snapshot</h4>" +
+    table("Summary|Amount", [
+      ["Total Assets", money(bs.assets.total)],
+      ["Total Liabilities", money(bs.liabilities.total)],
+      ["Founder Equity (" + bs.equity.founderPct + "%)", money(bs.equity.founderEquity)],
+      ["Investor Equity (" + bs.equity.externalPct + "%)", money(bs.equity.externalInvestorEquity)],
+    ]) +
+    "</div></div>" +
+    (rep.topFilms.length
+      ? "<h4>Top Performing Films</h4>" +
+        table(
+          "Title|WW Box Office|Studio Receipts|Cost|Net",
+          rep.topFilms.map((f) => [
+            esc(f.title) + (f.coProduction ? ' <span class="badge-gold">Co-Prod</span>' : ""),
+            money(f.worldwideGross),
+            money(f.studioReceipts),
+            money(f.cost),
+            money(f.net),
+          ]),
+        )
+      : "") +
+    '<textarea class="fin-report-raw" readonly rows="4" aria-label="Plain text financial report">' +
+    esc(plainText) +
+    "</textarea>" +
+    "</div></div>"
+  );
+}

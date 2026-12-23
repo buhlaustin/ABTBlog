@@ -6,6 +6,8 @@ import { publish } from "./editor.js";
 import { check, clamp, num, news, roll, sum } from "./world.js";
 import { eraConditions } from "./production.js";
 import { FYC_FOCUSES, filmUniverse, getUniverse } from "./universes.js";
+import { playerMarketingFraction } from "./corporate.js";
+import { processAutoLicensingWeek } from "./qol.js";
 export const media = [
   "Teaser trailer",
   "Official trailer",
@@ -140,7 +142,8 @@ export function commerce(s, f, a, d, pay) {
       "Choose a convention week",
     );
     check(["Adults", "Teens", "Families"].includes(d.target));
-    pay(s, f, d.kind, -cost);
+    const playerCost = Math.max(1, Math.round(cost * playerMarketingFraction(f)));
+    pay(s, f, d.kind, -playerCost);
     const channelScale =
       d.kind === "Super Bowl"
         ? { ref: 7500, cap: 92, bonus: 18 }
@@ -250,6 +253,7 @@ export function commerceWeek(s, f, pay) {
         );
     if ((s.week - f.release) % 13 === 0)
       pay(s, f, "Catalogue residuals", Math.floor(value(s, f) / 80));
+    processAutoLicensingWeek(s, f, pay);
     return;
   }
   if (f.stage !== "Scheduled") return;

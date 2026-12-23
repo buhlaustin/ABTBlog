@@ -4,6 +4,7 @@ import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
+import { initCorporate } from "./corporate.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -118,6 +119,7 @@ export function migrate(s) {
     initProducers(s);
     calibrateHistoricalRoster(s);
     initUniverses(s);
+    initCorporate(s);
     repairAgreements(s);
     return s;
   }
@@ -166,6 +168,7 @@ export function migrate(s) {
   initProducers(s);
   calibrateHistoricalRoster(s);
   initUniverses(s);
+  initCorporate(s);
   repairAgreements(s);
   return s;
 }
