@@ -15,8 +15,22 @@ try {
       process.argv[2] || "http://localhost:3000",
     ).href,
   );
-  const click = (t) =>
-    page.getByRole("button", { name: t, exact: true }).first().click();
+  // Sidebar groups start collapsed (accordion): expand the group holding a nav button before clicking it.
+  const openNavFor = async (pg, btn) => {
+    if (!(await btn.count())) return;
+    const grp = btn.locator("xpath=ancestor::details[contains(@class,'nav-group')]");
+    if ((await grp.count()) && !(await grp.first().evaluate((e) => e.open))) {
+      await grp.first().locator("summary").click();
+    }
+  };
+  const click = async (t) => {
+    const vis = page.getByRole("button", { name: t, exact: true }).first();
+    const b = page.getByRole("button", { name: t, exact: true, includeHidden: true }).first();
+    await b.waitFor({ state: "attached" });
+    if (await vis.isVisible()) return vis.click();
+    await openNavFor(page, b);
+    return b.click();
+  };
   const fill = (key, value) =>
     page
       .locator('[name="' + key + '"]')
