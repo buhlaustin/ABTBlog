@@ -1,5 +1,14 @@
 import { commitment } from "./agreements.js";
 import {
+  MAX_CAST,
+  parseCastInput,
+  castEntries,
+  castPopularity,
+  castActingScore,
+  castChemistry,
+  castIncidentFactor,
+} from "./casting.js";
+import {
   empireAction,
   empireWeek,
   meeting,
@@ -283,47 +292,83 @@ function shootCost(s, budget) {
   );
 }
 export function quote(s, d) {
-  const cast = [d.director, d.lead, d.support].map((id) => s.people[+id]);
+  const director = s.people[+d.director];
+  const entries = parseCastInput(d);
   check(
-    cast[0]?.role === "Director" &&
-      cast.slice(1).every((p) => p?.role === "Actor") &&
-      cast[1] !== cast[2],
-    "Choose a director and two different actors",
+    director?.role === "Director" &&
+      entries.length >= 1 &&
+      entries.length <= MAX_CAST,
+    "Choose a director and between 1 and " + MAX_CAST + " actors",
   );
+  const actors = entries.map((e) => s.people[e.actor]);
+  check(
+    actors.every((p) => p?.role === "Actor"),
+    "Choose valid actors for every filled casting slot",
+  );
+  check(
+    new Set(actors.map((p) => p.id)).size === actors.length,
+    "Choose different actors for each casting slot",
+  );
+  const castMeta = entries.map((e) => {
+    const existing = e.characterId
+      ? s.characters?.find((c) => c.id === e.characterId)
+      : null;
+    check(
+      !e.characterId || existing,
+      "Choose a registered character",
+    );
+    return {
+      role: e.role,
+      character: e.character || existing?.name || "",
+      ...(existing ? { characterId: existing.id } : {}),
+    };
+  });
+  const cast = [director, ...actors];
   const film = s.films.find((x) => x.id === +d.id);
   check(
     !d.sequel || film?.brands.length,
     "Select a franchise before buying sequel options",
   );
-  const assigned = cast.map((p, i) => film && booking(s, film, p, i));
-  const fees = cast.map((p, i) =>
-    s.rules?.freeCast
-      ? 0
-      : (assigned[i]?.x.price ??
-        Math.ceil(
-          Math.min(
-            fee(p),
-            p.option?.until > s.week &&
-              film?.brands.some((i) => p.option.brands.includes(i))
-              ? p.option.price
-              : Infinity,
-          ) *
-            (1 -
-              skill(s, "Casting") * 0.06 +
-              (d.multi && !p.options ? 0.3 : 0) +
-              (d.exclusive ? 0.18 : 0) +
-              (d.sequel ? 0.08 : 0) -
-              (d.control ? 0.05 : 0) -
-              (p.loyalty || 0) / 600 -
-              Math.min(0.1, Number(d.backend || 0) * 0.02)),
-        )),
-  );
+  const assigned = cast.map((p, i) => {
+    if (!film) return null;
+    const meta = i > 0 ? castMeta[i - 1] : null;
+    return booking(s, film, p, i, {
+      role: meta?.role,
+      characterId: meta?.characterId,
+    });
+  });
+  const fees = cast.map((p, i) => {
+    if (s.rules?.freeCast) return 0;
+    if (assigned[i]) return assigned[i].x.price;
+    const meta = i > 0 ? castMeta[i - 1] : null;
+    const baseFee = Math.min(
+      fee(p),
+      p.option?.until > s.week &&
+        film?.brands.some((b) => p.option.brands.includes(b))
+        ? p.option.price
+        : Infinity,
+    );
+    const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
+    return Math.ceil(
+      baseFee *
+        roleScale *
+        (1 -
+          skill(s, "Casting") * 0.06 +
+          (d.multi && !p.options ? 0.3 : 0) +
+          (d.exclusive ? 0.18 : 0) +
+          (d.sequel ? 0.08 : 0) -
+          (d.control ? 0.05 : 0) -
+          (p.loyalty || 0) / 600 -
+          Math.min(0.1, Number(d.backend || 0) * 0.02)),
+    );
+  });
   const budget = shootBudget(s, film, d),
     remaining = shootCost(s, budget);
   return {
     budget,
     remaining,
     cast,
+    castMeta,
     assigned,
     fees,
     total: remaining + consultantFee(s, film, budget) + sum(fees, (n) => n),
@@ -331,9 +376,8 @@ export function quote(s, d) {
 }
 function releasePower(s, f) {
   if (f.original) return 0;
-  const [director, a, b] = f.cast
-    ? f.cast.map((i) => s.people[i])
-    : [{ rep: 50 }, { pop: 50 }, { pop: 50 }];
+  const director = f.cast ? s.people[f.cast[0]] : { rep: 50 };
+  const popScore = f.cast ? castPopularity(s, f) : 100;
   const brand = sum(f.brands, (id) => {
     const x = s.brands[id];
     return (
@@ -367,7 +411,7 @@ function releasePower(s, f) {
       450 +
       Math.sqrt(f.budget) * 36 +
       Math.sqrt(f.ads) * 65 * (1 + 0.08 * skill(s, "Marketing"))) *
-      (0.32 + (a.pop + b.pop + director.rep) / 310 + s.rep / 350) *
+      (0.32 + (popScore + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       Math.max(0.3, 1 + brand) *
       demand *
@@ -460,18 +504,40 @@ function autoCast(s, f) {
     );
   const reserved = (i) =>
     s.people[reservations(s, f).find((r) => r.x.slot === i)?.a.person];
-  const pick = reserved(2) ?? preferred(2);
-  const lead = reserved(1) ?? preferred(1) ?? actors.find((p) => p !== pick);
-  const support = pick && pick !== lead ? pick : actors.find((p) => p !== lead);
+  const reservedSlots = reservations(s, f)
+    .filter((r) => r.x.slot >= 1 && !r.x.started)
+    .sort((a, b) => a.x.slot - b.x.slot);
+  const cast = [];
+  const used = new Set();
+  for (const r of reservedSlots) {
+    const p = s.people[r.a.person];
+    if (p && !used.has(p.id) && free(s, p)) {
+      used.add(p.id);
+      cast.push({
+        actor: p.id,
+        role: r.x.role === "Cameo" ? "Cameo" : r.x.slot === 1 ? "Lead" : "Supporting",
+      });
+    }
+  }
+  for (let slot = 1; slot <= 2; slot++) {
+    if (cast.length >= slot) continue;
+    const pref = preferred(slot);
+    const chosen =
+      (pref && !used.has(pref.id) ? pref : null) ??
+      actors.find((p) => !used.has(p.id));
+    if (chosen) {
+      used.add(chosen.id);
+      cast.push({ actor: chosen.id, role: slot === 1 ? "Lead" : "Supporting" });
+    }
+  }
   check(
-    lead && support && director,
-    "Hire or create a director and two available actors",
+    cast.length >= 1 && (reserved(0) ?? director),
+    "Hire or create a director and at least one available actor",
   );
   return command(s, "shoot", {
     id: f.id,
     director: (reserved(0) ?? director).id,
-    lead: lead.id,
-    support: support.id,
+    cast,
     budget: f.budget,
     episodes: 8,
     cadence: "Weekly",
@@ -752,11 +818,21 @@ function perform(state, action, d = {}) {
       const purchased = action === "buy",
         item = purchased ? s.market.find((x) => x.id === +d.id) : d;
       check(item && genres.includes(item.genre), "Script unavailable");
-      const brands = d.brand != null && d.brand !== "" ? [brand(d.brand)] : [];
-      if (d.kind === "Crossover") {
-        check(brands.length && d.other !== d.brand, "Select two franchises");
-        brands.push(brand(d.other));
+      const brandSet = new Set();
+      if (Array.isArray(d.brands)) {
+        for (const b of d.brands)
+          if (b !== "" && b != null) brandSet.add(brand(b));
       }
+      if (d.brand != null && d.brand !== "") brandSet.add(brand(d.brand));
+      if (d.kind === "Crossover") {
+        if (d.other != null && d.other !== "") brandSet.add(brand(d.other));
+        for (const [k, v] of Object.entries(d)) {
+          if (k.startsWith("crossover_") && v)
+            brandSet.add(brand(k.slice("crossover_".length)));
+        }
+        check(brandSet.size >= 2, "Select at least two franchises");
+      }
+      const brands = [...brandSet];
       const x = {
         id: ++s.seq,
         title: name(item.title),
@@ -873,7 +949,7 @@ function perform(state, action, d = {}) {
     }
     case "shoot": {
       at("Casting");
-      const { cast, assigned, fees, total, budget, remaining } = quote(s, d);
+      const { cast, castMeta, fees, total, budget, remaining } = quote(s, d);
       if (s.rules?.unlimited && total > available(s))
         pay(s, null, "Sandbox capital", total - available(s));
       check(total <= available(s), "Cannot cover filming and fees");
@@ -888,8 +964,22 @@ function perform(state, action, d = {}) {
 
       if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
+      f.castMeta = castMeta;
+      // Preserve franchise continuity on crossovers when established characters are brought in.
+      for (const meta of castMeta) {
+        if (!meta.characterId) continue;
+        const ch = s.characters.find((c) => c.id === meta.characterId);
+        if (ch && f.kind === "Crossover" && !f.brands.includes(ch.brand)) {
+          f.brands.push(ch.brand);
+        }
+      }
       cast.forEach((p, i) => {
-        const r = booking(s, f, p, i, { commit: true });
+        const meta = i > 0 ? castMeta[i - 1] : null;
+        const r = booking(s, f, p, i, {
+          commit: true,
+          role: meta?.role,
+          characterId: meta?.characterId,
+        });
         hire(s, f, p, !r && !!d.multi && !p.options, fees[i], 0, r);
         signTerms(
           s,
@@ -906,14 +996,74 @@ function perform(state, action, d = {}) {
       });
       syncRoles(s, f);
       f.remaining = remaining;
-      f.chemistry =
-        roll(s, 31) -
-        15 +
-        ((s.ties[[...f.cast.slice(1)].sort((a, b) => a - b).join("-")] ?? 50) -
-          50) /
-          6;
+      f.chemistry = castChemistry(s, f.cast.slice(1), roll);
       f.bonus = 0;
       stage(s, f, "Filming", num(d.weeks, 3, 52));
+      break;
+    }
+    case "replaceActor": {
+      at("Filming");
+      const slot = num(d.slot, 1, f.cast.length - 1);
+      const old = s.people[f.cast[slot]],
+        p = s.people[+d.actor];
+      check(
+        p?.role === "Actor" &&
+          p !== old &&
+          !f.cast.includes(p.id) &&
+          !f.contracts.some((t) => t.id === old.id && t.control),
+        "Actor cannot be replaced",
+      );
+      check(free(s, p), "Talent is already booked");
+      for (const fired of f.contracts) {
+        if (fired.id !== old.id) continue;
+        fired.bonus = fired.backend = fired.box = 0;
+        fired.control = false;
+        if (fired.usedOption) {
+          old.options++;
+          fired.usedOption = false;
+        }
+      }
+      releaseRoles(s, f, old.id);
+      releaseJob(s, f, old);
+      const meta = f.castMeta?.[slot - 1];
+      const r = booking(s, f, p, slot, {
+        commit: true,
+        role: meta?.role,
+        characterId: meta?.characterId,
+      });
+      const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
+      const price = s.rules?.freeCast
+        ? 0
+        : (r?.x.price ?? Math.ceil(fee(p) * roleScale));
+      hire(s, f, p, false, price, 0, r);
+      signTerms(
+        s,
+        f,
+        p,
+        r
+          ? {
+              bonus: r.a.bonus,
+              backend: r.a.backend,
+              exclusive: r.a.exclusive,
+            }
+          : d,
+      );
+      old.loyalty = clamp((old.loyalty || 0) - 10);
+      f.cast[slot] = p.id;
+      syncRoles(s, f);
+      f.chemistry = castChemistry(s, f.cast.slice(1), roll);
+      if (!s.rules?.noDelay) {
+        f.left += 2;
+        f.duration += 2;
+      }
+      f.delayed = s.week + 1;
+      announce(
+        s,
+        "creative",
+        f.id,
+        p.name + " replaces " + old.name + " on " + f.title,
+        "The production has adjusted its casting.",
+      );
       break;
     }
     case "replaceDirector": {
@@ -984,13 +1134,14 @@ function perform(state, action, d = {}) {
         f.bonus += 5;
       } else if (d.choice === "replace") {
         check(f.event.text === "Lead threatens to walk");
-        const p = s.people[d.actor];
+        const slot = num(d.slot ?? f.event.slot ?? 1, 1, f.cast.length - 1);
+        const p = s.people[+d.actor];
         check(
           p?.role === "Actor" && !f.cast.includes(p.id),
           "Choose an actor outside the current cast",
         );
         check(free(s, p), "Talent is already booked");
-        const departed = s.people[f.cast[1]];
+        const departed = s.people[f.cast[slot]];
         releaseJob(s, f, departed);
         for (const previous of f.contracts) {
           if (previous.id !== departed.id) continue;
@@ -1002,8 +1153,16 @@ function perform(state, action, d = {}) {
           }
         }
         releaseRoles(s, f, departed.id);
-        const r = booking(s, f, p, 1, { commit: true });
-        const price = s.rules?.freeCast ? 0 : (r?.x.price ?? fee(p));
+        const meta = f.castMeta?.[slot - 1];
+        const r = booking(s, f, p, slot, {
+          commit: true,
+          role: meta?.role,
+          characterId: meta?.characterId,
+        });
+        const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
+        const price = s.rules?.freeCast
+          ? 0
+          : (r?.x.price ?? Math.ceil(fee(p) * roleScale));
         hire(s, f, p, false, price, 0, r);
         signTerms(
           s,
@@ -1019,15 +1178,9 @@ function perform(state, action, d = {}) {
         );
         departed.loyalty = clamp((departed.loyalty || 0) - 10);
         news(s, departed.name + " leaves " + f.title);
-        f.cast[1] = p.id;
+        f.cast[slot] = p.id;
         syncRoles(s, f);
-        f.chemistry =
-          roll(s, 31) -
-          15 +
-          ((s.ties[[...f.cast.slice(1)].sort((a, b) => a - b).join("-")] ??
-            50) -
-            50) /
-            6;
+        f.chemistry = castChemistry(s, f.cast.slice(1), roll);
         if (!s.rules?.noDelay) {
           f.left += 2;
           f.duration += 2;
@@ -1448,13 +1601,13 @@ function tick(s, f) {
           );
         complete(s, f, false);
         cast.forEach((x) => releaseJob(s, f, x));
+        const { skillScore, fitScore } = castActingScore(s, f, genreFit);
         f.cut =
           0.34 * f.script +
           0.28 * cast[0].skill +
           2 * genreFit(cast[0], f) +
-          genreFit(cast[1], f) +
-          genreFit(cast[2], f) +
-          0.16 * (cast[1].skill + cast[2].skill) +
+          fitScore +
+          skillScore +
           f.chemistry * 0.45 +
           f.bonus +
           Math.min(
@@ -1477,8 +1630,7 @@ function tick(s, f) {
         ((f.left === Math.floor(f.duration / 2) &&
           (scale(s, "frequency") >= 1 || random(s) < scale(s, "frequency"))) ||
           random(s) <
-            ((310 - sum(cast, (x) => x.reliable)) * scale(s, "frequency")) /
-              500)
+            (castIncidentFactor(cast) * scale(s, "frequency")) / 500)
       ) {
         f.incident = true;
         const text = [
@@ -1494,8 +1646,14 @@ function tick(s, f) {
               (s.rules?.noOverrun && x.startsWith("Overtime"))
             ),
         );
+        const picked = text[roll(s, text.length)];
+        const leadEntry =
+          castEntries(f).find((e) => e.role === "Lead") || castEntries(f)[0];
         f.event = {
-          text: text[roll(s, text.length)],
+          text: picked,
+          ...(picked === "Lead threatens to walk" && leadEntry
+            ? { slot: leadEntry.slot }
+            : {}),
           price: Math.ceil(f.budget * 0.1),
         };
         log(s, f, f.event.text);

@@ -219,11 +219,15 @@ export function acquisition(s, f, label) {
 export function awardStory(s, c, results, credit) {
   if (!c.categories.length) return;
   const byFilm = new Map();
-  for (const x of c.categories)
-    for (const id of results ? [x.winner] : x.nominees) {
-      if (!byFilm.has(id)) byFilm.set(id, []);
-      byFilm.get(id).push(x.cat);
+  for (const x of c.categories) {
+    const items = results
+      ? [{ id: x.winner, person: x.winnerPerson }]
+      : x.nominees.map((id, idx) => ({ id, person: x.nomineePeople?.[idx] }));
+    for (const item of items) {
+      if (!byFilm.has(item.id)) byFilm.set(item.id, []);
+      byFilm.get(item.id).push({ cat: x.cat, person: item.person });
     }
+  }
   const list = [...byFilm].sort((a, b) => b[1].length - a[1].length);
   const entries = list.map(([id, cats]) => ({
     film: id < 0 ? s.competition[-1 - id] : s.films.find((f) => f.id === id),
@@ -239,18 +243,21 @@ export function awardStory(s, c, results, credit) {
     (results ? "win" : "nomination") +
     (cats.length === 1 ? "" : "s");
   const top = c.categories[0],
-    first = entries.find((x) => x.cats.includes(top.cat)).film;
+    first = entries.find((x) => x.cats.some((e) => e.cat === top.cat)).film;
   const people = entries
-    .flatMap(({ film, cats }) => cats.map((cat) => credit(film, cat)))
+    .flatMap(({ film, cats }) =>
+      cats.map((e) => (e.person !== undefined ? e.person : credit(film, e.cat))),
+    )
     .filter((i) => i != null);
   const lines = entries.map(
     ({ film, cats }) =>
       title(film) +
       " — " +
       cats
-        .map((cat) => {
-          const p = s.people[credit(film, cat)];
-          return cat + (p ? " (" + p.name + ")" : "");
+        .map((e) => {
+          const pid = e.person !== undefined ? e.person : credit(film, e.cat);
+          const p = pid != null ? s.people[pid] : null;
+          return e.cat + (p ? " (" + p.name + ")" : "");
         })
         .join(", ") +
       ".",
@@ -1237,9 +1244,16 @@ function productionCoverage(s, prior, action, d) {
         ],
       ),
     );
-  if (action === "resolve" && d.choice === "replace") {
-    const old = s.people[previous.cast[1]],
-      lead = s.people[f.cast[1]];
+  if (
+    (action === "resolve" && d.choice === "replace") ||
+    action === "replaceActor"
+  ) {
+    const changed = f.cast.findIndex(
+      (id, i) => i >= 1 && previous?.cast?.[i] !== id,
+    );
+    const slot = changed >= 1 ? changed : 1;
+    const old = s.people[previous.cast[slot]],
+      lead = s.people[f.cast[slot]];
     publish(
       s,
       story(
@@ -1301,14 +1315,31 @@ function productionCoverage(s, prior, action, d) {
         .sort((a, b) => b.released - a.released)[0];
       const current = character.parts.find((x) => x.plan === plan.id);
       const actor = s.people[f.cast[current.slot]];
-      returnLine =
-        actor.name +
-        (prior.actor === actor.id
-          ? " returns as "
-          : " takes over the role of ") +
-        character.name;
+      if (actor) {
+        returnLine =
+          actor.name +
+          (prior.actor === actor.id
+            ? " returns as "
+            : " takes over the role of ") +
+          character.name;
+      }
     }
-    const [director, lead, support] = f.cast.map((i) => s.people[i]);
+    const director = s.people[f.cast[0]];
+    const actors = f.cast.slice(1).map((i) => s.people[i]).filter(Boolean);
+    const lead = actors[0];
+    const castNames =
+      actors.length === 1
+        ? actors[0].name
+        : actors.length === 2
+          ? actors[0].name + " and " + actors[1].name
+          : actors[0].name +
+            ", " +
+            actors[1].name +
+            " and " +
+            (actors.length - 2) +
+            " other" +
+            (actors.length - 2 === 1 ? "" : "s");
+    const maxPop = Math.max(...actors.map((a) => a.pop || 0), 0);
     publish(
       s,
       story(
@@ -1316,25 +1347,25 @@ function productionCoverage(s, prior, action, d) {
         f,
         "Productions",
         "cast",
-        lead.pop >= 75 ? 82 : 64,
+        maxPop >= 75 ? 82 : 64,
         [
           lead.name + " leads " + t + " for " + director.name,
-          director.name +
-            " brings " +
-            lead.name +
-            " and " +
-            support.name +
-            " together in " +
-            t,
+          actors.length >= 3
+            ? director.name +
+              " assembles " +
+              actors.length +
+              "-actor ensemble led by " +
+              lead.name +
+              " for " +
+              t
+            : director.name + " brings " + castNames + " together in " + t,
           s.studio + " confirms the cast of " + t,
           returnLine && returnLine + " in " + t,
         ],
         [
           director.name +
             " directs " +
-            lead.name +
-            " and " +
-            support.name +
+            castNames +
             " in the " +
             f.genre.toLowerCase() +
             " film.",

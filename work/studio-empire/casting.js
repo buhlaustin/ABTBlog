@@ -1,0 +1,250 @@
+import { sum } from "./world.js";
+
+export const MAX_CAST = 10;
+export const CAST_ROLES = ["Lead", "Supporting", "Cameo"];
+
+const POP_WEIGHTS = [1.0, 1.0, 0.4, 0.25, 0.16, 0.1, 0.07, 0.05, 0.03, 0.02];
+
+export function normalizeRole(role, index = 0) {
+  if (CAST_ROLES.includes(role)) return role;
+  return index === 0 ? "Lead" : "Supporting";
+}
+
+function cleanText(value) {
+  return String(value ?? "")
+    .trim()
+    .slice(0, 60);
+}
+
+/**
+ * Normalize casting input from either:
+ * 1) Structured array (or JSON string) in d.cast
+ * 2) Indexed form fields actor_1..actor_10 / role_1..role_10 / character_1..character_10 / characterId_1..characterId_10
+ * 3) Legacy { lead, support } fields
+ * Empty optional slots are stripped cleanly.
+ */
+export function parseCastInput(d = {}) {
+  let raw = null;
+  if (Array.isArray(d.cast)) {
+    raw = d.cast;
+  } else if (typeof d.cast === "string" && d.cast.trim()) {
+    try {
+      const parsed = JSON.parse(d.cast);
+      if (Array.isArray(parsed)) raw = parsed;
+    } catch {
+      raw = null;
+    }
+  }
+  if (!raw) {
+    const indexed = [];
+    let hasIndexed = false;
+    for (let i = 1; i <= MAX_CAST; i++) {
+      const key = "actor_" + i;
+      if (key in d || "role_" + i in d || "character_" + i in d) {
+        hasIndexed = true;
+        indexed.push({
+          actor: d[key],
+          role: d["role_" + i],
+          character: d["character_" + i],
+          characterId: d["characterId_" + i],
+        });
+      }
+    }
+    if (hasIndexed) {
+      raw = indexed;
+    } else {
+      raw = [];
+      if (d.lead !== undefined && d.lead !== "" && d.lead !== null) {
+        raw.push({
+          actor: d.lead,
+          role: d.leadRole || "Lead",
+          character: d.leadCharacter || "",
+          characterId: d.leadCharacterId,
+        });
+      }
+      if (d.support !== undefined && d.support !== "" && d.support !== null) {
+        raw.push({
+          actor: d.support,
+          role: d.supportRole || "Supporting",
+          character: d.supportCharacter || "",
+          characterId: d.supportCharacterId,
+        });
+      }
+    }
+  }
+  const out = [];
+  for (const item of raw) {
+    if (item == null) continue;
+    const actorVal =
+      typeof item === "object" ? (item.actor ?? item.id ?? item.person) : item;
+    if (actorVal === "" || actorVal === null || actorVal === undefined)
+      continue;
+    const actorId = +actorVal;
+    if (!Number.isInteger(actorId)) continue;
+    const idx = out.length;
+    const role = normalizeRole(
+      typeof item === "object" ? item.role : undefined,
+      idx,
+    );
+    const character = cleanText(typeof item === "object" ? item.character : "");
+    const cidRaw =
+      typeof item === "object" ? item.characterId : undefined;
+    const characterId =
+      cidRaw !== undefined && cidRaw !== "" && cidRaw !== null && +cidRaw > 0
+        ? +cidRaw
+        : null;
+    out.push({
+      slot: idx + 1,
+      actor: actorId,
+      role,
+      character,
+      ...(characterId ? { characterId } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Return normalized actor entries for any film (player film with or without
+ * f.castMeta, or rival film using f.crew).
+ * Slot is 1-based to match f.cast[slot] and agreements.js slot indices.
+ */
+export function castEntries(f) {
+  if (!f) return [];
+  if (Array.isArray(f.cast) && f.cast.length > 1) {
+    const out = [];
+    for (let i = 1; i < f.cast.length; i++) {
+      const meta = f.castMeta?.[i - 1];
+      out.push({
+        slot: i,
+        id: f.cast[i],
+        role: normalizeRole(meta?.role, i - 1),
+        character: meta?.character || "",
+        characterId: meta?.characterId ?? null,
+      });
+    }
+    return out;
+  }
+  if (Array.isArray(f.crew) && f.crew.length > 2) {
+    const out = [];
+    for (let i = 2; i < f.crew.length; i++) {
+      const idx = i - 2;
+      out.push({
+        slot: idx + 1,
+        id: f.crew[i],
+        role: idx === 0 ? "Lead" : "Supporting",
+        character: "",
+        characterId: null,
+      });
+    }
+    return out;
+  }
+  return [];
+}
+
+/**
+ * Diminishing-returns cast popularity score on the legacy 2-actor scale (0..200 baseline).
+ * - Legacy 2-actor [Lead, Supporting] film: exact parity (a.pop + b.pop).
+ * - Single-actor solo vehicle: 1.45x solo pop (fair solo viability, below dual-star ceiling).
+ * - 3..10 actor ensembles: diminishing marginal weights + soft cap above 200 so
+ *   stacking 10 stars never guarantees a record-breaking hit on its own.
+ */
+export function castPopularity(s, f) {
+  const entries = castEntries(f);
+  if (!entries.length) return 100;
+  const weighted = entries
+    .map((e) => {
+      const p = s.people?.[e.id];
+      const pop = p?.pop ?? 50;
+      const roleMult = e.role === "Cameo" ? 0.35 : 1.0;
+      return pop * roleMult;
+    })
+    .sort((a, b) => b - a);
+  if (weighted.length === 1) return weighted[0] * 1.45;
+  let raw = 0;
+  for (let i = 0; i < weighted.length; i++) {
+    raw += weighted[i] * (POP_WEIGHTS[i] ?? 0.02);
+  }
+  if (weighted.length === 2) return raw;
+  // Soft-cap ensemble pop above 200 and hard-cap at 245 (+22.5% max over 200 baseline).
+  const capped = raw <= 200 ? raw : 200 + (raw - 200) * 0.4;
+  return Math.min(245, capped);
+}
+
+/**
+ * Acting quality & genre suitability for variable cast sizes (1..10).
+ * Exact parity with legacy 2-actor films:
+ *   skillScore = 0.16 * (a.skill + b.skill)
+ *   fitScore   = genreFit(a, f) + genreFit(b, f)
+ */
+export function castActingScore(s, f, genreFit) {
+  const entries = castEntries(f);
+  if (!entries.length) return { skillScore: 16, fitScore: 0 };
+  if (entries.length === 2 && entries[0].role !== "Cameo" && entries[1].role !== "Cameo") {
+    const a = s.people[entries[0].id];
+    const b = s.people[entries[1].id];
+    return {
+      skillScore: 0.16 * ((a?.skill ?? 50) + (b?.skill ?? 50)),
+      fitScore: genreFit(a, f) + genreFit(b, f),
+    };
+  }
+  let weightSum = 0;
+  let skillSum = 0;
+  let fitSum = 0;
+  for (const e of entries) {
+    const p = s.people[e.id];
+    if (!p) continue;
+    const w = e.role === "Lead" ? 1.0 : e.role === "Supporting" ? 0.75 : 0.25;
+    weightSum += w;
+    skillSum += (p.skill ?? 50) * w;
+    fitSum += genreFit(p, f) * w;
+  }
+  if (!weightSum) return { skillScore: 16, fitScore: 0 };
+  const avgSkill = skillSum / weightSum;
+  const avgFit = fitSum / weightSum;
+  // Modest diminishing depth bonus for well-acted ensembles (>2 non-cameo actors), capped at +2.5.
+  const substantive = entries.filter((e) => e.role !== "Cameo").length;
+  const depthBonus =
+    substantive > 2
+      ? Math.min(2.5, Math.log2(substantive - 1) * ((avgSkill - 50) / 40))
+      : 0;
+  return {
+    skillScore: 0.32 * avgSkill + Math.max(0, depthBonus),
+    fitScore: 2 * avgFit,
+  };
+}
+
+/**
+ * Ensemble chemistry from pairwise collaboration ties.
+ * Exact parity for 2-actor films; averages all actor pairs for 3..10 actors;
+ * solo baseline for 1-actor films.
+ */
+export function castChemistry(s, actorIds, rollFn) {
+  const base = rollFn(s, 31) - 15;
+  if (!actorIds || actorIds.length < 2) return base;
+  let totalTie = 0;
+  let pairs = 0;
+  for (let i = 0; i < actorIds.length; i++) {
+    for (let j = i + 1; j < actorIds.length; j++) {
+      const key =
+        actorIds[i] < actorIds[j]
+          ? actorIds[i] + "-" + actorIds[j]
+          : actorIds[j] + "-" + actorIds[i];
+      totalTie += s.ties?.[key] ?? 50;
+      pairs++;
+    }
+  }
+  const avgTie = pairs ? totalTie / pairs : 50;
+  return base + (avgTie - 50) / 6;
+}
+
+/**
+ * Reliability incident factor normalized to the 3-person (1 director + 2 actors) baseline.
+ * Prevents negative values on larger ensembles and adds slight coordination friction.
+ */
+export function castIncidentFactor(castPeople) {
+  if (!castPeople.length) return 0;
+  const avgReliable = sum(castPeople, (x) => x?.reliable ?? 50) / castPeople.length;
+  const coordination = Math.max(0, castPeople.length - 3) * 3;
+  return Math.max(0, 310 - 3 * avgReliable + coordination);
+}

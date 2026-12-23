@@ -1,4 +1,5 @@
 import { normalizeName } from "./roster.js";
+import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import { edition } from "./editor.js";
 import { journal } from "./press-ui.js";
 let paper = {};
@@ -588,7 +589,15 @@ function newFilm() {
           "Reboot",
           "Crossover",
         ]) +
-        select("Crossover partner", "other", [["", "None"], ...franchises()]),
+        select("Crossover partner", "other", [["", "None"], ...franchises()]) +
+        (s.brands.length >= 3
+          ? detailBox(
+              "Additional crossover franchises",
+              s.brands
+                .map((b) => checkbox("crossover_" + b.id, b.title, false))
+                .join(""),
+            )
+          : ""),
       "Plan film",
     ),
   );
@@ -919,7 +928,9 @@ function castingDeals(f) {
                   " · " +
                   a.types.join(", ") +
                   " · " +
-                  ([-1, 0, 1, 2].some((i) => eligible(s, a, f, i))
+                  ([-1, 0, ...Array.from({ length: MAX_CAST }, (_, k) => k + 1)].some(
+                    (i) => eligible(s, a, f, i),
+                  )
                     ? "Eligible"
                     : "Outside scope") +
                   " · starts " +
@@ -938,8 +949,10 @@ function castingDeals(f) {
                   ]),
                 ) +
                   select("Position", "slot", [
-                    [1, "First actor"],
-                    [2, "Second actor"],
+                    ...Array.from({ length: MAX_CAST }, (_, k) => [
+                      k + 1,
+                      "Actor slot " + (k + 1),
+                    ]),
                     [0, "Director"],
                     [-1, "Writer"],
                   ]) +
@@ -1386,21 +1399,45 @@ function finance() {
             )
           : ""),
     ) +
-    panel(
+    (() => {
+      const pageSize = 25;
+      const total = s.ledger.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const cur = Math.min(totalPages, Math.max(1, filters.ledgerPage || 1));
+      const start = (cur - 1) * pageSize;
+      const slice = s.ledger.slice().reverse().slice(start, start + pageSize);
+      return panel(
       "Ledger",
-      table(
-        "Week|Account|Project|Amount",
-        s.ledger
-          .slice()
-          .reverse()
-          .map(([w, t, n, id]) => [
+        table(
+          "Week|Account|Project|Amount",
+          slice.map(([w, t, n, id]) => [
             date(s, w),
             esc(t),
             id ? filmLink(s.films.find((f) => f.id === id)) : "Studio",
             exact(n),
           ]),
-      ),
-    )
+        ) +
+          '<div class="ledger-pager"><span>' +
+          (total
+            ? "Showing " +
+              (start + 1) +
+              "–" +
+              (start + slice.length) +
+              " of " +
+              total +
+              " · Page " +
+              cur +
+              " of " +
+              totalPages
+            : "No transactions yet.") +
+          "</span><div>" +
+          (cur > 1 ? btn("Previous", "ledgerPage", cur - 1) : '<button type="button" disabled>Previous</button>') +
+          (cur < totalPages
+            ? btn("Next", "ledgerPage", cur + 1)
+            : '<button type="button" disabled>Next</button>') +
+          "</div></div>",
+      );
+    })()
   );
 }
 function controls(f) {
@@ -1461,16 +1498,31 @@ function controls(f) {
           ? " Creative control · no cuts "
           : btn("Cut quality", "cut", f.id)) +
         (!s.rules?.noExit && f.event.text === "Lead threatens to walk"
-          ? submit(
-              "resolve",
-              select(
-                "New lead",
-                "actor",
-                pool("Actor", 1).filter(([id]) => !f.cast.includes(id)),
-              ) +
-                '<input type="hidden" name="choice" value="replace"><div class="contract-lock" hidden></div>',
-              s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
-            )
+          ? (() => {
+              const walkSlot = Math.min(
+                f.cast.length - 1,
+                Math.max(1, f.event.slot ?? 1),
+              );
+              const departing = s.people[f.cast[walkSlot]];
+              const walkMeta = f.castMeta?.[walkSlot - 1];
+              return submit(
+                "resolve",
+                select(
+                  "Replace " + (departing?.name || "actor"),
+                  "actor",
+                  pool("Actor", walkSlot).filter(([id]) => !f.cast.includes(id)),
+                ) +
+                  '<input type="hidden" name="choice" value="replace">' +
+                  '<input type="hidden" name="slot" value="' +
+                  walkSlot +
+                  '" data-role="' +
+                  esc(walkMeta?.role || (walkSlot === 1 ? "Lead" : "Supporting")) +
+                  '" data-character-id="' +
+                  (walkMeta?.characterId || "") +
+                  '"><div class="contract-lock" hidden></div>',
+                s.rules?.noDelay ? "Recast" : "Recast · +2 weeks",
+              );
+            })()
           : ""),
     );
   if (f.hold) return button("Resume", "hold");
@@ -1509,31 +1561,101 @@ function controls(f) {
       );
     }
     case "Casting": {
-      const leads = pool("Actor", 1);
-      const supports = pool("Actor", 2);
       const plan = s.plans.find((r) => r.film === f.id);
-      const preferred = (slot) =>
-        assigned(slot) ??
-        s.characters.find(
-          (c) =>
-            c.preferred != null &&
-            c.parts.some((p) => p.plan === plan?.id && p.slot === slot),
-        )?.preferred;
+      const resList = reservations(s, f).filter(
+        (r) => r.x.slot >= 1 && !r.x.started,
+      );
+      const plannedChars = plan
+        ? s.characters.flatMap((c) =>
+            c.parts
+              .filter((p) => p.plan === plan.id && p.slot >= 1)
+              .map((p) => ({ slot: p.slot, c, p })),
+          )
+        : [];
+      const maxSeeded = Math.min(
+        MAX_CAST,
+        Math.max(
+          2,
+          ...resList.map((r) => r.x.slot),
+          ...plannedChars.map((x) => x.slot),
+        ),
+      );
+      const charOptions = [
+        ["", "Custom / new"],
+        ...s.characters.map((c) => [
+          c.id,
+          c.name + " · " + s.brands[c.brand].title,
+        ]),
+      ];
+      const usedDefaults = new Set();
+      const renderSlotRow = (slot) => {
+        const actors = pool("Actor", slot);
+        const res = resList.find((r) => r.x.slot === slot);
+        const planned = plannedChars.find((x) => x.slot === slot);
+        let chosen = res?.a.person ?? planned?.c.preferred;
+        if (chosen == null && slot <= 2) {
+          chosen = actors.find(([id]) => !usedDefaults.has(id))?.[0] ?? "";
+        }
+        if (chosen !== "" && chosen != null) usedDefaults.add(chosen);
+        const defaultRole =
+          res?.x.role && CAST_ROLES.includes(res.x.role)
+            ? res.x.role
+            : planned?.p.role && CAST_ROLES.includes(planned.p.role)
+              ? planned.p.role
+              : slot === 1
+                ? "Lead"
+                : "Supporting";
+        const defaultCharName = planned?.c.name || "";
+        const defaultCharId = planned?.c.id || "";
+        return (
+          '<div class="cast-slot" data-slot="' +
+          slot +
+          '">' +
+          select(
+            "Actor " + slot,
+            "actor_" + slot,
+            [["", "— Empty slot —"], ...actors],
+            chosen ?? "",
+          ) +
+          select("Role", "role_" + slot, CAST_ROLES, defaultRole) +
+          '<label>Character<input type="text" name="character_' +
+          slot +
+          '" value="' +
+          esc(defaultCharName) +
+          '" placeholder="Character name (optional)" maxlength="60"></label>' +
+          (s.characters.length
+            ? select(
+                "Franchise character",
+                "characterId_" + slot,
+                charOptions,
+                defaultCharId,
+              )
+            : "") +
+          '<button type="button" class="cast-remove" data-action="removeCastSlot" title="Remove slot"' +
+          (maxSeeded <= 1 ? " disabled" : "") +
+          ">×</button></div>"
+        );
+      };
+      const slotRows = Array.from({ length: maxSeeded }, (_, i) =>
+        renderSlotRow(i + 1),
+      ).join("");
       return panel(
         "Pre-production",
         submit(
           "shoot",
           select("Director", "director", pool("Director", 0), assigned(0)) +
-            select("Lead", "lead", leads, preferred(1)) +
-            select(
-              "Supporting",
-              "support",
-              supports,
-              preferred(2) ??
-                supports.find(
-                  (x) => x[0] !== (preferred(1) ?? leads[0]?.[0]),
-                )?.[0],
-            ) +
+            '<div class="cast-slots" data-max="' +
+            MAX_CAST +
+            '">' +
+            slotRows +
+            "</div>" +
+            '<div class="cast-bar"><span class="cast-count">Cast slots: ' +
+            maxSeeded +
+            " / " +
+            MAX_CAST +
+            '</span><button type="button" data-action="addCastSlot"' +
+            (maxSeeded >= MAX_CAST ? " disabled" : "") +
+            ">+ Add cast</button></div>" +
             '<div class="contract-lock" hidden></div>' +
             field(
               f.series
@@ -1553,6 +1675,37 @@ function controls(f) {
             '<label><input type="checkbox" name="multi"> Three-picture deals · 30% premium locks two more fees</label><output></output>',
           "Authorize filming",
         ) + button("Hold", "hold"),
+      );
+    }
+    case "Filming": {
+      const entries = castEntries(f);
+      const replaceable = entries.filter(
+        (e) => !f.contracts.some((t) => t.id === e.id && t.control),
+      );
+      const replacements = pool("Actor", 1).filter(
+        ([id]) => !f.cast.includes(id),
+      );
+      if (!replaceable.length || !replacements.length) return "";
+      return detailBox(
+        "Recast actor during filming",
+        submit(
+          "replaceActor",
+          select(
+            "Cast slot to replace",
+            "slot",
+            replaceable.map((e) => [
+              e.slot,
+              s.people[e.id].name +
+                " (" +
+                e.role +
+                (e.character ? " · " + e.character : "") +
+                ")",
+            ]),
+          ) +
+            select("Replacement actor", "actor", replacements) +
+            '<div class="contract-lock" hidden></div>',
+          s.rules?.noDelay ? "Replace actor" : "Replace actor · +2 weeks",
+        ),
       );
     }
     case "Post":
@@ -1666,8 +1819,19 @@ function report(f) {
         (f.cast
           ? " · Directed by " +
             person(f.cast[0]) +
-            " · Starring " +
-            f.cast.slice(1).map(person).join(" & ")
+            " · Cast (" +
+            (f.cast.length - 1) +
+            "): " +
+            castEntries(f)
+              .map(
+                (e) =>
+                  person(e.id) +
+                  " (" +
+                  esc(e.role) +
+                  (e.character ? " — " + esc(e.character) : "") +
+                  ")",
+              )
+              .join(", ")
           : "") +
         "</p>" +
         stats([
@@ -1977,25 +2141,64 @@ function syncContractForm(form, f) {
     return;
   }
   if (action === "shoot") {
-    const slots = [
-      [0, "Director", "director"],
-      [1, "Lead", "lead"],
-      [2, "Supporting", "support"],
-    ];
+    const filled = [];
+    const dirEl = form.elements.director;
+    if (dirEl && dirEl.value !== "") {
+      filled.push({
+        slot: 0,
+        label: "Director",
+        p: s.people[+dirEl.value],
+        role: "Director",
+        characterId: null,
+      });
+    }
+    let actorIdx = 0;
+    const slotRows = form.querySelectorAll(".cast-slot");
+    if (slotRows.length) {
+      for (const row of slotRows) {
+        const slotNum = +row.dataset.slot;
+        const aEl = form.elements["actor_" + slotNum];
+        if (!aEl || aEl.value === "") continue;
+        actorIdx++;
+        const role = form.elements["role_" + slotNum]?.value || (actorIdx === 1 ? "Lead" : "Supporting");
+        const cidVal = form.elements["characterId_" + slotNum]?.value;
+        const characterId = cidVal ? +cidVal : null;
+        filled.push({
+          slot: actorIdx,
+          label: role + " #" + actorIdx,
+          p: s.people[+aEl.value],
+          role,
+          characterId,
+        });
+      }
+    } else {
+      for (const [slot, label, key] of [
+        [1, "Lead", "lead"],
+        [2, "Supporting", "support"],
+      ]) {
+        const el = form.elements[key];
+        if (el && el.value !== "")
+          filled.push({ slot, label, p: s.people[+el.value], role: label, characterId: null });
+      }
+    }
     const matched = [];
     const notes = [];
     const uncontracted = [];
-    for (const [slot, label, key] of slots) {
-      const p = s.people[+form.elements[key]?.value];
-      const info = p ? inspectDeal(s, f, p, slot) : { match: null };
-      if (info.match) matched.push({ label, p, ...info.match });
+    for (const item of filled) {
+      const info = item.p
+        ? inspectDeal(s, f, item.p, item.slot, {
+            role: item.role,
+            characterId: item.characterId,
+          })
+        : { match: null };
+      if (info.match) matched.push({ label: item.label, p: item.p, ...info.match });
       else {
-        uncontracted.push(label);
+        uncontracted.push(item.label);
         if (info.deal && info.reason)
-          notes.push(label + " (" + p.name + "): " + info.reason);
+          notes.push(item.label + " (" + item.p.name + "): " + info.reason);
       }
     }
-    const allLocked = matched.length === slots.length;
+    const allLocked = filled.length > 0 && matched.length === filled.length;
     setFieldsDisabled(form, offerFields, allLocked);
     if (matched.length || notes.length) {
       box.hidden = false;
@@ -2037,13 +2240,25 @@ function syncContractForm(form, f) {
     }
     return;
   }
-  if (action === "replaceDirector" || action === "resolve") {
+  if (
+    action === "replaceDirector" ||
+    action === "replaceActor" ||
+    action === "resolve"
+  ) {
     const isDir = action === "replaceDirector";
     const p =
       s.people[
         +(isDir ? form.elements.director?.value : form.elements.actor?.value)
       ];
-    const info = p ? inspectDeal(s, f, p, isDir ? 0 : 1) : { match: null };
+    const slotEl = form.elements.slot;
+    const slotNum = isDir ? 0 : Math.max(1, +(slotEl?.value || 1));
+    const slotMeta = !isDir && f ? f.castMeta?.[slotNum - 1] : null;
+    const info = p
+      ? inspectDeal(s, f, p, slotNum, {
+          role: slotMeta?.role,
+          characterId: slotMeta?.characterId,
+        })
+      : { match: null };
     if (info.match) {
       const { a, x } = info.match;
       setFieldsDisabled(form, offerFields, true);
@@ -2279,6 +2494,9 @@ async function handle(a, d) {
         break;
       case "licensePage":
         licenses.offset = id;
+        break;
+      case "ledgerPage":
+        filters.ledgerPage = id;
         break;
       case "journalBack":
         paper.id = paper.key = null;
@@ -2522,9 +2740,68 @@ async function handle(a, d) {
     notify(e.message);
   }
 }
+function renumberCastSlots(form) {
+  const container = form.querySelector(".cast-slots");
+  if (!container) return;
+  const rows = [...container.querySelectorAll(".cast-slot")];
+  rows.forEach((row, idx) => {
+    const n = idx + 1;
+    row.dataset.slot = String(n);
+    const aSel = row.querySelector('select[name^="actor_"]');
+    if (aSel) {
+      aSel.name = "actor_" + n;
+      const lbl = aSel.closest("label");
+      if (lbl?.firstChild?.nodeType === 3) lbl.firstChild.nodeValue = "Actor " + n;
+    }
+    const rSel = row.querySelector('select[name^="role_"]');
+    if (rSel) rSel.name = "role_" + n;
+    const cInp = row.querySelector('input[name^="character_"]');
+    if (cInp) cInp.name = "character_" + n;
+    const cidSel = row.querySelector('select[name^="characterId_"]');
+    if (cidSel) cidSel.name = "characterId_" + n;
+    const rem = row.querySelector(".cast-remove");
+    if (rem) rem.disabled = rows.length <= 1;
+  });
+  const countEl = form.querySelector(".cast-count");
+  if (countEl) countEl.textContent = "Cast slots: " + rows.length + " / " + MAX_CAST;
+  const addBtn = form.querySelector('button[data-action="addCastSlot"]');
+  if (addBtn) addBtn.disabled = rows.length >= MAX_CAST;
+}
 app.onclick = (e) => {
   const b = e.target.closest("button[data-action]");
-  if (b) dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
+  if (!b) return;
+  if (b.dataset.action === "addCastSlot") {
+    const form = b.closest("form");
+    const container = form?.querySelector(".cast-slots");
+    if (!container) return;
+    const rows = container.querySelectorAll(".cast-slot");
+    if (rows.length >= MAX_CAST) return;
+    const template = rows[rows.length - 1];
+    const clone = template.cloneNode(true);
+    const aSel = clone.querySelector('select[name^="actor_"]');
+    if (aSel) aSel.value = "";
+    const rSel = clone.querySelector('select[name^="role_"]');
+    if (rSel) rSel.value = "Supporting";
+    const cInp = clone.querySelector('input[name^="character_"]');
+    if (cInp) cInp.value = "";
+    const cidSel = clone.querySelector('select[name^="characterId_"]');
+    if (cidSel) cidSel.value = "";
+    container.appendChild(clone);
+    renumberCastSlots(form);
+    preview(form);
+    return;
+  }
+  if (b.dataset.action === "removeCastSlot") {
+    const form = b.closest("form");
+    const container = form?.querySelector(".cast-slots");
+    const row = b.closest(".cast-slot");
+    if (!container || !row || container.querySelectorAll(".cast-slot").length <= 1) return;
+    row.remove();
+    renumberCastSlots(form);
+    preview(form);
+    return;
+  }
+  dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 app.onsubmit = (e) => {
   e.preventDefault();
@@ -2573,6 +2850,14 @@ app.oninput = (e) => {
   }
 
   const { name, value } = e.target;
+  if (name?.startsWith("characterId_")) {
+    const slotNum = name.slice("characterId_".length);
+    const cInp = e.target.form?.elements["character_" + slotNum];
+    if (cInp && value) {
+      const ch = s?.characters?.find((c) => c.id === +value);
+      if (ch) cInp.value = ch.name;
+    }
+  }
   if (name?.startsWith("lib") && e.target.closest(".lib-tools")) {
     filters[name] = value;
     filters.offset = 0;

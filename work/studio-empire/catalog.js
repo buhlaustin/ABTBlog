@@ -83,6 +83,7 @@ export function catalogPage(
             f.title,
             ...brands(s, f),
             ...[f.writer, ...(f.cast || [])].map((id) => s.people[id]?.name),
+        ...(f.castMeta || []).map((m) => m?.character),
           ].join(" "),
         ).includes(q)
       );

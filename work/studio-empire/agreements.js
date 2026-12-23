@@ -1,4 +1,5 @@
 import { talentDeal } from "./coverage.js";
+import { MAX_CAST } from "./casting.js";
 import { check, num, news, clamp, date, sum } from "./world.js";
 export const roles = [
   "Lead",
@@ -48,12 +49,25 @@ export const reservations = (s, f) =>
   deals(s).flatMap((a) =>
     a.slots.filter((x) => x.film === f.id).map((x) => ({ a, x })),
   );
-export function eligible(s, a, f, slot) {
+export function eligible(s, a, f, slot, opts = {}) {
   if (s.rules?.relaxDeals) return true;
-  if (a.brand != null && !f.brands.includes(a.brand)) return false;
+  const charId =
+    opts.characterId ??
+    (slot >= 1 ? f.castMeta?.[slot - 1]?.characterId : null) ??
+    null;
+  const boundChar = charId
+    ? s.characters?.find((c) => c.id === charId)
+    : null;
+  if (
+    a.brand != null &&
+    !f.brands.includes(a.brand) &&
+    !(f.kind === "Crossover" && boundChar?.brand === a.brand)
+  )
+    return false;
   if (!a.character) return true;
+  if (charId === a.character) return true;
   const plan = s.plans.find((r) => r.film === f.id);
-  return s.characters
+  return !!s.characters
     .find((c) => c.id === a.character)
     ?.parts.some((x) => x.plan === plan?.id && x.slot === slot);
 }
@@ -70,10 +84,17 @@ export function matchingRole(s, a, p, slot, preferredRole) {
       ? "Director"
       : null;
   if (p.role !== "Actor") return null;
-  if (preferredRole && roles.slice(0, 4).includes(preferredRole))
-    return s.rules?.relaxDeals || a.types.includes(preferredRole)
-      ? preferredRole
-      : null;
+  if (preferredRole && roles.slice(0, 4).includes(preferredRole)) {
+    if (preferredRole === "Cameo")
+      return s.rules?.relaxDeals || a.types.includes("Cameo") ? "Cameo" : null;
+    if (a.types.includes(preferredRole)) return preferredRole;
+    if (
+      (preferredRole === "Lead" || preferredRole === "Supporting") &&
+      a.types.includes("Ensemble")
+    )
+      return "Ensemble";
+    return s.rules?.relaxDeals ? preferredRole : null;
+  }
   const candidates =
     slot === 1 ? ["Lead", "Ensemble"] : ["Supporting", "Ensemble", "Cameo"];
   const hit = candidates.find((r) => a.types.includes(r));
@@ -121,19 +142,29 @@ export function rivalBlocked(s, p) {
         a.slots.some((x) => x.started && !x.done)),
   );
 }
-export function inspectDeal(s, f, p, slot, { role } = {}) {
+export function inspectDeal(s, f, p, slot, { role, characterId } = {}) {
   if (!p) return { match: null, deal: null, reason: null };
   if (f) {
-    const reserved = reservations(s, f).find(
+    const exactReserved = reservations(s, f).find(
       (r) => r.x.slot === slot && !r.x.started,
     );
+    const movedReserved =
+      !exactReserved && slot >= 1
+        ? reservations(s, f).find(
+            (r) => r.a.person === p.id && r.x.slot >= 1 && !r.x.started,
+          )
+        : null;
+    const reserved = exactReserved || movedReserved;
     if (reserved && reserved.a.person === p.id) {
       const ok =
         live(reserved.a) &&
         (s.rules?.relaxDeals ||
           (s.week >= reserved.a.start &&
             s.week < reserved.a.end &&
-            eligible(s, reserved.a, f, slot)));
+            eligible(s, reserved.a, f, slot, { characterId }) &&
+            (!role ||
+              role !== "Cameo" ||
+              reserved.a.types.includes("Cameo"))));
       if (ok)
         return {
           match: { a: reserved.a, x: reserved.x, reserved: true },
@@ -181,7 +212,7 @@ export function inspectDeal(s, f, p, slot, { role } = {}) {
       firstReason ??= "Agreement expired " + date(s, a.end);
       continue;
     }
-    if (f && !eligible(s, a, f, slot)) {
+    if (f && !eligible(s, a, f, slot, { characterId })) {
       firstReason ??=
         a.brand != null && !f.brands.includes(a.brand)
           ? "Restricted to " + s.brands[a.brand].title
@@ -396,7 +427,7 @@ export function agreementAction(s, f, action, d, pay) {
         !f.distributionOnly &&
         ["Development", "Writing", "Review", "Casting"].includes(f.stage),
     );
-    const slot = num(d.slot, -1, 2);
+    const slot = num(d.slot, -1, MAX_CAST);
     check(
       slot === -1
         ? p.role === "Writer" && ["Development", "Review"].includes(f.stage)
@@ -516,10 +547,23 @@ export function agreementAction(s, f, action, d, pay) {
   announce(s, a, mutual ? "Mutual release" : "Agreement terminated");
   return true;
 }
-export function booking(s, f, p, slot, { commit = false, role } = {}) {
-  const reserved = reservations(s, f).find(
+export function booking(
+  s,
+  f,
+  p,
+  slot,
+  { commit = false, role, characterId } = {},
+) {
+  const exactReserved = reservations(s, f).find(
     (r) => r.x.slot === slot && !r.x.started,
   );
+  const movedReserved =
+    !exactReserved && slot >= 1
+      ? reservations(s, f).find(
+          (r) => r.a.person === p.id && r.x.slot >= 1 && !r.x.started,
+        )
+      : null;
+  const reserved = exactReserved || movedReserved;
   if (reserved) {
     check(
       reserved.a.person === p.id,
@@ -530,12 +574,13 @@ export function booking(s, f, p, slot, { commit = false, role } = {}) {
         (s.rules?.relaxDeals ||
           (s.week >= reserved.a.start &&
             s.week < reserved.a.end &&
-            eligible(s, reserved.a, f, slot))),
+            eligible(s, reserved.a, f, slot, { characterId }))),
       "Outside agreement dates or scope",
     );
+    if (commit && movedReserved) reserved.x.slot = slot;
     return reserved;
   }
-  const { match } = inspectDeal(s, f, p, slot, { role });
+  const { match } = inspectDeal(s, f, p, slot, { role, characterId });
   if (!match) return;
   if (match.auto && commit) {
     match.a.slots.push(match.x);
@@ -598,14 +643,15 @@ export function repairAgreements(s) {
       );
       if (!t) continue;
       let slot = null;
+      const castIndex = f.cast ? f.cast.indexOf(a.person) : -1;
       if (p.role === "Writer" && f.writer === a.person) slot = -1;
-      else if (f.cast?.[0] === a.person) slot = 0;
-      else if (f.cast?.[1] === a.person) slot = 1;
-      else if (f.cast?.[2] === a.person) slot = 2;
+      else if (castIndex >= 0) slot = castIndex;
       if (slot == null) continue;
       if (remaining(a) <= 0) break;
-      if (!eligible(s, a, f, slot)) continue;
-      const role = matchingRole(s, a, p, slot);
+      const meta = slot >= 1 ? f.castMeta?.[slot - 1] : null;
+      if (!eligible(s, a, f, slot, { characterId: meta?.characterId }))
+        continue;
+      const role = matchingRole(s, a, p, slot, meta?.role);
       if (!role) continue;
       const done =
         slot === -1
