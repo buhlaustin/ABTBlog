@@ -322,9 +322,15 @@ function voteOne(s, f, cat, i, person) {
     art,
   ][i];
   const fit = f.genre === "Drama" && i !== 2 ? 4 : 0;
+  const totalGross = Math.max(0, (f.dom || 0) + (f.int || 0));
+  const audienceBoxBonus =
+    cat === "Audience Choice"
+      ? Math.min(36, Math.log10(Math.max(1, totalGross / 1000)) * 9.5)
+      : 0;
   const score =
     base * 0.72 +
     performance * (i === 4 ? -0.15 : 0.15) +
+    audienceBoxBonus +
     (i === 4
       ? 0
       : Math.min(11, Math.sqrt(f.campaign || 0) / 3) +
@@ -333,7 +339,7 @@ function voteOne(s, f, cat, i, person) {
         fit +
         Math.min(7, (craft || 0) / 40) +
         (p?.loyalty || 0) * 0.035) +
-    roll(s, 27);
+    roll(s, cat === "Audience Choice" ? 9 : 27);
   const override = f.ballot?.[i + "-" + cat];
   if (override === "Exclude") return;
   return {
@@ -392,8 +398,11 @@ function nominate(s, i, label) {
   const year = Math.floor(s.week / 52) - 1;
   const pool = all(s).filter(
     (f) =>
+      f.release != null &&
+      f.stage !== "Cancelled" &&
+      f.stage !== "Shelved" &&
       Math.floor(f.release / 52) === year &&
-      (f.entered || f.company != null) &&
+      (i === 2 || f.entered || f.company != null) &&
       eligibleShow(f, i),
   );
   const c = { index: i, label, week: s.week + 1, visible: 0, categories: [] };

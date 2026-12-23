@@ -72,6 +72,20 @@ import {
   date,
 } from "./world.js";
 import { loans, term, serviceDebt, interest } from "./finance.js";
+import {
+  VIRTUAL_STAGES,
+  initFacilities,
+  initProducers,
+  virtualStageInfo,
+  filmingCapacity,
+  postCapacity,
+  activeFilming,
+  activePost,
+  facilityWeeklyUpkeep,
+  upgradeFacility,
+  eraConditions,
+  checkSchedulingConflicts,
+} from "./production.js";
 export const reserve = (s) => sum(s.films, (f) => f.remaining || 0);
 export const available = (s) => s.cash - reserve(s);
 const borrowingLimit = (s) => 3000 - s.level * 1000 + s.rep * 100;
@@ -81,11 +95,12 @@ export const lineAvailable = (s) =>
   Math.max(0, borrowingLimit(s) - (s.drawn || 0));
 export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
-export const active = (f) => !["Library", "Cancelled"].includes(f.stage);
+export const active = (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage);
 export const fee = (p) => (p.options ? p.lock : p.fee);
 export const free = (s, p) =>
   s.rules?.available ||
   (!p.retired &&
+    !(p.debutWeek > s.week) &&
     (!p.rivalDeal?.left || s.rules?.relaxDeals) &&
     (s.rules?.parallel || (p.until <= s.week && !p.job)));
 const log = (s, f, msg) => {
@@ -171,15 +186,25 @@ export function scheduleRivals(s) {
         return p.id;
       })
       .filter((x) => x != null);
+    const activeBrands = c.brands.filter(
+      (b) => !b.retired && !(b.hiatusUntil > s.week),
+    );
     const brand =
-      c.brands.length &&
+      activeBrands.length &&
       random(s) <
         (c.franchise != null ? c.franchise / 100 : i === 3 ? 0.75 : 0.4)
-        ? c.brands[roll(s, c.brands.length)]
+        ? activeBrands[roll(s, activeBrands.length)]
         : null;
+    const brandBoost = brand
+      ? Math.max(
+          0.65,
+          1.4 - Math.max(0, brand.n - 2) * 0.08 - (brand.fatigue || 0) * 0.005,
+        )
+      : 1;
     const film = {
       company: i,
       title: brand ? brand.title + " " + ++brand.n : title(s),
+      ...(brand ? { rivalBrand: brand.title } : {}),
       release: s.week + (s.week ? 6 + roll(s, 8) : 2 + i * 2),
       genre: genres[roll(s, 6)],
       crew,
@@ -188,7 +213,7 @@ export function scheduleRivals(s) {
       weekly: [],
       power: Math.round(
         (1200 + roll(s, 8000) + sum(crew, (id) => s.people[id].pop * 20)) *
-          (brand ? 1.4 : 1) *
+          brandBoost *
           (0.8 + 0.22 * s.level),
       ),
     };
@@ -362,8 +387,27 @@ export function quote(s, d) {
           Math.min(0.1, Number(d.backend || 0) * 0.02)),
     );
   });
+  const producers = initProducers(s);
+  const producer =
+    d.producer !== "" && d.producer != null
+      ? producers.find((x) => x.id === +d.producer)
+      : null;
+  check(
+    d.producer === "" || d.producer == null || producer,
+    "Choose a valid producer",
+  );
+  const vs = virtualStageInfo(s);
+  const producerDiscount = producer
+    ? Math.max(0, (producer.budgetControl - 70) * 0.003)
+    : 0;
+  const stageDiscount = Math.min(0.32, (vs.costDiscount || 0) + producerDiscount);
   const budget = shootBudget(s, film, d),
-    remaining = shootCost(s, budget);
+    remaining = Math.max(
+      100,
+      Math.round(shootCost(s, budget) * (1 - stageDiscount)),
+    ),
+    producerFee =
+      producer && !s.rules?.freeCast ? Math.round(producer.fee) : 0;
   return {
     budget,
     remaining,
@@ -371,7 +415,14 @@ export function quote(s, d) {
     castMeta,
     assigned,
     fees,
-    total: remaining + consultantFee(s, film, budget) + sum(fees, (n) => n),
+    producer,
+    producerFee,
+    stageDiscount,
+    total:
+      remaining +
+      consultantFee(s, film, budget) +
+      producerFee +
+      sum(fees, (n) => n),
   };
 }
 function releasePower(s, f) {
@@ -406,30 +457,45 @@ function releasePower(s, f) {
         Math.min(f.budget, 350000) *
         (0.05 + 0.72 * (f.quality / 100) ** 3)
       : 0;
-  return Math.round(
+  const era = eraConditions(s);
+  const brandMult = Math.max(
+    0.3,
+    Math.min(1.85, 1 + (brand > 0 ? Math.tanh(brand / 1.15) * 0.85 : brand)),
+  );
+  const buzzMult = Math.max(
+    0.5,
+    Math.min(
+      1.6,
+      1 +
+        heat(f) / 300 +
+        (s.trust - 50) / 340 +
+        (f.strategy === "Streaming" ? 0 : s.exhibitors / 550),
+    ),
+  );
+  const raw = Math.round(
     (globalReach +
       450 +
       Math.sqrt(f.budget) * 36 +
       Math.sqrt(f.ads) * 65 * (1 + 0.08 * skill(s, "Marketing"))) *
       (0.32 + (popScore + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
-      Math.max(0.3, 1 + brand) *
+      brandMult *
       demand *
       scale(s, "market") *
       scale(s, "demand") *
       scale(s, "economy") *
+      era.marketMultiplier *
+      (f.strategy === "Streaming" ? era.streamingShare : era.theatricalBoost) *
       season *
       reach *
-      Math.max(
-        0.5,
-        1 +
-          heat(f) / 260 +
-          (s.trust - 50) / 300 +
-          (f.strategy === "Streaming" ? 0 : s.exhibitors / 500),
-      ) *
+      buzzMult *
       fit *
       (1.1 - s.level * 0.1),
   );
+  const openingCap = 520000;
+  return raw <= openingCap
+    ? raw
+    : Math.round(openingCap + Math.log1p((raw - openingCap) / 240000) * 210000);
 }
 export function openingRange(s, f, release) {
   const middle = releasePower(s, {
@@ -748,6 +814,9 @@ function perform(state, action, d = {}) {
     case "advance":
       advance(s, num(d.weeks, 1, 104));
       break;
+    case "upgradeFacility":
+      upgradeFacility(s, d.kind, pay, available(s));
+      break;
     case "drawCredit": {
       const n = num(d.amount, 1, lineAvailable(s));
       pay(s, null, "Credit draw", n);
@@ -911,6 +980,19 @@ function perform(state, action, d = {}) {
               }
             : d,
       );
+      if (d.coWriter !== "" && d.coWriter != null) {
+        const co = s.people[+d.coWriter];
+        check(
+          co?.role === "Writer" && co.id !== p.id && free(s, co),
+          "Choose an available co-writer",
+        );
+        const coFee = s.rules?.freeCast ? 0 : Math.ceil(fee(co) * 0.65);
+        pay(s, f, "Co-writer · " + co.name, -coFee);
+        co.until = Math.max(co.until, s.week + weeks);
+        f.coWriter = co.id;
+      } else {
+        delete f.coWriter;
+      }
       if (f.stage === "Review") f.revisions++;
       f.writer = p.id;
       stage(s, f, "Writing", weeks);
@@ -947,13 +1029,72 @@ function perform(state, action, d = {}) {
       roadmapWeek(s, false);
       break;
     }
-    case "shoot": {
+    case "queueShoot": {
       at("Casting");
-      const { cast, castMeta, fees, total, budget, remaining } = quote(s, d);
+      const { cast, castMeta, budget } = quote(s, d);
+      const weeks = num(d.weeks, 3, 52);
+      const conflicts = checkSchedulingConflicts(
+        s,
+        cast.map((p) => p.id),
+      );
+      const startWeek = Math.max(
+        s.week + 1,
+        num(
+          d.startWeek != null && d.startWeek !== ""
+            ? d.startWeek
+            : Math.max(s.week + 1, conflicts.earliestFreeWeek),
+          s.week + 1,
+          s.week + 104,
+        ),
+      );
+      f.budget = budget;
+      f.queuedShoot = { ...d, id: f.id, weeks };
+      f.queuedCast = cast.map((p) => p.id);
+      f.castMeta = castMeta;
+      f.queueStart = startWeek;
+      f.queueWeeks = weeks;
+      stage(s, f, "Queued", startWeek - s.week);
+      news(s, f.title + " queued to begin filming " + date(s, startWeek));
+      break;
+    }
+    case "shoot": {
+      at("Casting", "Queued");
+      if (!s.rules?.noCapacity)
+        check(
+          activeFilming(s) < filmingCapacity(s),
+          "Studio filming capacity full (" +
+            activeFilming(s) +
+            "/" +
+            filmingCapacity(s) +
+            "). Expand soundstages or production crews, or wait for a shoot to wrap.",
+        );
+      const {
+        cast,
+        castMeta,
+        fees,
+        total,
+        budget,
+        remaining,
+        producer,
+        producerFee,
+      } = quote(s, d);
       if (s.rules?.unlimited && total > available(s))
         pay(s, null, "Sandbox capital", total - available(s));
       check(total <= available(s), "Cannot cover filming and fees");
       f.budget = budget;
+      delete f.queuedShoot;
+      delete f.queuedCast;
+      delete f.queueStart;
+      delete f.queueWeeks;
+      if (producer) {
+        pay(s, f, "Producer · " + producer.name, -producerFee);
+        f.producer = producer.id;
+        producer.job = f.id;
+      } else {
+        delete f.producer;
+      }
+      const vs = virtualStageInfo(s);
+      f.virtualTier = vs.tier;
       clearShoot(s, f, pay);
       if (f.series) {
         f.episodes = num(d.episodes, 2, 24);
@@ -998,7 +1139,12 @@ function perform(state, action, d = {}) {
       f.remaining = remaining;
       f.chemistry = castChemistry(s, f.cast.slice(1), roll);
       f.bonus = 0;
-      stage(s, f, "Filming", num(d.weeks, 3, 52));
+      const baseWeeks = num(d.weeks, 3, 52);
+      const shootWeeks = Math.max(
+        3,
+        baseWeeks - (virtualStageInfo(s).weekReduction || 0),
+      );
+      stage(s, f, "Filming", shootWeeks);
       break;
     }
     case "replaceActor": {
@@ -1203,6 +1349,15 @@ function perform(state, action, d = {}) {
     }
     case "post": {
       at("Post");
+      if (!s.rules?.noCapacity)
+        check(
+          activePost(s) < postCapacity(s),
+          "Post-production capacity full (" +
+            activePost(s) +
+            "/" +
+            postCapacity(s) +
+            "). Expand post-production facilities or wait for a film to finish.",
+        );
       let total = 0,
         boost = 0;
       for (const key of [
@@ -1230,15 +1385,148 @@ function perform(state, action, d = {}) {
       );
       break;
     }
+    case "testScreen": {
+      at("Marketing");
+      check(!f.entry, "Wait for the festival decision");
+      const count = f.testScreening?.count || 0;
+      check(count < 2, "Maximum of two test screenings per cut");
+      const cost = num(d.cost != null && d.cost !== "" ? d.cost : 150, 50, 2000);
+      pay(s, f, "Test screening", -cost);
+      const spread = Math.max(6, Math.round(28 - Math.sqrt(cost) * 0.55));
+      const score = clamp(
+        (f.quality || 55) + Math.round((random(s) - 0.5) * spread),
+      );
+      const criticEstimate = clamp(
+        Math.round(0.7 * (f.quality || 55) + 0.3 * (f.script || 55)) +
+          Math.round((random(s) - 0.5) * spread),
+      );
+      const metrics = [
+        ["Script", f.script || 50],
+        ["Performances", Math.min(100, 50 + (f.chemistry || 0))],
+        ["Visuals", Math.min(100, 45 + Math.sqrt((f.effects || 0) / Math.max(1, f.budget || 1)) * 120)],
+        ["Pacing", Math.min(100, 45 + Math.sqrt((f.editing || 0) / Math.max(1, f.budget || 1)) * 120)],
+      ];
+      metrics.sort((a, b) => Number(a[1]) - Number(b[1]));
+      const weakestArea = String(metrics[0][0]);
+      const notes =
+        score >= 82
+          ? "Test audiences responded enthusiastically; minor polish only."
+          : score >= 65
+            ? "Solid audience reception; strengthening " +
+              weakestArea.toLowerCase() +
+              " could elevate word of mouth."
+            : "Mixed test screening; targeted reshoots focused on " +
+              weakestArea.toLowerCase() +
+              " are recommended.";
+      f.testing = Math.max(f.testing || 0, cost);
+      f.feedback = score;
+      f.testScreening = {
+        week: s.week,
+        score,
+        criticEstimate,
+        weakestArea,
+        notes,
+        count: count + 1,
+      };
+      log(
+        s,
+        f,
+        "Test screening #" +
+          (count + 1) +
+          " · audience estimate " +
+          score +
+          "/100 (" +
+          weakestArea +
+          " flagged)",
+      );
+      break;
+    }
     case "reshoot": {
       at("Marketing");
       check(!f.entry, "Wait for the festival decision");
-      check(f.testing && !f.extra, "Additional shoot unavailable");
-      const cost = Math.ceil(f.budget * 0.15);
-      pay(s, f, "Additional photography", -cost);
+      const count = f.reshootCount || (f.extra ? 1 : 0);
+      check(
+        (f.testing || f.testScreening || d.focus) && count < 2,
+        "Additional shoot unavailable",
+      );
+      const scaleKind = d.scale === "Targeted" ? "Targeted" : "Extensive";
+      const focus = ["Script", "Performances", "Visuals", "Pacing"].includes(
+        d.focus,
+      )
+        ? d.focus
+        : f.testScreening?.weakestArea || "Pacing";
+      const rate = scaleKind === "Targeted" ? 0.08 : 0.15;
+      const weeks = scaleKind === "Targeted" ? 2 : 3;
+      const cost = Math.ceil(f.budget * rate);
+      pay(s, f, "Additional photography (" + focus + ")", -cost);
       f.extra = true;
-      f.quality = f.override?.quality ?? clamp(f.quality + roll(s, 10) + 1);
-      stage(s, f, "Finishing", 3);
+      f.reshootCount = count + 1;
+      const matchedWeakness =
+        f.testScreening?.weakestArea && f.testScreening.weakestArea === focus
+          ? 2
+          : 0;
+      const gain =
+        (scaleKind === "Targeted" ? 2 + roll(s, 6) : 3 + roll(s, 9)) +
+        matchedWeakness;
+      f.quality = f.override?.quality ?? clamp((f.quality || 50) + gain);
+      if (focus === "Script") f.script = clamp((f.script || 50) + Math.ceil(gain * 0.7));
+      if (focus === "Performances") f.chemistry = Math.min(40, (f.chemistry || 0) + Math.ceil(gain * 0.6));
+      if (focus === "Visuals") f.effects = (f.effects || 0) + Math.round(cost * 0.4);
+      (f.reshootHistory ??= []).push({
+        week: s.week,
+        scale: scaleKind,
+        focus,
+        cost,
+        gain,
+      });
+      stage(s, f, "Finishing", weeks);
+      break;
+    }
+    case "shelveFilm": {
+      at("Marketing", "Scheduled");
+      check(!f.entry, "Wait for the festival decision");
+      const writeOff = d.writeOff === true || d.writeOff === "true" || d.writeOff === "on";
+      f.release = null;
+      f.confirmed = null;
+      f.left = 0;
+      f.shelvedWeek = s.week;
+      f.writtenOff = writeOff;
+      if (writeOff) {
+        const creditAmt = Math.round((f.cost || 0) * 0.22);
+        if (creditAmt > 0) pay(s, f, "Tax write-off", creditAmt, true);
+        s.rep = clamp(s.rep - 4);
+        s.trust = clamp((s.trust ?? 50) - 6);
+        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => x != null))) {
+          const p = s.people[id];
+          if (p) p.loyalty = clamp((p.loyalty || 0) - 12);
+        }
+        announce(
+          s,
+          "business",
+          f.id,
+          s.studio + " shelves “" + f.title + "” for tax write-off",
+          "The completed film has been permanently vaulted.",
+        );
+      } else {
+        s.trust = clamp((s.trust ?? 50) - 2);
+        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => x != null))) {
+          const p = s.people[id];
+          if (p) p.loyalty = clamp((p.loyalty || 0) - 4);
+        }
+      }
+      stage(s, f, "Shelved");
+      break;
+    }
+    case "unshelveFilm": {
+      at("Shelved");
+      check(!f.writtenOff, "Written-off films cannot be released");
+      const weeksShelved = Math.max(0, s.week - (f.shelvedWeek || s.week));
+      if (weeksShelved > 52) {
+        f.buzz = clamp((f.buzz || 0) * 0.5);
+      }
+      delete f.shelvedWeek;
+      stage(s, f, "Marketing");
+      news(s, f.title + " removed from vault and cleared for release planning");
       break;
     }
     case "market": {
@@ -1431,6 +1719,57 @@ function rivalsTick(s) {
       x.done = true;
       x.licenseRevenue = Math.round(x.power * 0.04);
       x.revenue += x.licenseRevenue;
+      const rivalBrand = c.brands.find(
+        (b) =>
+          b.title === x.rivalBrand ||
+          x.title === b.title ||
+          x.title.startsWith(b.title + " "),
+      );
+      if (rivalBrand) {
+        const finalGross = gross(x);
+        rivalBrand.lastWeek = s.week;
+        rivalBrand.lastGross = finalGross;
+        rivalBrand.peakGross = Math.max(rivalBrand.peakGross || 0, finalGross);
+        if (x.title !== rivalBrand.title) {
+          rivalBrand.fatigue = clamp(
+            (rivalBrand.fatigue || 0) + 14 + Math.max(0, rivalBrand.n - 2) * 5,
+          );
+          if (
+            finalGross < rivalBrand.peakGross * 0.55 ||
+            x.audienceScore < 50
+          ) {
+            rivalBrand.misses = (rivalBrand.misses || 0) + 1;
+          } else {
+            rivalBrand.misses = 0;
+          }
+          if (
+            rivalBrand.n >= 7 ||
+            rivalBrand.misses >= 3 ||
+            rivalBrand.fatigue >= 85
+          ) {
+            rivalBrand.retired = true;
+            news(
+              s,
+              c.label +
+                " retires the " +
+                rivalBrand.title +
+                " franchise after " +
+                rivalBrand.n +
+                " films",
+            );
+          } else if (
+            rivalBrand.fatigue >= 62 ||
+            (rivalBrand.n >= 4 && rivalBrand.misses >= 2)
+          ) {
+            rivalBrand.hiatusUntil = s.week + 104 + roll(s, 52);
+            rivalBrand.fatigue = Math.max(20, rivalBrand.fatigue - 28);
+            news(
+              s,
+              c.label + " puts the " + rivalBrand.title + " franchise on hiatus",
+            );
+          }
+        }
+      }
       collaborate(s, x);
       news(s, c.label + " licenses " + x.title + " to Beam");
       careers(s, x, x.crew, x.power > 6500 ? 4 : -1);
@@ -1486,14 +1825,21 @@ function run(s, f) {
     );
   } else if (stream) remit(s, f, "Streaming", opening);
   else {
-    const legs = Math.min(
-      0.94,
-      0.18 +
-        Math.min(0.08, (f.honors || 0) * 0.02 + (f.nods || 0) * 0.005) +
-        f.audienceScore * 0.006 +
-        (f.strategy === "Limited" ? 0.1 : 0) +
-        random(s) * 0.11,
-    );
+    const maxLegs = f.strategy === "Limited" ? 0.89 : 0.865;
+    const cumGross = gross(f);
+    const saturation =
+      cumGross > 2550000
+        ? Math.max(0.48, 1 - (cumGross - 2550000) / 2400000)
+        : 1;
+    const legs =
+      Math.min(
+        maxLegs,
+        0.18 +
+          Math.min(0.07, (f.honors || 0) * 0.018 + (f.nods || 0) * 0.005) +
+          f.audienceScore * 0.0058 +
+          (f.strategy === "Limited" ? 0.09 : 0) +
+          random(s) * 0.1,
+      ) * saturation;
     let n = prev
       ? Math.round(
           prev.total *
@@ -1553,12 +1899,93 @@ function tick(s, f) {
   if (f.hold || f.event || !active(f)) return false;
   const p = s.people[f.writer];
   switch (f.stage) {
-    case "Writing":
+    case "Queued": {
+      if (f.left > 0) f.left--;
+      if (s.week < (f.queueStart || 0)) return false;
+      const capOk =
+        s.rules?.noCapacity || activeFilming(s) < filmingCapacity(s);
+      const castReady = (f.queuedCast || []).every((id) =>
+        free(s, s.people[id]),
+      );
+      if (!capOk || !castReady || !f.queuedShoot) return false;
+      try {
+        const d = f.queuedShoot;
+        const {
+          cast,
+          castMeta,
+          fees,
+          total,
+          budget,
+          remaining,
+          producer,
+          producerFee,
+        } = quote(s, d);
+        if (!s.rules?.unlimited && total > available(s)) return false;
+        if (s.rules?.unlimited && total > available(s))
+          pay(s, null, "Sandbox capital", total - available(s));
+        f.budget = budget;
+        delete f.queuedShoot;
+        delete f.queuedCast;
+        delete f.queueStart;
+        delete f.queueWeeks;
+        if (producer) {
+          pay(s, f, "Producer · " + producer.name, -producerFee);
+          f.producer = producer.id;
+          producer.job = f.id;
+        }
+        const vs = virtualStageInfo(s);
+        f.virtualTier = vs.tier;
+        clearShoot(s, f, pay);
+        f.cast = cast.map((p) => p.id);
+        f.castMeta = castMeta;
+        cast.forEach((p, i) => {
+          const meta = i > 0 ? castMeta[i - 1] : null;
+          const r = booking(s, f, p, i, {
+            commit: true,
+            role: meta?.role,
+            characterId: meta?.characterId,
+          });
+          hire(s, f, p, !r && !!d.multi && !p.options, fees[i], 0, r);
+          signTerms(
+            s,
+            f,
+            p,
+            r
+              ? {
+                  bonus: r.a.bonus,
+                  backend: r.a.backend,
+                  exclusive: r.a.exclusive,
+                }
+              : d,
+          );
+        });
+        syncRoles(s, f);
+        f.remaining = remaining;
+        f.chemistry = castChemistry(s, f.cast.slice(1), roll);
+        f.bonus = 0;
+        const baseWeeks = num(d.weeks, 3, 52);
+        const shootWeeks = Math.max(3, baseWeeks - (vs.weekReduction || 0));
+        stage(s, f, "Filming", shootWeeks);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    case "Writing": {
       if (--f.left) return false;
       complete(s, f, true);
+      const co = f.coWriter != null ? s.people[f.coWriter] : null;
+      const coBonus = co
+        ? Math.min(
+            12,
+            Math.max(0, Math.round((co.skill - 40) * 0.14 + genreFit(co, f) * 5)),
+          )
+        : 0;
+      if (co && !co.credits.includes(f.title)) co.credits.push(f.title);
       f.script = clamp(
         skill(s, "Creative") * 4 +
           p.skill * 0.68 +
+          coBonus +
           Math.min(14, f.duration) +
           12 * genreFit(p, f) +
           Math.min(9, 3 * f.revisions) +
@@ -1567,6 +1994,7 @@ function tick(s, f) {
       );
       stage(s, f, "Review");
       return true;
+    }
     case "Filming": {
       const cast = f.cast.map((id) => s.people[id]),
         bill = Math.ceil(f.remaining / f.left);
@@ -1602,6 +2030,21 @@ function tick(s, f) {
         complete(s, f, false);
         cast.forEach((x) => releaseJob(s, f, x));
         const { skillScore, fitScore } = castActingScore(s, f, genreFit);
+        const prod =
+          f.producer != null
+            ? initProducers(s).find((x) => x.id === f.producer)
+            : null;
+        if (prod) {
+          if (prod.job === f.id) prod.job = null;
+          if (!prod.credits.includes(f.title)) prod.credits.push(f.title);
+        }
+        const prodBonus = prod
+          ? Math.max(
+              0,
+              Math.round((prod.skill - 65) * 0.2 + genreFit(prod, f) * 2),
+            )
+          : 0;
+        const virtualBonus = VIRTUAL_STAGES[f.virtualTier || 0]?.qualityBonus || 0;
         f.cut =
           0.34 * f.script +
           0.28 * cast[0].skill +
@@ -1610,6 +2053,8 @@ function tick(s, f) {
           skillScore +
           f.chemistry * 0.45 +
           f.bonus +
+          prodBonus +
+          virtualBonus +
           Math.min(
             10,
             Math.log2(
@@ -1700,6 +2145,14 @@ function advance(s, n) {
     const overhead =
       10 - Math.round(2 * skill(s, "Finance")) + s.level * 5 + interest(s);
     pay(s, null, "Overhead & interest", -overhead, true);
+    const facUpkeep = facilityWeeklyUpkeep(s);
+    if (facUpkeep > 0) pay(s, null, "Facilities upkeep", -facUpkeep, true);
+    for (const sf of s.films) {
+      if (sf.stage === "Shelved" && !sf.writtenOff) {
+        pay(s, sf, "Vault storage", -15, true);
+        sf.buzz = clamp((sf.buzz || 0) * 0.96);
+      }
+    }
     serviceDebt(s, pay);
     if (s.week % 52 === 0) {
       s.people.forEach((p) => p.age++);

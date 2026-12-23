@@ -543,6 +543,11 @@ test("existing two-actor save migrates idempotently, preserves completed films, 
     weeks: 4,
   });
   s = releaseFilm(s, r1.filmId);
+
+  // Also create an unreleased film in Casting stage
+  let r2 = developToCasting(s, { title: "Legacy Unreleased" });
+  s = r2.s;
+
   const completedBefore = s.films.find((x) => x.id === r1.filmId);
   delete completedBefore.castMeta;
   const snapshotBefore = JSON.stringify({
@@ -553,10 +558,6 @@ test("existing two-actor save migrates idempotently, preserves completed films, 
     int: completedBefore.int,
     contracts: completedBefore.contracts,
   });
-
-  // Also create an unreleased film in Casting stage
-  let r2 = developToCasting(s, { title: "Legacy Unreleased" });
-  s = r2.s;
 
   // Run encode + migrate twice to confirm idempotency
   const encoded = encode(s);

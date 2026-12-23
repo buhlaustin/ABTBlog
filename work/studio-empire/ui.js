@@ -1,5 +1,20 @@
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
+import {
+  VIRTUAL_STAGES,
+  initFacilities,
+  initProducers,
+  virtualStageInfo,
+  filmingCapacity,
+  postCapacity,
+  activeFilming,
+  activePost,
+  facilityUpgradeCost,
+  facilityWeeklyUpkeep,
+  studioValuation,
+  eraConditions,
+  actorAvailability,
+} from "./production.js";
 import { edition } from "./editor.js";
 import { journal } from "./press-ui.js";
 let paper = {};
@@ -519,22 +534,64 @@ function legacyPage() {
     )
   );
 }
+function facilitiesPanel() {
+  const fac = initFacilities(s);
+  const vs = virtualStageInfo(s);
+  const era = eraConditions(s);
+  const rows = [
+    ["Soundstages", fac.soundstages + " / 10", "soundstages"],
+    ["Production crews", fac.crews + " / 10", "crews"],
+    ["Post-production suites", fac.postFacilities + " / 10", "postFacilities"],
+    ["Virtual production", vs.name + " (Tier " + vs.tier + "/3)", "virtualStage"],
+  ];
+  const upgradeBtns = rows
+    .map(([label, current, kind]) => {
+      const cost = facilityUpgradeCost(s, kind);
+      const nextLabel =
+        kind === "virtualStage" && VIRTUAL_STAGES[fac.virtualStage + 1]
+          ? "Build " + VIRTUAL_STAGES[fac.virtualStage + 1].name
+          : "Expand " + label.toLowerCase();
+      return [
+        esc(label),
+        esc(current),
+        cost != null
+          ? form(
+              "upgradeFacility",
+              '<input type="hidden" name="kind" value="' + kind + '">',
+              nextLabel + " · " + money(cost),
+            )
+          : "Max tier",
+      ];
+    });
+  return panel(
+    "Studio facilities & production tech",
+    stats([
+      ["Filming capacity", activeFilming(s) + " / " + filmingCapacity(s)],
+      ["Post capacity", activePost(s) + " / " + postCapacity(s)],
+      ["Virtual stage", vs.name],
+      ["Facility upkeep", money(facilityWeeklyUpkeep(s)) + "/wk"],
+    ]) +
+      "<p>" +
+      esc(vs.description) +
+      " · " +
+      esc(era.eraLabel) +
+      " (avg ticket $" +
+      era.ticketPrice.toFixed(2) +
+      ")</p>" +
+      table("Facility|Current|Upgrade", upgradeBtns),
+  );
+}
 function dashboard() {
+  const val = studioValuation(s);
   return (
     chase() +
     stats([
       ["Cash", money(s.cash)],
-      [
-        "Valuation",
-        money(
-          s.cash -
-            s.debt +
-            s.rep * 200 +
-            sum(s.films, (f) => (f.revenue * 0.25) | 0),
-        ),
-      ],
+      ["Valuation", money(val.total)],
+      ["WIP productions", money(val.wip)],
       ["Reputation", s.rep + " / 100"],
       ["Active films", slate().length],
+      ["Filming capacity", activeFilming(s) + " / " + filmingCapacity(s)],
     ]) +
     panel(
       "Production slate",
@@ -1134,13 +1191,15 @@ function talentResults() {
           money(fee(p)),
           p.retired && !s.rules?.available
             ? "Retired"
-            : free(s, p)
-              ? "Now"
-              : p.rivalDeal?.left
-                ? "Rival agreement · " + p.rivalDeal.left + " left"
-                : p.job
-                  ? "On set"
-                  : date(s, p.until),
+            : p.debutWeek > s.week && !s.rules?.available
+              ? "Debuts " + date(s, p.debutWeek)
+              : free(s, p)
+                ? "Now"
+                : p.rivalDeal?.left
+                  ? "Rival agreement · " + p.rivalDeal.left + " left"
+                  : p.job
+                    ? "On set"
+                    : date(s, p.until),
         ]),
     )
   );
@@ -1314,8 +1373,22 @@ import { skill as executiveSkill } from "./empire.js";
 function finance() {
   const { income, expenses, principal } = outlook(s),
     balance = s.debt - (s.drawn || 0),
-    base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance"));
+    base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance")),
+    val = studioValuation(s);
   return (
+    panel(
+      "Studio valuation · " + money(val.total),
+      stats([
+        ["Cash", money(val.cash)],
+        ["Work in progress", money(val.wip)],
+        ["Library value", money(val.library)],
+        ["Facilities", money(val.facilities)],
+        ["IP & brands", money(val.ip)],
+        ["Reputation goodwill", money(val.goodwill)],
+        ["Liabilities", money(-val.liabilities)],
+      ]),
+    ) +
+    facilitiesPanel() +
     stats([
       ["Talent guarantees", money(obligation())],
       ["Reserved", money(reserve(s))],
@@ -1543,7 +1616,13 @@ function controls(f) {
             : "Request revision or change writer",
           submit(
             "write",
-            select("Writer", "writer", writers, selected) +
+            select("Screenwriter", "writer", writers, selected) +
+              select(
+                "Co-writer (optional)",
+                "coWriter",
+                [["", "— None —"], ...writers],
+                f.coWriter ?? "",
+              ) +
               '<div class="contract-lock" hidden></div>' +
               field(
                 "Offer ($K, thousands)",
@@ -1639,11 +1718,44 @@ function controls(f) {
       const slotRows = Array.from({ length: maxSeeded }, (_, i) =>
         renderSlotRow(i + 1),
       ).join("");
+      const producers = initProducers(s)
+        .filter((pr) => !pr.job)
+        .map((pr) => [
+          pr.id,
+          pr.name +
+            " · " +
+            pr.genre +
+            " · Skill " +
+            pr.skill +
+            " · Budget ctrl " +
+            pr.budgetControl +
+            " · " +
+            money(pr.fee),
+        ]);
+      const vs = virtualStageInfo(s);
+      const capFull = !s.rules?.noCapacity && activeFilming(s) >= filmingCapacity(s);
+      const busyNote =
+        "<p><strong>Studio capacity:</strong> Filming " +
+        activeFilming(s) +
+        " / " +
+        filmingCapacity(s) +
+        " · Virtual stage: " +
+        esc(vs.name) +
+        (vs.tier ? " (-" + Math.round(vs.costDiscount * 100) + "% cost, -" + vs.weekReduction + " wk, +" + vs.qualityBonus + " craft)" : "") +
+        (capFull ? " · <em>Capacity full — expand facilities or queue shoot below</em>" : "") +
+        "</p>";
       return panel(
         "Pre-production",
+        busyNote +
         submit(
           "shoot",
           select("Director", "director", pool("Director", 0), assigned(0)) +
+            select(
+              "Producer (optional)",
+              "producer",
+              [["", "— Studio producer (none) —"], ...producers],
+              f.producer ?? "",
+            ) +
             '<div class="cast-slots" data-max="' +
             MAX_CAST +
             '">' +
@@ -1674,9 +1786,50 @@ function controls(f) {
             contractFields() +
             '<label><input type="checkbox" name="multi"> Three-picture deals · 30% premium locks two more fees</label><output></output>',
           "Authorize filming",
-        ) + button("Hold", "hold"),
+        ) +
+          detailBox(
+            "Schedule / queue shoot for later",
+            submit(
+              "queueShoot",
+              select(
+                "Director",
+                "director",
+                s.people
+                  .filter((p) => p.role === "Director" && !p.retired && !(p.debutWeek > s.week))
+                  .slice(0, 60)
+                  .map((p) => [
+                    p.id,
+                    p.name + " · " + actorAvailability(s, p.id).status,
+                  ]),
+              ) +
+                select(
+                  "Lead actor",
+                  "lead",
+                  s.people
+                    .filter((p) => p.role === "Actor" && !p.retired && !(p.debutWeek > s.week))
+                    .slice(0, 80)
+                    .map((p) => [
+                      p.id,
+                      p.name + " · " + actorAvailability(s, p.id).status,
+                    ]),
+                ) +
+                field("Budget ($K, thousands)", "budget", f.budget, 200, 750000) +
+                field("Filming weeks", "weeks", 7, 3, 52) +
+                field("Start week (absolute)", "startWeek", s.week + 4, s.week + 1, s.week + 104),
+              "Queue shoot",
+            ),
+          ) +
+          button("Hold", "hold"),
       );
     }
+    case "Queued":
+      return panel(
+        "Queued production",
+        "<p>Scheduled to start filming " +
+          date(s, f.queueStart || s.week) +
+          " once cast and studio capacity are available.</p>" +
+          button("Hold", "hold"),
+      );
     case "Filming": {
       const entries = castEntries(f);
       const replaceable = entries.filter(
@@ -1710,7 +1863,7 @@ function controls(f) {
     }
     case "Post":
       return panel(
-        "Post-production",
+        "Post-production · Suites " + activePost(s) + " / " + postCapacity(s),
         submit(
           "post",
           ["editing", "effects", "sound", "testing", "reshoots"]
@@ -1734,12 +1887,45 @@ function controls(f) {
       );
     case "Marketing":
       return (
-        (f.testing && !f.extra
-          ? button(
-              "Reshoot · 3 weeks / " + money(Math.ceil(f.budget * 0.15)),
-              "reshoot",
-            )
-          : "") +
+        panel(
+          "Test screenings & reshoots",
+          (f.testScreening
+            ? "<p><strong>Test Screening #" +
+              f.testScreening.count +
+              ":</strong> Audience estimate " +
+              f.testScreening.score +
+              "/100 · Critic estimate " +
+              f.testScreening.criticEstimate +
+              "/100 · Flagged area: <strong>" +
+              esc(f.testScreening.weakestArea) +
+              "</strong> — " +
+              esc(f.testScreening.notes) +
+              "</p>"
+            : "<p>Run a pre-release test screening to diagnose audience reaction and unlock targeted reshoots.</p>") +
+            ((f.testScreening?.count || 0) < 2
+              ? submit(
+                  "testScreen",
+                  field("Screening budget ($K, thousands)", "cost", 150, 50, 2000),
+                  "Run test screening",
+                )
+              : "") +
+            ((f.reshootCount || (f.extra ? 1 : 0)) < 2
+              ? submit(
+                  "reshoot",
+                  select("Reshoot scale", "scale", [
+                    ["Targeted", "Targeted · 2 weeks / " + money(Math.ceil(f.budget * 0.08))],
+                    ["Extensive", "Extensive · 3 weeks / " + money(Math.ceil(f.budget * 0.15))],
+                  ]) +
+                    select(
+                      "Creative focus",
+                      "focus",
+                      ["Script", "Performances", "Visuals", "Pacing"],
+                      f.testScreening?.weakestArea || "Pacing",
+                    ),
+                  "Order reshoots",
+                )
+              : "<p>Maximum reshoots completed.</p>"),
+        ) +
         panel(
           "Distribution" +
             (f.feedback != null
@@ -1762,8 +1948,28 @@ function controls(f) {
               ) +
               "<output></output>",
             "Book release",
-          ) + calendar(),
+          ) +
+            calendar() +
+            detailBox(
+              "Shelve completed film",
+              submit(
+                "shelveFilm",
+                '<label><input type="checkbox" name="writeOff"> Take 22% tax write-off (permanently vaults film; reputation &amp; loyalty penalty)</label>',
+                "Shelve film",
+              ),
+            ),
         )
+      );
+    case "Shelved":
+      return panel(
+        f.writtenOff ? "Permanently vaulted (Tax write-off)" : "Shelved in studio vault",
+        "<p>Shelved " +
+          date(s, f.shelvedWeek || s.week) +
+          (f.writtenOff
+            ? " · Written off for tax credit. Cannot be released."
+            : " · Incurring $15K/wk vault storage. Can be unshelved for theatrical or streaming release.") +
+          "</p>" +
+          (!f.writtenOff ? button("Unshelve for release", "unshelveFilm") : ""),
       );
     case "Library":
       return f.distributionOnly || f.deals?.some((x) => x.end > s.week)
@@ -1814,7 +2020,22 @@ function report(f) {
         esc(f.premise) +
         "<p>" +
         (f.writer != null
-          ? "Written by " + person(f.writer) + " · Draft " + f.script + "/100"
+          ? "Written by " +
+            person(f.writer) +
+            (f.coWriter != null ? " & " + person(f.coWriter) : "") +
+            " · Draft " +
+            f.script +
+            "/100"
+          : "") +
+        (f.producer != null
+          ? " · Produced by " +
+            esc(
+              initProducers(s).find((pr) => pr.id === f.producer)?.name ||
+                "Producer",
+            )
+          : "") +
+        (f.virtualTier
+          ? " · Shot on " + esc(VIRTUAL_STAGES[f.virtualTier]?.name || "")
           : "") +
         (f.cast
           ? " · Directed by " +
@@ -1975,7 +2196,16 @@ function render() {
   const views = [
     dashboard,
     () =>
-      original ? newFilm() : panel("In development", actions() + list(slate())),
+      original
+        ? newFilm()
+        : panel("In development", actions() + list(slate())) +
+          (s.films.some((x) => x.stage === "Shelved")
+            ? panel(
+                "Studio vault · shelved films",
+                list(s.films.filter((x) => x.stage === "Shelved")),
+              )
+            : "") +
+          facilitiesPanel(),
     market,
     talent,
     brands,

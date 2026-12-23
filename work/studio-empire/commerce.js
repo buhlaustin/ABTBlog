@@ -4,6 +4,7 @@ import { skill } from "./empire.js";
 import { story } from "./coverage.js";
 import { publish } from "./editor.js";
 import { check, clamp, num, news, roll, sum } from "./world.js";
+import { eraConditions } from "./production.js";
 export const media = [
   "Teaser trailer",
   "Official trailer",
@@ -35,26 +36,40 @@ export const heat = (f) =>
   (f.tickets || 0) * 0.35 +
   ((f.confidence ?? 50) - 50) * 0.6;
 export function value(s, f) {
-  const age = Math.max(0, s.week - f.release);
-  const renewal = f.brands.some((i) =>
+  const age = Math.max(0, s.week - (f.release ?? s.week));
+  const renewal = (f.brands || []).some((i) =>
     s.films.some(
       (x) =>
         x !== f &&
-        x.brands.includes(i) &&
+        x.brands?.includes(i) &&
         x.audienceScore > 65 &&
         s.week - x.release < 26,
     ),
   );
-  return Math.round(
-    ((35 +
-      Math.sqrt(f.dom + f.int) * 0.55 +
-      f.audienceScore * 0.5 +
-      f.critics * 0.4 +
-      (f.honors || 0) * 12 +
-      (f.nods || 0) * 2 +
-      sum(f.brands, (i) => s.brands[i].recognition * 0.35)) *
-      (renewal ? 1.65 : 1)) /
-      (1 + age / 130),
+  const totalGross = Math.max(0, (f.dom || 0) + (f.int || 0));
+  const grossValue =
+    totalGross > 0
+      ? Math.pow(totalGross, 0.82) * 0.62 + Math.sqrt(totalGross) * 0.45
+      : 0;
+  const qualityMultiplier =
+    0.72 +
+    (f.audienceScore || 50) * 0.004 +
+    (f.critics || 50) * 0.003 +
+    Math.min(0.35, (f.honors || 0) * 0.08 + (f.nods || 0) * 0.015);
+  const brandBonus = sum(
+    f.brands || [],
+    (i) => (s.brands[i]?.recognition || 0) * 4,
+  );
+  const era = eraConditions(s);
+  return Math.max(
+    40,
+    Math.round(
+      ((80 + grossValue + brandBonus) *
+        qualityMultiplier *
+        (renewal ? 1.45 : 1) *
+        (0.7 + 0.3 * era.streamingShare)) /
+        (1 + age / 156),
+    ),
   );
 }
 export function blocked(s, f, channel) {
@@ -125,8 +140,33 @@ export function commerce(s, f, a, d, pay) {
     );
     check(["Adults", "Teens", "Families"].includes(d.target));
     pay(s, f, d.kind, -cost);
+    const channelScale =
+      d.kind === "Super Bowl"
+        ? { ref: 7500, cap: 92, bonus: 18 }
+        : ["Official trailer", "TV advertising"].includes(d.kind)
+          ? { ref: 10000, cap: 88, bonus: 4 }
+          : [
+                "Teaser trailer",
+                "Digital ads",
+                "Outdoor",
+                "Convention appearance",
+              ].includes(d.kind)
+            ? { ref: 8000, cap: 76, bonus: 2 }
+            : { ref: 6000, cap: 68, bonus: 0 };
+    const spendCurve = 1 - Math.exp(-cost / channelScale.ref);
     const reach = clamp(
-      Math.sqrt(cost) * 2.5 + (d.kind === "Super Bowl" ? 20 : 0),
+      Math.round(
+        Math.min(
+          channelScale.cap,
+          channelScale.bonus + channelScale.cap * Math.pow(spendCurve, 0.72),
+        ),
+      ),
+    );
+    const existingSpots = (f.spots || []).length;
+    const mixFactor = 1 / Math.sqrt(1 + existingSpots * 0.35);
+    const gain = Math.max(
+      1,
+      Math.min(28, Math.round(reach * 0.28 * mixFactor)),
     );
     (f.spots ??= []).push({
       kind: d.kind,
@@ -135,7 +175,7 @@ export function commerce(s, f, a, d, pay) {
       paid: s.rules?.freeAds ? 0 : cost,
       target: d.target,
       reach,
-      gain: Math.ceil(reach * 0.35),
+      gain,
     });
     return true;
   }
@@ -187,7 +227,7 @@ export function commerceWeek(s, f, pay) {
           Math.round((value(s, f) * o.royalty) / 400),
         );
     if ((s.week - f.release) % 13 === 0)
-      pay(s, f, "Catalogue residuals", Math.floor(value(s, f) / 15));
+      pay(s, f, "Catalogue residuals", Math.floor(value(s, f) / 80));
     return;
   }
   if (f.stage !== "Scheduled") return;
