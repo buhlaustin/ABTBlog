@@ -2,6 +2,7 @@ import { baseline, rebaseTalent } from "./talent.js";
 import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
+import { applyStartPreset, START_PRESETS } from "./startup-finance.js";
 export const genres = [
   "Drama",
   "Horror",
@@ -151,10 +152,14 @@ export const title = (s) =>
   ]);
 export function create(o, seed = Date.now() >>> 0) {
   const level = num(o.level, 0, 2),
-    cash =
-      o.mode === "Sandbox"
+    presetSpec = o.startPreset ? START_PRESETS[o.startPreset] : null,
+    cash = presetSpec
+      ? presetSpec.cash
+      : o.mode === "Sandbox"
         ? num(o.cash, 0, 100000000)
-        : Math.round(num(o.cash, 1000, 200000) * [1.25, 1, 0.75][level]);
+        : Number(o.cash) === 0
+          ? 0
+          : Math.round(num(o.cash, 0, 1000000) * [1.25, 1, 0.75][level]);
   const s = {
     version: 1,
     seed,
@@ -183,7 +188,9 @@ export function create(o, seed = Date.now() >>> 0) {
   refresh(s);
   news(s, "Rights market open. New scripts every eight weeks.");
   s.mode = "Career";
+  if (presetSpec) s.startPreset = presetSpec.id;
   migrate(s);
+  if (presetSpec) applyStartPreset(s, presetSpec.id);
   return o.mode === "Sandbox" ? configure(s, o) : s;
 }
 

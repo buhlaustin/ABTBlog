@@ -120,6 +120,10 @@ import {
 } from "./novux.js";
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek } from "./tv.js";
+import { ownershipAction, ownershipWeek } from "./ownership.js";
+import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
+import { startupFinanceAction, isPreFundingProtected } from "./startup-finance.js";
+import { opexAction, opexWeek } from "./opex.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -841,6 +845,22 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (tvAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (ownershipAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (execSuiteAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (startupFinanceAction(s, action, d, pay)) {
+    restore();
+    return s;
+  }
+  if (opexAction(s, action, d, pay, available(s))) {
     restore();
     return s;
   }
@@ -2315,7 +2335,7 @@ function tick(s, f) {
 }
 function advance(s, n) {
   check(
-    s.rules?.unlimited || s.rules?.solvent || available(s) >= 0,
+    s.rules?.unlimited || s.rules?.solvent || isPreFundingProtected(s) || available(s) >= 0,
     "Cover the cash shortfall in Finances before advancing.",
   );
   check(!s.films.some((f) => f.event), "Resolve the production alert first");
@@ -2324,9 +2344,7 @@ function advance(s, n) {
   while (n--) {
     const protect = guard(s);
     s.week++;
-    const overhead =
-      10 - Math.round(2 * skill(s, "Finance")) + s.level * 5 + interest(s);
-    pay(s, null, "Overhead & interest", -overhead, true);
+    // Structural OpEx + loan interest are charged strictly once per week inside opexWeek(s, pay)
     const facUpkeep = facilityWeeklyUpkeep(s);
     if (facUpkeep > 0) pay(s, null, "Facilities upkeep", -facUpkeep, true);
     const vaultFee = Math.round(15 * (1 - (novuxProductionModifiers(s).vaultCostDisc || 0)));
@@ -2374,6 +2392,9 @@ function advance(s, n) {
     novuxWeek(s, pay);
     ipWeek(s, pay);
     tvWeek(s, pay);
+    opexWeek(s, pay);
+    ownershipWeek(s, pay);
+    execSuiteWeek(s, pay);
     industryEventsWeek(s);
     executiveWeek(s);
     milestones(s);
@@ -2381,7 +2402,7 @@ function advance(s, n) {
     weeklyCoverage(s);
     if (s.week % 52 === 0) meeting(s, commitment);
     protect();
-    if (!s.rules?.solvent && !s.rules?.unlimited && available(s) < 0) {
+    if (!s.rules?.solvent && !s.rules?.unlimited && !isPreFundingProtected(s) && available(s) < 0) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))
         for (const id of film.cast) {
           const p = s.people[id];

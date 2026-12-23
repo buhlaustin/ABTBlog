@@ -14,6 +14,9 @@ export const groups = {
     freeAds: "Free marketing",
     freeCast: "No salaries",
     noPenalties: "Waive contractual bonuses and participation",
+    noInvestorPressure: "Disable investor pressure & dilution caps",
+    noPublicMarkets: "Disable public market & IPO mechanics",
+    noOpex: "Disable structural OpEx & overhead",
   },
   Production: {
     instantScript: "Instant writing",
