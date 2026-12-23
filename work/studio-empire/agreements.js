@@ -1,4 +1,5 @@
 import { talentDeal } from "./coverage.js";
+import { filmUniverse, getUniverse } from "./universes.js";
 import { MAX_CAST } from "./casting.js";
 import { check, num, news, clamp, date, sum } from "./world.js";
 export const roles = [
@@ -58,7 +59,9 @@ export function eligible(s, a, f, slot, opts = {}) {
   const boundChar = charId
     ? s.characters?.find((c) => c.id === charId)
     : null;
-  if (
+  if (a.universe != null) {
+    if (filmUniverse(s, f) !== a.universe) return false;
+  } else if (
     a.brand != null &&
     !f.brands.includes(a.brand) &&
     !(f.kind === "Crossover" && boundChar?.brand === a.brand)
@@ -214,9 +217,11 @@ export function inspectDeal(s, f, p, slot, { role, characterId } = {}) {
     }
     if (f && !eligible(s, a, f, slot, { characterId })) {
       firstReason ??=
-        a.brand != null && !f.brands.includes(a.brand)
-          ? "Restricted to " + s.brands[a.brand].title
-          : "Character assignment does not match agreement";
+        a.universe != null && filmUniverse(s, f) !== a.universe
+          ? "Restricted to " + (getUniverse(s, a.universe)?.title || "shared universe")
+          : a.brand != null && !f.brands.includes(a.brand)
+            ? "Restricted to " + s.brands[a.brand].title
+            : "Character assignment does not match agreement";
       continue;
     }
     const matchedRole = matchingRole(s, a, p, slot, role);
@@ -250,7 +255,11 @@ function announce(s, a, msg) {
       s.people[a.person].name +
       " · " +
       msg +
-      (a.brand != null ? " · " + s.brands[a.brand].title : ""),
+      (a.universe != null
+        ? " · " + (getUniverse(s, a.universe)?.title || "Universe")
+        : a.brand != null
+          ? " · " + s.brands[a.brand].title
+          : ""),
   );
 }
 function refresh(s, a) {
@@ -284,6 +293,9 @@ export function agreementAction(s, f, action, d, pay) {
   if (action === "proposeDeal") {
     const p = s.people[d.person];
     check(p && !p.retired, "Choose working talent");
+    const universe =
+      d.universe === "" || d.universe == null ? null : +d.universe;
+    if (universe != null) check(getUniverse(s, universe), "Select a valid shared universe");
     const brand =
       d.brand === "" || d.brand == null
         ? null
@@ -292,8 +304,15 @@ export function agreementAction(s, f, action, d, pay) {
     check(
       !character ||
         (p.role === "Actor" &&
-          s.characters.some((c) => c.id === character && c.brand === brand)),
-      "Match the character and franchise",
+          ((brand != null &&
+            s.characters.some((c) => c.id === character && c.brand === brand)) ||
+            (universe != null &&
+              s.characters.some(
+                (c) =>
+                  c.id === character &&
+                  (s.brands[c.brand]?.universe === universe || c.universe === universe),
+              )))),
+      "Match the character and franchise or shared universe",
     );
     const start =
       s.week + num(d.start || 0, 0, Number.MAX_SAFE_INTEGER - s.week);
@@ -306,6 +325,7 @@ export function agreementAction(s, f, action, d, pay) {
       id: ++s.seq,
       person: p.id,
       brand,
+      universe,
       character,
       start,
       end,

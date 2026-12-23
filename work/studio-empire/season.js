@@ -1,4 +1,5 @@
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
+import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
 import { castEntries } from "./casting.js";
@@ -79,9 +80,12 @@ export function seasonCommand(s, f, a, d, pay) {
         "Enter a current-year release",
       );
       const cost = num(d.cost);
-      pay(s, f, "For your consideration", -cost);
+      const focus = FYC_FOCUSES.includes(d.fycFocus) ? d.fycFocus : "General";
+      pay(s, f, "For your consideration (" + focus + ")", -cost);
       f.entered = true;
       f.campaign = (f.campaign || 0) + cost;
+      f.fycSpend = (f.fycSpend || 0) + cost;
+      f.fycFocus = focus;
       break;
     }
     case "attend":
@@ -101,6 +105,15 @@ export function seasonCommand(s, f, a, d, pay) {
       return false;
   }
   return true;
+}
+function fycMatches(focus, cat) {
+  if (!focus || focus === "General") return false;
+  if (focus === "Best Picture") return cat === "Best Picture";
+  if (focus === "Acting") return /Actor|Actress/i.test(cat);
+  if (focus === "Directing & Writing") return /Director|Screenplay/i.test(cat);
+  if (focus === "Craft & Technical") return /Cinematography|Score|Effects|Editing|Design/i.test(cat);
+  if (focus === "Audience Choice") return cat === "Audience Choice";
+  return false;
 }
 function playerGuaranteed(s, f) {
   return f.company == null && s.rules?.festivals;
@@ -333,7 +346,11 @@ function voteOne(s, f, cat, i, person) {
     audienceBoxBonus +
     (i === 4
       ? 0
-      : Math.min(11, Math.sqrt(f.campaign || 0) / 3) +
+      : Math.min(
+          14,
+          (Math.sqrt(f.campaign || 0) / 3) *
+            (fycMatches(f.fycFocus, cat) ? 1.35 : 1),
+        ) +
         (f.festival || 0) +
         prestige * 0.06 +
         fit +

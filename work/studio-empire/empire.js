@@ -31,8 +31,23 @@ export const types = [
   "Graphic novel",
   "Dormant franchise",
   "Character",
+  "Comic universe",
   "Original property",
 ];
+export const rightsScopes = [
+  "Standalone",
+  "Sequel",
+  "Character",
+  "Crossover",
+  "SharedUniverse",
+];
+export const scopeMultipliers = {
+  Character: 0.55,
+  Standalone: 0.85,
+  Sequel: 1.0,
+  Crossover: 1.35,
+  SharedUniverse: 1.85,
+};
 export const terms = {
   Purchase: 1,
   Exclusive: 0.45,
@@ -205,29 +220,75 @@ export function syncNetworks(s) {
       });
   });
 }
-export const quoteIP = (s, x, t) =>
-  Math.ceil(
+export const defaultScopeFor = (x, t) =>
+  t === "Sharing"
+    ? "Character"
+    : x?.type === "Comic universe" && ["Purchase", "Exclusive"].includes(t)
+      ? "SharedUniverse"
+      : t === "Purchase"
+        ? "Crossover"
+        : ["Exclusive", "Royalty"].includes(t)
+          ? "Sequel"
+          : "Standalone";
+export const quoteIP = (s, x, t, scope) => {
+  const sc = scope && Object.hasOwn(scopeMultipliers, scope) ? scope : null;
+  const mult = sc ? scopeMultipliers[sc] : 1;
+  return Math.ceil(
     x.price *
       (x.discount ?? 1) *
       terms[t] *
+      mult *
       (1 - 0.1 * skill(s, "Acquisitions")),
   );
-export function rights(s, b, character) {
+};
+export function rights(s, b, character, opts = {}) {
   const x = b == null ? null : s.empire.ips.find((x) => x.brand === b);
-  if (x)
+  if (x) {
     check(
       x.deal && (x.deal !== "Sharing" || character === x.hero),
       "Secure adaptation or matching character rights first",
     );
+    const scope = x.rightsScope || defaultScopeFor(x, x.deal);
+    if (opts.crossover && !["Crossover", "SharedUniverse", "Character"].includes(scope)) {
+      check(
+        false,
+        x.title + " requires Crossover or SharedUniverse rights for cross-franchise appearances",
+      );
+    }
+    if (opts.sequel && scope === "Standalone") {
+      check(
+        false,
+        x.title + " only has Standalone adaptation rights — upgrade to Sequel rights first",
+      );
+    }
+    if (character && scope === "Character" && character !== x.hero) {
+      check(
+        false,
+        "Character rights for " + x.title + " cover only " + x.hero + ", not " + character,
+      );
+    }
+  }
   return x;
 }
 export function authorize(s, f) {
   const plan = s.plans.find((r) => r.film === f.id);
-  const list = f.brands.map((b) => rights(s, b));
+  const isCrossover = f.kind === "Crossover" || (f.participatingBrands?.length > 0);
+  const list = f.brands.map((b) => {
+    const priorCount = s.films.filter(
+      (x) => x !== f && x.stage !== "Cancelled" && x.brands.includes(b),
+    ).length;
+    const isSequel = f.kind === "Sequel" || priorCount > 0;
+    return rights(s, b, null, { crossover: isCrossover && b !== (f.primaryBrand ?? f.brands[0]), sequel: isSequel });
+  });
   if (plan)
     for (const c of s.characters)
       if (c.parts.some((p) => p.plan === plan.id && !p.cancelled))
-        list.push(rights(s, c.brand, c.name));
+        list.push(rights(s, c.brand, c.name, { crossover: isCrossover && c.brand !== (f.primaryBrand ?? f.brands[0]) }));
+  for (const m of f.castMeta || []) {
+    if (!m?.characterId) continue;
+    const c = s.characters.find((x) => x.id === m.characterId);
+    if (c) list.push(rights(s, c.brand, c.name, { crossover: isCrossover && c.brand !== (f.primaryBrand ?? f.brands[0]) }));
+  }
   return [...new Set(list.filter(Boolean))];
 }
 export function consultantFee(s, f, budget) {
@@ -377,10 +438,13 @@ export function empireAction(s, f, a, d, pay) {
         x && !x.deal && !x.rival && Object.hasOwn(terms, t),
         "Rights unavailable",
       );
-      pay(s, null, "IP · " + x.title, -quoteIP(s, x, t));
-      x.paid = quoteIP(s, x, t);
+      const scope = d.rightsScope && rightsScopes.includes(d.rightsScope) ? d.rightsScope : defaultScopeFor(x, t);
+      const cost = quoteIP(s, x, t, d.rightsScope);
+      pay(s, null, "IP · " + x.title, -cost);
+      x.paid = cost;
       delete x.discount;
       x.deal = t;
+      x.rightsScope = scope;
       x.end = t === "Purchase" ? 0 : s.week + x.weeks;
       if (t === "Option") x.deadline = s.week + Math.min(52, x.weeks);
       if (x.brand == null) createBrand(s, x);
@@ -398,6 +462,29 @@ export function empireAction(s, f, a, d, pay) {
               " rights change hands under a " +
               t.toLowerCase() +
               " agreement.",
+        -1,
+        x.manual,
+      );
+      break;
+    }
+    case "upgradeRights": {
+      check(x && x.deal, "Select an active IP agreement to upgrade");
+      const nextScope = d.rightsScope;
+      check(rightsScopes.includes(nextScope), "Choose a valid rights scope");
+      const curScope = x.rightsScope || defaultScopeFor(x, x.deal);
+      check(curScope !== nextScope, "Property already holds " + nextScope + " rights");
+      const curCost = quoteIP(s, x, x.deal, curScope);
+      const nextCost = quoteIP(s, x, x.deal, nextScope);
+      const diff = Math.max(50, nextCost - curCost);
+      pay(s, null, "IP upgrade · " + x.title + " (" + nextScope + ")", -diff);
+      x.paid = (x.paid || 0) + diff;
+      x.rightsScope = nextScope;
+      announce(
+        s,
+        "rights",
+        x.id,
+        s.studio + " expands " + x.title + " to " + nextScope + " rights",
+        x.title + " rights expanded from " + curScope + " to " + nextScope + ".",
         -1,
         x.manual,
       );

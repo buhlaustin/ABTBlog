@@ -6,6 +6,17 @@ import { all, studio, participants, credit } from "./season.js";
 import { MAX_CAST, castEntries } from "./casting.js";
 import { rankings, recordValue } from "./records.js";
 import { exclusiveUntil } from "./agreements.js";
+import {
+  FYC_FOCUSES,
+  CHARACTER_STATUSES,
+  getUniverse,
+  getPhase,
+  allPhases,
+  planUniverse,
+  characterUniverse,
+  primaryBrandOf,
+  participatingBrandsOf,
+} from "./universes.js";
 
 export function screens(s, h) {
   const {
@@ -23,6 +34,8 @@ export function screens(s, h) {
     filmLink,
   } = h;
   const label = (f) => esc(f.title) + (f.manual ? " †" : "");
+  const optField = (lbl, key, val = "") =>
+    `<label>${lbl}<input name="${key}" value="${esc(val)}" maxlength="150"></label>`;
   const block = (title, body) =>
     "<details><summary>" + title + "</summary>" + body + "</details>";
   const lines = (a) =>
@@ -142,7 +155,11 @@ export function screens(s, h) {
         ["Anticipation", f.anticipation || 0],
         ["Confidence", f.confidence ?? 50],
         ["Trailer", f.trailer ?? "—"],
+        ["Trailer views", f.trailerViews ? f.trailerViews + "M" : "—"],
+        ["Social engagement", f.socialEngagement ?? "—"],
         ["Advance demand", f.tickets || 0],
+        ["Advance tickets", f.advanceTickets ? money(f.advanceTickets) : "—"],
+        ["FYC focus", f.fycFocus || "—"],
         ["Momentum", f.buzz || 0],
         ["Campaign spend", money(spend)],
         [
@@ -155,6 +172,7 @@ export function screens(s, h) {
               "spot",
               select("Activity", "kind", media) +
                 select("Target", "target", ["Adults", "Families", "Teens"]) +
+                select("FYC Focus (Awards campaign)", "fycFocus", FYC_FOCUSES) +
                 field("Spend ($K, thousands)", "cost", 100, 10) +
                 field(
                   "Weeks before opening",
@@ -169,15 +187,20 @@ export function screens(s, h) {
             "<p>Spend is committed now. Super Bowl ads require $500K in February (W06). Repeat placements lose impact. Opening-week ads have less time to reach viewers.</p>"
           : "") +
         table(
-          "Activity|Date|Target|Spend|Reach|Expected lift|Reaction",
+          "Activity|Date|Target|Spend|Reach|Expected lift|Timing|Reaction",
           (f.spots || []).map((x) => [
-            x.kind,
+            x.kind + (x.fycFocus ? " (" + x.fycFocus + ")" : ""),
             when(x.week),
             x.target,
             money(x.paid ?? x.cost),
             x.reach,
             x.gain,
-            x.response ?? "Pending",
+            x.timingNote || "Optimal window",
+            x.response != null
+              ? x.response +
+                (x.trailerViews ? " · " + x.trailerViews + "M views" : "") +
+                (x.socialEngagement ? " · Social " + x.socialEngagement : "")
+              : "Pending",
           ]),
         ),
     );
@@ -381,7 +404,8 @@ export function screens(s, h) {
                         "cost",
                         100,
                         0,
-                      ),
+                      ) +
+                        select("Campaign focus", "fycFocus", FYC_FOCUSES),
                       "Submit for awards",
                       f.id,
                     )),
@@ -460,6 +484,26 @@ export function screens(s, h) {
       "Share key art",
       "Future release target",
       "Spotlight the studio",
+      "Unveil shared universe",
+      "Announce full phase slate",
+      "Reveal crossover event",
+      "Secret project surprise hype",
+      "Conclude a saga",
+      "Announce universe reboot",
+      "Update public roadmap",
+    ];
+    const phaseOpts = [
+      ["", "Individual selections only"],
+      ...(s.universes || []).flatMap((u) =>
+        allPhases(u).map(({ phase, saga }) => [
+          phase.id,
+          u.title + " · " + (saga ? saga.title + " / " : "") + phase.title,
+        ]),
+      ),
+    ];
+    const uniOpts = [
+      ["", "None"],
+      ...(s.universes || []).map((u) => [u.id, u.title]),
     ];
     const acts = activities
       .map(
@@ -471,7 +515,7 @@ export function screens(s, h) {
     <p>${live ? "Present once this week. Selected projects become public." : "Save a draft now and return during event week to present. No funds are reserved."}</p>
     ${draft ? "<p>Draft saved" + (draft.projects.some((id) => !plans.some((r) => r.id === id)) ? " · Some projects are no longer available" : "") + "</p>" : ""}`;
     const editor = `<form class="con-editor" data-action="${live ? "present" : "saveConvention"}">
-    <input type="hidden" name="eventWeek" value="${week}"><div><h4>1 · Choose projects</h4><label>Filter by title or arc<input type="search" data-project-search></label>
+    <input type="hidden" name="eventWeek" value="${week}"><div><h4>1 · Choose projects, phase or universe</h4>${select("Reveal entire phase (optional)", "phaseId", phaseOpts)}${select("Reveal entire shared universe (optional)", "universeId", uniOpts)}<label>Filter by title or arc<input type="search" data-project-search></label>
     <div class="con-projects">${projects}</div><p hidden data-no-projects>No matching projects</p></div>
     <div><h4>2 · Plan the program</h4><div class="con-acts">${acts}</div></div>
     <output aria-live="polite"></output>
@@ -518,6 +562,18 @@ export function screens(s, h) {
                 ["Press", x.media],
                 ["Cost", money(x.cost)],
               ]) +
+              (Array.isArray(x.perFilmReactions) && x.perFilmReactions.length
+                ? table(
+                    "Project|Reaction|Buzz gain|Sentiment|Type",
+                    x.perFilmReactions.map((pf) => [
+                      esc(pf.title),
+                      pf.reaction + "/100",
+                      (pf.buzzGain >= 0 ? "+" : "") + pf.buzzGain,
+                      esc(pf.sentiment),
+                      pf.surprise ? "Surprise reveal!" : "Scheduled",
+                    ]),
+                  )
+                : "") +
               "</div>",
           )
         : "")
@@ -525,8 +581,45 @@ export function screens(s, h) {
   }
   function roadmap() {
     const brands = s.brands.map((b) => [b.id, b.title]),
-      people = s.characters.map((c) => [c.id, c.name]);
+      people = s.characters.map((c) => [c.id, c.name]),
+      universes = s.universes || [],
+      actors = s.people
+        .filter((p) => p.role === "Actor" && !p.retired)
+        .map((p) => [p.id, p.name]);
+    const uniOpts = [["", "None / Inherit"], ...universes.map((u) => [u.id, u.title])];
+    const phaseOpts = [
+      ["", "No phase"],
+      ...universes.flatMap((u) =>
+        allPhases(u).map(({ phase, saga }) => [
+          phase.id,
+          u.title + " · " + (saga ? saga.title + " / " : "") + phase.title,
+        ]),
+      ),
+    ];
+    const scopeOpts = [
+      ["all", "Studio-wide master roadmap"],
+      ...universes.map((u) => ["u:" + u.id, "Universe · " + u.title]),
+      ...universes.flatMap((u) =>
+        (u.sagas || []).map((sg) => ["s:" + sg.id, "Saga · " + u.title + " / " + sg.title]),
+      ),
+      ...universes.flatMap((u) =>
+        allPhases(u).map(({ phase }) => ["p:" + phase.id, "Phase · " + u.title + " / " + phase.title]),
+      ),
+      ...s.brands.map((b) => ["b:" + b.id, "Franchise · " + b.title]),
+    ];
+    const curScope = h.filters.roadmapScope || "all";
+    const curView = h.filters.roadmapView || "timeline";
+    const matchesScope = (r) => {
+      if (curScope === "all") return true;
+      if (curScope.startsWith("u:")) return planUniverse(s, r) === +curScope.slice(2);
+      if (curScope.startsWith("s:")) return r.sagaId === +curScope.slice(2);
+      if (curScope.startsWith("p:")) return r.phaseId === +curScope.slice(2);
+      if (curScope.startsWith("b:"))
+        return r.brand === +curScope.slice(2) || (r.participatingBrands || []).includes(+curScope.slice(2));
+      return true;
+    };
     const open = s.plans.filter((r) => !r.closed);
+    const filteredPlans = s.plans.filter(matchesScope);
     const unlinked = s.films.filter(
       (f) =>
         !f.distributionOnly &&
@@ -537,205 +630,295 @@ export function screens(s, h) {
       .filter((f) => f.release && f.release <= s.week)
       .sort((a, b) => b.release - a.release);
     const overdue = open.filter((r) => r.due < s.week);
-    const timeline = [...open].sort((a, b) => a.due - b.due);
+    const renderPlanCard = (r, i) => {
+      const film = s.films.find((x) => x.id === r.film);
+      const u = getUniverse(s, planUniverse(s, r));
+      const phInfo = u && r.phaseId != null ? getPhase(u, r.phaseId) : null;
+      const primaryTitle = r.brand != null ? s.brands[r.brand]?.title : "Standalone";
+      const partTitles = (r.participatingBrands || [])
+        .map((id) => s.brands[id]?.title)
+        .filter(Boolean);
+      const chars = s.characters
+        .filter((c) => c.parts.some((p) => p.plan === r.id && !p.cancelled))
+        .map((c) => c.name);
+      const talentNames = film?.cast
+        ? film.cast.map((id) => s.people[id]?.name).filter(Boolean)
+        : [];
+      const linkable = unlinked.filter((x) => {
+        if (x.release) return false;
+        const ids = new Set(x.brands);
+        if (r.brand != null) ids.add(r.brand);
+        return r.kind === "Crossover" ? ids.size >= 2 : ids.size <= 1;
+      });
+      const releasedMatch = released.filter(
+        (x) => !!x.series === (r.format === "Series"),
+      );
+      const announcementLabel = r.public
+        ? "Publicly announced"
+        : r.secret
+          ? "Internal · Secret project"
+          : "Internal studio plan";
+      return (
+        '<div class="plan-card">' +
+        "<strong>" +
+        esc(r.title) +
+        "</strong> · " +
+        esc(primaryTitle) +
+        (partTitles.length ? " (+" + esc(partTitles.join(", ")) + ")" : "") +
+        (u ? " · " + esc(u.title) : "") +
+        (phInfo
+          ? " · " +
+            (phInfo.saga ? esc(phInfo.saga.title) + " / " : "") +
+            esc(phInfo.phase.title)
+          : "") +
+        "<br><small>" +
+        esc(r.kind) +
+        " · " +
+        esc(r.format || "Feature") +
+        " · Target " +
+        when(r.due) +
+        " · " +
+        esc(r.status) +
+        " · " +
+        esc(announcementLabel) +
+        " · Budget " +
+        (film ? money(film.budget) + " / Spent " + money(film.cost) : "$0 (Conceptual)") +
+        (talentNames.length ? " · Talent: " + esc(talentNames.join(", ")) : "") +
+        (chars.length ? " · Characters: " + esc(chars.join(", ")) : "") +
+        (r.buzz ? " · Buzz " + r.buzz : "") +
+        "</small>" +
+        (film ? " " + filmLink(film) : "") +
+        "<details><summary>Manage entry</summary>" +
+        form(
+          "editPlan",
+          field("Title", "title", r.title) +
+            select("Primary franchise", "brand", [["", "Standalone"], ...brands], r.brand ?? "") +
+            select("Shared universe", "universe", uniOpts, r.universe ?? "") +
+            select("Phase", "phaseId", phaseOpts, r.phaseId ?? "") +
+            select("Grouping", "group", groups, r.group) +
+            optField("Story arc", "arc", r.arc),
+          "Save edits",
+          r.id,
+        ) +
+        btn("Delete from roadmap", "deletePlan", r.id) +
+        (i + 1 < s.plans.length ? btn("Move down", "downPlan", r.id) : "") +
+        (r.historical ? btn("Unlink release", "detachHistory", r.id) : "") +
+        (i ? btn("Move up", "move", r.id) : "") +
+        (!r.closed
+          ? (!r.public ? btn("Announce publicly", "announce", r.id) : "") +
+            form(
+              "revisePlan",
+              field(
+                "New target in weeks",
+                "wait",
+                Math.max(1, r.due - s.week),
+                1,
+                1040,
+              ),
+              "Reschedule",
+              r.id,
+            ) +
+            (!r.film
+              ? btn("Cancel plan", "shelve", r.id) +
+                (linkable.length
+                  ? form(
+                      "link",
+                      select(
+                        "Link active production",
+                        "film",
+                        linkable.map((x) => [x.id, x.title + " · " + x.stage]),
+                      ),
+                      "Link production",
+                      r.id,
+                    )
+                  : "") +
+                (releasedMatch.length
+                  ? form(
+                      "attachHistory",
+                      select(
+                        "Link released film",
+                        "film",
+                        releasedMatch.map((x) => [
+                          x.id,
+                          x.title + " · " + when(x.release),
+                        ]),
+                      ),
+                      "Attach release",
+                      r.id,
+                    )
+                  : "")
+              : "")
+          : "") +
+        "</details></div>"
+      );
+    };
+    const timelineList = [...filteredPlans]
+      .sort((a, b) => a.due - b.due)
+      .map((r) => renderPlanCard(r, s.plans.indexOf(r)))
+      .join("");
+    const hierarchyHtml = (() => {
+      const blocks = [];
+      for (const u of universes) {
+        const uPlans = filteredPlans.filter((r) => planUniverse(s, r) === u.id);
+        if (!uPlans.length) continue;
+        let inner = "";
+        for (const sg of u.sagas || []) {
+          const sgPhases = sg.phases || [];
+          const sgItems = uPlans.filter((r) => r.sagaId === sg.id);
+          if (!sgItems.length) continue;
+          inner += "<h4>Saga: " + esc(sg.title) + " (" + esc(sg.status) + ")</h4>";
+          for (const ph of sgPhases) {
+            const phItems = sgItems
+              .filter((r) => r.phaseId === ph.id)
+              .sort((a, b) => a.due - b.due);
+            if (!phItems.length) continue;
+            inner +=
+              "<h5>" +
+              esc(ph.title) +
+              " (" +
+              esc(ph.status) +
+              ")</h5>" +
+              phItems.map((r) => renderPlanCard(r, s.plans.indexOf(r))).join("");
+          }
+          const unphasedSg = sgItems.filter((r) => r.phaseId == null);
+          if (unphasedSg.length)
+            inner += unphasedSg.map((r) => renderPlanCard(r, s.plans.indexOf(r))).join("");
+        }
+        for (const ph of u.phases || []) {
+          const phItems = uPlans
+            .filter((r) => r.phaseId === ph.id)
+            .sort((a, b) => a.due - b.due);
+          if (!phItems.length) continue;
+          inner +=
+            "<h4>" +
+            esc(ph.title) +
+            " (" +
+            esc(ph.status) +
+            ")</h4>" +
+            phItems.map((r) => renderPlanCard(r, s.plans.indexOf(r))).join("");
+        }
+        const unassignedU = uPlans.filter((r) => r.sagaId == null && r.phaseId == null);
+        if (unassignedU.length) {
+          inner +=
+            "<h4>Unassigned in " +
+            esc(u.title) +
+            "</h4>" +
+            unassignedU.map((r) => renderPlanCard(r, s.plans.indexOf(r))).join("");
+        }
+        blocks.push(panel("Universe · " + esc(u.title), inner));
+      }
+      const nonUni = filteredPlans
+        .filter((r) => planUniverse(s, r) == null)
+        .sort((a, b) => a.due - b.due);
+      if (nonUni.length) {
+        blocks.push(
+          panel(
+            "Standalone Franchises & Titles",
+            nonUni.map((r) => renderPlanCard(r, s.plans.indexOf(r))).join(""),
+          ),
+        );
+      }
+      return blocks.join("") || "<p>No roadmap entries match this filter.</p>";
+    })();
     return (
       panel(
-        "Development roadmap",
+        "Master Development Roadmap",
         stats([
           ["Open", open.length],
-          ["Unlinked", open.filter((r) => !r.film).length],
+          ["Conceptual (unfunded)", open.filter((r) => !r.film).length],
+          ["Public", open.filter((r) => r.public).length],
+          ["Internal", open.filter((r) => !r.public).length],
           ["Overdue", overdue.length],
           ["Released", s.plans.filter((r) => r.status === "Released").length],
         ]) +
-          (open.length
-            ? block(
-                "Release timeline",
-                table(
-                  "Target|Slate|Title|Timing",
-                  timeline.map((r) => [
-                    when(r.due),
-                    esc(r.arc),
-                    esc(r.title),
-                    [
-                      r.due < s.week
-                        ? s.week - r.due + " wk late"
-                        : r.due === s.week
-                          ? "Due now"
-                          : r.due - s.week + " wk left",
-                      open.some((x) => x !== r && x.due === r.due)
-                        ? "Same-week clash"
-                        : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · "),
-                  ]),
-                ),
-              )
-            : "") +
+          form(
+            "roadmapScope",
+            select("Roadmap scope", "scope", scopeOpts, curScope),
+            "Filter",
+          ) +
+          '<div class="sub">' +
+          btn(
+            "Chronological Timeline",
+            "roadmapView",
+            "timeline",
+            curView === "timeline" ? "selected" : "",
+          ) +
+          btn(
+            "Hierarchical View",
+            "roadmapView",
+            "hierarchy",
+            curView === "hierarchy" ? "selected" : "",
+          ) +
+          "</div>" +
+          "<details><summary>+ Add conceptual roadmap entry (no funding required)</summary>" +
           form(
             "plan",
-            field("Project", "title") +
-              select("Brand", "brand", [["", "Independent"], ...brands]) +
-              select("Format", "format", [
-                "Feature",
-                "Streaming film",
-                "Series",
-              ]) +
-              select("Structure", "group", groups) +
-              field("Arc or slate", "arc", "First slate") +
-              select("Type", "kind", [
+            select("Primary franchise (optional)", "brand", [
+              ["", "Standalone"],
+              ...brands,
+            ]) +
+              select("Shared universe (optional)", "universe", uniOpts) +
+              select("Phase (optional)", "phaseId", phaseOpts) +
+              field("Title", "title") +
+              select("Format", "format", ["Feature", "Streaming film", "Series"]) +
+              select("Kind", "kind", [
                 "Original",
                 "Sequel",
-                "Prequel",
                 "Spin-off",
-                "Reboot",
                 "Crossover",
+                "Reboot",
               ]) +
-              field(
-                "Weeks until target",
-                "wait",
-                26,
-                1,
-                Number.MAX_SAFE_INTEGER - s.week,
-              ),
-            "Add concept",
+              select("Grouping", "group", groups) +
+              optField("Story arc", "arc") +
+              field("Target release in weeks (up to 20 yrs)", "wait", 52, 1, 1040) +
+              '<label><input type="checkbox" name="secret"> Secret project (surprise Comic-Con reveal)</label>',
+            "Add to roadmap",
           ) +
-          '<label>Filter by title, slate, brand or status<input type="search" data-slate></label><div>' +
-          s.plans
-            .map(
-              (r, i) =>
-                '<div data-entry="' +
-                esc(
-                  [r.title, r.arc, r.status, s.brands[r.brand]?.title]
-                    .join(" ")
-                    .toLowerCase(),
-                ) +
-                '">' +
-                block(
-                  i +
-                    1 +
-                    ". " +
-                    esc(r.title) +
-                    " · " +
-                    r.status +
-                    " · " +
-                    "Target " +
-                    when(r.due) +
-                    (r.status === "Released"
-                      ? " · Released " +
-                        when(s.films.find((f) => f.id === r.film).release)
-                      : overdue.includes(r)
-                        ? " · Overdue"
-                        : ""),
-                  "<p>" +
-                    esc(
-                      [
-                        s.brands[r.brand]?.title,
-                        r.group,
-                        r.arc,
-                        esc([r.kind, r.format].filter(Boolean).join(" · ")),
-                        r.public ? "Public" : "Internal",
-                      ].join(" · "),
-                    ) +
-                    "</p>" +
-                    form(
-                      "editPlan",
-                      field("Roadmap title", "title", r.title) +
-                        field("Slate", "arc", r.arc) +
-                        select("Structure", "group", groups, r.group),
-                      "Update entry",
-                      r.id,
-                    ) +
-                    btn("Delete from roadmap", "deletePlan", r.id) +
-                    (i < s.plans.length - 1
-                      ? btn("Move down", "downPlan", r.id)
-                      : "") +
-                    (r.historical
-                      ? btn("Unlink release", "detachHistory", r.id)
-                      : "") +
-                    (i ? btn("Move up", "move", r.id) : "") +
-                    (r.film
-                      ? filmLink(s.films.find((x) => x.id === r.film))
-                      : "") +
-                    (!r.closed
-                      ? (!r.public ? btn("Announce", "announce", r.id) : "") +
-                        form(
-                          "revisePlan",
-                          field(
-                            "Weeks to target",
-                            "wait",
-                            Math.max(1, r.due - s.week),
-                            1,
-                            Number.MAX_SAFE_INTEGER - s.week,
-                          ),
-                          "Set plan",
-                          r.id,
-                        ) +
-                        (!r.film
-                          ? btn("Cancel plan", "shelve", r.id) +
-                            (released.some(
-                              (f) => !!f.series === (r.format === "Series"),
-                            )
-                              ? form(
-                                  "attachHistory",
-                                  select(
-                                    "Previously released",
-                                    "film",
-                                    released
-                                      .filter(
-                                        (f) =>
-                                          !!f.series ===
-                                          (r.format === "Series"),
-                                      )
-                                      .map((f) => [
-                                        f.id,
-                                        f.title + " · " + when(f.release),
-                                      ]),
-                                  ),
-                                  "Link release",
-                                  r.id,
-                                )
-                              : "") +
-                            form(
-                              "link",
-                              select(
-                                "Existing project",
-                                "film",
-                                unlinked
-                                  .filter((f) => !f.release)
-                                  .map((f) => [f.id, f.title]),
-                              ),
-                              "Link production",
-                              r.id,
-                            )
-                          : "")
-                      : ""),
-                ) +
-                "</div>",
-            )
-            .join("") +
-          "</div>",
+          "</details>" +
+          (curView === "hierarchy"
+            ? hierarchyHtml
+            : '<div class="roadmap-list">' +
+              (timelineList || "<p>No roadmap entries yet.</p>") +
+              "</div>"),
       ) +
       panel(
-        "Character registry",
+        "Character Registry",
         brands.length
           ? form(
               "character",
-              select("Franchise", "brand", brands) +
+              select("Originating franchise", "brand", brands) +
                 field("Character", "title") +
                 field("Description", "description") +
-                select("Succeeds", "prior", [["", "None"], ...people]),
+                select("Primary actor (optional)", "actor", [["", "Unassigned"], ...actors]) +
+                select("Succeeds", "prior", [["", "None"], ...people]) +
+                select("Alternate / Variant of (optional)", "variantOf", [
+                  ["", "Original character"],
+                  ...people,
+                ]) +
+                optField("Variant label (e.g. Multiverse)", "variantLabel"),
               "Register character",
             )
           : go(4, "Create a franchise"),
       ) +
       s.characters
-        .map((c) =>
-          panel(
-            esc(c.name) + " · " + esc(c.status),
-            esc(c.description) +
+        .map((c) => {
+          const originBrand = s.brands[c.brand];
+          const cUni = getUniverse(s, characterUniverse(s, c));
+          const variantBase = c.variantOf
+            ? s.characters.find((x) => x.id === c.variantOf)
+            : null;
+          return panel(
+            esc(c.name) +
               " · " +
-              esc(s.brands[c.brand].title) +
+              esc(c.status) +
+              (variantBase
+                ? " · " + esc(c.variantLabel || "Variant") + " of " + esc(variantBase.name)
+                : ""),
+            esc(c.description) +
+              " · Origin: " +
+              esc(originBrand?.title || "Unknown") +
+              (cUni ? " · Universe: " + esc(cUni.title) : "") +
+              (c.primaryActor != null ? " · Actor: " + person(c.primaryActor) : "") +
               " · Popularity " +
               c.pop +
               (c.prior ? " · Succeeds " + esc(c.prior) : "") +
@@ -745,7 +928,7 @@ export function screens(s, h) {
               table(
                 "Project|Role|Cast|Appearance",
                 c.parts.map((p) => [
-                  esc(s.plans.find((r) => r.id === p.plan).title),
+                  esc(s.plans.find((r) => r.id === p.plan)?.title || "—"),
                   esc(p.role),
                   p.actor != null ? person(p.actor) : "Open",
                   p.released
@@ -765,6 +948,7 @@ export function screens(s, h) {
                   select("Role", "role", [
                     "Lead",
                     "Supporting",
+                    "Cameo",
                     "Antagonist",
                     "Recurring",
                     "Crossover",
@@ -785,26 +969,21 @@ export function screens(s, h) {
                 c.id,
               ) +
               form(
-                "canon",
-                select("Story status", "status", [
-                  "Active",
-                  "Dead",
-                  "Retired",
-                  "Missing",
-                ]) + field("Continuity event", "text"),
-                "Record event",
+                "recastCharacter",
+                select("Recast with actor", "actor", actors, c.primaryActor ?? "") +
+                  optField("Recast note", "note"),
+                "Recast character",
                 c.id,
               ) +
-              lines(
-                s.canon
-                  .filter((x) => x.id === c.id)
-                  .map(
-                    (x) =>
-                      when(x.week) + " · " + esc(x.status + " · " + x.text),
-                  ),
+              form(
+                "canon",
+                select("Story status", "status", CHARACTER_STATUSES, c.status) +
+                  field("Canon note", "text"),
+                "Update canon",
+                c.id,
               ),
-          ),
-        )
+          );
+        })
         .join("")
     );
   }

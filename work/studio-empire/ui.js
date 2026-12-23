@@ -1,6 +1,19 @@
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import {
+  UNIVERSE_STATUSES,
+  FYC_FOCUSES,
+  getUniverse,
+  getPhase,
+  allPhases,
+  primaryBrandOf,
+  participatingBrandsOf,
+  filmUniverse,
+  universeBrands,
+  universeStats,
+  franchiseStats,
+} from "./universes.js";
+import {
   VIRTUAL_STAGES,
   initFacilities,
   initProducers,
@@ -119,6 +132,8 @@ const btn = (label, action, id = "", cls = "") =>
 const go = (i, label = pages[i]) => btn(label, "page", i);
 const field = (label, key, value = "", min, max = 100000) =>
   `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"'}></label>`;
+const optField = (label, key, value = "") =>
+  `<label>${label}<input name="${key}" value="${esc(value)}" maxlength="150"></label>`;
 const select = (label, key, opts, v) =>
   (opts.length > 100 &&
   [
@@ -692,7 +707,11 @@ function dealLabel(a) {
     [
       p.name,
       a.status,
-      a.brand == null ? "Studio" : s.brands[a.brand].title,
+      a.universe != null
+        ? "Universe: " + (getUniverse(s, a.universe)?.title || "Shared Universe")
+        : a.brand == null
+          ? "Studio"
+          : s.brands[a.brand].title,
       s.characters.find((c) => c.id === a.character)?.name,
       remaining(a) + " unassigned",
       date(s, a.end),
@@ -887,9 +906,13 @@ function contracts() {
               field("Start in weeks", "start", 0, 0, Number.MAX_SAFE_INTEGER) +
               field("Expire in weeks", "end", 520, 1, Number.MAX_SAFE_INTEGER) +
               field("Early exit (% unpaid)", "penalty", 25, 0, 100) +
-              select("Scope", "brand", [
+              select("Franchise scope", "brand", [
                 ["", "Studio-wide"],
                 ...s.brands.map((b) => [b.id, b.title]),
+              ]) +
+              select("Shared universe scope", "universe", [
+                ["", "None (franchise or studio-wide)"],
+                ...(s.universes || []).map((u) => [u.id, u.title]),
               ]) +
               select("Character", "character", [
                 ["", "Any"],
@@ -1276,24 +1299,289 @@ function talent() {
   );
 }
 function brands() {
+  const universes = s.universes || [];
+  const uniOptions = [
+    ["", "Standalone (no universe)"],
+    ...universes.map((u) => [u.id, u.title]),
+  ];
+  const universeCards = universes
+    .map((u) => {
+      const st = universeStats(s, u.id);
+      const uBrands = universeBrands(s, u.id);
+      const sagaOptions = [
+        ["", "Direct universe phase (no saga)"],
+        ...(u.sagas || []).map((sg) => [sg.id, sg.title]),
+      ];
+      const sagaBlocks = (u.sagas || [])
+        .map((sg, si) => {
+          const phaseRows = (sg.phases || [])
+            .map((ph, pi) => {
+              const entries = s.plans.filter((r) => r.phaseId === ph.id);
+              const pFilms = st.films.filter((f) => f.phaseId === ph.id);
+              return (
+                '<div class="line"><strong>' +
+                esc(ph.title) +
+                "</strong> · " +
+                esc(ph.status) +
+                " · " +
+                entries.length +
+                " roadmap / " +
+                pFilms.length +
+                " films " +
+                (ph.status !== "Announced" && ph.status !== "Concluded"
+                  ? form(
+                      "announcePhase",
+                      '<input type="hidden" name="universe" value="' +
+                        u.id +
+                        '"><input type="hidden" name="phaseId" value="' +
+                        ph.id +
+                        '">',
+                      "Announce phase",
+                    )
+                  : "") +
+                (pi > 0
+                  ? form(
+                      "reorderPhase",
+                      '<input type="hidden" name="universe" value="' +
+                        u.id +
+                        '"><input type="hidden" name="phase" value="' +
+                        ph.id +
+                        '"><input type="hidden" name="dir" value="up">',
+                      "↑",
+                    )
+                  : "") +
+                (pi + 1 < sg.phases.length
+                  ? form(
+                      "reorderPhase",
+                      '<input type="hidden" name="universe" value="' +
+                        u.id +
+                        '"><input type="hidden" name="phase" value="' +
+                        ph.id +
+                        '"><input type="hidden" name="dir" value="down">',
+                      "↓",
+                    )
+                  : "") +
+                "</div>"
+              );
+            })
+            .join("");
+          return (
+            '<div class="line"><strong>Saga: ' +
+            esc(sg.title) +
+            "</strong> · " +
+            esc(sg.status) +
+            (sg.description ? " — " + esc(sg.description) : "") +
+            (sg.status !== "Concluded"
+              ? form(
+                  "concludeSaga",
+                  '<input type="hidden" name="universe" value="' +
+                    u.id +
+                    '"><input type="hidden" name="saga" value="' +
+                    sg.id +
+                    '">',
+                  "Conclude saga",
+                )
+              : "") +
+            (si > 0
+              ? form(
+                  "reorderSaga",
+                  '<input type="hidden" name="universe" value="' +
+                    u.id +
+                    '"><input type="hidden" name="saga" value="' +
+                    sg.id +
+                    '"><input type="hidden" name="dir" value="up">',
+                  "↑",
+                )
+              : "") +
+            (si + 1 < u.sagas.length
+              ? form(
+                  "reorderSaga",
+                  '<input type="hidden" name="universe" value="' +
+                    u.id +
+                    '"><input type="hidden" name="saga" value="' +
+                    sg.id +
+                    '"><input type="hidden" name="dir" value="down">',
+                  "↓",
+                )
+              : "") +
+            phaseRows +
+            "</div>"
+          );
+        })
+        .join("");
+      const directPhases = (u.phases || [])
+        .map((ph) => {
+          const entries = s.plans.filter((r) => r.phaseId === ph.id);
+          return (
+            '<div class="line"><strong>' +
+            esc(ph.title) +
+            "</strong> · " +
+            esc(ph.status) +
+            " · " +
+            entries.length +
+            " roadmap entries " +
+            (ph.status !== "Announced" && ph.status !== "Concluded"
+              ? form(
+                  "announcePhase",
+                  '<input type="hidden" name="universe" value="' +
+                    u.id +
+                    '"><input type="hidden" name="phaseId" value="' +
+                    ph.id +
+                    '">',
+                  "Announce phase",
+                )
+              : "") +
+            "</div>"
+          );
+        })
+        .join("");
+      return panel(
+        "Shared Universe · " +
+          esc(u.title) +
+          " (" +
+          esc(u.status) +
+          (u.rebootCount ? " · Reboot #" + u.rebootCount : "") +
+          ")",
+        "<p>" +
+          esc(u.description || "Shared cinematic universe.") +
+          "</p>" +
+          stats([
+            ["Worldwide", money(st.worldwide)],
+            ["Domestic", money(st.domestic)],
+            ["Studio receipts", money(st.revenue)],
+            ["Profit", money(st.profit)],
+            ["Production spend", money(st.productionSpend)],
+            ["Marketing spend", money(st.marketingSpend)],
+            ["Licensing", money(st.licensingRevenue)],
+            ["Audience", st.audienceSatisfaction ?? "—"],
+            ["Recognition", st.recognition],
+            ["Momentum", st.momentum],
+            ["Fatigue", st.fatigue],
+            ["Awards / Nods", st.awards + " / " + st.nominations],
+            ["Released / Upcoming", st.releasedCount + " / " + st.upcomingCount],
+            ["Franchises", st.franchisesCount],
+            ["Active characters", st.activeCharactersCount],
+            ["Active talent", st.activeTalentCount],
+          ]) +
+          "<p><strong>Franchises in universe:</strong> " +
+          (uBrands.length
+            ? uBrands.map((b) => esc(b.title)).join(", ")
+            : "None yet") +
+          "</p>" +
+          (sagaBlocks || directPhases
+            ? "<div>" + sagaBlocks + directPhases + "</div>"
+            : "<p>No sagas or phases defined yet (optional).</p>") +
+          "<details><summary>Manage sagas, phases & franchises</summary>" +
+          form(
+            "createSaga",
+            '<input type="hidden" name="universe" value="' +
+              u.id +
+              '">' +
+              field("New saga title", "title") +
+              optField("Description", "description"),
+            "Add saga",
+          ) +
+          form(
+            "createPhase",
+            '<input type="hidden" name="universe" value="' +
+              u.id +
+              '">' +
+              select("Parent saga (optional)", "saga", sagaOptions) +
+              field("New phase title", "title") +
+              optField("Description", "description"),
+            "Add phase",
+          ) +
+          form(
+            "createBrandInUniverse",
+            '<input type="hidden" name="universe" value="' +
+              u.id +
+              '">' +
+              field("New franchise in " + u.title, "title") +
+              optField("Description", "description") +
+              optField("Recurring characters", "characters") +
+              optField("Continuity notes", "canon"),
+            "Create franchise in universe",
+          ) +
+          (s.brands.length
+            ? form(
+                "assignBrandUniverse",
+                '<input type="hidden" name="universe" value="' +
+                  u.id +
+                  '">' +
+                  select(
+                    "Associate existing franchise",
+                    "brand",
+                    s.brands.map((b) => [b.id, b.title]),
+                  ),
+                "Add franchise to universe",
+              )
+            : "") +
+          (s.films.some((x) => x.stage !== "Cancelled")
+            ? form(
+                "assignFilmUniverse",
+                '<input type="hidden" name="universe" value="' +
+                  u.id +
+                  '">' +
+                  select(
+                    "Associate film (released or upcoming)",
+                    "film",
+                    s.films
+                      .filter((x) => x.stage !== "Cancelled")
+                      .map((x) => [x.id, x.title + " · " + x.stage]),
+                  ),
+                "Associate film",
+              )
+            : "") +
+          form(
+            "editUniverse",
+            field("Rename universe", "title", u.title) +
+              optField("Description", "description", u.description),
+            "Save universe details",
+            u.id,
+          ) +
+          form(
+            "setUniverseStatus",
+            select("Status", "status", UNIVERSE_STATUSES, u.status),
+            "Update status",
+            u.id,
+          ) +
+          form("rebootUniverse", "", "Reboot universe", u.id) +
+          "</details>",
+      );
+    })
+    .join("");
   return (
     go(16) +
     panel(
-      "Register studio IP",
+      "Create Shared Universe",
+      form(
+        "createUniverse",
+        field("Universe name", "title") +
+          optField("Description", "description"),
+        "Create universe",
+      ),
+    ) +
+    universeCards +
+    panel(
+      "Register studio IP (Franchise)",
       form(
         "brand",
         field("Franchise", "title") +
-          field("Description", "description") +
-          field("Recurring characters", "characters") +
-          field("Continuity notes", "canon"),
+          select("Shared universe (optional)", "universe", uniOptions) +
+          optField("Description", "description") +
+          optField("Recurring characters", "characters") +
+          optField("Continuity notes", "canon"),
         "Register",
       ),
     ) +
     s.brands
       .map((b) => {
-        const films = s.films.filter((x) => x.brands.includes(b.id));
+        const fst = franchiseStats(s, b.id);
+        const parentUni = getUniverse(s, b.universe);
         return panel(
-          esc(b.title),
+          esc(b.title) +
+            (parentUni ? " · " + esc(parentUni.title) : " · Standalone franchise") +
+            (b.hiatus ? " · On hiatus" : ""),
           deals(s)
             .filter((a) => a.brand === b.id)
             .map(dealLabel)
@@ -1306,13 +1594,35 @@ function brands() {
             esc(b.characters) +
             " / Canon · " +
             esc(b.canon) +
-            "</p><details><summary>Edit continuity</summary>" +
+            "</p><details><summary>Edit continuity, universe & hiatus</summary>" +
             form(
               "editBrand",
               field("Characters", "characters", b.characters) +
                 field("Canon", "canon", b.canon),
               "Update",
               b.id,
+            ) +
+            form(
+              "assignBrandUniverse",
+              '<input type="hidden" name="brand" value="' +
+                b.id +
+                '">' +
+                select("Shared universe", "universe", uniOptions, b.universe ?? ""),
+              "Update universe",
+            ) +
+            form(
+              "franchiseHiatus",
+              '<input type="hidden" name="brand" value="' +
+                b.id +
+                '"><input type="hidden" name="active" value="' +
+                (!b.hiatus) +
+                '">',
+              b.hiatus ? "End hiatus" : "Put on hiatus",
+            ) +
+            form(
+              "rebootFranchise",
+              '<input type="hidden" name="brand" value="' + b.id + '">',
+              "Reboot franchise",
             ) +
             "</details>" +
             stats([
@@ -1323,11 +1633,17 @@ function brands() {
               ["Critics", b.critical ?? "—"],
               ["Momentum", b.momentum ?? 0],
               ["Continuity", b.consistency ?? 100],
-              ["Worldwide", money(sum(films, gross))],
-              ["Spent", money(sum(films, (f) => f.cost))],
-              ["Net", money(sum(films, profit))],
+              ["Worldwide (Primary)", money(fst.worldwide)],
+              ["Spent (Primary)", money(fst.totalSpend)],
+              ["Net (Primary)", money(fst.profit)],
+              ["Licensing", money(fst.licensingRevenue)],
             ]) +
-            list(films) +
+            list(fst.films) +
+            (fst.crossoverAppearances.length
+              ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
+                fst.crossoverAppearances.map(filmLink).join(" ") +
+                "</p>"
+              : "") +
             btn("Plan installment", "original", b.id),
         );
       })
@@ -2072,7 +2388,48 @@ function report(f) {
               "danger",
             )
           : "") +
-        attach(f),
+        attach(f) +
+        (() => {
+          const pb = primaryBrandOf(f);
+          const parts = participatingBrandsOf(f);
+          const uid = filmUniverse(s, f);
+          const u = getUniverse(s, uid);
+          const phInfo = u && f.phaseId != null ? getPhase(u, f.phaseId) : null;
+          const metaBits = [
+            pb != null ? "Primary franchise: " + esc(s.brands[pb]?.title || "") : "",
+            parts.length ? "Crossover franchises: " + parts.map((id) => esc(s.brands[id]?.title || "")).join(", ") : "",
+            u ? "Shared Universe: " + esc(u.title) : "",
+            phInfo ? (phInfo.saga ? esc(phInfo.saga.title) + " / " : "") + esc(phInfo.phase.title) : "",
+            f.castingReception ? "Casting reception: " + esc(f.castingReception.sentiment) + " (" + f.castingReception.score + "/100)" : "",
+            f.trailerViews ? "Trailer views: " + f.trailerViews + "M" : "",
+            f.socialEngagement ? "Social engagement: " + f.socialEngagement + "/100" : "",
+            f.advanceTickets ? "Advance tickets: " + money(f.advanceTickets) : "",
+            f.fycFocus ? "FYC Focus: " + esc(f.fycFocus) : "",
+          ].filter(Boolean);
+          const pcList = (f.postCredits || [])
+            .map((pc) => "<li>" + esc(pc.teaseType) + ": " + esc(pc.targetLabel) + (pc.note ? " — " + esc(pc.note) : "") + (pc.applied ? " (aired)" : " (queued)") + "</li>")
+            .join("");
+          const canPostCredit = !["Library", "In theaters", "Streaming", "Cancelled"].includes(f.stage);
+          const pcTargets = [
+            ...s.plans.filter((r) => !r.closed).map((r) => [r.id, "Plan: " + r.title]),
+          ];
+          return (
+            (metaBits.length ? "<p>" + metaBits.join(" · ") + "</p>" : "") +
+            (pcList ? "<p><strong>Post-credit scenes:</strong></p><ul>" + pcList + "</ul>" : "") +
+            (canPostCredit && pcTargets.length
+              ? "<details><summary>Add post-credit scene</summary>" +
+                form(
+                  "addPostCredit",
+                  '<input type="hidden" name="film" value="' + f.id + '">' +
+                    '<input type="hidden" name="teaseType" value="plan">' +
+                    select("Tease roadmap project", "targetId", pcTargets) +
+                    optField("Scene note", "note"),
+                  "Attach post-credit scene",
+                ) +
+                "</details>"
+              : "")
+          );
+        })(),
     ) +
     (f.release
       ? panel(
@@ -2727,6 +3084,12 @@ async function handle(a, d) {
         break;
       case "ledgerPage":
         filters.ledgerPage = id;
+        break;
+      case "roadmapView":
+        filters.roadmapView = d.view || d.id || "timeline";
+        break;
+      case "roadmapScope":
+        filters.roadmapScope = d.scope || "all";
         break;
       case "journalBack":
         paper.id = paper.key = null;

@@ -2,7 +2,7 @@ import { date, genres } from "./world.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
-import { types, terms, quoteIP, roles, skill } from "./empire.js";
+import { types, terms, rightsScopes, defaultScopeFor, quoteIP, roles, skill } from "./empire.js";
 import {
   library,
   eligibility,
@@ -126,7 +126,8 @@ export function office(
                       x.description,
                       "Character · " + x.hero,
                       "Owner · " + owner,
-                    ].join(" · "),
+                      x.deal ? "Scope · " + (x.rightsScope || defaultScopeFor(x, x.deal)) : "",
+                    ].filter(Boolean).join(" · "),
                   ) +
                   "</p>" +
                   stats([
@@ -157,7 +158,21 @@ export function office(
                         "</p>" +
                         (x.deal === "Sharing"
                           ? go(16)
-                          : btn("Develop adaptation", "original", x.brand))
+                          : btn("Develop adaptation", "original", x.brand)) +
+                        details(
+                          "Upgrade rights scope",
+                          form(
+                            "upgradeRights",
+                            select(
+                              "Rights scope",
+                              "rightsScope",
+                              rightsScopes.map((sc) => [sc, sc]),
+                              x.rightsScope || defaultScopeFor(x, x.deal),
+                            ),
+                            "Upgrade rights",
+                            x.id,
+                          ),
+                        )
                       : form(
                           "secure",
                           select(
@@ -173,7 +188,15 @@ export function office(
                                   : " / " + x.weeks + " weeks") +
                                 (t === "Royalty" ? " + " + x.rate + "%" : ""),
                             ]),
-                          ),
+                          ) +
+                            select(
+                              "Rights scope",
+                              "rightsScope",
+                              [
+                                ["", "Default for term"],
+                                ...rightsScopes.map((sc) => [sc, sc]),
+                              ],
+                            ),
                           "Secure rights",
                           x.id,
                         )) +
