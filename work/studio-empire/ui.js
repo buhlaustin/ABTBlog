@@ -1,4 +1,13 @@
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
+import {
+  personalCareerPanel,
+  founderRolesFilmPanel,
+  industryEventsPanel,
+  realEstatePanel,
+  novuxPanel,
+  multiFormatSelectorHtml,
+  reReleasePanel,
+} from "./phase4a-ui.js";
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import {
@@ -107,6 +116,7 @@ import { conventionSeason, conventionQuote } from "./studio.js";
 import { office } from "./empire-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
+let p4aState = { careerRole: "All", careerLbRole: "All", careerLbSort: "totalGross" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -133,6 +143,8 @@ const pages = [
   "Streaming",
   "Executives",
   "Annual Reports",
+  "Personal Career",
+  "Real Estate & Novux",
 ];
 let s,
   page = 0,
@@ -2266,6 +2278,7 @@ function controls(f) {
                 1,
                 Number.MAX_SAFE_INTEGER,
               ) +
+              multiFormatSelectorHtml(s, f) +
               "<output></output>",
             "Book release",
           ) +
@@ -2321,6 +2334,8 @@ function report(f) {
     chase(f) +
     scheduleForm(f) +
     coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
+    founderRolesFilmPanel(s, f, { panel, form, esc }) +
+    reReleasePanel(s, f, { panel, form, field, select, table, esc, money }) +
     castingDeals(f) +
     panel(
       esc(f.title) + " · " + f.stage,
@@ -2602,11 +2617,16 @@ function render() {
     finance,
     publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
-    ...industry.views,
+    () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
+    ...industry.views.slice(1),
     () => boxUI().controls(),
     legacyPage,
     contracts,
     ...suite.views,
+    () => personalCareerPanel(s, p4aState, { panel, stats, table, select, esc, money }),
+    () =>
+      realEstatePanel(s, { panel, stats, table, btn, esc, money }) +
+      novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   app.innerHTML = `<aside>${logo}<nav>${pages
@@ -2614,9 +2634,9 @@ function render() {
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
     .join(
       "",
-    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}</nav><p>${esc(s.producer)}<br>Producer</p></aside>
+    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${page >= 21 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${page >= 21 && page <= 24 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -3295,6 +3315,9 @@ async function handle(a, d) {
           if (a === "acquireIpCatalog") d = { ...d, catalogId: d.id };
           if (a === "acquireRivalStudio") d = { ...d, companyIndex: +d.id };
           if (a === "raiseInvestment") d = { ...d, roundId: d.id };
+          if (["buyRealEstate", "constructRealEstate", "leaseRealEstate"].includes(a)) d = { ...d, type: d.id };
+          if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };
+          if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");
@@ -3569,6 +3592,11 @@ app.oninput = (e) => {
   if (name === "filter") {
     for (const row of app.querySelectorAll("#schedule tbody tr"))
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
+    return;
+  }
+  if (["careerRole", "careerLbRole", "careerLbSort"].includes(name)) {
+    p4aState[name] = value;
+    render();
     return;
   }
   if (name === "producerSort") {

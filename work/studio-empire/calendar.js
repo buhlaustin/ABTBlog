@@ -6,6 +6,10 @@ import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
 import { initCorporate } from "./corporate.js";
+import { initCareer } from "./career.js";
+import { initIndustryEvents } from "./events.js";
+import { initRealEstate } from "./realestate.js";
+import { initNovux } from "./novux.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -128,6 +132,10 @@ export function migrate(s) {
     initUniverses(s);
     initCorporate(s);
     initHistoricalStudios(s);
+    initCareer(s);
+    initIndustryEvents(s);
+    initRealEstate(s);
+    initNovux(s);
     repairAgreements(s);
     return s;
   }
@@ -178,6 +186,10 @@ export function migrate(s) {
   initUniverses(s);
   initCorporate(s);
   initHistoricalStudios(s);
+  initCareer(s);
+  initIndustryEvents(s);
+  initRealEstate(s);
+  initNovux(s);
   repairAgreements(s);
   return s;
 }

@@ -1,5 +1,6 @@
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
 import { studioValuation, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
+import { recordPersonalEarning } from "./career.js";
 import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
@@ -659,6 +660,13 @@ export function declareDividend(s, amountInput, pay) {
     founderPct,
   };
   c.dividends.push(entry);
+  if (founderPayout > 0) {
+    recordPersonalEarning(s, {
+      amount: founderPayout,
+      role: "Producer",
+      source: "Studio Dividend (" + founderPct + "% ownership)",
+    });
+  }
   news(
     s,
     s.studio +
@@ -700,6 +708,11 @@ export function payExecBonus(s, amountInput, pay) {
   const amount = num(amountInput, 25, 10000000);
   pay(s, null, "Executive compensation", -amount);
   c.execComp.totalPaid = (c.execComp.totalPaid || 0) + amount;
+  recordPersonalEarning(s, {
+    amount,
+    role: "Producer",
+    source: "President Performance Bonus",
+  });
   c.execComp.lastPaidWeek = s.week;
   news(s, s.studio + " pays " + money(amount) + " in executive compensation");
   return amount;

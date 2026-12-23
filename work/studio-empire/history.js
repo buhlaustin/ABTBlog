@@ -557,6 +557,29 @@ export function computeStudioMetrics(s) {
         industryRollingTotal += ww;
       }
     }
+    // Attribute theatrical re-releases occurring in later years / rolling window without double-counting
+    for (const [rIdx, rr] of (f.reReleases || []).entries()) {
+      const rrKey = key + ":rr:" + rIdx;
+      const rrYear = rr.year ?? s.year + Math.floor(rr.week / 52);
+      if (fYear !== simYear && rrYear === simYear) {
+        b.annualGross += rr.total || 0;
+        if (!industryAnnualSeen.has(rrKey)) {
+          industryAnnualSeen.add(rrKey);
+          industryAnnualTotal += rr.total || 0;
+        }
+      }
+      if (
+        !(f.release >= s.week - 51 && f.release <= s.week) &&
+        rr.week >= s.week - 51 &&
+        rr.week <= s.week
+      ) {
+        b.rolling52WeekGross += rr.total || 0;
+        if (!industryRollingSeen.has(rrKey)) {
+          industryRollingSeen.add(rrKey);
+          industryRollingTotal += rr.total || 0;
+        }
+      }
+    }
   }
 
   // 3. Simulated rival films
