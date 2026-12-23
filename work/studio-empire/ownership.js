@@ -1,0 +1,813 @@
+import { check, clamp, num, news, sum } from "./world.js";
+import { studioValuation } from "./production.js";
+import { recordPersonalEarning } from "./career.js";
+import { initCorporate } from "./corporate.js";
+import { money } from "./currency.js";
+
+const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+const floatNum = (x, lo, hi) => {
+  const n = Number(x);
+  check(Number.isFinite(n) && n >= lo && n <= hi, "Enter a number from " + lo + " to " + hi);
+  return n;
+};
+
+export const SHAREHOLDER_CATEGORIES = [
+  "Founder",
+  "Angel",
+  "VC",
+  "PE",
+  "Strategic",
+  "PublicFloat",
+  "Executive",
+  "Employee",
+];
+
+export const FUNDING_ROUND_TYPES = {
+  angel: {
+    id: "angel",
+    label: "Angel Round",
+    category: "Angel",
+    defaultPct: 6,
+    minAmount: 100,
+    maxAmount: 2000,
+    valMult: 0.9,
+  },
+  pre_seed: {
+    id: "pre_seed",
+    label: "Pre-Seed VC",
+    category: "VC",
+    defaultPct: 10,
+    minAmount: 250,
+    maxAmount: 3000,
+    valMult: 1.0,
+  },
+  seed: {
+    id: "seed",
+    label: "Seed VC",
+    category: "VC",
+    defaultPct: 15,
+    minAmount: 1000,
+    maxAmount: 10000,
+    valMult: 1.1,
+  },
+  series_a: {
+    id: "series_a",
+    label: "Series A+ VC",
+    category: "VC",
+    defaultPct: 18,
+    minAmount: 5000,
+    maxAmount: 75000,
+    valMult: 1.25,
+  },
+  pe: {
+    id: "pe",
+    label: "Private Equity",
+    category: "PE",
+    defaultPct: 25,
+    minAmount: 20000,
+    maxAmount: 500000,
+    valMult: 1.15,
+  },
+  strategic: {
+    id: "strategic",
+    label: "Strategic Corporate",
+    category: "Strategic",
+    defaultPct: 15,
+    minAmount: 5000,
+    maxAmount: 250000,
+    valMult: 1.2,
+  },
+};
+
+const INITIAL_SHARES = 10_000_000;
+
+function makeTicker(studioName) {
+  const letters = String(studioName || "STUD")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  return (letters.slice(0, 4) || "STUD").padEnd(3, "X");
+}
+
+export function initOwnership(s) {
+  if (!s.ownership) {
+    const corp = initCorporate(s);
+    const founderName = s.producer || "Founder";
+    const shareholders = [];
+    let seq = 0;
+
+    // Migrate any pre-existing Phase 3A corporate investors into the cap table cleanly
+    const existingInv = Array.isArray(corp.investors) ? corp.investors : [];
+    const totalInvPct = Math.min(90, sum(existingInv, (i) => i.equityPct || 0));
+    const founderPct = Math.max(0, 100 - totalInvPct);
+    const founderShares = Math.round((INITIAL_SHARES * founderPct) / 100);
+
+    shareholders.push({
+      id: ++seq,
+      name: founderName,
+      category: "Founder",
+      shares: founderShares,
+      investedAmount: Math.max(0, s.cash || 0),
+      round: "Founding",
+      week: 0,
+      dividendsPaid: 0,
+    });
+
+    let allocated = founderShares;
+    existingInv.forEach((inv, idx) => {
+      const shares =
+        idx === existingInv.length - 1
+          ? Math.max(1, INITIAL_SHARES - allocated)
+          : Math.max(1, Math.round((INITIAL_SHARES * (inv.equityPct || 0)) / 100));
+      allocated += shares;
+      shareholders.push({
+        id: ++seq,
+        name: inv.name || "Investor",
+        category: /private equity|pe/i.test(inv.round || "")
+          ? "PE"
+          : /strategic/i.test(inv.round || "")
+            ? "Strategic"
+            : /angel/i.test(inv.round || "")
+              ? "Angel"
+              : "VC",
+        shares,
+        investedAmount: inv.investedAmount || 0,
+        round: inv.round || "Equity Round",
+        week: inv.week || 0,
+        dividendsPaid: inv.dividendsPaid || 0,
+      });
+    });
+
+    const totalShares = sum(shareholders, (h) => h.shares) || INITIAL_SHARES;
+    s.ownership = {
+      seq,
+      totalShares,
+      shareholders,
+      rounds: [],
+      buybacks: [],
+      dividends: [],
+      bonds: [],
+      acquisitionFinancings: [],
+      publicCompany: {
+        isPublic: false,
+        ticker: makeTicker(s.studio),
+        ipoWeek: null,
+        ipoPrice: 0,
+        sharePrice: 0,
+        marketCap: 0,
+        floatPct: 0,
+        priceHistory: [],
+        marketExpectation: 0,
+        lastRevenueSnapshot: 0,
+      },
+    };
+  }
+  const o = s.ownership;
+  if (!Array.isArray(o.shareholders) || !o.shareholders.length) {
+    o.shareholders = [
+      {
+        id: 1,
+        name: s.producer || "Founder",
+        category: "Founder",
+        shares: INITIAL_SHARES,
+        investedAmount: Math.max(0, s.cash || 0),
+        round: "Founding",
+        week: 0,
+        dividendsPaid: 0,
+      },
+    ];
+    o.totalShares = INITIAL_SHARES;
+    o.seq = Math.max(o.seq || 0, 1);
+  }
+  o.totalShares = sum(o.shareholders, (h) => Math.max(0, h.shares || 0)) || INITIAL_SHARES;
+  if (!Array.isArray(o.rounds)) o.rounds = [];
+  if (!Array.isArray(o.buybacks)) o.buybacks = [];
+  if (!Array.isArray(o.dividends)) o.dividends = [];
+  if (!Array.isArray(o.bonds)) o.bonds = [];
+  if (!Array.isArray(o.acquisitionFinancings)) o.acquisitionFinancings = [];
+  if (!o.publicCompany) {
+    o.publicCompany = {
+      isPublic: false,
+      ticker: makeTicker(s.studio),
+      ipoWeek: null,
+      ipoPrice: 0,
+      sharePrice: 0,
+      marketCap: 0,
+      floatPct: 0,
+      priceHistory: [],
+      marketExpectation: 0,
+      lastRevenueSnapshot: 0,
+    };
+  }
+  syncCorporateEquity(s);
+  return o;
+}
+
+export function syncCorporateEquity(s) {
+  const o = s.ownership;
+  if (!o) return;
+  const c = initCorporate(s);
+  const total = o.totalShares || 1;
+  const founderShares = sum(
+    o.shareholders.filter((h) => h.category === "Founder"),
+    (h) => h.shares || 0,
+  );
+  c.founderEquityPct = Math.round((founderShares / total) * 10000) / 100;
+}
+
+export function capTable(s) {
+  const o = initOwnership(s);
+  const total = o.totalShares || 1;
+  const val = currentEquityValuation(s);
+  const rows = o.shareholders
+    .filter((h) => h.shares > 0)
+    .map((h) => {
+      const fraction = h.shares / total;
+      const pct = Math.round(fraction * 10000) / 100;
+      return {
+        ...h,
+        fraction,
+        pct,
+        impliedValue: Math.round(val * fraction),
+      };
+    });
+  const byCategory = {};
+  for (const cat of SHAREHOLDER_CATEGORIES) byCategory[cat] = 0;
+  for (const r of rows) {
+    byCategory[r.category] = (byCategory[r.category] || 0) + r.fraction * 100;
+  }
+  for (const k of Object.keys(byCategory)) {
+    byCategory[k] = Math.round(byCategory[k] * 100) / 100;
+  }
+  const exactTotalPct = sum(rows, (r) => r.fraction) * 100;
+  return {
+    totalShares: total,
+    valuation: val,
+    sharePrice: total > 0 ? Math.round(((val * 1000) / total) * 100) / 100 : 0, // dollars per share
+    rows,
+    byCategory,
+    founderPct: byCategory.Founder || 0,
+    exactTotalPct: Math.round(exactTotalPct * 10000) / 10000,
+    isPublic: Boolean(o.publicCompany.isPublic),
+    ticker: o.publicCompany.ticker,
+  };
+}
+
+export function activeBondPrincipal(s) {
+  const o = initOwnership(s);
+  return sum(
+    o.bonds.filter((b) => b.status === "Active"),
+    (b) => b.remainingPrincipal || 0,
+  );
+}
+
+export function currentEquityValuation(s) {
+  const o = s.ownership;
+  if (o?.publicCompany?.isPublic && o.publicCompany.marketCap > 0) {
+    return o.publicCompany.marketCap;
+  }
+  const base = studioValuation(s).total;
+  const bondDebt = o ? activeBondPrincipal(s) : 0;
+  return Math.max(500, Math.round(base - bondDebt * 0.5));
+}
+
+// Issue newly created shares so the recipient holds targetPct% post-money, diluting all existing holders proportionally.
+export function issueNewShares(s, { name, category, targetPct, investedAmount = 0, round = "Issuance", role = null }) {
+  const o = initOwnership(s);
+  check(SHAREHOLDER_CATEGORIES.includes(category), "Invalid shareholder category");
+  const pct = floatNum(targetPct, 0.05, 80);
+  const newShares = Math.max(1, Math.round((o.totalShares * pct) / (100 - pct)));
+  o.totalShares += newShares;
+
+  // Merge into PublicFloat or same-name Executive/Employee grant if applicable, else add new row
+  let holder =
+    category === "PublicFloat"
+      ? o.shareholders.find((h) => h.category === "PublicFloat")
+      : null;
+  if (holder) {
+    holder.shares += newShares;
+    holder.investedAmount = (holder.investedAmount || 0) + investedAmount;
+  } else {
+    holder = {
+      id: ++o.seq,
+      name: String(name || category).trim(),
+      category,
+      shares: newShares,
+      investedAmount: Math.max(0, Math.round(investedAmount)),
+      round,
+      week: s.week || 0,
+      dividendsPaid: 0,
+      ...(role ? { role } : {}),
+    };
+    o.shareholders.push(holder);
+  }
+  syncCorporateEquity(s);
+  return { holder, newShares, postPct: Math.round((newShares / o.totalShares) * 10000) / 100 };
+}
+
+export function grantEquityShares(s, { name, category = "Executive", targetPct, role = null }) {
+  const o = initOwnership(s);
+  const pct = floatNum(targetPct, 0.05, 15);
+  if (!s.rules?.noInvestorPressure) {
+    const founderNow = capTable(s).founderPct;
+    check(founderNow * (1 - pct / 100) >= 5, "Founder equity cannot dilute below 5%");
+  }
+  return issueNewShares(s, {
+    name,
+    category,
+    targetPct: pct,
+    investedAmount: 0,
+    round: role ? "Executive Grant · " + role : "Equity Grant",
+    role,
+  });
+}
+
+export function raiseFundingRound(s, d, pay) {
+  const o = initOwnership(s);
+  const spec = FUNDING_ROUND_TYPES[d.roundType] || FUNDING_ROUND_TYPES.seed;
+  const targetPct = floatNum(d.equityPct ?? spec.defaultPct, 0.5, 49);
+  const baseVal = Math.max(1000, currentEquityValuation(s));
+  const preMoney = Math.round(baseVal * spec.valMult);
+  const defaultAmt = Math.max(
+    spec.minAmount,
+    Math.min(spec.maxAmount, Math.round((preMoney * targetPct) / (100 - targetPct))),
+  );
+  const amount = d.amount != null && d.amount !== "" ? num(d.amount, 50, 2000000) : defaultAmt;
+
+  if (!s.rules?.noInvestorPressure) {
+    const founderPost = capTable(s).founderPct * (1 - targetPct / 100);
+    check(founderPost >= 10, "Founder must retain at least 10% ownership");
+  }
+
+  const investorName = String(d.investorName || d.name || spec.label + " Partners").trim();
+  const { holder, newShares, postPct } = issueNewShares(s, {
+    name: investorName,
+    category: spec.category,
+    targetPct,
+    investedAmount: amount,
+    round: spec.label,
+  });
+
+  pay(s, null, "Funding Round · " + spec.label + " (" + investorName + ")", amount);
+  const postMoney = Math.round((amount * 100) / Math.max(0.1, postPct));
+  const record = {
+    id: o.rounds.length + 1,
+    type: spec.id,
+    roundName: spec.label,
+    investorName,
+    category: spec.category,
+    amount,
+    preMoney: Math.max(0, postMoney - amount),
+    postMoney,
+    sharesIssued: newShares,
+    equityPct: postPct,
+    week: s.week || 0,
+  };
+  o.rounds.push(record);
+
+  // Mirror into legacy corporate investors for balance-sheet compatibility
+  const c = initCorporate(s);
+  c.investors.push({
+    id: ++c.seq,
+    name: investorName,
+    round: spec.label,
+    equityPct: postPct,
+    investedAmount: amount,
+    week: s.week || 0,
+    expectation: "Scale studio valuation and operating cash flow",
+    valuationAtRound: postMoney,
+    dividendsPaid: 0,
+  });
+
+  news(
+    s,
+    s.studio +
+      " closed " +
+      money(amount) +
+      " " +
+      spec.label +
+      " from " +
+      investorName +
+      " (" +
+      postPct +
+      "% post-money)",
+  );
+  return { record, holder };
+}
+
+export function buybackShares(s, d, pay, availableCash) {
+  const o = initOwnership(s);
+  const nonFounder = o.shareholders.filter((h) => h.category !== "Founder" && h.shares > 0);
+  check(nonFounder.length > 0, "No outside shares available to repurchase");
+
+  const target = d.holderId
+    ? nonFounder.find((h) => h.id === Number(d.holderId))
+    : nonFounder.find((h) => h.category === "PublicFloat") || nonFounder[0];
+  check(target, "Select a valid outside shareholder for share repurchase");
+
+  const val = currentEquityValuation(s);
+  const spend = num(d.amount, 50, 10000000);
+  if (!s.rules?.unlimited) {
+    check(spend <= (availableCash ?? s.cash), "Insufficient available cash for share buyback");
+  }
+
+  const pricePerShareK = val / Math.max(1, o.totalShares);
+  const sharesToBuy = Math.min(target.shares, Math.max(1, Math.round(spend / Math.max(1e-9, pricePerShareK))));
+  const actualCost = Math.min(spend, Math.max(1, Math.round(sharesToBuy * pricePerShareK)));
+
+  target.shares -= sharesToBuy;
+  o.totalShares = sum(o.shareholders, (h) => Math.max(0, h.shares || 0));
+  if (o.publicCompany.isPublic) {
+    const pub = o.shareholders.find((h) => h.category === "PublicFloat");
+    o.publicCompany.floatPct = pub ? Math.round((pub.shares / o.totalShares) * 10000) / 100 : 0;
+  }
+  syncCorporateEquity(s);
+
+  pay(s, null, "Share Repurchase · " + target.name, -actualCost);
+  const entry = {
+    id: o.buybacks.length + 1,
+    holderName: target.name,
+    category: target.category,
+    sharesRetired: sharesToBuy,
+    cost: actualCost,
+    week: s.week || 0,
+  };
+  o.buybacks.push(entry);
+  news(
+    s,
+    s.studio +
+      " repurchased and retired " +
+      sharesToBuy.toLocaleString("en-US") +
+      " shares from " +
+      target.name +
+      " for " +
+      money(actualCost),
+  );
+  return entry;
+}
+
+export function payOwnershipDividend(s, amountInput, pay, availableCash) {
+  const o = initOwnership(s);
+  const amount = num(amountInput, 50, 100000000);
+  if (!s.rules?.unlimited) {
+    check(amount <= (availableCash ?? s.cash), "Insufficient available cash to declare dividend");
+  }
+  pay(s, null, "Dividend distribution", -amount);
+
+  const total = o.totalShares || 1;
+  const activeHolders = o.shareholders.filter((h) => h.shares > 0);
+  let distributed = 0;
+  let founderPayout = 0;
+  const payouts = [];
+
+  activeHolders.forEach((h, idx) => {
+    const shareAmt =
+      idx === activeHolders.length - 1
+        ? amount - distributed
+        : Math.round((amount * h.shares) / total);
+    distributed += shareAmt;
+    h.dividendsPaid = (h.dividendsPaid || 0) + shareAmt;
+    if (h.category === "Founder") founderPayout += shareAmt;
+    payouts.push({ id: h.id, name: h.name, category: h.category, amount: shareAmt });
+  });
+
+  const founderPct = capTable(s).founderPct;
+  const entry = {
+    week: s.week || 0,
+    totalAmount: amount,
+    founderPayout,
+    outsidePayout: amount - founderPayout,
+    founderPct,
+    payouts,
+  };
+  o.dividends.push(entry);
+
+  // Mirror into corporate.dividends for legacy reports
+  const c = initCorporate(s);
+  c.dividends.push({
+    week: s.week || 0,
+    totalAmount: amount,
+    founderPayout,
+    investorPayout: amount - founderPayout,
+    founderPct,
+  });
+
+  if (founderPayout > 0) {
+    recordPersonalEarning(s, {
+      amount: founderPayout,
+      role: "Producer",
+      source: "Studio Dividend (" + founderPct + "% ownership)",
+    });
+  }
+  news(
+    s,
+    s.studio +
+      " paid " +
+      money(amount) +
+      " dividend (Founder: " +
+      money(founderPayout) +
+      ", Other holders: " +
+      money(amount - founderPayout) +
+      ")",
+  );
+  return entry;
+}
+
+export function issueCorporateBond(s, d, pay) {
+  const o = initOwnership(s);
+  const principal = num(d.principal ?? d.amount, 500, 1000000);
+  const val = currentEquityValuation(s);
+  const currentBonds = activeBondPrincipal(s);
+  if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
+    check(
+      currentBonds + principal <= Math.max(10000, val * 1.5),
+      "Bond issuance exceeds debt capacity (1.5x valuation)",
+    );
+  }
+  const termYears = num(d.termYears ?? 3, 1, 10);
+  // Coupon rate reflects creditworthiness (5% to 10%)
+  const leverage = (currentBonds + principal + (s.debt || 0)) / Math.max(5000, val);
+  const couponRate =
+    d.couponRate != null && d.couponRate !== ""
+      ? floatNum(d.couponRate, 3, 15) / 100
+      : Math.round(clampNum(5.2 + leverage * 2.5 - (s.rep || 0) * 0.015, 4.5, 11.5) * 10) / 1000;
+
+  const bond = {
+    id: ++o.seq,
+    label: String(d.label || "Senior Notes " + (o.bonds.length + 1)).trim(),
+    principal,
+    remainingPrincipal: principal,
+    couponRate,
+    issuedWeek: s.week || 0,
+    maturityWeek: (s.week || 0) + termYears * 52,
+    couponPaidTotal: 0,
+    status: "Active",
+  };
+  o.bonds.push(bond);
+  pay(s, null, "Corporate Bond Issuance · " + bond.label, principal);
+  news(
+    s,
+    s.studio +
+      " issued " +
+      money(principal) +
+      " corporate bond (" +
+      (couponRate * 100).toFixed(1) +
+      "% coupon, " +
+      termYears +
+      "y maturity)",
+  );
+  return bond;
+}
+
+export function repayCorporateBond(s, bondId, pay, availableCash) {
+  const o = initOwnership(s);
+  const bond = o.bonds.find((b) => b.id === Number(bondId) && b.status === "Active");
+  check(bond, "Active corporate bond not found");
+  const amt = bond.remainingPrincipal;
+  if (!s.rules?.unlimited) {
+    check(amt <= (availableCash ?? s.cash), "Insufficient cash to redeem bond");
+  }
+  pay(s, null, "Corporate Bond Redemption · " + bond.label, -amt);
+  bond.remainingPrincipal = 0;
+  bond.status = "Retired";
+  news(s, s.studio + " redeemed " + bond.label + " (" + money(amt) + ")");
+  return bond;
+}
+
+// Structured acquisition financing (cash / debt / equity mix)
+export function financeAcquisition(s, { targetName, price, cashPct = 50, debtPct = 30, equityPct = 20 }, pay, availableCash) {
+  const o = initOwnership(s);
+  const total = num(price, 100, 10000000);
+  const cPct = num(cashPct, 0, 100);
+  const dPct = num(debtPct, 0, 100);
+  const ePct = num(equityPct, 0, 100);
+  check(Math.abs(cPct + dPct + ePct - 100) < 0.01, "Cash + Debt + Equity percentages must sum to 100%");
+
+  const cashPart = Math.round((total * cPct) / 100);
+  const debtPart = Math.round((total * dPct) / 100);
+  const equityPart = total - cashPart - debtPart;
+
+  if (!s.rules?.unlimited && cashPart > 0) {
+    check(cashPart <= (availableCash ?? s.cash), "Insufficient cash for cash portion of acquisition");
+  }
+  if (cashPart > 0) {
+    pay(s, null, "Acquisition Cash · " + targetName, -cashPart);
+  }
+  let bond = null;
+  if (debtPart > 0) {
+    bond = {
+      id: ++o.seq,
+      label: "Acquisition Debt · " + targetName,
+      principal: debtPart,
+      remainingPrincipal: debtPart,
+      couponRate: 0.068,
+      issuedWeek: s.week || 0,
+      maturityWeek: (s.week || 0) + 260,
+      couponPaidTotal: 0,
+      status: "Active",
+    };
+    o.bonds.push(bond);
+  }
+  let issued = null;
+  if (equityPart > 0) {
+    const val = Math.max(2000, currentEquityValuation(s));
+    const eqPct = clampNum((equityPart / (val + equityPart)) * 100, 0.5, 45);
+    issued = issueNewShares(s, {
+      name: targetName + " Sellers",
+      category: "Strategic",
+      targetPct: eqPct,
+      investedAmount: equityPart,
+      round: "Acquisition Consideration",
+    });
+  }
+  const rec = {
+    id: o.acquisitionFinancings.length + 1,
+    targetName,
+    total,
+    cashPart,
+    debtPart,
+    equityPart,
+    equityIssuedPct: issued?.postPct || 0,
+    bondId: bond?.id || null,
+    week: s.week || 0,
+  };
+  o.acquisitionFinancings.push(rec);
+  return rec;
+}
+
+export function canGoPublic(s) {
+  const o = initOwnership(s);
+  if (s.rules?.noPublicMarkets) return { eligible: false, reason: "Public markets disabled in Sandbox" };
+  if (o.publicCompany.isPublic) return { eligible: false, reason: "Already a public company" };
+  const val = currentEquityValuation(s);
+  if (!s.rules?.unlimited && val < 50000) {
+    return { eligible: false, reason: "Requires at least $50M valuation (current: " + money(val) + ")" };
+  }
+  return { eligible: true, valuation: val };
+}
+
+export function launchIPO(s, d, pay) {
+  const o = initOwnership(s);
+  const checkElig = canGoPublic(s);
+  check(checkElig.eligible, checkElig.reason || "Not eligible for IPO");
+
+  const ticker = String(d.ticker || o.publicCompany.ticker || makeTicker(s.studio))
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 5);
+  check(ticker.length >= 2, "Enter a 2-5 letter ticker symbol");
+
+  const floatPct = num(d.floatPct ?? 20, 10, 45);
+  const preMoney = Math.max(50000, currentEquityValuation(s));
+  const grossProceeds = Math.round((preMoney * floatPct) / (100 - floatPct));
+  const underwritingFee = Math.round(grossProceeds * 0.05);
+  const netProceeds = grossProceeds - underwritingFee;
+
+  issueNewShares(s, {
+    name: "Public Float (" + ticker + ")",
+    category: "PublicFloat",
+    targetPct: floatPct,
+    investedAmount: grossProceeds,
+    round: "IPO",
+  });
+
+  pay(s, null, "IPO Proceeds (" + ticker + ")", netProceeds);
+
+  const postCap = preMoney + netProceeds;
+  const sharePrice = Math.round(((postCap * 1000) / o.totalShares) * 100) / 100;
+  o.publicCompany = {
+    isPublic: true,
+    ticker,
+    ipoWeek: s.week || 0,
+    ipoPrice: sharePrice,
+    sharePrice,
+    marketCap: postCap,
+    floatPct: capTable(s).byCategory.PublicFloat || floatPct,
+    priceHistory: [{ week: s.week || 0, price: sharePrice, marketCap: postCap }],
+    marketExpectation: Math.round(postCap * 0.015), // expected quarterly revenue/growth proxy
+    lastRevenueSnapshot: sum(s.ledger.slice(-13), (x) => (x[2] > 0 ? x[2] : 0)),
+  };
+
+  news(
+    s,
+    s.studio +
+      " completed its IPO as $" +
+      ticker +
+      " raising " +
+      money(netProceeds) +
+      " at $" +
+      sharePrice.toFixed(2) +
+      "/share",
+  );
+  return o.publicCompany;
+}
+
+export function ownershipWeek(s, pay) {
+  const o = initOwnership(s);
+
+  // 1. Corporate bond quarterly coupon interest & maturity repayment
+  for (const b of o.bonds) {
+    if (b.status !== "Active") continue;
+    const elapsed = (s.week || 0) - (b.issuedWeek || 0);
+    if (elapsed > 0 && elapsed % 13 === 0) {
+      const coupon = Math.max(1, Math.round((b.remainingPrincipal * b.couponRate) / 4));
+      pay(s, null, "Corporate Bond Coupon · " + b.label, -coupon, true);
+      b.couponPaidTotal = (b.couponPaidTotal || 0) + coupon;
+    }
+    if ((s.week || 0) >= b.maturityWeek) {
+      if (s.cash >= b.remainingPrincipal || s.rules?.unlimited) {
+        pay(s, null, "Corporate Bond Maturity · " + b.label, -b.remainingPrincipal, true);
+        b.remainingPrincipal = 0;
+        b.status = "Retired";
+        news(s, b.label + " matured and was repaid in full");
+      } else {
+        // Auto-refinance for 2 years at +1.5% spread if cash tight
+        b.maturityWeek = (s.week || 0) + 104;
+        b.couponRate = Math.min(0.14, b.couponRate + 0.015);
+        news(s, b.label + " refinanced for 2 years at " + (b.couponRate * 100).toFixed(1) + "%");
+      }
+    }
+  }
+
+  // 2. Public company weekly share price simulation
+  const pub = o.publicCompany;
+  if (pub.isPublic && !s.rules?.noPublicMarkets) {
+    const val = studioValuation(s);
+    const totalDebt = (s.debt || 0) + activeBondPrincipal(s);
+    const debtRatio = totalDebt / Math.max(10000, val.total + totalDebt);
+
+    // Recent financial performance (last 13 weeks net receipts vs prior)
+    const recentRev = sum(
+      (s.ledger || []).filter((x) => x[0] > (s.week || 0) - 13 && x[2] > 0),
+      (x) => x[2],
+    );
+    const recentExp = sum(
+      (s.ledger || []).filter((x) => x[0] > (s.week || 0) - 13 && x[2] < 0),
+      (x) => -x[2],
+    );
+    const profitMargin = recentRev > 0 ? (recentRev - recentExp) / Math.max(1000, recentRev) : -0.05;
+    const growthDelta =
+      pub.lastRevenueSnapshot > 0
+        ? clampNum((recentRev - pub.lastRevenueSnapshot) / Math.max(2000, pub.lastRevenueSnapshot), -0.3, 0.4)
+        : 0;
+
+    // Major recent releases & acquisitions catalysts
+    const recentHits = (s.films || []).filter(
+      (f) => f.release && (s.week || 0) - f.release >= 0 && (s.week || 0) - f.release <= 6 && (f.dom || 0) + (f.int || 0) > (f.budget || 0) * 1.5,
+    ).length;
+    const recentAcq = (s.corporate?.subsidiaries || []).filter(
+      (sub) => (s.week || 0) - (sub.acquiredWeek || 0) <= 8,
+    ).length;
+
+    // Deterministic weekly sentiment noise (-1.5% to +1.5%)
+    const hash = Math.sin(((s.seed || 1) + (s.week || 1) * 7919) * 0.017) * 0.015;
+
+    const targetCap = Math.max(
+      10000,
+      Math.round(
+        val.total *
+          (1 +
+            clampNum(profitMargin * 0.18, -0.15, 0.25) +
+            growthDelta * 0.15 +
+            recentHits * 0.04 +
+            recentAcq * 0.03 -
+            debtRatio * 0.22 +
+            hash),
+      ),
+    );
+    // Smooth convergence toward fundamental targetCap
+    const nextCap = Math.max(
+      5000,
+      Math.round((pub.marketCap || targetCap) * 0.8 + targetCap * 0.2),
+    );
+    pub.marketCap = nextCap;
+    pub.sharePrice = Math.round(((nextCap * 1000) / Math.max(1, o.totalShares)) * 100) / 100;
+    pub.lastRevenueSnapshot = recentRev;
+    pub.priceHistory.push({ week: s.week || 0, price: pub.sharePrice, marketCap: nextCap });
+    if (pub.priceHistory.length > 260) pub.priceHistory.shift();
+  }
+}
+
+export function ownershipAction(s, a, d, pay, availableCash) {
+  switch (a) {
+    case "raiseFundingRound":
+      raiseFundingRound(s, d, pay);
+      return true;
+    case "buybackShares":
+      buybackShares(s, d, pay, availableCash);
+      return true;
+    case "payOwnershipDividend":
+      payOwnershipDividend(s, d.amount, pay, availableCash);
+      return true;
+    case "issueCorporateBond":
+      issueCorporateBond(s, d, pay);
+      return true;
+    case "repayCorporateBond":
+      repayCorporateBond(s, d.bondId ?? d.id, pay, availableCash);
+      return true;
+    case "launchIPO":
+      launchIPO(s, d, pay);
+      return true;
+    default:
+      return false;
+  }
+}

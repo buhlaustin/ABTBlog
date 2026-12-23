@@ -685,6 +685,10 @@ export function configureExecComp(s, d) {
   const c = initCorporate(s);
   if (d.ceoSalary != null && d.ceoSalary !== "") {
     c.execComp.ceoSalary = num(d.ceoSalary, 0, 50000);
+    if (s.execSuite?.seats?.President) {
+      s.execSuite.seats.President.baseSalary = c.execComp.ceoSalary;
+      if (c.execComp.ceoSalary > 0) s.execSuite.seats.President.deferredComp = false;
+    }
   }
   if (d.bonusPoolPct != null && d.bonusPoolPct !== "") {
     c.execComp.bonusPoolPct = num(d.bonusPoolPct, 0, 30);
@@ -718,12 +722,13 @@ export function payExecBonus(s, amountInput, pay) {
   return amount;
 }
 
-// Weekly corporate tick: CEO salary + quarterly subsidiary catalog licensing revenue
+// Weekly corporate tick: quarterly subsidiary catalog licensing revenue
+// (Executive base salaries are paid strictly once via opexWeek to guarantee zero double-counting.)
 export function corporateWeek(s, pay) {
   const c = initCorporate(s);
-  if (c.execComp.ceoSalary > 0) {
+  if (!s.execSuite && c.execComp.ceoSalary > 0) {
     const weekly = Math.max(1, Math.round(c.execComp.ceoSalary / 52));
-    pay(s, null, "Executive · CEO Salary", -weekly, true);
+    pay(s, null, "Executive · President Salary", -weekly, true);
     c.execComp.totalPaid = (c.execComp.totalPaid || 0) + weekly;
   }
   // Quarterly catalog licensing revenue for acquired subsidiaries (every 13 weeks since acquisition)

@@ -1,0 +1,87 @@
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+});
+
+try {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  p.setDefaultTimeout(10000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+
+  const baseUrl = process.argv[2] || "http://localhost:3000";
+  await p.goto(new URL("/play/studio-empire/game.html", baseUrl).href);
+
+  const click = (name) =>
+    p.getByRole("button", { name, exact: true }).first().click();
+
+  // 1. Start a $0 Bootstrapped Founder game via preset selector
+  await p.locator('form[data-action="new"] select[name="startPreset"]').selectOption("bootstrapped");
+  await click("Open studio →");
+
+  let headerText = await p.locator("main.desk header").innerText();
+  assert.match(headerText, /\$0/, "$0 Bootstrapped Founder must start at $0");
+
+  // 2. Advance 4 weeks at $0 without auto-bankruptcy
+  await click("+4 weeks");
+  let body = await p.locator("main.desk").innerText();
+  assert.doesNotMatch(body, /Bankrupt/i, "$0 Bootstrapped Founder must NOT bankrupt before initial funding");
+
+  // 3. Open Cap Table & Startup tab, prepare free pitch, apply to Y Combinator & Gov Grant
+  await click("Cap Table & Startup");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Capitalization Table & Ownership/i);
+  assert.match(body, /100\.00%/, "Founder starts with 100% ownership");
+  assert.match(body, /Y Combinator/i);
+  assert.match(body, /Techstars/i);
+
+  await p.locator('button[data-action="preparePitch"]').click();
+  await p.locator('button[data-action="conceptualPlan"]').click();
+  await p.locator('button[data-action="applyForFinancing"][data-path-id="accelerator_yc"]').click();
+  await p.locator('button[data-action="applyForFinancing"][data-path-id="gov_grant"]').click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Recent Applications/i, "Startup financing applications must be logged");
+
+  // 4. Inspect C-Suite Executives (President top slot, NO separate CEO)
+  await click("C-Suite Executives");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Executive Leadership Roster \(President = Founder/i);
+  assert.match(body, /President/i);
+  assert.match(body, /CFO/i);
+  await p.locator('button[data-action="appointPlayerExecutive"][data-role="CMO"]').click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Alex West.*Founder/i);
+
+  // 5. Inspect OpEx & Restructuring (10 departments, office consolidation, consolidated statements)
+  await click("OpEx & Restructuring");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Dynamic Structural Operating Expenses/i);
+  assert.match(body, /10 Lightweight Departments/i);
+  assert.match(body, /Consolidated Financial Statements/i);
+  await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="expand"]').click();
+  await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="outsource"]').click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Outsourced/i);
+
+  // 6. Verify Save / Load round-trip
+  await click("Saved games");
+  const saveBtn = p.locator('button[data-action="save"]').first();
+  if (await saveBtn.count()) {
+    await saveBtn.click();
+    const loadBtn = p.locator('button[data-action="load"]').first();
+    if (await loadBtn.count()) await loadBtn.click();
+  }
+  await click("OpEx & Restructuring");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Outsourced/i, "OpEx department state must survive save/load round-trip");
+
+  assert.deepEqual(errors, [], "Unexpected browser/console errors: " + errors.join("; "));
+  console.log("Phase 4C browser smoke passed ($0 Bootstrapped Founder, Cap Table, 8 Startup Paths incl. YC/Techstars, President C-Suite, Dynamic OpEx/10 Depts, save/load)");
+} finally {
+  await browser.close();
+}

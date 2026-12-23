@@ -12,6 +12,10 @@ import { initRealEstate } from "./realestate.js";
 import { initNovux } from "./novux.js";
 import { initIpPortfolio } from "./ip.js";
 import { initTelevision } from "./tv.js";
+import { initOwnership } from "./ownership.js";
+import { initExecSuite } from "./executives-p4c.js";
+import { initStartupFinance } from "./startup-finance.js";
+import { initOpex } from "./opex.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -140,6 +144,10 @@ export function migrate(s) {
     initNovux(s);
     initIpPortfolio(s);
     initTelevision(s);
+    initOwnership(s);
+    initExecSuite(s);
+    initStartupFinance(s);
+    initOpex(s);
     repairAgreements(s);
     return s;
   }
@@ -196,6 +204,10 @@ export function migrate(s) {
   initNovux(s);
   initIpPortfolio(s);
   initTelevision(s);
+  initOwnership(s);
+  initExecSuite(s);
+  initStartupFinance(s);
+  initOpex(s);
   repairAgreements(s);
   return s;
 }
