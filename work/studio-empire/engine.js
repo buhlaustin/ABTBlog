@@ -124,6 +124,9 @@ import { ownershipAction, ownershipWeek } from "./ownership.js";
 import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
 import { startupFinanceAction, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek } from "./opex.js";
+import { archiveWeek, captureAnnualArchive } from "./archives.js";
+import { sandboxP4dAction } from "./sandbox-p4d.js";
+import { managementAction } from "./management.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -792,6 +795,7 @@ function perform(state, action, d = {}) {
   if (action.startsWith("sb")) {
     check(s.mode === "Sandbox", "Sandbox only");
     if (action === "sbSkip") return skip(s, f, d.target);
+    if (sandboxP4dAction(s, action, d)) return s;
     edit(s, f, action, d, pay);
     if (action === "sbBenchmark") track(s);
     if (action === "sbSettings" || action === "sbPlan")
@@ -861,6 +865,19 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (opexAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (sandboxP4dAction(s, action, d)) {
+    restore();
+    return s;
+  }
+  if (managementAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (action === "captureArchiveNow") {
+    captureAnnualArchive(s);
     restore();
     return s;
   }
@@ -2400,6 +2417,7 @@ function advance(s, n) {
     milestones(s);
     track(s);
     weeklyCoverage(s);
+    archiveWeek(s);
     if (s.week % 52 === 0) meeting(s, commitment);
     protect();
     if (!s.rules?.solvent && !s.rules?.unlimited && !isPreFundingProtected(s) && available(s) < 0) {

@@ -16,6 +16,8 @@ import { initOwnership } from "./ownership.js";
 import { initExecSuite } from "./executives-p4c.js";
 import { initStartupFinance } from "./startup-finance.js";
 import { initOpex } from "./opex.js";
+import { initArchives } from "./archives.js";
+import { initSandboxExpansion } from "./sandbox-p4d.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -148,6 +150,8 @@ export function migrate(s) {
     initExecSuite(s);
     initStartupFinance(s);
     initOpex(s);
+    initArchives(s);
+    initSandboxExpansion(s);
     repairAgreements(s);
     return s;
   }
@@ -208,6 +212,8 @@ export function migrate(s) {
   initExecSuite(s);
   initStartupFinance(s);
   initOpex(s);
+  initArchives(s);
+  initSandboxExpansion(s);
   repairAgreements(s);
   return s;
 }
