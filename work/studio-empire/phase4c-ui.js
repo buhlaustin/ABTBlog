@@ -267,14 +267,19 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
 
   return (
     panel(
-      "Executive Leadership Roster (President = Founder · 10 Roles)",
+      "Executive Leadership Roster (President = Founder · " + (EXEC_ROLE_IDS.length) + " Unified Roles)",
       summary +
         table("Role|Holder|Base Salary|Equity|Effectiveness|Satisfaction|Action", seatRows),
     ) +
     panel("Renegotiate Executive Compensation", renegForm) +
     panel(
       "Executive Candidate Pool" + (openRoles.length ? " (" + openRoles.length + " open seats)" : ""),
-      table("Candidate|Target Role|Skill|Exp|Ask Salary|Ask Equity|Action", candRows),
+      "<p>" + ex.candidates.length + " executive candidates across " + (EXEC_ROLE_IDS.length - 1) + " roles. Refresh recruiting to see a new slate.</p>" +
+        '<div class="exec-refresh">' +
+        btn("Refresh all candidates", "refreshExecutiveCandidates", "All") +
+        EXEC_ROLE_IDS.filter((id) => id !== "President").map((id) => btn("Refresh " + id, "refreshExecutiveCandidates", id)).join("") +
+        "</div>" +
+        table("Candidate|Target Role|Skill|Exp|Ask Salary|Ask Equity|Action", candRows),
     ) +
     (histRows.length ? panel("Executive Lifecycle & Moves", table("Week|Event|Executive|Role", histRows)) : "")
   );

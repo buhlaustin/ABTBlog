@@ -47,12 +47,16 @@ try {
   assert.match(body, /Active Industry-Wide Events/i);
 
   // 4. Real Estate & Novux view: 9 asset classes, lease excess capacity, 17 Novux techs, Novux Sphere Owned Day 1
-  await click("Real Estate & Novux");
+  await click("Real Estate");
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Studio Infrastructure & Real Estate \(9 Asset Classes\)/i);
+  assert.doesNotMatch(await p.locator("aside").innerText(), /Real Estate & Novux/);
+  assert.match(body, /Studio Infrastructure & Real Estate/i);
   assert.match(body, /Virtual Production Facility/i);
   assert.match(body, /International Production Campus/i);
-  assert.match(body, /Novux R&D Suite \(17 Technologies\)/i);
+  await click("Research & Development");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Novux is your studio's R&D arm/i);
+  assert.match(body, /Novux Technology Portfolio/i);
   assert.match(body, /Novux Sphere/i);
   assert.match(body, /Owned Day 1/i);
   assert.match(body, /NovuxVision/i);
@@ -60,6 +64,7 @@ try {
   assert.match(body, /Novux Immersion/i);
 
   // Lease a Soundstage Complex and toggle excess capacity leasing
+  await click("Real Estate");
   await p.locator('button[data-action="leaseRealEstate"][data-id="soundstage"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Leased Soundstage Complex/i);

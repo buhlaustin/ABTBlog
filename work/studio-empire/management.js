@@ -1,7 +1,7 @@
 // Phase 4D: Executive Management Hub Queries, Unified Calendar, Pagination & Bulk Operations
 import { check, news, date } from "./world.js";
 import { capTable, currentEquityValuation, activeBondPrincipal } from "./ownership.js";
-import { activeExecutives, EXEC_ROLES } from "./executives-p4c.js";
+import { activeExecutives, EXEC_ROLES, EXEC_ROLE_TO_DEPARTMENT, initExecSuite } from "./executives-p4c.js";
 import {
   DEPARTMENT_SPECS,
   computeOpexBreakdown,
@@ -64,6 +64,7 @@ export function buildCorporateStructureTree(s) {
 }
 
 export function buildExecutiveOrgChart(s) {
+  initExecSuite(s);
   const execs = activeExecutives(s);
   const cSuite = EXEC_ROLES.filter((r) => r.id !== "President").map((spec) => {
     const current = execs.find((e) => e.role === spec.id);
@@ -71,7 +72,11 @@ export function buildExecutiveOrgChart(s) {
       role: spec.id,
       label: (spec.name || spec.label) || spec.id,
       holder: current ? current.name : "Vacant",
-      isPlayer: Boolean(current?.isPlayer),
+      isPlayer: current?.holderType === "player",
+      holderType: current?.holderType || null,
+      satisfaction: current?.satisfaction ?? null,
+      source: current ? (current.holderType === "player" ? "Founder" : current.source === "department" ? "Department head" : "C-Suite") : null,
+      department: EXEC_ROLE_TO_DEPARTMENT[spec.id] || null,
       skill: current?.skill || 0,
       baseSalary: current?.baseSalary || 0,
       equityPct: current?.equityPct || 0,

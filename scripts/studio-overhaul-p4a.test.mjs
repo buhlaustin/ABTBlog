@@ -455,3 +455,26 @@ test("6. Idempotent save migration preserves pre-Phase-4A saves without mutating
   const m2 = migrate(m1);
   assert.equal(JSON.stringify(m2), snap1, "migrate(migrate(s)) must be strictly idempotent");
 });
+
+test("President creative participation: default Executive Producer, Showrunner TV-only", async () => {
+  const { filmFounderRoles } = await import("../work/studio-empire/career.js");
+  const { founderRolesFilmPanel } = await import("../work/studio-empire/phase4a-ui.js");
+  const s = freshStudio();
+  const film = { id: 9001, title: "Feature", company: undefined, stage: "Development" };
+  const tv = { id: 9002, title: "Series", stage: "Development", series: true };
+  assert.deepEqual(filmFounderRoles(film), ["Executive Producer"], "Default founder role must be Executive Producer");
+  assert.deepEqual(filmFounderRoles({ ...film, founderRoles: ["Producer"] }), ["Producer"], "Explicit credits preserved");
+  const roles = setFounderRoles(s, film, ["Showrunner", "Director"]);
+  assert.deepEqual(roles, ["Director"], "Showrunner must be rejected on feature films");
+  assert.deepEqual(setFounderRoles(s, tv, ["Showrunner"]), ["Showrunner"], "Showrunner allowed on TV series");
+  const h = { panel: (t, b) => b, form: (a, b, l) => b, esc: String };
+  const filmHtml = founderRolesFilmPanel(s, { ...film, founderRoles: undefined }, h);
+  const idx = CREATIVE_ROLES.indexOf("Showrunner");
+  const box = filmHtml.match(new RegExp('<input type="checkbox" name="role_' + idx + '"[^>]*>'))[0];
+  assert.match(box, /disabled/, "Showrunner checkbox disabled on feature films");
+  assert.match(filmHtml, /TV only/);
+  const epIdx = CREATIVE_ROLES.indexOf("Executive Producer");
+  assert.match(filmHtml.match(new RegExp('<input type="checkbox" name="role_' + epIdx + '"[^>]*>'))[0], /checked/, "Executive Producer checked by default");
+  const tvHtml = founderRolesFilmPanel(s, tv, h);
+  assert.doesNotMatch(tvHtml.match(new RegExp('<input type="checkbox" name="role_' + idx + '"[^>]*>'))[0], /disabled/, "Showrunner enabled on TV");
+});

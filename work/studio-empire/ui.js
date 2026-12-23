@@ -149,7 +149,7 @@ const pages = [
   "Executives",
   "Annual Reports",
   "Personal Career",
-  "Real Estate & Novux",
+  "Real Estate",
   "IP & Licensing",
   "Television",
   "Cap Table & Startup",
@@ -157,7 +157,9 @@ const pages = [
   "OpEx & Restructuring",
   "Studio Archives",
   "Management Hub",
+  "Research & Development",
 ];
+const collapsedNavGroups = new Set();
 let s,
   page = 0,
   focus,
@@ -1715,6 +1717,7 @@ function box() {
 }
 import { loans, installment, due, interest, outlook } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
+import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT } from "./executives-p4c.js";
 function finance() {
   const { income, expenses, principal } = outlook(s),
     balance = s.debt - (s.drawn || 0),
@@ -2591,6 +2594,63 @@ function render() {
     money,
     filmLink,
   });
+  const financeMenu = () =>
+    '<div class="sub-tabs finance-tabs">' +
+    [
+      [8, "Overview"],
+      [29, "Cap Table & Startup"],
+      [31, "OpEx & Restructuring"],
+    ]
+      .map(([i, label]) => btn(label, "page", i, i === page ? "selected" : ""))
+      .join("") +
+    "</div>";
+  const executiveBridgePanel = () => {
+    const ex = initExecSuite(s);
+    const eff = execEfficiencyModifiers(s);
+    const rows = EXEC_ROLE_IDS.map((roleId) => {
+      const seat = ex.seats?.[roleId];
+      const filled = seat && seat.status === "Active";
+      const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+      const holder = !filled
+        ? "<small>Vacant</small>"
+        : esc(seat.name) +
+          (seat.holderType === "player" ? " <small>(Founder)</small>" : "");
+      const source = !filled
+        ? "—"
+        : seat.holderType === "player"
+          ? "Founder · $0 salary"
+          : seat.source === "department"
+            ? "Department head · studio payroll"
+            : "C-Suite hire · Operating Expenses";
+      return [
+        "<strong>" + esc(roleId) + "</strong>",
+        dept ? esc(dept) : "—",
+        holder,
+        filled ? String(Math.round(seat.skill ?? 0)) : "—",
+        filled ? (seat.deferredComp ? "Deferred" : money(seat.baseSalary || 0) + "/yr") : "—",
+        filled ? (seat.equityPct || 0).toFixed(2) + "%" : "—",
+        filled ? String(seat.satisfaction ?? "—") + "/100" : "—",
+        source,
+      ];
+    });
+    return panel(
+      "Unified Executive Org Chart · President, C-Suite & Department Heads",
+      '<div class="unified-president"><strong>' +
+        esc(ex.seats.President?.name || s.producer) +
+        "</strong><span>President, " +
+        esc(s.studio) +
+        "</span></div>" +
+        "<p>Your studio's full leadership team, from the President through the C-Suite and department heads. Hire, replace, or step into any open seat, and set each executive's pay and equity below.</p>" +
+        stats([
+          ["Filled seats", EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length + " / " + EXEC_ROLE_IDS.length],
+          ["CFO finance/legal OpEx discount", "-" + Math.round(eff.financeOverheadDiscount * 100) + "%"],
+          ["COO admin OpEx discount", "-" + Math.round(eff.adminOverheadDiscount * 100) + "%"],
+          ["Head of Production efficiency", "+" + Math.round(eff.productionEfficiency * 100) + "%"],
+          ["Head of Distribution efficiency", "+" + Math.round(eff.distributionEfficiency * 100) + "%"],
+        ]) +
+        table("Seat|Department|Holder|Skill|Base Salary|Equity|Satisfaction|Payroll source", rows),
+    );
+  };
   const views = [
     dashboard,
     () =>
@@ -2632,7 +2692,7 @@ function render() {
       ),
     box,
     () => libraryScreen().view() + autoLicensingPanel(s, { panel, table, btn, esc, money }),
-    finance,
+    () => finance(),
     publication,
     () => panel("Local saves", slots() + btn("New game", "newGame")),
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
@@ -2640,11 +2700,12 @@ function render() {
     () => sandboxExpansionPanel(s, { panel, table, form, field, select, esc }) + boxUI().controls(),
     legacyPage,
     contracts,
-    ...suite.views,
+    suite.views[0],
+    suite.views[1],
+    () => suite.views[2]() + executiveBridgePanel() + cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    suite.views[3],
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, esc, money }),
-    () =>
-      realEstatePanel(s, { panel, stats, table, btn, esc, money }) +
-      novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => realEstatePanel(s, { panel, stats, table, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
@@ -2652,16 +2713,48 @@ function render() {
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => studioArchivesPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }),
     () => managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }),
+    () =>
+      panel(
+        "Research & Development",
+        "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and distribution technology to give your films and series a competitive edge, and license proven breakthroughs to rival studios.</p>",
+      ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
-  app.innerHTML = `<aside>${logo}<nav>${pages
-    .slice(0, 12)
-    .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
-    .join(
-      "",
-    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}${go(27)}${go(28)}${go(29)}${go(30)}${go(31)}${go(32)}${go(33)}</nav><p>${esc(s.producer)}<br>President</p></aside>
+  const corporateTechMenu = () =>
+    '<div class="sub-tabs finance-tabs corporate-tech-tabs">' +
+    [[26, "Real Estate"], [34, "Research & Development"]]
+      .map(([i, label]) => btn(label, "page", i, i === page ? "selected" : ""))
+      .join("") +
+    "</div>";
+  const navActive = (i) =>
+    i === page ||
+    (i === 21 && ([22, 23, 24, 33].includes(page))) ||
+    (i === 8 && [29, 31].includes(page));
+  const navItem = (i, label = pages[i]) =>
+    btn(label, "page", i, navActive(i) ? "selected" : "");
+  const navGroup = (title, items) =>
+    `<details class="nav-group"${collapsedNavGroups.has(title) ? "" : " open"}><summary>${title}</summary>${items}</details>`;
+  app.innerHTML = `<aside>${logo}<nav>${navItem(0)}${navGroup(
+    "Studio",
+    navItem(1) + navItem(2) + navItem(3) + navItem(20),
+  )}${navGroup(
+    "Entertainment",
+    navItem(4) + navItem(28) + navItem(27) + navItem(7),
+  )}${navGroup(
+    "Distribution",
+    navItem(5) + navItem(6),
+  )}${navGroup(
+    "Corporate",
+    navItem(21, "Company") + navItem(8) + navItem(26) + navItem(34),
+  )}${navGroup(
+    "Industry",
+    navItem(9) + navItem(11) + navItem(32) + navItem(19),
+  )}${navGroup("Founder", navItem(25))}${navGroup(
+    "Game",
+    navItem(10) + (s.rules ? navItem(18) : ""),
+  )}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${page >= 21 && page <= 24 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 ? suite.menu() : page === 8 || page === 29 || page === 31 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -3357,6 +3450,8 @@ async function handle(a, d) {
             const [fid, en] = d.id.split(":");
             d = { ...d, id: +fid, enabled: en === "1" || en === "true" };
           }
+          if (a === "terminateExecutive" && !d.role) d = { ...d, role: d.id };
+          if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           s = command(s, a, d);
           if (a === "advance") {
             paper = {};
@@ -3470,6 +3565,19 @@ function renumberCastSlots(form) {
   const addBtn = form.querySelector('button[data-action="addCastSlot"]');
   if (addBtn) addBtn.disabled = rows.length >= MAX_CAST;
 }
+app.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("nav-group"))
+      return;
+    if (!d.isConnected) return;
+    const title = d.querySelector("summary")?.textContent;
+    if (d.open) collapsedNavGroups.delete(title);
+    else collapsedNavGroups.add(title);
+  },
+  true,
+);
 app.onclick = (e) => {
   const b = e.target.closest("button[data-action]");
   if (!b) return;

@@ -22,6 +22,8 @@ export const EXEC_ROLES = [
   { id: "Head of Production", label: "Head of Production", department: "Production", marketSalary: 950, impactArea: "Physical production & schedule discipline" },
   { id: "Head of Acquisitions", label: "Head of Acquisitions", department: "Legal & Compliance", marketSalary: 900, impactArea: "IP acquisitions & licensing deal terms" },
   { id: "Head of Distribution", label: "Head of Distribution", department: "Distribution", marketSalary: 950, impactArea: "Theatrical & streaming distribution ops" },
+  { id: "Head of Casting", label: "Head of Casting", department: "Casting", marketSalary: 850, impactArea: "Casting costs & talent relationships" },
+  { id: "Head of Streaming", label: "Head of Streaming", department: "Streaming", marketSalary: 1000, impactArea: "Streaming signups & retention" },
 ];
 
 export const EXEC_ROLE_IDS = EXEC_ROLES.map((r) => r.id);
@@ -150,6 +152,14 @@ export function initExecSuite(s) {
   if (!Array.isArray(ex.history)) ex.history = [];
   if (!Array.isArray(ex.rivalMoves)) ex.rivalMoves = [];
   if (!Array.isArray(ex.playerExtraRoles)) ex.playerExtraRoles = [];
+  if (!ex.reconciling) {
+    ex.reconciling = true;
+    try {
+      reconcileExecutiveRoster(s);
+    } finally {
+      delete ex.reconciling;
+    }
+  }
   return ex;
 }
 
@@ -201,6 +211,7 @@ export function execSuiteWeeklyBaseSalary(s) {
   for (const roleId of EXEC_ROLE_IDS) {
     const seat = ex.seats[roleId];
     if (!seat || seat.status !== "Active") continue;
+    if (seat.payroll === "empire") continue; // department head paid once via studio payroll
     if (seat.deferredComp) continue;
     if ((seat.baseSalary || 0) > 0) {
       total += Math.max(1, Math.round(seat.baseSalary / 52));
@@ -265,7 +276,11 @@ export function hireExecutive(s, d, pay, availableCash) {
   check(cand, "Select a valid executive candidate");
   const roleId = d.role || cand.role;
   check(EXEC_ROLE_MAP[roleId] && roleId !== "President", "Choose a valid non-President executive role");
-  check(!ex.seats[roleId], roleId + " seat is already filled — terminate or promote first");
+  const prevSeat = ex.seats[roleId];
+  check(
+    !prevSeat || prevSeat.source === "department",
+    roleId + " seat is already filled — terminate or promote first",
+  );
 
   const baseSalary = d.baseSalary != null && d.baseSalary !== "" ? num(d.baseSalary, 100, 25000) : cand.askSalary;
   const signingBonus = d.signingBonus != null && d.signingBonus !== "" ? num(d.signingBonus, 0, 10000) : cand.askSigningBonus;
@@ -320,7 +335,18 @@ export function hireExecutive(s, d, pay, availableCash) {
     effectiveness: 75,
     status: "Active",
   };
+  seat.source = "csuite";
+  seat.payroll = "opex";
   computeExecEffectiveness(s, seat);
+  if (prevSeat && prevSeat.source === "department") {
+    const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+    const head = dept && s.empire?.staff?.find((x) => x.id === prevSeat.staffId);
+    if (head) {
+      head.hired = false;
+      delete head.started;
+    }
+    ex.history.push({ week: s.week || 0, type: "Replaced", name: prevSeat.name, role: roleId });
+  }
   ex.seats[roleId] = seat;
   ex.candidates = ex.candidates.filter((c) => c.id !== cand.id);
   ex.candidates.push(makeCandidate(s.seed || 1337, ++ex.seq, roleId));
@@ -332,7 +358,19 @@ export function hireExecutive(s, d, pay, availableCash) {
 export function appointPlayerExecutive(s, { role }) {
   const ex = initExecSuite(s);
   check(EXEC_ROLE_MAP[role] && role !== "President", "Choose a valid executive role to assume");
-  check(!ex.seats[role], role + " seat is currently occupied — vacate it first");
+  const prevSeat = ex.seats[role];
+  check(
+    !prevSeat || prevSeat.source === "department",
+    role + " seat is currently occupied — vacate it first",
+  );
+  if (prevSeat && prevSeat.source === "department") {
+    const dept = EXEC_ROLE_TO_DEPARTMENT[role];
+    const head = dept && s.empire?.staff?.find((x) => x.id === prevSeat.staffId);
+    if (head) {
+      head.hired = false;
+      delete head.started;
+    }
+  }
   const seat = {
     role,
     holderType: "player",
@@ -354,6 +392,8 @@ export function appointPlayerExecutive(s, { role }) {
     effectiveness: 75,
     status: "Active",
   };
+  seat.source = "csuite";
+  seat.payroll = "none";
   ex.seats[role] = seat;
   if (!ex.playerExtraRoles.includes(role)) ex.playerExtraRoles.push(role);
   computeExecEffectiveness(s, seat);
@@ -411,6 +451,16 @@ export function promoteExecutive(s, { fromRole, toRole, baseSalaryRaise = 150 })
   check(EXEC_ROLE_MAP[toRole] && !ex.seats[toRole], toRole + " must be an open executive role");
 
   ex.seats[fromRole] = null;
+  if (seat.source === "department") {
+    const head = s.empire?.staff?.find((x) => x.id === seat.staffId);
+    if (head) {
+      head.hired = false;
+      delete head.started;
+    }
+    seat.source = "csuite";
+    seat.payroll = "opex";
+    delete seat.staffId;
+  }
   seat.role = toRole;
   seat.baseSalary = Math.round(seat.baseSalary + num(baseSalaryRaise, 0, 5000));
   seat.skill = clampNum(seat.skill + 2, 1, 100);
@@ -434,6 +484,13 @@ export function terminateExecutive(s, { role }, pay) {
     const rawSev = Math.round((seat.baseSalary * seat.severanceMonths) / 12);
     severance = Math.max(1, Math.round(rawSev * (1 - effMod.restructuringDiscount * 0.35)));
     pay(s, null, "Executive Severance · " + seat.name + " (" + role + ")", -severance, true);
+  }
+  if (seat.source === "department") {
+    const head = s.empire?.staff?.find((x) => x.id === seat.staffId);
+    if (head) {
+      head.hired = false;
+      delete head.started;
+    }
   }
   ex.seats[role] = null;
   ex.playerExtraRoles = ex.playerExtraRoles.filter((r) => r !== role);
@@ -544,7 +601,163 @@ export function execSuiteAction(s, a, d, pay, availableCash) {
     case "terminateExecutive":
       terminateExecutive(s, d, pay);
       return true;
+    case "refreshExecutiveCandidates":
+      refreshExecutiveCandidates(s, d);
+      return true;
     default:
       return false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Unified authoritative executive roster.
+// s.execSuite.seats is the single source of truth for every leadership seat.
+// Legacy department heads (s.empire.staff hired entries) are migrated into the
+// mapped seat and kept in sync; they remain the applicant pool for their
+// department. Department-head seats are paid by empire payroll (payroll:
+// "empire"); C-Suite hires are paid by OpEx (payroll: "opex"). Never both.
+// ---------------------------------------------------------------------------
+export const DEPARTMENT_TO_EXEC_ROLE = {
+  Finance: "CFO",
+  Production: "Head of Production",
+  Marketing: "CMO",
+  Casting: "Head of Casting",
+  Creative: "CCO",
+  Distribution: "Head of Distribution",
+  Acquisitions: "Head of Acquisitions",
+  Streaming: "Head of Streaming",
+};
+export const EXEC_ROLE_TO_DEPARTMENT = Object.fromEntries(
+  Object.entries(DEPARTMENT_TO_EXEC_ROLE).map(([d, r]) => [r, d]),
+);
+export const DEEP_POOL_PER_ROLE = 10;
+
+function legacyHead(s, dept) {
+  return s.empire?.staff?.find((x) => x.role === dept && x.hired) || null;
+}
+function releaseLegacyHead(s, dept, seat) {
+  const p = legacyHead(s, dept);
+  if (!p) return;
+  if (seat && seat.source === "department" && seat.staffId === p.id) return;
+  p.hired = false;
+  delete p.started;
+}
+function seatFromDepartmentHead(p, roleId, s) {
+  return {
+    id: "staff-" + p.id,
+    staffId: p.id,
+    source: "department",
+    payroll: "empire",
+    role: roleId,
+    holderType: "hired",
+    name: p.name,
+    skill: p.skill,
+    experience: p.experience,
+    age: p.age,
+    baseSalary: p.salary,
+    deferredComp: false,
+    deferredAccrued: 0,
+    signingBonus: 0,
+    performanceBonusPct: 0,
+    profitParticipationPct: 0,
+    equityPct: 0,
+    contractStart: p.started ?? s.week ?? 0,
+    contractYears: 99,
+    severanceMonths: 0,
+    satisfaction: 85,
+    effectiveness: 75,
+    status: "Active",
+  };
+}
+function ensureDeepPool(s, ex) {
+  for (const r of EXEC_ROLES) {
+    if (r.id === "President") continue;
+    let count = ex.candidates.filter((c) => c.role === r.id).length;
+    while (count < DEEP_POOL_PER_ROLE) {
+      const c = makeCandidate(s.seed || 1337, ++ex.seq, r.id);
+      c.specialty = r.impactArea;
+      ex.candidates.push(c);
+      count++;
+    }
+  }
+}
+export function reconcileExecutiveRoster(s) {
+  const ex = s.execSuite;
+  if (!ex) return;
+  for (const id of EXEC_ROLE_IDS) if (!(id in ex.seats)) ex.seats[id] = null;
+  ensureDeepPool(s, ex);
+  if (!Array.isArray(s.empire?.staff)) return;
+  for (const [dept, roleId] of Object.entries(DEPARTMENT_TO_EXEC_ROLE)) {
+    const head = legacyHead(s, dept);
+    const seat = ex.seats[roleId];
+    if (seat && seat.source === "department") {
+      if (head && head.id === seat.staffId) {
+        seat.name = head.name;
+        seat.skill = head.skill;
+        seat.baseSalary = head.salary;
+        seat.age = head.age;
+        seat.experience = head.experience;
+      } else if (head) {
+        ex.seats[roleId] = seatFromDepartmentHead(head, roleId, s);
+      } else {
+        ex.seats[roleId] = null;
+      }
+      continue;
+    }
+    if (!head) continue;
+    if (!seat) {
+      ex.seats[roleId] = seatFromDepartmentHead(head, roleId, s);
+    } else {
+      // Old save with both a C-Suite occupant and a department head: the
+      // authoritative C-Suite seat wins; release the duplicate department head.
+      head.hired = false;
+      delete head.started;
+    }
+  }
+}
+// Called by legacy appoint: the department head takes the mapped seat.
+export function claimSeatForDepartmentHead(s, p) {
+  const roleId = DEPARTMENT_TO_EXEC_ROLE[p.role];
+  if (!roleId) return;
+  const ex = initExecSuite(s);
+  const prev = ex.seats[roleId];
+  if (prev && prev.source !== "department") {
+    ex.playerExtraRoles = ex.playerExtraRoles.filter((r) => r !== roleId);
+    ex.history.push({ week: s.week || 0, type: "Replaced", name: prev.name, role: roleId });
+  }
+  ex.seats[roleId] = seatFromDepartmentHead(p, roleId, s);
+}
+export function releaseSeatForDepartmentHead(s, p) {
+  const roleId = DEPARTMENT_TO_EXEC_ROLE[p.role];
+  if (!roleId || !s.execSuite) return;
+  const seat = s.execSuite.seats[roleId];
+  if (seat && seat.source === "department" && seat.staffId === p.id)
+    s.execSuite.seats[roleId] = null;
+}
+// Authoritative holder for a legacy department (returns seat or null).
+export function unifiedChief(s, dept) {
+  const roleId = DEPARTMENT_TO_EXEC_ROLE[dept];
+  if (!roleId) return undefined;
+  const ex = initExecSuite(s);
+  const seat = ex.seats[roleId];
+  if (!seat || seat.status === "Departed") return null;
+  if (seat.source === "department") {
+    const p = s.empire?.staff?.find((x) => x.id === seat.staffId);
+    return p || seat;
+  }
+  return seat;
+}
+export function refreshExecutiveCandidates(s, { role } = {}) {
+  const ex = initExecSuite(s);
+  const rolesToRefresh = role && role !== "All" ? [role] : EXEC_ROLE_IDS.filter((r) => r !== "President");
+  for (const r of rolesToRefresh) {
+    check(EXEC_ROLE_MAP[r] && r !== "President", "Choose a valid executive role");
+    ex.candidates = ex.candidates.filter((c) => c.role !== r);
+    for (let i = 0; i < DEEP_POOL_PER_ROLE; i++) {
+      const c = makeCandidate((s.seed || 1337) + (s.week || 0) * 7 + 1, ++ex.seq, r);
+      c.specialty = EXEC_ROLE_MAP[r].impactArea;
+      ex.candidates.push(c);
+    }
+  }
+  return ex.candidates.length;
 }

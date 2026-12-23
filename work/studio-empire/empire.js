@@ -1,3 +1,4 @@
+import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead } from "./executives-p4c.js";
 import {
   check,
   num,
@@ -55,8 +56,13 @@ export const terms = {
   Royalty: 0.12,
   Sharing: 0.15,
 };
-export const chief = (s, role) =>
-  s.empire.staff.find((x) => x.role === role && x.hired);
+export const chief = (s, role) => {
+  if (s.execSuite || s.empire) {
+    const unified = unifiedChief(s, role);
+    if (unified !== undefined) return unified;
+  }
+  return s.empire.staff.find((x) => x.role === role && x.hired);
+};
 export const skill = (s, role) => (chief(s, role)?.skill || 0) / 100;
 export function announce(
   s,
@@ -317,6 +323,7 @@ function depart(s, x, reason) {
   x.history.push(s.studio + " through " + date(s));
   x.hired = false;
   delete x.started;
+  releaseSeatForDepartmentHead(s, x);
   announce(
     s,
     "departure",
@@ -538,9 +545,10 @@ export function empireAction(s, f, a, d, pay) {
       );
       const incumbent = chief(s, p.role);
       check(p !== incumbent);
-      if (incumbent) depart(s, incumbent, "A successor has been named.");
+      if (incumbent && Array.isArray(incumbent.history)) depart(s, incumbent, "A successor has been named.");
       p.hired = true;
       p.started = s.week;
+      claimSeatForDepartmentHead(s, p);
       announce(
         s,
         "appointment",

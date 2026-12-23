@@ -1048,3 +1048,196 @@ label.is-locked {
 .badge-est { display:inline-block; font-size:0.72em; padding:1px 5px; border-radius:4px; background:rgba(212,175,55,0.2); border:1px solid rgba(212,175,55,0.55); color:#d4af37; margin-left:4px; vertical-align:middle; }
 .badge-dual { display:inline-block; font-size:0.78em; padding:2px 7px; border-radius:4px; background:rgba(99,102,241,0.2); border:1px solid rgba(129,140,248,0.55); color:#c7d2fe; margin-left:6px; }
 .badge-exec { display:inline-block; font-size:0.78em; padding:2px 7px; border-radius:4px; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.4); color:#cbd5e1; margin-left:6px; }
+
+/* Sidebar navigation redesign: grouped, collapsible, compact */
+#app:has(> aside) {
+  display: flex;
+  align-items: flex-start;
+}
+aside {
+  position: sticky;
+  top: 0;
+  flex: 0 0 222px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 18px 10px 10px;
+}
+aside .logo {
+  flex: 0 0 auto;
+  font-size: 20px;
+  line-height: 1.15;
+  margin: 0 6px 12px;
+}
+aside nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+aside nav::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+aside nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+aside nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+aside nav::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+aside nav button {
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.35;
+  padding: 5px 10px;
+  margin: 1px 0;
+  border-radius: 5px;
+  color: #c3cfd6;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+aside nav button:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+aside nav button.selected {
+  background: #2a3d4a;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+aside nav > button {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+aside details.nav-group {
+  border-bottom: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 5px 0 4px;
+  margin-top: 3px;
+}
+aside details.nav-group > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px 3px 8px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #7f929d;
+  user-select: none;
+}
+aside details.nav-group > summary::-webkit-details-marker {
+  display: none;
+}
+aside details.nav-group > summary::marker {
+  content: "";
+}
+aside details.nav-group > summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  opacity: 0.75;
+  transition: transform 0.15s ease;
+}
+aside details.nav-group[open] > summary::after {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+aside details.nav-group > summary:hover {
+  color: var(--gold);
+  background: rgba(255, 255, 255, 0.04);
+}
+aside details.nav-group > button {
+  padding-left: 14px;
+}
+aside > p {
+  flex: 0 0 auto;
+  margin: 8px 0 0;
+  padding: 9px 10px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.desk {
+  margin-left: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+@media (max-width: 1000px) {
+  #app:has(> aside) {
+    display: block;
+  }
+  aside {
+    position: static;
+    height: auto;
+    width: auto;
+    display: block;
+    overflow: visible;
+    padding: 10px;
+  }
+  aside .logo {
+    margin: 4px 10px 8px;
+  }
+  aside nav {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 0 4px;
+  }
+  aside nav > button {
+    margin-bottom: 0;
+    align-self: flex-start;
+  }
+  aside details.nav-group {
+    flex: 0 0 auto;
+    border-top: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 4px 0 6px;
+    margin-top: 0;
+  }
+  aside nav button {
+    white-space: nowrap;
+    width: auto;
+  }
+  aside details.nav-group > button {
+    width: 100%;
+  }
+  aside nav > button {
+    align-self: flex-start;
+  }
+  aside details.nav-group > summary {
+    white-space: nowrap;
+    gap: 10px;
+  }
+}
+.finance-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.finance-tabs button {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 0.86rem;
+}
+
+.unified-president { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; margin-bottom: 10px; border-left: 3px solid var(--gold); background: rgba(243, 196, 119, 0.06); border-radius: 4px; }
+.unified-president span { color: var(--muted); font-size: 0.85rem; }

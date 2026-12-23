@@ -62,6 +62,7 @@ try {
   assert.match(body, /Golden Meridian/i, "Custom fictional history entry should appear in Backlot archive");
 
   // 4. Navigate to Management Hub: verify corporate tree, org chart, unified calendar & bulk actions
+  await click("Company");
   await click("Management Hub");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Executive Management Hub · Corporate Structure/i);
