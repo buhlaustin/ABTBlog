@@ -188,6 +188,14 @@ export function recordFounderAward(s, { film, show, category, won, week }) {
         : null;
   } else if (/Director/i.test(category)) {
     matchedRole = roles.includes("Director") ? "Director" : null;
+  } else if (/Showrunner/i.test(category)) {
+    matchedRole = roles.includes("Showrunner")
+      ? "Showrunner"
+      : roles.includes("Writer")
+        ? "Writer"
+        : roles.includes("Executive Producer")
+          ? "Executive Producer"
+          : null;
   } else if (/Screenplay|Writing|Script/i.test(category)) {
     matchedRole = roles.includes("Writer") ? "Writer" : null;
   } else if (/Actor|Actress|Performance|Supporting/i.test(category)) {
@@ -196,7 +204,7 @@ export function recordFounderAward(s, { film, show, category, won, week }) {
       : roles.includes("Cameo")
         ? "Cameo"
         : null;
-  } else if (/Series|Showrunner|Television/i.test(category)) {
+  } else if (/Series|Television|Animated Program|Limited|Anthology|Special/i.test(category)) {
     matchedRole = roles.includes("Showrunner")
       ? "Showrunner"
       : roles.includes("Executive Producer")

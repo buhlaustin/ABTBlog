@@ -1,5 +1,7 @@
 import { eligibleHistoricalFilms } from "./history.js";
 import { realEstateBonuses, realEstateBookValue } from "./realestate.js";
+import { ipPortfolioValuation } from "./ip.js";
+import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
 
 export const MAX_FACILITY = 10;
@@ -580,16 +582,19 @@ export function studioValuation(s) {
     s.brands || [],
     (b) => Math.round((b.recognition || 0) * 25),
   );
-  const ip = ownedIps + brandEquity;
+  const tvVal = tvValuation(s);
+  const totalWip = wip + tvVal.wip;
+  const totalLibrary = library + tvVal.library;
+  const ip = ownedIps + brandEquity + ipPortfolioValuation(s);
   const goodwill = (s.rep || 0) * 200;
   const total = Math.round(
-    cash + wip + library + facilities + ip + goodwill - liabilities,
+    cash + totalWip + totalLibrary + facilities + ip + goodwill - liabilities,
   );
   return {
     total,
     cash,
-    wip,
-    library,
+    wip: totalWip,
+    library: totalLibrary,
     facilities,
     ip,
     goodwill,

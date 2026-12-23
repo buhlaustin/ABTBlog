@@ -118,6 +118,8 @@ import {
   novuxWeek,
   PREMIUM_FORMATS,
 } from "./novux.js";
+import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
+import { initTelevision, tvAction, tvWeek } from "./tv.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -533,6 +535,7 @@ function releasePower(s, f) {
     ),
   );
   const evFx = eventModifiers(s, { subject: "player", genre: f.genre });
+  const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: f.brand, universeId: f.universeId, filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
   const reFx = realEstateBonuses(s, f.genre);
   const multiFmt = calculateMultiFormatLift(
@@ -554,6 +557,7 @@ function releasePower(s, f) {
       (0.32 + (popScore + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       brandMult *
+      ipMult *
       demand *
       scale(s, "market") *
       scale(s, "demand") *
@@ -829,6 +833,14 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (novuxAction(s, f, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (ipAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (tvAction(s, action, d, pay, available(s))) {
     restore();
     return s;
   }
@@ -2360,6 +2372,8 @@ function advance(s, n) {
     corporateWeek(s, pay);
     realEstateWeek(s, pay);
     novuxWeek(s, pay);
+    ipWeek(s, pay);
+    tvWeek(s, pay);
     industryEventsWeek(s);
     executiveWeek(s);
     milestones(s);

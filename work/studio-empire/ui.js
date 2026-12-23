@@ -8,6 +8,7 @@ import {
   multiFormatSelectorHtml,
   reReleasePanel,
 } from "./phase4a-ui.js";
+import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import {
@@ -145,6 +146,8 @@ const pages = [
   "Annual Reports",
   "Personal Career",
   "Real Estate & Novux",
+  "IP & Licensing",
+  "Television",
 ];
 let s,
   page = 0,
@@ -2627,6 +2630,8 @@ function render() {
     () =>
       realEstatePanel(s, { panel, stats, table, btn, esc, money }) +
       novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   app.innerHTML = `<aside>${logo}<nav>${pages
@@ -2634,7 +2639,7 @@ function render() {
     .map((t, i) => btn(t, "page", i, i === page ? "selected" : ""))
     .join(
       "",
-    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}</nav><p>${esc(s.producer)}<br>President</p></aside>
+    )}${s.rules ? go(18) : ""}${go(19)}${go(20)}${go(21, "Company")}${go(25)}${go(26)}${go(27)}${go(28)}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
  <h2>${pages[page]}</h2>${page >= 21 && page <= 24 ? suite.menu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
@@ -2644,7 +2649,7 @@ function render() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}`;
+ ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
 }
@@ -3318,6 +3323,7 @@ async function handle(a, d) {
           if (["buyRealEstate", "constructRealEstate", "leaseRealEstate"].includes(a)) d = { ...d, type: d.id };
           if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
+          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");
