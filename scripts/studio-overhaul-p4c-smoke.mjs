@@ -47,12 +47,13 @@ try {
   await p.locator('button[data-action="applyForFinancing"][data-path-id="gov_grant"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Recent Applications/i, "Startup financing applications must be logged");
+  assert.ok((await p.locator(".notice-banner").count()) >= 1, "Financing outcome confirmation banner must render");
 
   // 4. Inspect C-Suite Executives (President top slot, NO separate CEO)
   await click("Company");
   await click("Executives");
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Executive Leadership Roster \(President = Founder/i);
+  assert.match(body, /Executive Leadership Roster/i);
   assert.match(body, /President/i);
   assert.match(body, /CFO/i);
   await p.locator('button[data-action="appointPlayerExecutive"][data-role="CMO"]').click();
@@ -63,8 +64,8 @@ try {
   await click("Finances");
   await click("OpEx & Restructuring");
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Dynamic Structural Operating Expenses/i);
-  assert.match(body, /10 Lightweight Departments/i);
+  assert.match(body, /Operating Expenses & Overhead/i);
+  assert.match(body, /Studio Departments/i);
   assert.match(body, /Consolidated Financial Statements/i);
   await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="expand"]').click();
   await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="outsource"]').click();

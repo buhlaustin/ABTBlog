@@ -3,6 +3,7 @@ import { studioValuation } from "./production.js";
 import { recordPersonalEarning } from "./career.js";
 import { initCorporate } from "./corporate.js";
 import { money } from "./currency.js";
+import { publish } from "./editor.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const floatNum = (x, lo, hi) => {
@@ -378,6 +379,14 @@ export function raiseFundingRound(s, d, pay) {
     dividendsPaid: 0,
   });
 
+  o.lastRoundOutcome = {
+    week: s.week || 0,
+    roundName: spec.label,
+    investorName,
+    amount,
+    equityPct: postPct,
+    postMoney,
+  };
   news(
     s,
     s.studio +
@@ -391,6 +400,35 @@ export function raiseFundingRound(s, d, pay) {
       postPct +
       "% post-money)",
   );
+  publish(s, {
+    source: "funding-round/" + record.id,
+    week: s.week || 0,
+    section: "Business",
+    score: 89,
+    angle: "funding-round",
+    refs: [],
+    heads: [
+      s.studio + " closes " + money(amount) + " " + spec.label + " led by " + investorName,
+      investorName + " leads " + money(amount) + " " + spec.label + " in " + s.studio,
+    ],
+    body: [
+      s.studio +
+        " has closed a " +
+        money(amount) +
+        " " +
+        spec.label +
+        " backed by " +
+        investorName +
+        " for " +
+        postPct +
+        "% post-money equity at a " +
+        money(postMoney) +
+        " valuation.",
+      "Founder " +
+        (s.producer || "leadership") +
+        " plans to deploy the proceeds across studio operations, talent, and upcoming releases.",
+    ],
+  });
   return { record, holder };
 }
 

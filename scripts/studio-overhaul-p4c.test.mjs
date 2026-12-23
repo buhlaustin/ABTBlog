@@ -436,3 +436,55 @@ test("4C.9 Idempotent pre-Phase-4C save migration & Sandbox toggles", () => {
   sbx = command(sbx, "raiseFundingRound", { roundType: "pe", equityPct: 48, amount: 50000 });
   assert.ok(capTable(sbx).founderPct < 10, "noInvestorPressure allows diluting below 10%");
 });
+
+test("YC / accelerator & funding round acceptance records confirmation banner state and publishes Industry News", () => {
+  let s = create({ studio: "Apex Founders", producer: "Alex West", year: 2026, level: 1, startPreset: "bootstrapped" }, 42);
+  for (let i = 0; i < 4; i++) {
+    s = command(s, "preparePitch", {});
+    s = command(s, "conceptualPlan", {});
+  }
+  const beforePress = s.press?.items?.length || 0;
+  // Apply to YC across weeks (deterministic roll varies by s.week) until approved
+  let acceptedState = null;
+  for (let w = 0; w < 20; w++) {
+    let cand = create({ studio: "Apex Founders", producer: "Alex West", year: 2026, level: 1, startPreset: "bootstrapped" }, 4201);
+    for (let i = 0; i < 4; i++) {
+      cand = command(cand, "preparePitch", {});
+      cand = command(cand, "conceptualPlan", {});
+    }
+    if (w > 0) cand = command(cand, "advance", { weeks: w });
+    cand = command(cand, "applyForFinancing", { pathId: "accelerator_yc" });
+    if (cand.startup?.lastOutcome?.approved) {
+      acceptedState = cand;
+      break;
+    }
+  }
+  assert.ok(acceptedState, "Expected YC application to be approved on at least one seed");
+  const out = acceptedState.startup.lastOutcome;
+  assert.equal(out.approved, true);
+  assert.match(out.name, /Y Combinator/i);
+  assert.ok(out.amount > 0);
+  assert.ok(
+    acceptedState.press.items.some(
+      (a) => a.section === "Business" && /Y Combinator/i.test(a.headline + " " + a.body.join(" ")),
+    ),
+    "YC acceptance must publish an Industry News article",
+  );
+
+  // Also verify closing a funding round sets lastRoundOutcome and publishes Industry News
+  let s2 = command(acceptedState, "raiseFundingRound", {
+    roundType: "seed",
+    investorName: "Sequoia Film Partners",
+    equityPct: 10,
+    amount: 2000,
+  });
+  assert.equal(s2.ownership.lastRoundOutcome.investorName, "Sequoia Film Partners");
+  assert.equal(s2.ownership.lastRoundOutcome.amount, 2000);
+  assert.ok(
+    s2.press.items.length > beforePress &&
+      s2.press.items.some(
+        (a) => a.section === "Business" && /Sequoia Film Partners/i.test(a.headline + " " + a.body.join(" ")),
+      ),
+    "Closed funding round must publish an Industry News article",
+  );
+});

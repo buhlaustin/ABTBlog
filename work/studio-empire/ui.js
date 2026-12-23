@@ -2702,7 +2702,7 @@ function render() {
     contracts,
     suite.views[0],
     suite.views[1],
-    () => suite.views[2]() + executiveBridgePanel() + cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    suite.views[2],
     suite.views[3],
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, esc, money }),
     () => realEstatePanel(s, { panel, stats, table, btn, esc, money }),
@@ -3453,6 +3453,20 @@ async function handle(a, d) {
           if (a === "terminateExecutive" && !d.role) d = { ...d, role: d.id };
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           s = command(s, a, d);
+          if (a === "applyForFinancing" && s.startup?.lastOutcome) {
+            const out = s.startup.lastOutcome;
+            notify(
+              out.approved
+                ? "Accepted by " + out.name + "! +" + money(out.amount) + (out.dilutive ? " (" + out.equityPct + "% equity)" : " (non-dilutive)")
+                : out.name + " declined — cooldown until Week " + out.cooldownUntil,
+            );
+          }
+          if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
+            const rnd = s.ownership.lastRoundOutcome;
+            notify(
+              "Closed " + rnd.roundName + " — +" + money(rnd.amount) + " from " + rnd.investorName + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
+            );
+          }
           if (a === "advance") {
             paper = {};
             if (page === 11) delete filters.eventWeek;

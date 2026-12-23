@@ -28,6 +28,22 @@ import {
 } from "./opex.js";
 import { initCorporate } from "./corporate.js";
 
+function cardForm(action, html, label, btnClass = "", id = "") {
+  return (
+    '<form class="card-form" data-action="' +
+    action +
+    '" data-id="' +
+    id +
+    '">' +
+    html +
+    '<div class="form-actions"><button class="' +
+    btnClass +
+    '">' +
+    label +
+    "</button></div></form>"
+  );
+}
+
 export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }) {
   const own = initOwnership(s);
   const ct = capTable(s);
@@ -35,6 +51,59 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   const ipoCheck = canGoPublic(s);
   const pub = own.publicCompany;
   const bondDebt = activeBondPrincipal(s);
+
+  // Unmistakable confirmation banner for YC / accelerator / startup financing & closed funding rounds
+  let outcomeBanner = "";
+  const lastApp = st.lastOutcome;
+  const lastRnd = own.lastRoundOutcome;
+  const showRoundFirst = lastRnd && (!lastApp || lastRnd.week >= lastApp.week);
+
+  if (showRoundFirst && lastRnd) {
+    outcomeBanner =
+      '<div class="notice-banner is-success" role="status">' +
+      '<div class="notice-banner-head"><span class="badge-ok">Funding Closed</span><strong>' +
+      esc(lastRnd.roundName) +
+      " closed with " +
+      esc(lastRnd.investorName) +
+      "</strong></div>" +
+      "<p><strong>+" +
+      money(lastRnd.amount) +
+      "</strong> wired to studio cash for <strong>" +
+      Number(lastRnd.equityPct).toFixed(2) +
+      "% equity</strong> at a " +
+      money(lastRnd.postMoney) +
+      " post-money valuation. Covered in Industry News.</p>" +
+      "</div>";
+  } else if (lastApp) {
+    if (lastApp.approved) {
+      const terms = lastApp.dilutive
+        ? Number(lastApp.equityPct).toFixed(2) + "% equity"
+        : "non-dilutive backing";
+      outcomeBanner =
+        '<div class="notice-banner is-success" role="status">' +
+        '<div class="notice-banner-head"><span class="badge-ok">Accepted &amp; Funded</span><strong>' +
+        esc(lastApp.name) +
+        " backed " +
+        esc(s.studio) +
+        "</strong></div>" +
+        "<p><strong>+" +
+        money(lastApp.amount) +
+        "</strong> added to studio cash (" +
+        terms +
+        "). Your studio's milestone has been published in Industry News.</p>" +
+        "</div>";
+    } else {
+      outcomeBanner =
+        '<div class="notice-banner is-declined" role="status">' +
+        '<div class="notice-banner-head"><span class="badge-warn">Application Declined</span><strong>' +
+        esc(lastApp.name) +
+        " passed this cycle</strong></div>" +
+        "<p>" +
+        esc(lastApp.reason) +
+        "</p>" +
+        "</div>";
+    }
+  }
 
   const summary = stats([
     ["Founder Ownership", ct.founderPct.toFixed(2) + "%"],
@@ -61,8 +130,8 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   ]);
 
   const outsideHolders = ct.rows.filter((r) => r.category !== "Founder");
-  const buybackForm = outsideHolders.length
-    ? form(
+  const buybackCardBody = outsideHolders.length
+    ? cardForm(
         "buybackShares",
         select(
           "Shareholder",
@@ -71,7 +140,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         ) + field("Repurchase Spend ($K)", "amount", 500, 50, 10000000),
         "Repurchase & Retire Shares",
       )
-    : "<p><small>100% founder-owned — no outside shares to repurchase.</small></p>";
+    : '<p class="panel-empty">100% founder-owned — no outside shares available to repurchase.</p>';
 
   const bondRows = own.bonds.map((b) => [
     esc(b.label),
@@ -94,17 +163,18 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         ["History Points", String(pub.priceHistory.length) + " wks"],
       ])
     : ipoCheck.eligible
-      ? form(
+      ? cardForm(
           "launchIPO",
           field("Ticker Symbol", "ticker", pub.ticker) +
             field("Public Float (%)", "floatPct", 20, 10, 45),
           "Launch IPO →",
+          "gold",
         )
-      : "<p><small>IPO eligibility: " + esc(ipoCheck.reason || "Build studio valuation to $50M+") + "</small></p>";
+      : '<p class="panel-hint">IPO eligibility: ' + esc(ipoCheck.reason || "Build studio valuation to $50M+") + "</p>";
 
   const startupHeader = stats([
     ["Starting Preset", esc(st.preset)],
-    ["Pre-Funding Protection", isPreFundingProtected(s) ? "Active ($0 safe)" : "Standard"],
+    ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
     ["Pitch Readiness", st.pitchScore + "/100"],
     ["Concept Readiness", st.conceptReadiness + "/100"],
     ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
@@ -112,21 +182,21 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   ]);
 
   const freePrepBtns =
-    '<div class="row">' +
-    '<button type="button" class="gold" data-action="preparePitch">Prepare Investor Pitch ($0)</button> ' +
-    '<button type="button" data-action="conceptualPlan">Conceptual Slate & Tech Planning ($0)</button>' +
-    '</div>';
+    '<div class="action-bar">' +
+    '<button type="button" class="gold" data-action="preparePitch">Prepare Investor Pitch ($0)</button>' +
+    '<button type="button" data-action="conceptualPlan">Conceptual Slate &amp; Tech Planning ($0)</button>' +
+    "</div>";
 
   const pathRows = FINANCING_PATHS.map((p) => {
     const ev = evaluateFinancingOdds(s, p.id);
     return [
       esc(p.pathGroup),
-      esc(p.name),
+      "<strong>" + esc(p.name) + "</strong>",
       money(ev.amount),
-      p.dilutive ? p.equityPct + "% equity" : "0% (Non-dilutive)",
+      p.dilutive ? p.equityPct + "% equity" : "Non-dilutive",
       Math.round(ev.odds * 100) + "%",
       ev.onCooldown
-        ? "<small>Cooldown until W" + ev.cooldownUntil + "</small>"
+        ? '<span class="badge-muted">Cooldown · W' + ev.cooldownUntil + "</span>"
         : '<button type="button" data-action="applyForFinancing" data-path-id="' + p.id + '">Apply ($0)</button>',
     ];
   });
@@ -137,12 +207,59 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     .map((a) => [
       "W" + a.week,
       esc(a.name),
-      a.approved ? "Approved" : "Declined",
+      a.approved ? '<span class="badge-ok">Approved</span>' : '<span class="badge-warn">Declined</span>',
       Math.round(a.odds * 100) + "%",
       esc(a.reason),
     ]);
 
+  const capitalGrid =
+    '<div class="action-grid">' +
+    '<div class="action-card">' +
+    "<h4>Funding Rounds</h4>" +
+    '<p class="action-card-desc">Raise primary growth capital from outside investors in exchange for newly issued shares.</p>' +
+    cardForm(
+      "raiseFundingRound",
+      select("Round Type", "roundType", roundOptions) +
+        field("Investor Name", "investorName", "Horizon Ventures") +
+        field("Equity Sold (%)", "equityPct", 12, 1, 49) +
+        '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="2000000" placeholder="Auto from valuation"></label>',
+      "Close Funding Round",
+      "gold",
+    ) +
+    "</div>" +
+    '<div class="action-card">' +
+    "<h4>Shareholder Dividends</h4>" +
+    '<p class="action-card-desc">Distribute surplus studio cash proportionally to all shareholders on the cap table.</p>' +
+    cardForm(
+      "payOwnershipDividend",
+      field("Total Dividend Payout ($K)", "amount", 500, 50, 100000000),
+      "Pay Proportional Dividend",
+    ) +
+    "</div>" +
+    '<div class="action-card">' +
+    "<h4>Share Buybacks</h4>" +
+    '<p class="action-card-desc">Repurchase and retire outside investor shares to consolidate founder ownership.</p>' +
+    buybackCardBody +
+    "</div>" +
+    '<div class="action-card">' +
+    "<h4>Corporate Bonds</h4>" +
+    '<p class="action-card-desc">Issue fixed-term corporate notes to raise debt capital without diluting equity.</p>' +
+    cardForm(
+      "issueCorporateBond",
+      field("Bond Label", "label", "Senior Notes " + (own.bonds.length + 1)) +
+        field("Principal ($K)", "principal", 5000, 500, 1000000) +
+        field("Term (Years)", "termYears", 3, 1, 10),
+      "Issue Corporate Bond",
+    ) +
+    "</div>" +
+    "</div>" +
+    (bondRows.length
+      ? '<h4 class="sub-heading">Active Corporate Bonds</h4>' +
+        table("Bond|Principal|Coupon|Maturity|Status|Action", bondRows)
+      : "");
+
   return (
+    outcomeBanner +
     panel(
       "Capitalization Table & Ownership",
       summary +
@@ -152,42 +269,17 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         ),
     ) +
     panel(
-      "Startup Financing Hub (8 Paths · Free Applications)",
-      startupHeader +
+      "Startup Financing Hub",
+      '<p class="panel-lead">Pitch accelerators, grants, angels, and venture investors to fund your early slate without upfront application fees.</p>' +
+        startupHeader +
         freePrepBtns +
         table("Path|Program / Investor|Est. Amount|Dilution|Est. Odds|Action", pathRows) +
         (appHistoryRows.length
-          ? "<h4>Recent Applications</h4>" +
+          ? '<h4 class="sub-heading">Recent Applications</h4>' +
             table("Week|Program|Outcome|Odds|Notes", appHistoryRows)
           : ""),
     ) +
-    panel(
-      "Capital Structure · Funding Rounds, Dividends, Buybacks & Bonds",
-      form(
-        "raiseFundingRound",
-        select("Round Type", "roundType", roundOptions) +
-          field("Investor Name", "investorName", "Horizon Ventures") +
-          field("Equity Sold (%)", "equityPct", 12, 1, 49) +
-          field("Amount ($K, optional)", "amount", ""),
-        "Close Funding Round",
-      ) +
-        form(
-          "payOwnershipDividend",
-          field("Total Dividend Payout ($K)", "amount", 500, 50, 100000000),
-          "Pay Proportional Dividend",
-        ) +
-        buybackForm +
-        form(
-          "issueCorporateBond",
-          field("Bond Label", "label", "Senior Notes " + (own.bonds.length + 1)) +
-            field("Principal ($K)", "principal", 5000, 500, 1000000) +
-            field("Term (Years)", "termYears", 3, 1, 10),
-          "Issue Corporate Bond",
-        ) +
-        (bondRows.length
-          ? table("Bond|Principal|Coupon|Maturity|Status|Action", bondRows)
-          : ""),
-    ) +
+    panel("Capital Structure", capitalGrid) +
     panel("Public Company & IPO", ipoHtml)
   );
 }
@@ -198,11 +290,11 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
   const pres = ex.seats.President;
 
   const summary = stats([
-    ["Top Executive (President)", esc(pres?.name || s.producer)],
-    ["Active C-Suite Seats", EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length + " / " + EXEC_ROLE_IDS.length],
-    ["CFO OpEx Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% finance/legal"],
-    ["COO Admin Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% admin/ops"],
-    ["CTO Tech Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% tech/R&D"],
+    ["President", esc(pres?.name || s.producer)],
+    ["Filled Seats", EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length + " / " + EXEC_ROLE_IDS.length],
+    ["CFO Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% Finance & Legal"],
+    ["COO Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% Admin & Ops"],
+    ["CTO Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% Tech & R&D"],
     ["President Comp", pres?.deferredComp ? "Deferred (" + money(pres.deferredAccrued || 0) + ")" : money(pres?.baseSalary || 0) + "/yr"],
   ]);
 
@@ -211,7 +303,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
     if (!seat) {
       return [
         esc(r.label),
-        "<small>Vacant</small>",
+        '<span class="badge-muted">Vacant</span>',
         "—",
         "—",
         "—",
@@ -222,13 +314,13 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
     const effScore = computeExecEffectiveness(s, seat);
     return [
       "<strong>" + esc(r.label) + "</strong>",
-      esc(seat.name) + (seat.holderType === "player" ? " <small>(Founder)</small>" : ""),
+      esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""),
       seat.deferredComp ? "Deferred ($0)" : money(seat.baseSalary || 0) + "/yr",
       (seat.equityPct || 0).toFixed(2) + "%",
       effScore + "/100",
       seat.satisfaction + "/100",
       r.id === "President"
-        ? "<small>Top Seat</small>"
+        ? '<span class="badge-muted">Top Seat</span>'
         : '<button type="button" data-action="terminateExecutive" data-role="' + esc(r.id) + '">Vacate / Terminate</button>',
     ];
   });
@@ -245,7 +337,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
       c.askEquityPct.toFixed(2) + "%",
       isOpen
         ? '<button type="button" data-action="hireExecutive" data-candidate-id="' + c.id + '" data-role="' + esc(c.role) + '">Hire at Ask</button>'
-        : "<small>Seat Filled</small>",
+        : '<span class="badge-muted">Seat Filled</span>',
     ];
   });
 
@@ -267,7 +359,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
 
   return (
     panel(
-      "Executive Leadership Roster (President = Founder · " + (EXEC_ROLE_IDS.length) + " Unified Roles)",
+      "Executive Leadership Roster",
       summary +
         table("Role|Holder|Base Salary|Equity|Effectiveness|Satisfaction|Action", seatRows),
     ) +
@@ -293,7 +385,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
   const corp = initCorporate(s);
 
   const summary = stats([
-    ["Weekly Structural OpEx", money(b.totalStructuralWeekly) + "/wk"],
+    ["Weekly OpEx", money(b.totalStructuralWeekly) + "/wk"],
     ["Annualized OpEx", money(b.annualizedOpex) + "/yr"],
     ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? "$0 (Self-sustaining)" : money(burn.netWeeklyBurn) + "/wk"],
     ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
@@ -304,62 +396,77 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
   ]);
 
   const catRows = [
-    ["Departments (10 Depts)", money(b.categories.departments), "Charged in OpEx"],
-    ["C-Suite Base Salaries", money(b.categories.execSuite), "Charged in OpEx (zero double-count)"],
-    ["Legacy Studio Staff", money(b.categories.legacyStaff), "Charged in Empire tick"],
-    ["Office Footprint (" + b.officeLabel + ")", money(b.categories.offices), "Charged in OpEx"],
-    ["Owned & Leased Facilities", money(b.categories.facilities), "Charged in Real Estate / Facilities"],
-    ["Tech Infra & Licensing Support", money(b.categories.techInfra), "Charged in OpEx"],
-    ["Legal, Accounting & Compliance", money(b.categories.legalCompliance), "Charged in OpEx"],
-    ["Production & Facility Insurance", money(b.categories.insurance), "Charged in OpEx"],
-    ["Subsidiaries Admin Overhead", money(b.categories.subsidiaries), "Charged in OpEx"],
-    ["Streaming Ops & CDN", money(b.categories.streamingOps), "Charged in OpEx"],
-    ["Distribution & Exhibition Ops", money(b.categories.distributionOps), "Charged in OpEx"],
-    ["Public Company SOX Compliance", money(b.categories.publicCompliance), "Charged in OpEx (Public only)"],
+    ["Studio Departments", money(b.categories.departments), "Operating Expenses"],
+    ["Executive Salaries", money(b.categories.execSuite), "Operating Expenses"],
+    ["Department Head Payroll", money(b.categories.legacyStaff), "Studio Payroll"],
+    ["Office Footprint (" + b.officeLabel + ")", money(b.categories.offices), "Operating Expenses"],
+    ["Owned & Leased Facilities", money(b.categories.facilities), "Real Estate & Facilities"],
+    ["Tech Infrastructure & Support", money(b.categories.techInfra), "Operating Expenses"],
+    ["Legal, Accounting & Compliance", money(b.categories.legalCompliance), "Operating Expenses"],
+    ["Production & Facility Insurance", money(b.categories.insurance), "Operating Expenses"],
+    ["Subsidiaries Admin Overhead", money(b.categories.subsidiaries), "Operating Expenses"],
+    ["Streaming Ops & CDN", money(b.categories.streamingOps), "Operating Expenses"],
+    ["Distribution & Exhibition Ops", money(b.categories.distributionOps), "Operating Expenses"],
+    ["Public Company Compliance", money(b.categories.publicCompliance), "Public Companies"],
   ];
 
   const deptRows = b.departmentRows.map((d) => [
-    esc(d.name) + (d.essential ? "" : " <small>(Nonessential)</small>"),
+    esc(d.name) + (d.essential ? "" : ' <span class="badge-muted">Optional</span>'),
     "L" + d.level,
     String(d.headcount),
-    d.outsourced ? "Outsourced" : "In-House",
-    d.suspended ? "Suspended" : "Active",
+    d.outsourced ? '<span class="badge-gold">Outsourced</span>' : "In-House",
+    d.suspended ? '<span class="badge-warn">Suspended</span>' : '<span class="badge-ok">Active</span>',
     money(d.weeklyCost) + "/wk",
     '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="expand">Expand</button> ' +
       '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="reduce">Reduce</button> ' +
-      '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="outsource">' + (d.outsourced ? "In-House" : "Outsource") + '</button>',
+      '<button type="button" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="outsource">' + (d.outsourced ? "In-House" : "Outsource") + "</button>",
   ]);
 
-  const officeForm = form(
-    "setOfficeTier",
-    select(
-      "Office Footprint",
-      "targetTier",
-      OFFICE_TIER_ORDER.map((id) => [
-        id,
-        OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk)",
-      ]),
-      op.officeTier,
-    ),
-    "Consolidate / Change Office",
-  );
+  const officeCard =
+    '<div class="action-card">' +
+    "<h4>Office Footprint</h4>" +
+    '<p class="action-card-desc">Upgrade headquarters capacity as headcount grows or downsize to cut weekly lease overhead.</p>' +
+    cardForm(
+      "setOfficeTier",
+      select(
+        "Office Tier",
+        "targetTier",
+        OFFICE_TIER_ORDER.map((id) => [
+          id,
+          OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk)",
+        ]),
+        op.officeTier,
+      ),
+      "Consolidate / Change Office",
+    ) +
+    "</div>";
 
   const activeSubs = (corp.subsidiaries || []).filter((x) => x.active);
-  const divestForm = activeSubs.length
-    ? form(
+  const divestCard = activeSubs.length
+    ? '<div class="action-card">' +
+      "<h4>Subsidiary Divestiture</h4>" +
+      '<p class="action-card-desc">Spin off or sell an operating subsidiary to streamline overhead and focus capital.</p>' +
+      cardForm(
         "divestSubsidiary",
         select("Subsidiary", "subsidiaryId", activeSubs.map((x) => [x.id, x.name])),
         "Divest Subsidiary",
-      )
+      ) +
+      "</div>"
     : "";
 
   const restructuringControls =
-    '<div class="row">' +
-    '<button type="button" class="gold" data-action="deployAutomation">Deploy Automation (L' + op.automationLevel + ' → L' + Math.min(3, op.automationLevel + 1) + ')</button> ' +
-    '<button type="button" data-action="toggleSuspendNonessential">' + (op.nonessentialSuspended ? "Resume Nonessential Ops" : "Suspend Nonessential Ops") + '</button>' +
-    '</div>' +
-    officeForm +
-    divestForm;
+    '<div class="action-grid">' +
+    '<div class="action-card">' +
+    "<h4>Automation &amp; Operations</h4>" +
+    '<p class="action-card-desc">Invest in studio workflow automation or pause nonessential departments during cash crunches.</p>' +
+    '<div class="action-bar">' +
+    '<button type="button" class="gold" data-action="deployAutomation">Deploy Automation (L' + op.automationLevel + " → L" + Math.min(3, op.automationLevel + 1) + ")</button>" +
+    '<button type="button" data-action="toggleSuspendNonessential">' + (op.nonessentialSuspended ? "Resume Nonessential Ops" : "Suspend Nonessential Ops") + "</button>" +
+    "</div>" +
+    "</div>" +
+    officeCard +
+    divestCard +
+    "</div>";
 
   const stmtRows = [
     ["Parent Standalone", money(stmt.parent.revenue), money(stmt.parent.operatingExpenses), money(stmt.parent.debtService), money(stmt.parent.netOperatingIncome)],
@@ -382,26 +489,25 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
 
   return (
     panel(
-      "Dynamic Structural Operating Expenses (True Operating Leverage)",
+      "Operating Expenses & Overhead",
       summary +
-        "<p><small>OpEx is driven strictly by real company footprint (headcount, C-Suite salaries, offices, facilities, active shoots, streaming, and compliance) — NEVER a percentage of revenue, cash, or valuation.</small></p>" +
-        table("Category|Weekly Cost|Accounting Source", catRows),
+        "<p class=\"panel-lead\">Weekly overhead reflects your studio's actual footprint — departments, executive salaries, office space, facilities, and distribution operations.</p>" +
+        table("Category|Weekly Cost|Cost Center", catRows),
     ) +
     panel(
-      "10 Lightweight Departments (Expand · Reduce · Outsource)",
+      "Studio Departments",
       table("Department|Level|Headcount|Model|Status|Weekly OpEx|Actions", deptRows),
     ) +
-    panel("Restructuring & Cost Reduction Tools", restructuringControls) +
+    panel("Restructuring & Cost Reduction", restructuringControls) +
     panel(
-      "Consolidated Financial Statements (52-Week · Intercompany Eliminations)",
+      "Consolidated Financial Statements (52-Week)",
       table("Entity|Revenue|Operating Expenses|Debt Service|Net Operating Income", stmtRows) +
-        "<p><small>Zero Double-Counting Audit: " + (stmt.doubleCountCheck.zeroDoubleCount ? "PASS" : "CHECK") +
-        " · Production " + money(stmt.expenseCategories.productionSpend) +
+        '<p class="panel-hint">52-Week Spend Breakdown: Production ' + money(stmt.expenseCategories.productionSpend) +
         " · Marketing " + money(stmt.expenseCategories.marketingSpend) +
-        " · Exec Salaries " + money(stmt.expenseCategories.execSalaries) +
+        " · Executive Salaries " + money(stmt.expenseCategories.execSalaries) +
         " · Facilities " + money(stmt.expenseCategories.facilityCosts) +
-        " · R&D " + money(stmt.expenseCategories.rdSpend) +
-        " · Debt " + money(stmt.expenseCategories.debtService) + "</small></p>",
+        " · R&amp;D " + money(stmt.expenseCategories.rdSpend) +
+        " · Debt Service " + money(stmt.expenseCategories.debtService) + "</p>",
     )
   );
 }

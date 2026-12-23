@@ -350,7 +350,8 @@ export function sandboxExpansionPanel(s, h) {
 
   const studioOptions = [s.studio, ...(s.companies || []).map((c) => c.label)].map((n) => [n, n]);
   const worldForms =
-    "<h4>Create Custom Company</h4>" +
+    '<div class="action-grid">' +
+    '<div class="action-card"><h4>Create Custom Company</h4>' +
     form(
       "sbCreateCompany",
       field("Company Name", "companyName", "") +
@@ -359,8 +360,8 @@ export function sandboxExpansionPanel(s, h) {
       select("Specialty", "specialty", [["Prestige", "Prestige"], ["Blockbusters", "Blockbusters"], ["Horror", "Horror"], ["Franchises", "Franchises"], ["Animation", "Animation"], ["Action", "Action"]], "Prestige") +
       select("Parent Company (optional)", "parentCompany", [["", "Independent"], ...studioOptions], ""),
       "Create Company",
-    ) +
-    "<h4>Assign Custom Executive</h4>" +
+    ) + '</div>' +
+    '<div class="action-card"><h4>Assign Custom Executive</h4>' +
     form(
       "sbAssignExec",
       select("Studio", "studioName", studioOptions, s.studio) +
@@ -369,24 +370,24 @@ export function sandboxExpansionPanel(s, h) {
       field("Skill (40-100)", "skill", 88, 40, 100) +
       field("Base Salary ($K/yr)", "salary", 650, 50, 50000),
       "Assign Executive",
-    ) +
-    "<h4>Establish Subsidiary Link</h4>" +
+    ) + '</div>' +
+    '<div class="action-card"><h4>Establish Subsidiary Link</h4>' +
     form(
       "sbLinkSubsidiary",
       select("Parent Company", "parentName", studioOptions, s.studio) +
       select("Child Studio", "childName", studioOptions, studioOptions[1]?.[0] || s.studio) +
       field("Ownership %", "ownershipPct", 100, 1, 100),
       "Link Subsidiary",
-    ) +
-    "<h4>Configure Custom Ownership Split</h4>" +
+    ) + '</div>' +
+    '<div class="action-card"><h4>Configure Custom Ownership Split</h4>' +
     form(
       "sbCustomOwnership",
       field("Founder %", "founderPct", 60, 0, 100) +
       field("Investor %", "investorPct", 30, 0, 100) +
       field("Lead Investor Name", "investorName", "Horizon Media Ventures"),
       "Apply Cap Table Split",
-    ) +
-    "<h4>Define Fictional Industry History Entry</h4>" +
+    ) + '</div>' +
+    '<div class="action-card"><h4>Define Fictional Industry History</h4>' +
     form(
       "sbAddHistory",
       field("Year", "year", s.year || 2026, 1900, 2200) +
@@ -396,7 +397,8 @@ export function sandboxExpansionPanel(s, h) {
       field("Box Office ($K, optional)", "boxOffice", 0, 0, 10000000) +
       field("Detail", "detail", "Historical landmark in custom sandbox universe"),
       "Add History Entry",
-    );
+    ) + '</div>' +
+    '</div>';
 
   const customSummary =
     (s.sandboxWorld.customCompanies.length || s.sandboxWorld.customHistory.length
