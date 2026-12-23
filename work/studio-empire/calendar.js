@@ -19,6 +19,7 @@ import { initOwnership } from "./ownership.js";
 import { initExecSuite } from "./executives-p4c.js";
 import { initStartupFinance } from "./startup-finance.js";
 import { initOpex } from "./opex.js";
+import { initCorporateLife } from "./corporate-life.js";
 import { initArchives } from "./archives.js";
 import { initSandboxExpansion } from "./sandbox-p4d.js";
 import { initSlatePresentations } from "./slate-presentation.js";
@@ -157,6 +158,7 @@ export function migrate(s) {
     initExecSuite(s);
     initStartupFinance(s);
     initOpex(s);
+    initCorporateLife(s);
     initArchives(s);
     initSandboxExpansion(s);
     initSlatePresentations(s);
@@ -214,6 +216,7 @@ export function migrate(s) {
   initExecSuite(s);
   initStartupFinance(s);
   initOpex(s);
+  initCorporateLife(s);
   initArchives(s);
   initSandboxExpansion(s);
   initSlatePresentations(s);

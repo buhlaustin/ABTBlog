@@ -1651,7 +1651,7 @@ export function generateFinancialReport(s, period = "Quarterly") {
         t.includes("Press tour")
       )
         marketingCosts += abs;
-      else if (t.includes("Overhead") || t.includes("interest"))
+      else if (t.includes("Overhead") || t.includes("interest") || t.includes("Operating Expenses"))
         overheadInterestCosts += abs;
       else if (
         t.includes("Executive") ||
