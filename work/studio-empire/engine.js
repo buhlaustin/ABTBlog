@@ -1,5 +1,17 @@
 import { commitment } from "./agreements.js";
 import {
+  initUniverses,
+  universeAction,
+  primaryBrandOf,
+  participatingBrandsOf,
+  syncFilmBrands,
+  universePowerModifier,
+  updateUniverseOnRelease,
+  universeRecoveryTick,
+  applyPostCredits,
+  evaluateCastingReception,
+} from "./universes.js";
+import {
   MAX_CAST,
   parseCastInput,
   castEntries,
@@ -429,14 +441,18 @@ function releasePower(s, f) {
   if (f.original) return 0;
   const director = f.cast ? s.people[f.cast[0]] : { rep: 50 };
   const popScore = f.cast ? castPopularity(s, f) : 100;
+  const primaryId = primaryBrandOf(f);
   const brand = sum(f.brands, (id) => {
     const x = s.brands[id];
+    if (!x) return 0;
+    const weight = id === primaryId ? 1 : 0.45;
     return (
-      ((x.confidence ?? 50) - 50) / 500 +
-      ((x.consistency ?? 100) - 100) / 500 +
-      x.recognition * 0.006 +
-      x.loyalty * 0.004 -
-      x.fatigue * 0.012
+      weight *
+      (((x.confidence ?? 50) - 50) / 500 +
+        ((x.consistency ?? 100) - 100) / 500 +
+        x.recognition * 0.006 +
+        x.loyalty * 0.004 -
+        x.fatigue * 0.012)
     );
   });
   const { score } = windowInfo(s, f, f.release);
@@ -462,14 +478,18 @@ function releasePower(s, f) {
     0.3,
     Math.min(1.85, 1 + (brand > 0 ? Math.tanh(brand / 1.15) * 0.85 : brand)),
   );
+  const uniMult = 1 + universePowerModifier(s, f);
+  const preSalesBoost = Math.min(0.12, (f.advanceTickets || 0) / 15000);
   const buzzMult = Math.max(
     0.5,
     Math.min(
-      1.6,
-      1 +
+      1.65,
+      (1 +
         heat(f) / 300 +
+        preSalesBoost +
         (s.trust - 50) / 340 +
-        (f.strategy === "Streaming" ? 0 : s.exhibitors / 550),
+        (f.strategy === "Streaming" ? 0 : s.exhibitors / 550)) *
+        uniMult,
     ),
   );
   const raw = Math.round(
@@ -805,6 +825,8 @@ function perform(state, action, d = {}) {
       f.estimate = releasePower(s, f);
     return s;
   }
+  initUniverses(s);
+  if (universeAction(s, f, action, d, pay)) return s;
   if (seasonCommand(s, f, action, d, pay)) return s;
   if (commerce(s, f, action, d, pay)) {
     if (f?.stage === "Library") settle(s, f, pay);
@@ -862,6 +884,10 @@ function perform(state, action, d = {}) {
         recognition: 0,
         loyalty: 0,
         fatigue: 0,
+        universe: d.universe !== "" && d.universe != null ? +d.universe : null,
+        hiatus: false,
+        hiatusSince: null,
+        rebootCount: 0,
       });
       break;
     case "editBrand": {
@@ -878,7 +904,9 @@ function perform(state, action, d = {}) {
           !f.brands.length &&
           f.stage !== "Cancelled",
       );
-      f.brands = [brand(d.brand)];
+      f.primaryBrand = brand(d.brand);
+      f.participatingBrands = [];
+      syncFilmBrands(f);
       if (f.stage === "Library") updateBrands(s, f);
       log(s, f, "Joined " + s.brands[d.brand].title);
       break;
@@ -902,6 +930,20 @@ function perform(state, action, d = {}) {
         check(brandSet.size >= 2, "Select at least two franchises");
       }
       const brands = [...brandSet];
+      const primaryBrand =
+        d.primaryBrand !== "" && d.primaryBrand != null
+          ? brand(d.primaryBrand)
+          : d.brand !== "" && d.brand != null
+            ? brand(d.brand)
+            : (brands[0] ?? null);
+      const participatingBrands = brands.filter((id) => id !== primaryBrand);
+      const orderedBrands = primaryBrand != null ? [primaryBrand, ...participatingBrands] : [];
+      const filmUni =
+        d.universe !== "" && d.universe != null
+          ? +d.universe
+          : primaryBrand != null
+            ? (s.brands[primaryBrand]?.universe ?? null)
+            : null;
       const x = {
         id: ++s.seq,
         title: name(item.title),
@@ -912,7 +954,13 @@ function perform(state, action, d = {}) {
         premise: name(item.premise),
         budget: num(item.budget, 200, s.rules ? 100000000 : 750000),
         target: +item.budget,
-        brands,
+        brands: orderedBrands,
+        primaryBrand,
+        participatingBrands,
+        universe: filmUni,
+        sagaId: d.sagaId !== "" && d.sagaId != null ? +d.sagaId : null,
+        phaseId: d.phaseId !== "" && d.phaseId != null ? +d.phaseId : null,
+        postCredits: [],
         kind: d.kind || "Original",
         script: item.script || 0,
         revisions: 0,
@@ -1106,12 +1154,19 @@ function perform(state, action, d = {}) {
       if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
       f.castMeta = castMeta;
-      // Preserve franchise continuity on crossovers when established characters are brought in.
+      // Preserve franchise continuity on crossovers & shared-universe appearances
+      // without overwriting primaryBrand.
       for (const meta of castMeta) {
         if (!meta.characterId) continue;
         const ch = s.characters.find((c) => c.id === meta.characterId);
-        if (ch && f.kind === "Crossover" && !f.brands.includes(ch.brand)) {
-          f.brands.push(ch.brand);
+        if (ch && ch.brand != null && ch.brand !== primaryBrandOf(f)) {
+          if (f.kind === "Crossover" || (s.brands[ch.brand]?.universe != null && s.brands[ch.brand]?.universe === f.universe)) {
+            if (!Array.isArray(f.participatingBrands)) f.participatingBrands = [];
+            if (!f.participatingBrands.includes(ch.brand)) {
+              f.participatingBrands.push(ch.brand);
+              syncFilmBrands(f);
+            }
+          }
         }
       }
       cast.forEach((p, i) => {
@@ -1136,6 +1191,7 @@ function perform(state, action, d = {}) {
         );
       });
       syncRoles(s, f);
+      evaluateCastingReception(s, f);
       f.remaining = remaining;
       f.chemistry = castChemistry(s, f.cast.slice(1), roll);
       f.bonus = 0;
@@ -1582,24 +1638,38 @@ function perform(state, action, d = {}) {
 // Signups accrue after premiere. Use the two ratings available at release.
 const reception = (f) => 0.75 * f.audienceScore + 0.25 * f.critics;
 function updateBrands(s, f) {
+  const primaryId = primaryBrandOf(f);
   for (const id of f.brands) {
-    const b = s.brands[id],
-      recent = s.films.filter(
-        (x) =>
-          x !== f &&
-          x.brands.includes(id) &&
-          x.release <= s.week &&
-          s.week - x.release < 36,
-      ).length;
-    b.critical = f.critics;
-    b.momentum = clamp(f.original ? reception(f) : 50 + profit(f) / 200);
-    b.confidence = clamp((b.confidence ?? 50) + (f.audienceScore - 55) / 4);
-    b.recognition = clamp(b.recognition + 8 + Math.sqrt(gross(f)) / 8);
-    b.loyalty = clamp(
-      b.loyalty + skill(s, "Creative") * 3 + (f.audienceScore - 50) * 0.6,
-    );
-    b.fatigue = clamp(b.fatigue + recent * 16 + (65 - f.audienceScore) * 0.7);
+    const b = s.brands[id];
+    if (!b) continue;
+    const isPrimary = id === primaryId;
+    const recent = s.films.filter(
+      (x) =>
+        x !== f &&
+        primaryBrandOf(x) === id &&
+        x.release <= s.week &&
+        s.week - x.release < 36,
+    ).length;
+    if (isPrimary) {
+      b.critical = f.critics;
+      b.momentum = clamp(f.original ? reception(f) : 50 + profit(f) / 200);
+      b.confidence = clamp((b.confidence ?? 50) + (f.audienceScore - 55) / 4);
+      b.recognition = clamp(b.recognition + 8 + Math.sqrt(gross(f)) / 8);
+      b.loyalty = clamp(
+        b.loyalty + skill(s, "Creative") * 3 + (f.audienceScore - 50) * 0.6,
+      );
+      b.fatigue = clamp(b.fatigue + recent * 16 + (65 - f.audienceScore) * 0.7);
+      b.lastReleaseWeek = s.week;
+      b.hiatus = false;
+      b.hiatusSince = null;
+    } else {
+      // Participating crossover franchise gets spillover recognition without full blame or double-counting
+      b.recognition = clamp(b.recognition + Math.round((8 + Math.sqrt(gross(f)) / 8) * 0.35));
+      b.confidence = clamp((b.confidence ?? 50) + ((f.audienceScore - 55) / 4) * 0.35);
+      b.fatigue = clamp(b.fatigue + Math.max(0, Math.round(((65 - f.audienceScore) * 0.7) * 0.25)));
+    }
   }
+  updateUniverseOnRelease(s, f);
 }
 function record(f, n) {
   const domesticShare = 0.46 - 0.16 * Math.min(1, (f.budget || 0) / 180000);
@@ -2122,6 +2192,7 @@ function tick(s, f) {
         f.actualRelease = s.week;
         stage(s, f, f.strategy === "Streaming" ? "Streaming" : "In theaters");
         run(s, f);
+        applyPostCredits(s, f);
         return true;
       }
       break;
@@ -2169,6 +2240,7 @@ function advance(s, n) {
       );
       s.brands.forEach((b) => (b.fatigue = Math.max(0, b.fatigue - 3)));
     }
+    universeRecoveryTick(s);
     agreementWeek(s, pay);
     const dateStop = checkDates(s);
     rivalsTick(s);

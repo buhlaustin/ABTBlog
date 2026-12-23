@@ -5,6 +5,7 @@ import { story } from "./coverage.js";
 import { publish } from "./editor.js";
 import { check, clamp, num, news, roll, sum } from "./world.js";
 import { eraConditions } from "./production.js";
+import { FYC_FOCUSES, filmUniverse, getUniverse } from "./universes.js";
 export const media = [
   "Teaser trailer",
   "Official trailer",
@@ -162,12 +163,30 @@ export function commerce(s, f, a, d, pay) {
         ),
       ),
     );
+    const weeksBefore = Math.max(0, f.release - week);
+    const earlyThreshold = d.kind === "Teaser trailer" ? 18 : d.kind === "Convention appearance" ? 20 : 10;
+    const timingFactor =
+      weeksBefore > earlyThreshold
+        ? Math.max(0.45, 1 - (weeksBefore - earlyThreshold) * 0.045)
+        : 1;
+    const timingNote =
+      weeksBefore === 0
+        ? "Release week"
+        : weeksBefore > earlyThreshold
+          ? "Too early — decayed"
+          : "Optimal window";
     const existingSpots = (f.spots || []).length;
     const mixFactor = 1 / Math.sqrt(1 + existingSpots * 0.35);
     const gain = Math.max(
       1,
-      Math.min(28, Math.round(reach * 0.28 * mixFactor)),
+      Math.min(28, Math.round(reach * 0.28 * mixFactor * timingFactor)),
     );
+    const fycFocus =
+      d.kind === "Awards campaign" && FYC_FOCUSES.includes(d.fycFocus)
+        ? d.fycFocus
+        : d.kind === "Awards campaign"
+          ? "General"
+          : undefined;
     (f.spots ??= []).push({
       kind: d.kind,
       week,
@@ -176,6 +195,9 @@ export function commerce(s, f, a, d, pay) {
       target: d.target,
       reach,
       gain,
+      timingFactor: Math.round(timingFactor * 100) / 100,
+      timingNote,
+      ...(fycFocus ? { fycFocus } : {}),
     });
     return true;
   }
@@ -231,7 +253,9 @@ export function commerceWeek(s, f, pay) {
     return;
   }
   if (f.stage !== "Scheduled") return;
-  f.buzz = clamp((f.buzz || 0) * 0.93);
+  const weeksToRelease = Math.max(0, (f.release ?? s.week) - s.week);
+  // Premature campaigns decay faster when buzz builds far ahead of release.
+  f.buzz = clamp((f.buzz || 0) * (weeksToRelease > 12 ? 0.88 : 0.94));
   for (const x of f.spots || [])
     if (x.week === s.week) {
       const repeats = f.spots.filter(
@@ -252,13 +276,46 @@ export function commerceWeek(s, f, pay) {
       );
       const lift =
         (x.gain / Math.sqrt(1 + repeats)) * (f.release === s.week ? 0.4 : 1);
-      if (x.kind.includes("trailer")) f.trailer = x.response;
-      if (x.kind === "Awards campaign") f.campaign = (f.campaign || 0) + x.cost;
+      const u = getUniverse(s, filmUniverse(s, f));
+      const uniBoost = u ? (u.recognition || 0) * 0.08 : 0;
+      if (x.kind.includes("trailer")) {
+        f.trailer = x.response;
+        const viewsM = Math.max(
+          0.5,
+          Math.round(
+            ((x.reach * 0.35 + fame * 0.3 + appeal * 1.4 + uniBoost) *
+              (0.6 + x.response / 120)) * 10,
+          ) / 10,
+        );
+        x.trailerViews = viewsM;
+        f.trailerViews = Math.round(((f.trailerViews || 0) + viewsM) * 10) / 10;
+      }
+      if (x.kind.includes("trailer") || x.kind === "Social media" || x.kind === "Super Bowl" || x.kind === "Convention appearance") {
+        const social = clamp(
+          Math.round(x.response * 0.55 + x.reach * 0.35 + uniBoost),
+        );
+        x.socialEngagement = social;
+        f.socialEngagement = clamp(
+          Math.round(((f.socialEngagement || 0) * 0.45) + social * 0.65),
+        );
+      }
+      if (x.kind === "Awards campaign") {
+        f.campaign = (f.campaign || 0) + x.cost;
+        f.fycSpend = (f.fycSpend || 0) + x.cost;
+        if (x.fycFocus) f.fycFocus = x.fycFocus;
+      }
       f.buzz = clamp(f.buzz + lift);
       f.awareness = clamp(f.awareness + lift);
       f.confidence = clamp((f.confidence ?? 50) + (x.response - 50) / 5);
       f.anticipation = clamp((f.anticipation || 0) + (lift * x.response) / 50);
       f.tickets = clamp((f.anticipation * f.awareness) / 100);
+      if (weeksToRelease <= 6) {
+        const preSales = Math.round(
+          ((f.tickets || 0) * 18 + (f.trailerViews || 0) * 45 + (f.socialEngagement || 0) * 12) *
+            (f.kind === "Crossover" ? 1.25 : 1),
+        );
+        f.advanceTickets = Math.max(f.advanceTickets || 0, preSales);
+      }
       if (x.kind.includes("trailer") && x.response >= 65)
         publish(
           s,
@@ -285,4 +342,12 @@ export function commerceWeek(s, f, pay) {
         );
       news(s, f.title + " · " + x.kind + " reception " + x.response + "/100");
     }
+  if (weeksToRelease <= 6 && weeksToRelease > 0 && ((f.anticipation || 0) > 0 || (f.awareness || 0) > 0)) {
+    f.tickets = clamp(Math.max(f.tickets || 0, ((f.anticipation || 0) * (f.awareness || 0)) / 100));
+    const weeklyPre = Math.round(
+      ((f.tickets || 0) * 14 + (f.trailerViews || 0) * 30 + (f.socialEngagement || 0) * 10) *
+        (f.kind === "Crossover" ? 1.25 : 1),
+    );
+    f.advanceTickets = Math.max(f.advanceTickets || 0, weeklyPre);
+  }
 }

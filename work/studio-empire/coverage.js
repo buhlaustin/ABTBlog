@@ -1123,7 +1123,13 @@ function slateCoverage(s, prior, action, d) {
   }
   if (action === "present") {
     const c = s.presentations.at(-1),
-      rows = s.plans.filter((r) => !r.closed && d["p" + r.id]);
+      rows = s.plans.filter(
+        (r) =>
+          !r.closed &&
+          (d["p" + r.id] ||
+            (c?.perFilmReactions && c.perFilmReactions.some((pf) => pf.planId === r.id))),
+      );
+    if (!rows.length) return;
     publish(s, {
       section: "Industry Events",
       angle: "presentation",

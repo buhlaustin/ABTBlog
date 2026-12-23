@@ -5,6 +5,15 @@ import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
 import { participants } from "./season.js";
 import { MAX_CAST, castPopularity, castEntries } from "./casting.js";
+import {
+  getUniverse,
+  getPhase,
+  planUniverse,
+  characterUniverse,
+  syncFilmBrands,
+  primaryBrandOf,
+  evaluateCastingReception,
+} from "./universes.js";
 export const activities = [
   "Roadmap",
   "Phases & sagas",
@@ -16,6 +25,13 @@ export const activities = [
   "Artwork",
   "Release dates",
   "Studio showcase",
+  "Shared universe reveal",
+  "Phase reveal",
+  "Crossover reveal",
+  "Surprise announcement",
+  "Saga conclusion",
+  "Universe reboot",
+  "Roadmap revision",
 ];
 export const groups = [
   "Phase",
@@ -55,7 +71,15 @@ export function conventionSeason(s) {
 export function conventionQuote(s, week, d) {
   const event = conventionSeason(s).find((x) => x.week === week);
   check(event && !event.done, "Choose an upcoming convention");
-  const rows = s.plans.filter((x) => !x.closed && d["p" + x.id]);
+  const phaseId = d.phaseId !== "" && d.phaseId != null ? +d.phaseId : null;
+  const universeId = d.universeId !== "" && d.universeId != null ? +d.universeId : null;
+  const rows = s.plans.filter(
+    (x) =>
+      !x.closed &&
+      (d["p" + x.id] ||
+        (phaseId != null && x.phaseId === phaseId) ||
+        (universeId != null && phaseId == null && planUniverse(s, x) === universeId)),
+  );
   const acts = activities.filter((_, i) => d["a" + i]);
   const films = rows.map((x) => planFilm(s, x)).filter(Boolean);
   const issues = [];
@@ -88,17 +112,46 @@ export function studioAction(s, f, a, d, pay) {
     c = s.characters.find((x) => x.id === +d.id);
   switch (a) {
     case "plan": {
-      const b = s.brands[d.brand];
-      check(b || d.brand === "", "Select a valid brand");
+      const hasBrand = d.brand !== "" && d.brand != null;
+      const b = hasBrand ? s.brands[+d.brand] : null;
+      check(b || !hasBrand, "Select a valid brand");
+      const partBrands = [];
+      if (Array.isArray(d.participatingBrands)) {
+        for (const id of d.participatingBrands)
+          if (id !== "" && id != null && s.brands[+id] && +id !== b?.id)
+            partBrands.push(+id);
+      }
+      for (const [k, v] of Object.entries(d)) {
+        if (k.startsWith("part_") && v) {
+          const id = +k.slice(5);
+          if (s.brands[id] && id !== b?.id) partBrands.push(id);
+        }
+      }
+      const universe =
+        d.universe !== "" && d.universe != null
+          ? +d.universe
+          : (b?.universe ?? null);
+      let sagaId = d.sagaId !== "" && d.sagaId != null ? +d.sagaId : null;
+      const phaseId = d.phaseId !== "" && d.phaseId != null ? +d.phaseId : null;
+      if (universe != null && phaseId != null) {
+        const u = getUniverse(s, universe);
+        const found = getPhase(u, phaseId);
+        if (found) sagaId = found.saga?.id ?? null;
+      }
       s.plans.push({
         id: ++s.seq,
         brand: b?.id ?? null,
+        participatingBrands: [...new Set(partBrands)],
+        universe,
+        sagaId,
+        phaseId,
         title: name(d.title),
         format: d.format || "Feature",
-        group: name(d.group),
-        arc: name(d.arc),
-        kind: name(d.kind),
+        group: name(d.group || "Phase"),
+        arc: String(d.arc ?? "").trim().slice(0, 120),
+        kind: name(d.kind || "Original"),
         due: s.week + num(d.wait, 1, Number.MAX_SAFE_INTEGER - s.week),
+        secret: d.secret === true || d.secret === "true" || d.secret === "on",
         status: "Concept",
       });
       break;
@@ -110,12 +163,37 @@ export function studioAction(s, f, a, d, pay) {
         character.parts = character.parts.filter((p) => p.plan !== r.id);
       s.plans.splice(s.plans.indexOf(r), 1);
       break;
-    case "editPlan":
+    case "editPlan": {
       check(r);
-      r.title = name(d.title);
-      r.arc = name(d.arc);
-      r.group = name(d.group);
+      if (d.title != null && d.title !== "") r.title = name(d.title);
+      if (d.arc != null) r.arc = String(d.arc).trim().slice(0, 120);
+      if (d.group != null) r.group = name(d.group);
+      if (d.kind != null && d.kind !== "") r.kind = name(d.kind);
+      if (d.brand !== undefined) {
+        r.brand = d.brand === "" || d.brand == null ? null : +d.brand;
+      }
+      if (d.universe !== undefined) {
+        r.universe = d.universe === "" || d.universe == null ? null : +d.universe;
+      }
+      if (d.phaseId !== undefined) {
+        r.phaseId = d.phaseId === "" || d.phaseId == null ? null : +d.phaseId;
+        const u = getUniverse(s, planUniverse(s, r));
+        const found = r.phaseId != null ? getPhase(u, r.phaseId) : null;
+        r.sagaId = found ? (found.saga?.id ?? null) : (d.sagaId !== "" && d.sagaId != null ? +d.sagaId : null);
+      } else if (d.sagaId !== undefined) {
+        r.sagaId = d.sagaId === "" || d.sagaId == null ? null : +d.sagaId;
+      }
+      if (d.secret !== undefined) {
+        r.secret = d.secret === true || d.secret === "true" || d.secret === "on";
+      }
+      const linked = planFilm(s, r);
+      if (linked) {
+        linked.universe = planUniverse(s, r);
+        linked.sagaId = r.sagaId ?? null;
+        linked.phaseId = r.phaseId ?? null;
+      }
       break;
+    }
     case "detachHistory":
       check(r?.historical);
       delete r.film;
@@ -185,13 +263,24 @@ export function studioAction(s, f, a, d, pay) {
       );
       const combined = new Set(film.brands);
       if (r.brand != null) combined.add(r.brand);
+      for (const pb of r.participatingBrands || []) combined.add(pb);
       check(
         r.kind === "Crossover" ? combined.size >= 2 : combined.size <= 1,
         "Match the planned franchise or choose a multi-franchise crossover",
       );
-      if (r.brand != null && !film.brands.includes(r.brand)) {
-        film.brands.push(r.brand);
+      if (film.primaryBrand == null && r.brand != null) {
+        film.primaryBrand = r.brand;
       }
+      const extras = new Set(film.participatingBrands || []);
+      for (const id of combined) {
+        if (id !== film.primaryBrand) extras.add(id);
+      }
+      film.participatingBrands = [...extras];
+      syncFilmBrands(film);
+      const uId = planUniverse(s, r) ?? film.universe ?? null;
+      if (uId != null) film.universe = uId;
+      if (r.sagaId != null) film.sagaId = r.sagaId;
+      if (r.phaseId != null) film.phaseId = r.phaseId;
       if (film.announced) {
         r.public = true;
         r.due = film.announced;
@@ -199,7 +288,7 @@ export function studioAction(s, f, a, d, pay) {
       r.film = film.id;
       film.kind = r.kind;
       r.status = "Active";
-      film.buzz = r.buzz || 0;
+      film.buzz = Math.max(film.buzz || 0, r.buzz || 0);
       syncRoles(s, film);
       break;
     }
@@ -285,6 +374,63 @@ export function studioAction(s, f, a, d, pay) {
           (rows.length - films.length) * 4,
       );
       const media = clamp(reaction + roll(s, 31) - 15);
+      const perFilmReactions = [];
+      const isSurpriseAct = acts.includes("Surprise announcement");
+      const phaseId = d.phaseId !== "" && d.phaseId != null ? +d.phaseId : null;
+      const universeId = d.universeId !== "" && d.universeId != null ? +d.universeId : null;
+      if (phaseId != null) {
+        for (const u of s.universes || []) {
+          const found = getPhase(u, phaseId);
+          if (found) {
+            found.phase.status = "Announced";
+            found.phase.announcedWeek = s.week;
+            break;
+          }
+        }
+      }
+      for (const x of rows) {
+        const film = planFilm(s, x),
+          b = s.brands[x.brand],
+          u = getUniverse(s, planUniverse(s, x));
+        const surprise = !!x.secret || (!x.public && isSurpriseAct);
+        const filmBonus =
+          (b ? (b.recognition - b.fatigue) / 8 : 0) +
+          (u ? (u.recognition - u.fatigue) / 12 : 0) +
+          (film?.cast ? castPopularity(s, film) / 18 : 0) +
+          (x.kind === "Crossover" ? 8 : 0) +
+          (surprise ? 12 : 0);
+        const filmReaction = clamp(Math.round(reaction * 0.72 + 18 + filmBonus + (roll(s, 17) - 8)));
+        const buzzGain = Math.round((filmReaction - 30) / 2);
+        const sentiment =
+          filmReaction >= 78 ? "Rave" : filmReaction >= 60 ? "Strong" : filmReaction >= 45 ? "Mixed" : "Cool";
+        perFilmReactions.push({
+          planId: x.id,
+          filmId: film?.id ?? null,
+          title: x.title,
+          reaction: filmReaction,
+          buzzGain,
+          sentiment,
+          surprise,
+        });
+        x.public = true;
+        x.secret = false;
+        x.status = x.film ? "Active" : "Announced";
+        x.buzz = clamp((x.buzz || 0) + buzzGain);
+        if (film) {
+          film.announced = x.due;
+          if (acts.some((a) => a === "Teaser" || a === "Official trailer"))
+            film.trailer = filmReaction;
+          if (acts.includes("Casting reveal") && film.cast)
+            evaluateCastingReception(s, film);
+          if (event[1] === 14) film.exhibitorInterest = media;
+          film.buzz = x.buzz;
+          film.anticipation = clamp((film.anticipation || 0) + buzzGain);
+          film.awareness = clamp((film.awareness || 0) + media / 4);
+        }
+        if (b) b.recognition = clamp(b.recognition + media / 12);
+        if (u) u.recognition = clamp(u.recognition + media / 24);
+        trust(s, x, Math.round((filmReaction - 48) / 10));
+      }
       s.presentations.push({
         week: s.week,
         label: event[0],
@@ -293,27 +439,10 @@ export function studioAction(s, f, a, d, pay) {
         reaction,
         media,
         cost: s.rules?.freeAds ? 0 : cost,
+        universeId,
+        phaseId,
+        perFilmReactions,
       });
-      for (const x of rows) {
-        x.public = true;
-        x.status = x.film ? "Active" : "Announced";
-        x.buzz = clamp((x.buzz || 0) + (reaction - 30) / 2);
-        const film = planFilm(s, x),
-          b = s.brands[x.brand];
-        if (film) {
-          film.announced = x.due;
-          if (acts.some((a) => a === "Teaser" || a === "Official trailer"))
-            film.trailer = reaction;
-          if (event[1] === 14) film.exhibitorInterest = media;
-          film.buzz = x.buzz;
-          film.anticipation = clamp(
-            (film.anticipation || 0) + (reaction - 30) / 2,
-          );
-          film.awareness = clamp((film.awareness || 0) + media / 4);
-        }
-        if (b) b.recognition = clamp(b.recognition + media / 12);
-        trust(s, x, Math.round((reaction - 48) / 10));
-      }
       if (event[1] === 14)
         s.exhibitors = clamp(s.exhibitors + (media - 25) / 2);
       news(
@@ -330,27 +459,36 @@ export function studioAction(s, f, a, d, pay) {
     case "character": {
       check(s.brands[d.brand]);
       const prior = s.characters.find((x) => x.id === +d.prior);
+      const variantOf = d.variantOf ? s.characters.find((x) => x.id === +d.variantOf) : null;
+      const primaryActor = d.actor !== "" && d.actor != null && s.people[+d.actor] ? +d.actor : null;
       s.characters.push({
         id: ++s.seq,
         brand: +d.brand,
         name: name(d.title),
         description: name(d.description),
         prior: prior?.name || "",
-        status: "Active",
+        status: variantOf ? "Alternate" : "Active",
+        variantOf: variantOf?.id ?? null,
+        variantLabel: variantOf ? (String(d.variantLabel ?? "").trim() || "Variant") : "",
+        primaryActor,
+        recastHistory: [],
         parts: [],
-        pop: 0,
+        pop: variantOf ? Math.round((variantOf.pop || 0) * 0.4) : 0,
       });
       break;
     }
     case "part": {
       const row = s.plans.find((x) => x.id === +d.plan);
+      const sameUniverse =
+        planUniverse(s, row) != null &&
+        planUniverse(s, row) === characterUniverse(s, c);
       check(
         c &&
           row &&
           !row.closed &&
-          (row.brand === c.brand || row.kind === "Crossover") &&
+          (row.brand === c.brand || row.kind === "Crossover" || sameUniverse) &&
           !c.parts.some((x) => x.plan === row.id),
-        "Select a matching franchise or crossover",
+        "Select a matching franchise, shared universe, or crossover",
       );
       c.parts.push({
         plan: row.id,
@@ -418,6 +556,15 @@ export function syncRoles(s, f) {
           slot: e.slot,
         };
         c.parts.push(part);
+      }
+      if (c.brand != null && c.brand !== primaryBrandOf(f)) {
+        if (!Array.isArray(f.participatingBrands)) f.participatingBrands = [];
+        if (!f.participatingBrands.includes(c.brand)) {
+          f.participatingBrands.push(c.brand);
+          syncFilmBrands(f);
+        }
+      }
+      if (false) {
       } else {
         part.slot = e.slot;
       }
