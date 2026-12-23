@@ -6,6 +6,8 @@ import {
   founderFilmography,
   careerLeaderboard,
 } from "./career.js";
+import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
+import { date } from "./world.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
 import {
   REAL_ESTATE_CATALOG,
@@ -27,7 +29,6 @@ import {
   canLicenseTechToRivals,
   quoteReRelease,
 } from "./novux.js";
-import { date } from "./world.js";
 import {
   initFacilities,
   virtualStageInfo,
@@ -40,6 +41,90 @@ import {
   activePost,
   eraConditions,
 } from "./production.js";
+
+
+const BUCKET_LABEL = Object.fromEntries([...COMP_BUCKETS, ["dividend", "Shareholder dividends"]]);
+
+export function compensationTrackerPanel(s, h) {
+  const cs = compensationSummary(s);
+  const { esc, money, table } = h;
+  const rows = COMP_BUCKETS.map(([b, label]) => [
+    esc(label),
+    money(cs.annual[b]),
+    money(cs.lifetime[b]),
+  ]);
+  rows.push([
+    "<strong>Total compensation</strong>",
+    "<strong>" + money(cs.annual.totalCompensation) + "</strong>",
+    "<strong>" + money(cs.lifetime.totalCompensation) + "</strong>",
+  ]);
+  const yearRows = cs.byYear.map((y) => [
+    "FY " + y.year + (y.year === cs.currentYear ? " (current)" : ""),
+    money(y.execSalary),
+    money(y.execBonus),
+    money(y.writing + y.directing + y.acting + y.producing + y.showrunning),
+    money(y.backend),
+    "<strong>" + money(y.totalCompensation) + "</strong>",
+    money(y.dividend),
+    money(y.totalCashReceived),
+  ]);
+  const credits = cs.credits.length
+    ? cs.credits
+        .map(
+          (p) =>
+            '<details class="comp-credit"><summary><strong>' +
+            esc(p.title) +
+            "</strong> · " +
+            esc(p.kind) +
+            " · " +
+            p.year +
+            " · Total payout " +
+            money(p.total) +
+            "</summary>" +
+            table("Role / Source|Type|Amount", [
+              ...p.items.map((it) => [esc(it.source), it.bucket === "backend" ? "Backend participation" : esc(it.role || "Creative") + " fee", money(it.amount)]),
+              ["<strong>Upfront creative pay</strong>", "", "<strong>" + money(p.upfront) + "</strong>"],
+              ["<strong>Backend participation</strong>", "", "<strong>" + money(p.backend) + "</strong>"],
+              ["<strong>Total project payout</strong>", esc(p.roles.join(", ")), "<strong>" + money(p.total) + "</strong>"],
+            ]) +
+            "</details>",
+        )
+        .join("")
+    : "<p>No credited projects have paid you yet. Set your creative fees under Company → Executives.</p>";
+  const history = cs.rows.length
+    ? table(
+        "Date|Category|Role / Source|Amount",
+        cs.rows.slice(0, 200).map((r) => [date(s, r.week), esc(BUCKET_LABEL[r.bucket] || r.bucket), esc(r.source || r.role || "—"), money(r.amount)]),
+      )
+    : "<p>No compensation recorded yet.</p>";
+  return h.panel(
+    "Compensation &amp; Wealth Tracker",
+    h.stats([
+      ["Executive Salary (Lifetime)", money(cs.lifetime.execSalary)],
+      ["Executive Bonuses (Lifetime)", money(cs.lifetime.execBonus)],
+      ["Creative Compensation (Lifetime)", money(cs.lifetime.writing + cs.lifetime.directing + cs.lifetime.acting + cs.lifetime.producing + cs.lifetime.showrunning)],
+      ["Creative Backend (Lifetime)", money(cs.lifetime.backend)],
+      ["Total Compensation (Lifetime)", money(cs.lifetime.totalCompensation)],
+    ]) +
+      "<h4>Earned Compensation</h4>" +
+      table("Category|FY " + cs.currentYear + " (Annual)|Lifetime", rows) +
+      "<h4>Year by Year</h4>" +
+      table("Year|Exec Salary|Exec Bonuses|Creative Fees|Backend|Total Compensation|Dividends|Total Cash Received", yearRows) +
+      "<h4>Ownership &amp; Personal Wealth</h4>" +
+      '<p class="panel-hint">Dividends are cash you received as a shareholder, not pay for work. Equity value is unrealized paper value and is not cash.</p>' +
+      h.stats([
+        ["Shareholder Dividends (Lifetime)", money(cs.lifetime.dividend)],
+        ["Total Cash Received (Lifetime)", money(cs.lifetime.totalCashReceived)],
+        ["Company Valuation (Market)", money(cs.valuation)],
+        ["Equity Value · " + cs.founderPct + "% stake (Unrealized)", money(cs.equityValue)],
+      ]) +
+      "<h4>Credited Films &amp; Series</h4>" +
+      credits +
+      '<details class="comp-history"><summary>Itemized compensation history</summary>' +
+      history +
+      "</details>",
+  );
+}
 
 export function personalCareerPanel(s, uiState, h) {
   const c = initCareer(s);
@@ -95,6 +180,7 @@ export function personalCareerPanel(s, uiState, h) {
         ["Active Creative Disciplines", stats.distinctRoles.length + " / 7"],
       ]) + honorsHtml,
     ) +
+    compensationTrackerPanel(s, h) +
     h.panel(
       "Independent Per-Role Career Statistics (7 Roles)",
       h.table(

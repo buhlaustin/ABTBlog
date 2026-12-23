@@ -17,8 +17,22 @@ try {
     await page.goto(url);
     return page;
   }
-  const click = (p, name) =>
-    p.getByRole("button", { name, exact: true }).first().click();
+  // Sidebar groups start collapsed (accordion): expand the group holding a nav button before clicking it.
+  const openNavFor = async (btn) => {
+    if (!(await btn.count())) return;
+    const grp = btn.locator("xpath=ancestor::details[contains(@class,'nav-group')]");
+    if ((await grp.count()) && !(await grp.first().evaluate((e) => e.open))) {
+      await grp.first().locator("summary").click();
+    }
+  };
+  const click = async (p, name) => {
+    const vis = p.getByRole("button", { name, exact: true }).first();
+    const b = p.getByRole("button", { name, exact: true, includeHidden: true }).first();
+    await b.waitFor({ state: "attached" });
+    if (await vis.isVisible()) return vis.click();
+    await openNavFor(b);
+    return b.click();
+  };
   const first = await tab();
   await click(first, "Open studio →");
   const other = await tab();

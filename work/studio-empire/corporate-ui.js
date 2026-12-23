@@ -33,9 +33,9 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
         ["Total Assets", money(a.total)],
         ["Total Liabilities", money(l.total)],
         ["Total Equity (Net Worth)", money(eq.netWorth)],
-        ["Founder Equity (" + eq.founderPct + "%)", money(eq.founderEquity)],
-        ["Investor Equity (" + eq.externalPct + "%)", money(eq.externalInvestorEquity)],
-        ["Studio Valuation", money(bs.valuationWithSubsidiaries)],
+        ["Founder Book Equity (" + eq.founderPct + "%)", money(eq.founderEquity)],
+        ["Investor Book Equity (" + eq.externalPct + "%)", money(eq.externalInvestorEquity)],
+        ["Company Valuation (Market)", money(bs.valuationWithSubsidiaries)],
       ]) +
       '<div class="grid">' +
       "<div><h4>Assets</h4>" +
@@ -51,14 +51,19 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
       ]) +
       "</div><div><h4>Liabilities &amp; Equity</h4>" +
       table("Liability / Equity Account|Value", [
-        ["Debt & Credit Line", money(l.debt)],
+        ["Term Loans", money(l.termLoans)],
+        ["Credit Line Drawn", money(l.creditLineDrawn)],
+        ["Corporate Bonds & Acquisition Debt", money(l.bondsPayable)],
         ["Production Reserves", money(l.productionReserves)],
         ["Talent Guarantees", money(l.talentGuarantees)],
         ["Deferred & Accrued Obligations", money(l.deferredObligations)],
+        ["Deferred Revenue (Unearned Advances)", money(l.deferredRevenue)],
         ["<strong>Total Liabilities</strong>", "<strong>" + money(l.total) + "</strong>"],
         ["Founder Contributed Capital", money(eq.founderContributedCapital || 0)],
         ["Paid-in Investor Capital", money(eq.paidInCapital)],
         ["Retained Earnings", money(eq.retainedEarnings)],
+        ...(eq.cashAdjustments ? [["Cash Adjustments", money(eq.cashAdjustments)]] : []),
+        ...(eq.treasuryAdjustments ? [["Capital Adjustments", money(eq.treasuryAdjustments)]] : []),
         ["<strong>Total Net Worth</strong>", "<strong>" + money(eq.netWorth) + "</strong>"],
       ]) +
       "</div></div>",

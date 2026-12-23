@@ -6,6 +6,7 @@ import { isTechUnlocked } from "./novux.js";
 import { initCorporate } from "./corporate.js";
 import { initOwnership, activeBondPrincipal } from "./ownership.js";
 import { money } from "./currency.js";
+import { recordPresidentSalaryWeek } from "./president-comp.js";
 import { skill as empireExecSkill } from "./empire.js";
 import { interest as loanInterestFn } from "./finance.js";
 
@@ -568,6 +569,8 @@ export function opexWeek(s, pay) {
   const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart;
   if (execPart > 0) {
     pay(s, null, "Executive · C-Suite Base Salaries", -execPart, true);
+    // President's salary is paid here (weekly OpEx) and tracked in personal compensation.
+    recordPresidentSalaryWeek(s, execPart);
     const pres = s.execSuite?.seats?.President;
     if (pres && !pres.deferredComp && (pres.baseSalary || 0) > 0 && s.corporate?.execComp) {
       s.corporate.execComp.totalPaid = (s.corporate.execComp.totalPaid || 0) + Math.max(1, Math.round(pres.baseSalary / 52));

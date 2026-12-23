@@ -1,5 +1,5 @@
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
-import { studioValuation, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
+import { studioValuation, activeBondPrincipalOf, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
 import { recordPersonalEarning } from "./career.js";
 import {
   historicalStudioLibrary,
@@ -811,6 +811,44 @@ export function corporateWeek(s, pay) {
   }
 }
 
+
+// Classify every cash movement in the ledger so equity accounts can be derived
+// independently instead of being plugged to force the balance sheet to balance.
+const EQUITY_FINANCING = /^(Capital$|Funding Round|Equity Round|IPO Proceeds)/;
+const DEBT_FINANCING = /^(Loan$|Repayment$|Credit draw$|Credit payment$|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/;
+const DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Venture Capital|Strategic/i;
+const DEFERRED_PROCEEDS = /Pre-Licensing|Distribution Advance/i;
+const GRANT_PROCEEDS = /Grant|Crowdfunding/i;
+
+export function classifyLedger(s) {
+  const out = {
+    openingCapital: 0,
+    equityFinancing: 0,
+    debtFinancing: 0,
+    grantsAndCrowdfunding: 0,
+    deferredProceeds: 0,
+    dividends: 0,
+    buybacks: 0,
+    operating: 0,
+  };
+  for (const [week, typeRaw, amount] of s.ledger || []) {
+    const t = String(typeRaw || "");
+    const n = amount || 0;
+    if (t === "Capital") out.openingCapital += n;
+    else if (EQUITY_FINANCING.test(t)) out.equityFinancing += n;
+    else if (t.startsWith("Startup Financing")) {
+      if (DEFERRED_PROCEEDS.test(t)) out.grantsAndCrowdfunding += n; // advances recognized as other income
+      else if (GRANT_PROCEEDS.test(t)) out.grantsAndCrowdfunding += n;
+      else if (DILUTIVE_STARTUP.test(t)) out.equityFinancing += n;
+      else out.grantsAndCrowdfunding += n;
+    } else if (DEBT_FINANCING.test(t)) out.debtFinancing += n;
+    else if (t === "Dividend distribution") out.dividends += -n;
+    else if (t.startsWith("Share Repurchase")) out.buybacks += -n;
+    else out.operating += n;
+  }
+  return out;
+}
+
 // Full Balance Sheet reconciling cleanly with studioValuation(s) and Assets = Liabilities + Equity.
 export function computeBalanceSheet(s) {
   const c = initCorporate(s);
@@ -836,7 +874,11 @@ export function computeBalanceSheet(s) {
     cash + wip + libraryAndIp + infrastructure + subsidiaries + goodwill;
 
   // Liabilities
-  const debt = (s.debt || 0) + (s.drawn || 0);
+  // s.debt already includes drawn credit-line balances; bonds are added separately.
+  const creditLineDrawn = Math.min(s.debt || 0, s.drawn || 0);
+  const termLoans = Math.max(0, (s.debt || 0) - creditLineDrawn);
+  const bondsPayable = activeBondPrincipalOf(s);
+  const debt = (s.debt || 0) + bondsPayable;
   const productionReserves = sum(s.films || [], (f) => f.remaining || 0);
   const talentGuarantees = commitment(s) || 0;
   const contractualCommitments = productionReserves + talentGuarantees;
@@ -845,9 +887,12 @@ export function computeBalanceSheet(s) {
   );
   const accruedInterest = interest(s) || 0;
   const deferredObligations = accruedInterest + Math.round(upcomingSpots * 0.25);
-  const totalLiabilities = debt + contractualCommitments + deferredObligations;
+  // Unearned advances (tech pre-licensing, distribution advances) are deferred revenue until delivered.
+  const flows = classifyLedger(s);
+  const deferredRevenue = Math.max(0, Math.round(flows.deferredProceeds));
+  const totalLiabilities = debt + contractualCommitments + deferredObligations + deferredRevenue;
 
-  // Equity — authoritative s.ownership cap table + exact accounting identity: Assets = Liabilities + Total Equity
+  // Equity — authoritative s.ownership cap table.
   const own = initOwnership(s);
   const ct = capTable(s);
   const netWorth = totalAssets - totalLiabilities;
@@ -859,12 +904,28 @@ export function computeBalanceSheet(s) {
     own.shareholders.filter((h) => h.category !== "Founder"),
     (h) => h.investedAmount || 0,
   );
+  // Retained earnings derived independently from the books:
+  // operating results + grants/other non-dilutive income - dividends,
+  // plus non-cash carrying values of studio assets, minus accrued obligations.
+  const nonCashAssets = wip + libraryAndIp + infrastructure + subsidiaries + goodwill;
+  const accruedObligations = contractualCommitments + deferredObligations;
+  const retainedEarnings =
+    Math.round(flows.operating + flows.grantsAndCrowdfunding) -
+    Math.round(flows.dividends) +
+    nonCashAssets -
+    accruedObligations;
+  // Capital recorded on the books: opening founder capital, priced equity raises, less buybacks.
+  const bookCapital = Math.round(flows.openingCapital + flows.equityFinancing - flows.buybacks);
+  const treasuryAdjustments = bookCapital - founderContributedCapital - paidInCapital;
   const founderPct = ct.founderPct;
   const externalPct = Math.round((100 - founderPct) * 100) / 100;
   const founderEquity = Math.round((netWorth * founderPct) / 100);
   const externalInvestorEquity = netWorth - founderEquity;
-  const retainedEarnings = netWorth - founderContributedCapital - paidInCapital;
-
+  const equityFromAccounts = founderContributedCapital + paidInCapital + treasuryAdjustments + retainedEarnings;
+  const ledgerCash = sum(s.ledger || [], (x) => x[2] || 0);
+  // Cash set directly (scenario setup / older tools) without a ledger entry is disclosed, not hidden.
+  const cashAdjustments = cash - ledgerCash;
+  const unreconciled = netWorth - equityFromAccounts - cashAdjustments;
   // Studio Valuation reconciliation: studioValuation(s).total + subsidiaries === totalAssets - debt
   const valuationWithSubsidiaries = val.total + subsidiaries;
 
@@ -886,6 +947,10 @@ export function computeBalanceSheet(s) {
       talentGuarantees,
       contractualCommitments,
       deferredObligations,
+      deferredRevenue,
+      creditLineDrawn,
+      termLoans,
+      bondsPayable,
       total: totalLiabilities,
     },
     equity: {
@@ -896,13 +961,22 @@ export function computeBalanceSheet(s) {
       founderContributedCapital,
       paidInCapital,
       retainedEarnings,
+      treasuryAdjustments,
+      cashAdjustments,
+      bookCapital,
       netWorth,
     },
+    bookValue: netWorth,
+    marketValuation: val.total + subsidiaries,
+    ledger: flows,
+    unreconciled,
     studioValuationTotal: val.total,
     valuationWithSubsidiaries,
+    // Balanced only when assets equal liabilities plus independently derived equity,
+    // and every cash movement is recorded in the ledger.
     reconciles:
-      totalAssets ===
-      totalLiabilities + founderEquity + externalInvestorEquity,
+      totalAssets === totalLiabilities + equityFromAccounts + cashAdjustments &&
+      totalAssets === totalLiabilities + founderEquity + externalInvestorEquity,
   };
 }
 
@@ -1043,14 +1117,15 @@ export function generateFinancialReport(s, period = "Quarterly") {
   const minWeek = lookback === Infinity ? -Infinity : s.week - lookback;
   const rows = (s.ledger || []).filter(([w]) => w > minWeek);
 
-  const financingTypes = new Set([
-    "Loan",
-    "Repayment",
-    "Credit draw",
-    "Credit payment",
-    "Dividend distribution",
-  ]);
-  const isEquityRound = (t) => String(t).startsWith("Equity Round");
+  // All capital-structure cash flows are financing: opening capital, equity raises
+  // (YC/accelerator, angel, VC, strategic, IPO), debt draws/repayments, bonds,
+  // buybacks and dividends. Grants, crowdfunding and advances stay operating income.
+  const isFinancing = (tRaw) => {
+    const t = String(tRaw || "");
+    if (/^(Capital$|Funding Round|Equity Round|IPO Proceeds|Loan$|Repayment$|Credit draw$|Credit payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/.test(t)) return true;
+    if (t.startsWith("Startup Financing")) return /Y Combinator|Techstars|Angel|Venture Capital|Strategic/i.test(t);
+    return false;
+  };
   const isInvesting = (t) =>
     String(t).startsWith("IP Acquisition") ||
     String(t).startsWith("Studio Acquisition") ||
@@ -1074,7 +1149,7 @@ export function generateFinancialReport(s, period = "Quarterly") {
 
   for (const [, type, amt] of rows) {
     const t = String(type || "");
-    if (financingTypes.has(t) || isEquityRound(t)) {
+    if (isFinancing(t)) {
       financingCashFlow += amt;
       continue;
     }

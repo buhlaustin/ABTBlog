@@ -25,8 +25,22 @@ try {
     assert.equal(response.status(), 404, file);
   }
   const game = page.frameLocator('iframe[title="Studio Empire"]');
-  const click = (name) =>
-    game.getByRole("button", { name, exact: true }).first().click();
+  // Sidebar groups start collapsed (accordion): expand the group holding a nav button before clicking it.
+  const openNavFor = async (btn) => {
+    if (!(await btn.count())) return;
+    const grp = btn.locator("xpath=ancestor::details[contains(@class,'nav-group')]");
+    if ((await grp.count()) && !(await grp.first().evaluate((e) => e.open))) {
+      await grp.first().locator("summary").click();
+    }
+  };
+  const click = async (name) => {
+    const vis = game.getByRole("button", { name, exact: true }).first();
+    const b = game.getByRole("button", { name, exact: true, includeHidden: true }).first();
+    await b.waitFor({ state: "attached" });
+    if (await vis.isVisible()) return vis.click();
+    await openNavFor(b);
+    return b.click();
+  };
   const fill = (key, value) => game.locator('[name="' + key + '"]').fill(value);
   const read = () =>
     page.evaluate(async () =>

@@ -1,5 +1,5 @@
 import { check, clamp, num, news } from "./world.js";
-import { initOwnership, issueNewShares, currentEquityValuation } from "./ownership.js";
+import { initOwnership, issueNewShares, currentEquityValuation, snapshotPricedRoundBook } from "./ownership.js";
 import { initExecSuite } from "./executives-p4c.js";
 import { initNovux, isTechUnlocked } from "./novux.js";
 import { initOpex } from "./opex.js";
@@ -343,6 +343,7 @@ export function applyStartPreset(s, presetId) {
       investedAmount: preset.cash,
       round: preset.label,
     });
+    snapshotPricedRoundBook(s);
   }
 
   const ex = initExecSuite(s);
@@ -554,6 +555,7 @@ export function applyForFinancing(s, pathId, d = {}, pay) {
   }
 
   pay(s, null, "Startup Financing · " + investorLabel, amount);
+  if (evalInfo.dilutive && evalInfo.equityPct > 0) snapshotPricedRoundBook(s);
   st.initialFundingClosed = true;
   st.cooldowns[pathId] = (s.week || 0) + evalInfo.path.cooldownWeeks * 2;
   s.rep = clampNum((s.rep || 0) + (evalInfo.path.repBoost || 1), 0, 100);

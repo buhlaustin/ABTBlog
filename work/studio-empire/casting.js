@@ -1,4 +1,23 @@
 import { sum } from "./world.js";
+import { presidentPerson, filmFounderRoles } from "./career.js";
+
+function castPerson(s, id) {
+  if (id === "PLAYER") {
+    const p = presidentPerson(s);
+    return { ...p, skill: p.acting };
+  }
+  return s.people?.[id] ?? null;
+}
+
+// The President acting on screen (credited Actor or Cameo) joins the cast pool.
+function withFounderEntry(f, entries) {
+  const fc = f?.founderCastEntry;
+  if (!fc || !fc.isPlayer) return entries;
+  if (entries.some((e) => e.id === "PLAYER")) return entries;
+  const roles = filmFounderRoles(f);
+  const role = roles.includes("Actor") ? (fc.role === "Cameo" ? "Supporting" : fc.role || "Supporting") : "Cameo";
+  return [...entries, { slot: 99, id: "PLAYER", role, character: fc.character || "", characterId: null, founder: true }];
+}
 
 export const MAX_CAST = 20;
 export const CAST_ROLES = ["Lead", "Supporting", "Cameo"];
@@ -116,7 +135,7 @@ export function parseCastInput(d = {}) {
  * Slot is 1-based to match f.cast[slot] and agreements.js slot indices.
  */
 export function castEntries(f) {
-  if (!f) return [];
+  if (!f) return withFounderEntry(f, []);
   if (Array.isArray(f.cast) && f.cast.length > 1) {
     const out = [];
     for (let i = 1; i < f.cast.length; i++) {
@@ -129,7 +148,7 @@ export function castEntries(f) {
         characterId: meta?.characterId ?? null,
       });
     }
-    return out;
+    return withFounderEntry(f, out);
   }
   if (Array.isArray(f.crew) && f.crew.length > 2) {
     const out = [];
@@ -143,9 +162,9 @@ export function castEntries(f) {
         characterId: null,
       });
     }
-    return out;
+    return withFounderEntry(f, out);
   }
-  return [];
+  return withFounderEntry(f, []);
 }
 
 /**
@@ -160,7 +179,7 @@ export function castPopularity(s, f) {
   if (!entries.length) return 100;
   const weighted = entries
     .map((e) => {
-      const p = s.people?.[e.id];
+      const p = castPerson(s, e.id);
       const pop = p?.pop ?? 50;
       const roleMult = e.role === "Cameo" ? 0.35 : 1.0;
       return pop * roleMult;
@@ -187,8 +206,8 @@ export function castActingScore(s, f, genreFit) {
   const entries = castEntries(f);
   if (!entries.length) return { skillScore: 16, fitScore: 0 };
   if (entries.length === 2 && entries[0].role !== "Cameo" && entries[1].role !== "Cameo") {
-    const a = s.people[entries[0].id];
-    const b = s.people[entries[1].id];
+    const a = castPerson(s, entries[0].id);
+    const b = castPerson(s, entries[1].id);
     return {
       skillScore: 0.16 * ((a?.skill ?? 50) + (b?.skill ?? 50)),
       fitScore: genreFit(a, f) + genreFit(b, f),
@@ -198,7 +217,7 @@ export function castActingScore(s, f, genreFit) {
   let skillSum = 0;
   let fitSum = 0;
   for (const e of entries) {
-    const p = s.people[e.id];
+    const p = castPerson(s, e.id);
     if (!p) continue;
     const w = e.role === "Lead" ? 1.0 : e.role === "Supporting" ? 0.75 : 0.25;
     weightSum += w;

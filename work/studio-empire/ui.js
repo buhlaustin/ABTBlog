@@ -1,4 +1,5 @@
-import { filmFounderRoles } from "./career.js";
+import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS } from "./career.js";
+import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
 import {
   personalCareerPanel,
@@ -162,7 +163,8 @@ const pages = [
   "Management Hub",
   "Research & Development",
 ];
-const collapsedNavGroups = new Set();
+// Sidebar groups start collapsed; at most one group is open at a time (accordion).
+let openNavGroup = null;
 let s,
   page = 0,
   focus,
@@ -1732,8 +1734,17 @@ function finance() {
     acquisitionsPanel(s, corpHelpers) +
     commitmentsPanel(s, corpHelpers) +
     panel(
-      "Studio valuation · " + money(val.total),
+      "Company valuation (market) · " + money(val.total),
+      (val.pricedPostMoney
+        ? "<p class=\"panel-hint\">Anchored by the " +
+          esc(val.pricedRoundName || "latest priced round") +
+          " post-money valuation of " +
+          money(val.pricedPostMoney) +
+          ", adjusted for performance since the round. Market valuation is not book equity.</p>"
+        : "<p class=\"panel-hint\">Based on studio book value until a priced equity round sets a market valuation.</p>") +
       stats([
+        ...(val.pricedPostMoney ? [["Latest priced round (post-money)", money(val.pricedPostMoney)]] : []),
+        ["Book value (net assets)", money(val.book)],
         ["Cash", money(val.cash)],
         ["Work in progress", money(val.wip)],
         ["Library value", money(val.library)],
@@ -1957,7 +1968,7 @@ function controls(f) {
     case "Development":
     case "Review": {
       const writers = [
-        ["PLAYER", (s.producer || "President") + " (President · You — $0)"],
+        ["PLAYER", (s.producer || "President") + " (President · You)"],
         ...pool("Writer", -1),
       ];
       const playerWriting =
@@ -1969,13 +1980,41 @@ function controls(f) {
             writers.find(([id]) => id === f.writer)?.[0] ??
             writers[1]?.[0] ??
             "PLAYER");
+      const draftDone = hasCompletedDraft(f);
+      const presSelected = selected === "PLAYER" || selected == null;
+      const pc = initPresidentComp(s);
+      const sal = presidentSalary(s);
+      const presidentPayNote =
+        '<p class="president-pay-note" data-president-pay' +
+        (presSelected ? "" : " hidden") +
+        ">" +
+        esc(s.producer || "The President") +
+        " is paid through executive compensation: " +
+        (sal.deferred ? "salary deferred" : money(sal.annual) + "/yr salary") +
+        (pc.creativeFees.Writer ? ", plus a " + money(pc.creativeFees.Writer) + " writing fee when the film is released" : "") +
+        (pc.backendPct ? " and " + pc.backendPct + "% backend participation" : "") +
+        '. Adjust salary, creative fees, and backend on the <button type="button" class="linklike" data-action="page" data-id="23">Company → Executives</button> page.</p>';
+      const offerField =
+        '<div data-writer-offer' +
+        (presSelected ? " hidden" : "") +
+        ">" +
+        field(
+          "Offer ($K, thousands)",
+          "price",
+          presSelected ? 0 : fee(s.people[selected]),
+          0,
+          1000000,
+        ) +
+        "</div>";
       return (
         (f.stage === "Review" ? button("Approve screenplay", "approve") : "") +
         button("Put on hold", "hold") +
         panel(
-          f.writer == null
-            ? "Commission screenplay"
-            : "Request revision or change writer",
+          draftDone
+            ? "Request revision or change writer"
+            : playerWriting
+              ? "Write first draft"
+              : "Commission screenplay",
           submit(
             "write",
             select("Screenwriter", "writer", writers, selected) +
@@ -1986,16 +2025,11 @@ function controls(f) {
                 f.coWriter ?? "",
               ) +
               '<div class="contract-lock" hidden></div>' +
-              field(
-                "Offer ($K, thousands)",
-                "price",
-                selected === "PLAYER" || selected == null ? 0 : fee(s.people[selected]),
-                0,
-                1000000,
-              ) +
+              offerField +
+              presidentPayNote +
               field("Writing weeks", "weeks", 6, 2, 24) +
-              contractFields(true),
-            f.writer == null ? "Hire writer" : "Revise",
+              (presSelected ? "" : contractFields(true)),
+            draftDone ? "Revise" : presSelected ? "Start writing" : "Hire writer",
           ) +
             "<p>Short deadlines under five weeks command a premium. Genre specialists improve the draft.</p>",
         )
@@ -2108,7 +2142,7 @@ function controls(f) {
             "Director",
             "director",
             [
-              ["PLAYER", (s.producer || "President") + " (President · You — $0)"],
+              ["PLAYER", (s.producer || "President") + " (President · You)"],
               ...pool("Director", 0),
             ],
             filmFounderRoles(f).includes("Director") ? "PLAYER" : (assigned(0) ?? pool("Director", 0)[0]?.[0] ?? "PLAYER"),
@@ -2387,12 +2421,16 @@ function report(f) {
         esc(f.premise) +
         "<p>" +
         (f.writer != null
-          ? "Written by " +
-            person(f.writer) +
-            (f.coWriter != null ? " & " + person(f.coWriter) : "") +
-            " · Draft " +
-            f.script +
-            "/100"
+          ? (hasCompletedDraft(f)
+              ? "Written by " +
+                person(f.writer) +
+                (f.coWriter != null ? " & " + person(f.coWriter) : "") +
+                " · Draft " +
+                f.script +
+                "/100"
+              : "Assigned writer: " +
+                person(f.writer) +
+                (f.stage === "Writing" ? " · Screenplay in progress" : " · No draft yet"))
           : "") +
         (f.producer != null
           ? " · Produced by " +
@@ -2754,7 +2792,7 @@ function render() {
   const navItem = (i, label = pages[i]) =>
     btn(label, "page", i, navActive(i) ? "selected" : "");
   const navGroup = (title, items) =>
-    `<details class="nav-group"${collapsedNavGroups.has(title) ? "" : " open"}><summary>${title}</summary>${items}</details>`;
+    `<details class="nav-group"${openNavGroup === title ? " open" : ""}><summary>${title}</summary>${items}</details>`;
   app.innerHTML = `<aside>${logo}<nav>${navItem(0)}${navGroup(
     "Studio",
     navItem(1) + navItem(2) + navItem(3) + navItem(20),
@@ -3611,8 +3649,15 @@ app.addEventListener(
       return;
     if (!d.isConnected) return;
     const title = d.querySelector("summary")?.textContent;
-    if (d.open) collapsedNavGroups.delete(title);
-    else collapsedNavGroups.add(title);
+    if (d.open) {
+      openNavGroup = title;
+      // Accordion: opening one group collapses every other group.
+      for (const other of app.querySelectorAll("details.nav-group")) {
+        if (other !== d && other.open) other.open = false;
+      }
+    } else if (openNavGroup === title) {
+      openNavGroup = null;
+    }
   },
   true,
 );
@@ -3652,6 +3697,18 @@ app.onclick = (e) => {
   }
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
+// Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
+app.addEventListener("change", (e) => {
+  const sel = e.target;
+  if (!(sel instanceof HTMLSelectElement) || sel.name !== "writer") return;
+  const frm = sel.closest("form");
+  if (!frm) return;
+  const isPres = sel.value === "PLAYER";
+  const offer = frm.querySelector("[data-writer-offer]");
+  const note = frm.querySelector("[data-president-pay]");
+  if (offer) offer.hidden = isPres;
+  if (note) note.hidden = !isPres;
+});
 app.onsubmit = (e) => {
   e.preventDefault();
   const payload = data(e.target);

@@ -13,8 +13,22 @@ try {
   const baseUrl = process.argv[2] || "http://localhost:3000";
   await p.goto(new URL("/play/studio-empire/game.html", baseUrl).href);
 
-  const click = (name) =>
-    p.getByRole("button", { name, exact: true }).first().click();
+  // Sidebar groups start collapsed (accordion): expand the group holding a nav button before clicking it.
+  const openNavFor = async (btn) => {
+    if (!(await btn.count())) return;
+    const grp = btn.locator("xpath=ancestor::details[contains(@class,'nav-group')]");
+    if ((await grp.count()) && !(await grp.first().evaluate((e) => e.open))) {
+      await grp.first().locator("summary").click();
+    }
+  };
+  const click = async (name) => {
+    const vis = p.getByRole("button", { name, exact: true }).first();
+    const b = p.getByRole("button", { name, exact: true, includeHidden: true }).first();
+    await b.waitFor({ state: "attached" });
+    if (await vis.isVisible()) return vis.click();
+    await openNavFor(b);
+    return b.click();
+  };
   const openDetails = async (pattern) => {
     const summary = p.locator("summary", { hasText: pattern }).first();
     const isOpen = await summary.evaluate((el) => el.parentElement.open);
@@ -63,7 +77,7 @@ try {
   assert.match(body, /Worldwide \(Primary\)/i);
 
   // 2. Navigate to Roadmap via button, create conceptual entry, switch Timeline <-> Hierarchy view
-  await p.locator('button[data-action="page"][data-id="16"]').first().click();
+  { const nb = p.locator('aside button[data-action="page"][data-id="16"]').first(); await openNavFor(nb); await nb.click(); }
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Master Development Roadmap/i);
   assert.match(body, /Conceptual \(unfunded\)/i);
@@ -88,20 +102,20 @@ try {
   assert.match(body, /Phase One/i);
 
   // 3. Navigate to Conventions (Comic-Con) and verify Phase/Universe selectors & new activities
-  await p.locator('button[data-action="page"][data-id="11"]').first().click();
+  { const nb = p.locator('aside button[data-action="page"][data-id="11"]').first(); await openNavFor(nb); await nb.click(); }
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Reveal entire phase/i);
   assert.match(body, /Phase reveal/i);
   assert.match(body, /Surprise announcement/i);
 
   // 4. Navigate to Talent Agreements and verify Shared Universe scope select
-  await p.locator('button[data-action="page"][data-id="20"]').first().click();
+  { const nb = p.locator('aside button[data-action="page"][data-id="20"]').first(); await openNavFor(nb); await nb.click(); }
   await openDetails(/New agreement/i);
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Shared universe scope/i);
 
   // 5. Navigate to IP Marketplace and verify granular rights scopes
-  await p.locator('button[data-action="page"][data-id="21"]').first().click();
+  { const nb = p.locator('aside button[data-action="page"][data-id="21"]').first(); await openNavFor(nb); await nb.click(); }
   await p.locator("main.desk details summary").first().click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Rights scope/i);

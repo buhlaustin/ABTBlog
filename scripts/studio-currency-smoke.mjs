@@ -65,11 +65,14 @@ export async function checkCurrency(chromium) {
     );
 
     const nav = async (name) => {
-      await page
+      const nb = page
         .locator("aside")
-        .getByRole("button", { name, exact: true })
-        .first()
-        .click();
+        .getByRole("button", { name, exact: true, includeHidden: true })
+        .first();
+      const grp = nb.locator("xpath=ancestor::details[contains(@class,'nav-group')]");
+      if ((await nb.count()) && (await grp.count()) && !(await grp.first().evaluate((e) => e.open)))
+        await grp.first().locator("summary").click();
+      await nb.click();
       await page.waitForTimeout(150);
     };
     await nav("Finances");
@@ -89,7 +92,7 @@ export async function checkCurrency(chromium) {
     assert.equal(await type(loan, "500"), "= $500,000 · $500K");
 
     // Every page renders adaptive amounts, never the old $...k style.
-    const names = await page.locator("aside nav button").allInnerTexts();
+    const names = await page.locator("aside nav button").evaluateAll((bs) => bs.map((b) => b.textContent));
     assert.ok(names.length >= 10);
     for (const name of names.map((n) => n.trim())) {
       await nav(name);
