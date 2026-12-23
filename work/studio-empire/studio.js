@@ -4,6 +4,7 @@ import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
 import { participants } from "./season.js";
+import { MAX_CAST, castPopularity, castEntries } from "./casting.js";
 export const activities = [
   "Roadmap",
   "Phases & sagas",
@@ -153,7 +154,7 @@ export function studioAction(s, f, a, d, pay) {
       });
       for (const character of s.characters)
         for (const part of character.parts)
-          if (part.plan === r.id)
+          if (part.plan === r.id && film.cast?.[part.slot] != null)
             Object.assign(part, {
               actor: film.cast[part.slot],
               released: film.release,
@@ -185,11 +186,10 @@ export function studioAction(s, f, a, d, pay) {
       const combined = new Set(film.brands);
       if (r.brand != null) combined.add(r.brand);
       check(
-        r.kind === "Crossover" ? combined.size === 2 : combined.size <= 1,
-        "Match the planned franchise or choose a two-franchise crossover",
+        r.kind === "Crossover" ? combined.size >= 2 : combined.size <= 1,
+        "Match the planned franchise or choose a multi-franchise crossover",
       );
       if (r.brand != null && !film.brands.includes(r.brand)) {
-        check(film.brands.length < 2);
         film.brands.push(r.brand);
       }
       if (film.announced) {
@@ -273,7 +273,7 @@ export function studioAction(s, f, a, d, pay) {
         sum(
           films,
           (x) =>
-            (x.cast ? s.people[x.cast[1]].pop / 6 : 0) + (x.awareness || 0) / 8,
+            (x.cast ? castPopularity(s, x) / 12 : 0) + (x.awareness || 0) / 8,
         ) / rows.length;
       const reaction = clamp(
         roll(s, 77) +
@@ -355,7 +355,7 @@ export function studioAction(s, f, a, d, pay) {
       c.parts.push({
         plan: row.id,
         role: name(d.role),
-        slot: num(d.slot, 1, 2),
+        slot: num(d.slot, 1, MAX_CAST),
       });
       const film = planFilm(s, row);
       if (film) syncRoles(s, film);
@@ -402,16 +402,37 @@ export function studioAction(s, f, a, d, pay) {
   return true;
 }
 export function syncRoles(s, f) {
+  if (!f.cast) return;
   const r = s.plans.find((x) => x.film === f.id);
-  if (!r || !f.cast) return;
+  // Ensure direct castMeta characterId links are reflected on linked roadmap plans without altering character brand.
+  if (r && Array.isArray(f.castMeta)) {
+    for (const e of castEntries(f)) {
+      if (!e.characterId) continue;
+      const c = s.characters.find((x) => x.id === e.characterId);
+      if (!c) continue;
+      let part = c.parts.find((x) => x.plan === r.id);
+      if (!part) {
+        part = {
+          plan: r.id,
+          role: f.kind === "Crossover" ? "Crossover" : e.role,
+          slot: e.slot,
+        };
+        c.parts.push(part);
+      } else {
+        part.slot = e.slot;
+      }
+    }
+  }
+  if (!r) return;
   for (const c of s.characters) {
     const part = c.parts.find((x) => x.plan === r.id);
     if (!part) continue;
-    const actor = f.cast[part.slot],
-      previous = c.parts.reduce(
-        (latest, p) => (p.released > (latest?.released || 0) ? p : latest),
-        null,
-      );
+    const actor = f.cast[part.slot];
+    if (actor == null) continue;
+    const previous = c.parts.reduce(
+      (latest, p) => (p.released > (latest?.released || 0) ? p : latest),
+      null,
+    );
     if (part.actor !== actor && previous && previous.actor !== actor) {
       f.confidence = clamp((f.confidence ?? 50) - c.pop / 4);
       trust(s, r, -Math.ceil(c.pop / 12));

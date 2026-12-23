@@ -2,7 +2,8 @@ import { date, sum } from "./world.js";
 import { agenda, festivals } from "./calendar.js";
 import { media, value } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
-import { all, studio, participants } from "./season.js";
+import { all, studio, participants, credit } from "./season.js";
+import { MAX_CAST, castEntries } from "./casting.js";
 import { rankings, recordValue } from "./records.js";
 import { exclusiveUntil } from "./agreements.js";
 
@@ -311,7 +312,16 @@ export function screens(s, h) {
                   " · directed by " +
                   person(x.cast[0]) +
                   " · " +
-                  x.cast.slice(1).map(person).join(" & ") +
+                  (() => {
+                    const actors = castEntries(x);
+                    const shown = actors.slice(0, 3).map((e) => person(e.id));
+                    return (
+                      shown.join(", ") +
+                      (actors.length > 3
+                        ? " +" + (actors.length - 3) + " more"
+                        : "")
+                    );
+                  })() +
                   "</p>" +
                   stats([
                     ["Budget", money(x.budget)],
@@ -338,20 +348,11 @@ export function screens(s, h) {
   }
   function awards() {
     const films = new Map(all(s).map((f) => [f.id, f]));
-    function nominee(id, cat) {
-      const f = films.get(id),
-        ids = participants(f);
-      const i = cat.includes("Director")
-        ? 1
-        : cat.includes("Screenplay")
-          ? 0
-          : /Actor|Actress/.test(cat)
-            ? cat.includes("Supporting")
-              ? 3
-              : 2
-            : null;
+    function nominee(id, cat, personId) {
+      const f = films.get(id);
+      const pid = personId !== undefined ? personId : credit(f, cat);
       return (
-        (i != null ? person(ids[i]) + " · " : "") +
+        (pid != null ? person(pid) + " · " : "") +
         label(f) +
         " (" +
         esc(studio(s, f)) +
@@ -404,9 +405,15 @@ export function screens(s, h) {
                     "<h3>" +
                     x.cat +
                     "</h3>" +
-                    lines(x.nominees.map((id) => nominee(id, x.cat))) +
+                    lines(
+                      x.nominees.map((id, idx) =>
+                        nominee(id, x.cat, x.nomineePeople?.[idx]),
+                      ),
+                    ) +
                     (j < c.visible
-                      ? "<strong>✦ " + nominee(x.winner, x.cat) + "</strong>"
+                      ? "<strong>✦ " +
+                        nominee(x.winner, x.cat, x.winnerPerson) +
+                        "</strong>"
                       : ""),
                 )
                 .join("") +
@@ -762,10 +769,18 @@ export function screens(s, h) {
                     "Recurring",
                     "Crossover",
                   ]) +
-                  select("Casting slot", "slot", [
-                    [1, "Lead"],
-                    [2, "Supporting"],
-                  ]),
+                  select(
+                    "Casting slot",
+                    "slot",
+                    Array.from({ length: MAX_CAST }, (_, k) => [
+                      k + 1,
+                      k === 0
+                        ? "Slot 1 (Lead)"
+                        : k === 1
+                          ? "Slot 2 (Supporting)"
+                          : "Slot " + (k + 1),
+                    ]),
+                  ),
                 "Plan appearance",
                 c.id,
               ) +

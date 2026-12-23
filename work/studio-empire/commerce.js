@@ -1,4 +1,5 @@
 import { competition } from "./network.js";
+import { castPopularity } from "./casting.js";
 import { skill } from "./empire.js";
 import { story } from "./coverage.js";
 import { publish } from "./editor.js";
@@ -196,7 +197,7 @@ export function commerceWeek(s, f, pay) {
       const repeats = f.spots.filter(
         (y) => y.kind === x.kind && y.response != null,
       ).length;
-      const fame = sum(f.cast.slice(1), (i) => s.people[i].pop) / 2;
+      const fame = castPopularity(s, f) / 2;
       const appeal = sum(f.brands, (i) => s.brands[i].recognition / 12);
       x.response = clamp(
         roll(s, 76) +

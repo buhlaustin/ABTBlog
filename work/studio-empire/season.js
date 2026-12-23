@@ -1,6 +1,7 @@
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
+import { castEntries } from "./casting.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) => s.companies[f.company]?.label ?? s.studio;
 export const participants = (f) => f.crew || [f.writer, ...(f.cast || [])];
@@ -257,21 +258,31 @@ export const categories = [
     "Best Original Score",
   ],
 ];
-function credit(f, cat) {
+export function actingCandidates(s, f, cat) {
+  if (!/Actor|Actress/.test(cat)) return [];
+  const wantRole = cat.includes("Supporting") ? "Supporting" : "Lead";
+  const wantActress = cat.includes("Actress");
+  return castEntries(f).filter((e) => {
+    if (e.role !== wantRole) return false;
+    const p = s.people?.[e.id];
+    return p?.role === "Actor" && wantActress === (p.category === "Actress");
+  });
+}
+export function credit(f, cat) {
   const ids = participants(f);
   if (cat.includes("Director")) return ids[1];
   if (cat.includes("Screenplay")) return ids[0];
-  if (/Actor|Actress/.test(cat)) return ids[cat.includes("Supporting") ? 3 : 2];
+  if (/Actor|Actress/.test(cat)) {
+    const wantRole = cat.includes("Supporting") ? "Supporting" : "Lead";
+    const match = castEntries(f).find((e) => e.role === wantRole);
+    return match ? match.id : null;
+  }
   return null;
 }
 export function eligible(s, f, cat, i) {
   if (!categories[i]?.includes(cat)) return false;
+  if (/Actor|Actress/.test(cat)) return actingCandidates(s, f, cat).length > 0;
   const p = s.people[credit(f, cat)];
-  if (/Actor|Actress/.test(cat))
-    return (
-      p?.role === "Actor" &&
-      cat.includes("Actress") === (p.category === "Actress")
-    );
   if (cat.includes("Director")) return p?.role === "Director";
   if (cat.includes("Screenplay"))
     return (
@@ -285,15 +296,13 @@ export function eligibleShow(f, i) {
     true,
     f.critics >= 45,
     f.audienceScore >= 40,
-    participants(f).length >= 4,
+    participants(f).length >= 3,
     f.critics < 55,
     f.strategy !== "Streaming",
   ][i];
 }
-function vote(s, f, cat, i) {
-  if (!eligible(s, f, cat, i)) return;
-  const person = credit(f, cat),
-    p = s.people[person];
+function voteOne(s, f, cat, i, person) {
+  const p = s.people[person];
   const prestige = s.companies[f.company]?.prestige ?? s.prestige ?? s.rep;
   const art = (f.quality + f.critics) / 2,
     performance = p ? p.skill * 0.55 + art * 0.45 : art;
@@ -335,6 +344,16 @@ function vote(s, f, cat, i) {
     baseScore: score,
     override,
   };
+}
+function vote(s, f, cat, i) {
+  if (!eligible(s, f, cat, i)) return [];
+  if (/Actor|Actress/.test(cat)) {
+    return actingCandidates(s, f, cat)
+      .map((e) => voteOne(s, f, cat, i, e.id))
+      .filter(Boolean);
+  }
+  const res = voteOne(s, f, cat, i, credit(f, cat));
+  return res ? [res] : [];
 }
 function honor(s, c, cat, n, win) {
   const f =
@@ -380,25 +399,33 @@ function nominate(s, i, label) {
   const c = { index: i, label, week: s.week + 1, visible: 0, categories: [] };
   for (const cat of categories[i]) {
     const nominees = pool
-      .map((f) => vote(s, f, cat, i))
+      .flatMap((f) => vote(s, f, cat, i))
       .filter(Boolean)
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
     if (!nominees.length) continue;
     for (const n of nominees) honor(s, c, cat, n, false);
-    const winner = nominees
+    const winEntry = nominees
       .map((n) => ({
         ...n,
         v: n.baseScore + roll(s, 30) + (n.override === "Win" ? 2000 : 0),
       }))
-      .sort((a, b) => b.v - a.v)[0].film;
-    c.categories.push({ cat, nominees: nominees.map((n) => n.film), winner });
+      .sort((a, b) => b.v - a.v)[0];
+    c.categories.push({
+      cat,
+      nominees: nominees.map((n) => n.film),
+      nomineePeople: nominees.map((n) => n.person),
+      winner: winEntry.film,
+      winnerPerson: winEntry.person,
+    });
   }
   c.involved = c.categories.some((x) =>
-    x.nominees.some(
-      (id) =>
-        id > 0 || s.people[credit(s.competition[-id - 1], x.cat)]?.loyalty > 0,
-    ),
+    x.nominees.some((id, idx) => {
+      if (id > 0) return true;
+      const pid =
+        x.nomineePeople?.[idx] ?? credit(s.competition[-id - 1], x.cat);
+      return s.people[pid]?.loyalty > 0;
+    }),
   );
   s.ceremonies.push(c);
   awardStory(s, c, false, credit);
@@ -431,7 +458,13 @@ export function seasonWeek(s, pay) {
         if (!c) continue;
         for (const x of c.categories) {
           const f = all(s).find((f) => f.id === x.winner);
-          honor(s, c, x.cat, { film: f.id, person: credit(f, x.cat) }, true);
+          honor(
+            s,
+            c,
+            x.cat,
+            { film: f.id, person: x.winnerPerson ?? credit(f, x.cat) },
+            true,
+          );
         }
         awardStory(s, c, true, credit);
         if (c.involved) stop = true;
