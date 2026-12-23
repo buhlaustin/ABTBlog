@@ -357,7 +357,7 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   for (const [, label, amt] of entries) {
     const lbl = String(label || "");
     if (amt > 0) {
-      if (/Capital|Loan|Funding Round|Equity Round|IPO Proceeds|Corporate Bond Issuance|Startup Financing|Sandbox capital/i.test(lbl)) {
+      if (/Capital|Loan|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Corporate Bond Issuance|Startup Financing|Sandbox capital/i.test(lbl)) {
         financingInflows += amt;
       } else if (/Subsidiary catalog/i.test(lbl)) {
         // kept in subsidiary statements only

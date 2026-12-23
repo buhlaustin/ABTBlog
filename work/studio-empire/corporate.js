@@ -1272,9 +1272,9 @@ export function corporateWeek(s, pay) {
 
 // Classify every cash movement in the ledger so equity accounts can be derived
 // independently instead of being plugged to force the balance sheet to balance.
-const EQUITY_FINANCING = /^(Capital$|Funding Round|Equity Round|IPO Proceeds)/;
+const EQUITY_FINANCING = /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity)/;
 const DEBT_FINANCING = /^(Loan$|Repayment$|Credit draw$|Credit payment$|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/;
-const DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Venture Capital|Strategic/i;
+const DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Venture Capital|Pre-Seed|Seed VC|Series [A-C]|Growth Equity|Mezzanine|Strategic|Co-Financing|Follow-On/i;
 const DEFERRED_PROCEEDS = /Pre-Licensing|Distribution Advance/i;
 const GRANT_PROCEEDS = /Grant|Crowdfunding/i;
 
@@ -1580,8 +1580,8 @@ export function generateFinancialReport(s, period = "Quarterly") {
   // buybacks and dividends. Grants, crowdfunding and advances stay operating income.
   const isFinancing = (tRaw) => {
     const t = String(tRaw || "");
-    if (/^(Capital$|Funding Round|Equity Round|IPO Proceeds|Loan$|Repayment$|Credit draw$|Credit payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/.test(t)) return true;
-    if (t.startsWith("Startup Financing")) return /Y Combinator|Techstars|Angel|Venture Capital|Strategic/i.test(t);
+    if (/^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/.test(t)) return true;
+    if (t.startsWith("Startup Financing")) return /Y Combinator|Techstars|Angel|Venture Capital|Pre-Seed|Seed VC|Series [A-C]|Growth Equity|Mezzanine|Strategic|Co-Financing|Follow-On/i.test(t);
     return false;
   };
   const isInvesting = (t) =>

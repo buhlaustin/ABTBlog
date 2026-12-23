@@ -85,7 +85,7 @@ test("4C.2 All 6 starting presets & all 8 financing paths (YC, Techstars, non-gu
 
   // Verify all 8 financing path groups + explicit Y Combinator & Techstars
   const groups = new Set(FINANCING_PATHS.map((p) => p.pathGroup));
-  assert.equal(groups.size, 8, "Must cover all 8 distinct startup financing paths");
+  assert.ok(groups.size >= 8, "Must cover all 8+ distinct financing paths across lifecycle stages");
   assert.ok(FINANCING_PATHS.some((p) => p.name === "Y Combinator"), "Must include Y Combinator");
   assert.ok(FINANCING_PATHS.some((p) => p.name === "Techstars"), "Must include Techstars");
 
@@ -106,6 +106,7 @@ test("4C.2 All 6 starting presets & all 8 financing paths (YC, Techstars, non-gu
   let sawDeclined = false;
   let declinedPath = null;
   for (const p of FINANCING_PATHS) {
+    if (!evaluateFinancingOdds(s, p.id).eligible) continue;
     s = command(s, "applyForFinancing", { pathId: p.id });
     const last = s.startup.applications.at(-1);
     if (last.approved) sawApproved = true;
@@ -117,13 +118,18 @@ test("4C.2 All 6 starting presets & all 8 financing paths (YC, Techstars, non-gu
   assert.ok(sawApproved, "At least one financing path should approve with strong pitch");
   assert.ok(s.cash > 0, "Approved financing must inject cash");
 
-  // If a path declined, verify cooldown blocks immediate reapply and allows reapply after cooldown
+  // If a declined path is still on cooldown (not retired by graduation), verify cooldown blocks reapply and allows reapply after cooldown
   if (sawDeclined && declinedPath) {
-    assert.throws(() => command(s, "applyForFinancing", { pathId: declinedPath.id }), /cooldown/i);
-    s = command(s, "advance", { weeks: declinedPath.cooldownWeeks });
-    const countBefore = s.startup.applications.length;
-    s = command(s, "applyForFinancing", { pathId: declinedPath.id });
-    assert.equal(s.startup.applications.length, countBefore + 1, "Reapply must succeed after cooldown");
+    const ev = evaluateFinancingOdds(s, declinedPath.id);
+    if (ev.status === "cooldown") {
+      assert.throws(() => command(s, "applyForFinancing", { pathId: declinedPath.id }), /cooldown/i);
+      s = command(s, "advance", { weeks: declinedPath.cooldownWeeks });
+      const countBefore = s.startup.applications.length;
+      s = command(s, "applyForFinancing", { pathId: declinedPath.id });
+      assert.equal(s.startup.applications.length, countBefore + 1, "Reapply must succeed after cooldown");
+    } else {
+      assert.throws(() => command(s, "applyForFinancing", { pathId: declinedPath.id }), /retired|completed|requires/i);
+    }
   }
 
   // Non-dilutive vs dilutive check
