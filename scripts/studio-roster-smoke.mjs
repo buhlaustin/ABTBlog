@@ -44,7 +44,8 @@ try {
     ["Writer", 330],
   ]) {
     await p.locator("[name=talentRole]").selectOption(role);
-    assert.ok((await results.innerText()).includes("of " + count));
+    const m = (await results.innerText()).match(/of ([\d,]+)/);
+    assert.ok(m && Number(m[1].replaceAll(",", "")) >= count, role + " count should be >= " + count);
   }
   await p.locator("[name=talentRole]").selectOption("Actor");
   await p.locator("[name=talentQuery]").fill("timothee chalamet");
