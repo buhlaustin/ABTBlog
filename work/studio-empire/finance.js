@@ -1,5 +1,6 @@
 import { sum, news } from "./world.js";
 import { studioValuation } from "./production.js";
+import { departmentOperationalEffects } from "./staffing.js";
 
 export const term = (amount, week) => ({
   principal: amount,
@@ -47,8 +48,12 @@ export function borrowingLimit(s) {
   return Math.max(baseLimit, Math.round(assetBacked / 100) * 100);
 }
 
-export const interest = (s) =>
-  Math.ceil((s.debt * (2 + s.level) + (s.drawn || 0)) / 1000);
+export const interest = (s) => {
+  const raw = Math.ceil((s.debt * (2 + s.level) + (s.drawn || 0)) / 1000);
+  if (raw <= 0) return 0;
+  const disc = departmentOperationalEffects(s).interestRateDiscount || 0;
+  return Math.max(1, Math.round(raw * (1 - disc)));
+};
 export function serviceDebt(s, pay) {
   for (const loan of s.loans) {
     if (s.week < due(loan)) continue;

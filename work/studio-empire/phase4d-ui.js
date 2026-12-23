@@ -98,6 +98,7 @@ export function studioArchivesPanel(s, state, h) {
       ["Founder Equity", snap.ownershipAndFinancing.founderPct.toFixed(2) + "%"],
       ["Public Status", snap.ownershipAndFinancing.isPublic ? ("Public (" + snap.ownershipAndFinancing.ticker + ")") : "Private"],
       ["Career Credits", snap.career.creditsCount + " (" + snap.career.awardsWon + " awards)"],
+      ["Workforce (Employees)", snap.workforce ? snap.workforce.totalEmployees + " (" + snap.workforce.outsourcedContractors + " contractors)" : "—"],
     ]) +
     "<h4>Executive Changes (" + snap.executiveChanges.length + ") & M&A (" + snap.mergersAndAcquisitions.length + ") & Milestones (" + snap.industryMilestones.length + ")</h4>" +
     table(
@@ -219,7 +220,16 @@ export function managementHubPanel(s, state, h) {
         )
       : "<p>No subsidiaries or acquired studios yet — operating as a standalone parent studio.</p>");
 
+  const wf = org.workforce;
   const orgHtml =
+    stats([
+      ["Total Employees", String(wf.totalEmployees)],
+      ["Department Staff", String(wf.departmentStaff)],
+      ["Automatic Department Heads (VPs)", String(wf.departmentHeads)],
+      ["C-Suite Executives", String(wf.executives)],
+      ["President", String(wf.president)],
+      ["Outsourced Contractors (Separate)", String(wf.outsourcedContractors)],
+    ]) +
     "<p><strong>President (Founder):</strong> " + esc(org.president.name) + "</p>" +
     table(
       "Seat|Department|Executive|Skill|Base Salary/yr|Equity|Satisfaction|Source",
@@ -234,10 +244,17 @@ export function managementHubPanel(s, state, h) {
         esc(e.source || "—"),
       ]),
     ) +
-    "<h4>Department Heads (" + org.departmentHeads.length + " Departments)</h4>" +
+    "<h4>Department Leadership (" + wf.departmentHeads + " Active Auto VPs across " + org.departmentHeads.length + " Departments)</h4>" +
     table(
-      "Department|Lead|Level|Mode",
-      org.departmentHeads.map((d) => [esc(d.name), esc(d.headTitle), d.level, esc(d.mode)]),
+      "Department|Leadership|Reports To|Staff (In-House / Contractors)|Model|Arrangement",
+      org.departmentHeads.map((d) => [
+        esc(d.name),
+        esc(d.headTitle),
+        esc(d.reportsTo),
+        d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : ""),
+        esc(d.mode),
+        esc(d.workArrangement),
+      ]),
     );
 
   const capAndCommHtml =

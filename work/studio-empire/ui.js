@@ -13,6 +13,7 @@ import {
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
+import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
 import { studioArchivesPanel, managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
@@ -3673,7 +3674,88 @@ app.addEventListener(
   },
   true,
 );
+function updateDeptRowPreview(row) {
+  if (!row) return;
+  const deptId = row.dataset.deptRow;
+  const hcInp = row.querySelector("[data-dept-headcount]");
+  const modelSel = row.querySelector("[data-dept-model]");
+  const arrSel = row.querySelector("[data-dept-arrangement]");
+  const box = row.querySelector("[data-dept-preview]");
+  if (!hcInp || !modelSel || !arrSel || !box) return;
+  const rawHc = Math.max(0, Math.min(MAX_DEPT_HEADCOUNT, Math.round(Number(hcInp.value) || 0)));
+  const preview = previewDepartmentStaffing(s, {
+    departmentId: deptId,
+    headcount: rawHc,
+    staffingModel: modelSel.value,
+    workArrangement: arrSel.value,
+  });
+  if (!preview.changed) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const deltaSign = preview.weeklyDelta >= 0 ? "+" : "";
+  const vpNote = preview.vpAdded
+    ? '<div class="dept-preview-note"><strong>+1 Automatic VP</strong> appointed (crossing &gt;4 in-house staff)</div>'
+    : preview.vpRemoved
+      ? '<div class="dept-preview-warn"><strong>Automatic VP removed</strong> (≤4 in-house staff · VP severance ' + money(preview.vpSeverance) + ")</div>"
+      : "";
+  const sevNote = preview.severanceCost > 0
+    ? '<div class="dept-preview-warn">Severance: <strong>' + money(preview.severanceCost) + "</strong> · Morale: -" + preview.moraleDrop + "</div>"
+    : "";
+  box.hidden = false;
+  box.innerHTML =
+    "<div>Payroll: " + money(preview.prevWeeklyCost) + "/wk → <strong>" + money(preview.nextWeeklyCost) + "/wk</strong> (" + deltaSign + money(preview.weeklyDelta) + "/wk · " + money(preview.nextAnnualizedCost) + "/yr)</div>" +
+    vpNote +
+    sevNote +
+    '<div class="dept-preview-actions">' +
+    '<button type="button" class="gold" data-dept-confirm="' + deptId + '">Confirm</button> ' +
+    '<button type="button" data-dept-reset="' + deptId + '">Reset</button>' +
+    "</div>";
+}
 app.onclick = (e) => {
+  const stepBtn = e.target.closest("button[data-dept-step]");
+  if (stepBtn) {
+    const row = stepBtn.closest("tr[data-dept-row]");
+    const inp = row?.querySelector("[data-dept-headcount]");
+    if (inp) {
+      const next = Math.max(0, Math.min(MAX_DEPT_HEADCOUNT, (Math.round(Number(inp.value) || 0)) + Number(stepBtn.dataset.deptStep || 0)));
+      inp.value = String(next);
+      updateDeptRowPreview(row);
+    }
+    return;
+  }
+  const confirmBtn = e.target.closest("button[data-dept-confirm]");
+  if (confirmBtn) {
+    const row = confirmBtn.closest("tr[data-dept-row]");
+    const deptId = confirmBtn.dataset.deptConfirm;
+    const hcInp = row?.querySelector("[data-dept-headcount]");
+    const modelSel = row?.querySelector("[data-dept-model]");
+    const arrSel = row?.querySelector("[data-dept-arrangement]");
+    if (deptId && hcInp && modelSel && arrSel) {
+      dispatch("setDepartmentStaffing", {
+        departmentId: deptId,
+        headcount: Math.max(0, Math.min(MAX_DEPT_HEADCOUNT, Math.round(Number(hcInp.value) || 0))),
+        staffingModel: modelSel.value,
+        workArrangement: arrSel.value,
+      });
+    }
+    return;
+  }
+  const resetBtn = e.target.closest("button[data-dept-reset]");
+  if (resetBtn) {
+    const row = resetBtn.closest("tr[data-dept-row]");
+    if (row) {
+      const hcInp = row.querySelector("[data-dept-headcount]");
+      const modelSel = row.querySelector("[data-dept-model]");
+      const arrSel = row.querySelector("[data-dept-arrangement]");
+      if (hcInp) hcInp.value = row.dataset.curHeadcount || "0";
+      if (modelSel) modelSel.value = row.dataset.curModel || "in_house";
+      if (arrSel) arrSel.value = row.dataset.curArrangement || "in_office";
+      updateDeptRowPreview(row);
+    }
+    return;
+  }
   const b = e.target.closest("button[data-action]");
   if (!b) return;
   if (b.dataset.action === "addCastSlot") {
@@ -3711,6 +3793,10 @@ app.onclick = (e) => {
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
 app.addEventListener("change", (e) => {
+  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-dept-model") || e.target.hasAttribute("data-dept-arrangement"))) {
+    updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
+    return;
+  }
   const sel = e.target;
   if (!(sel instanceof HTMLSelectElement) || sel.name !== "writer") return;
   const frm = sel.closest("form");
@@ -3733,6 +3819,10 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target instanceof HTMLElement && e.target.hasAttribute("data-dept-headcount")) {
+    updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
+    return;
+  }
   if (e.target.hasAttribute("data-project-search")) {
     const box = e.target.form;
     for (const row of box.querySelectorAll(".con-projects label"))

@@ -2,6 +2,7 @@ import { talentDeal } from "./coverage.js";
 import { filmUniverse, getUniverse } from "./universes.js";
 import { MAX_CAST } from "./casting.js";
 import { check, num, news, clamp, date, sum } from "./world.js";
+import { departmentOperationalEffects } from "./staffing.js";
 export const roles = [
   "Lead",
   "Supporting",
@@ -377,8 +378,9 @@ export function agreementAction(s, f, action, d, pay) {
       "Resolve overlapping agreements first",
     );
     if (action === "acceptDeal") a.base = a.counter;
+    const legalDisc = departmentOperationalEffects(s).contractNegotiationDiscount || 0;
     const ask = Math.ceil(
-      p.fee *
+      p.fee * (1 - legalDisc) *
         Math.max(
           0.55,
           0.94 +

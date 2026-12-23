@@ -81,8 +81,9 @@ try {
   assert.match(body, /Operating Expenses & Overhead/i);
   assert.match(body, /Studio Departments/i);
   assert.match(body, /Consolidated Financial Statements/i);
-  await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="expand"]').click();
-  await p.locator('button[data-action="updateDepartment"][data-department-id="rd"][data-mode="outsource"]').click();
+  await p.locator('button[data-dept-step="1"][data-department-id="rd"]').click();
+  await p.locator('select[data-dept-model="rd"]').selectOption("outsourced");
+  await p.locator('button[data-dept-confirm="rd"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i);
 

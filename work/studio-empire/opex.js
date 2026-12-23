@@ -1,93 +1,91 @@
-import { check, clamp, num, news, sum } from "./world.js";
+import { check, num, news, sum } from "./world.js";
 import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite } from "./executives-p4c.js";
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
 import { initCorporate } from "./corporate.js";
-import { initOwnership, activeBondPrincipal } from "./ownership.js";
+import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
 import { skill as empireExecSkill } from "./empire.js";
 import { interest as loanInterestFn } from "./finance.js";
+import {
+  MAX_DEPT_HEADCOUNT,
+  AUTO_VP_THRESHOLD,
+  STAFFING_MODELS,
+  WORK_ARRANGEMENTS,
+  OFFICE_TIERS,
+  OFFICE_TIER_ORDER,
+  DEPARTMENT_SPECS,
+  DEPARTMENT_MAP,
+  ensureOpexState,
+  workforceSummary,
+  computeDepartmentWorkloads,
+  departmentOperationalEffects,
+  computeDepartmentWeeklyCost,
+  computeStaffingTransition,
+  validateHeadcount,
+} from "./staffing.js";
+
+export {
+  MAX_DEPT_HEADCOUNT,
+  AUTO_VP_THRESHOLD,
+  STAFFING_MODELS,
+  WORK_ARRANGEMENTS,
+  OFFICE_TIERS,
+  OFFICE_TIER_ORDER,
+  DEPARTMENT_SPECS,
+  DEPARTMENT_MAP,
+  workforceSummary,
+  computeDepartmentWorkloads,
+  departmentOperationalEffects,
+};
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
-const floatNum = (x, lo, hi) => {
-  const n = Number(x);
-  check(Number.isFinite(n) && n >= lo && n <= hi, "Enter a number from " + lo + " to " + hi);
-  return n;
-};
-
-// Office tiers: Garage/Home Office is $0/wk so $0 Bootstrapped Founders have $0 structural burn.
-export const OFFICE_TIERS = {
-  garage: { id: "garage", label: "Garage / Home Office", weeklyCost: 0, maxHeadcount: 10, upgradeCost: 0 },
-  shared: { id: "shared", label: "Shared Co-Working Suite", weeklyCost: 3, maxHeadcount: 30, upgradeCost: 15 },
-  small_office: { id: "small_office", label: "Small Studio Office", weeklyCost: 12, maxHeadcount: 85, upgradeCost: 80 },
-  studio_hq: { id: "studio_hq", label: "Studio HQ Building", weeklyCost: 45, maxHeadcount: 250, upgradeCost: 450 },
-  campus_hq: { id: "campus_hq", label: "Major Studio Campus HQ", weeklyCost: 140, maxHeadcount: 800, upgradeCost: 1800 },
-};
-
-export const OFFICE_TIER_ORDER = ["garage", "shared", "small_office", "studio_hq", "campus_hq"];
-
-// 10 Lightweight Departments — each supports Expand, Reduce, Outsource, and Suspend (for nonessential)
-export const DEPARTMENT_SPECS = [
-  { id: "corporate_admin", name: "Corporate Admin", essential: true, headcountPerLevel: 3, weeklyPerLevel: 4, outsourceDiscount: 0.35 },
-  { id: "finance_accounting", name: "Finance & Accounting", essential: true, headcountPerLevel: 3, weeklyPerLevel: 5, outsourceDiscount: 0.38 },
-  { id: "legal_compliance", name: "Legal & Compliance", essential: true, headcountPerLevel: 2, weeklyPerLevel: 6, outsourceDiscount: 0.32 },
-  { id: "production", name: "Production", essential: true, headcountPerLevel: 6, weeklyPerLevel: 8, outsourceDiscount: 0.3 },
-  { id: "marketing", name: "Marketing", essential: false, headcountPerLevel: 5, weeklyPerLevel: 8, outsourceDiscount: 0.4 },
-  { id: "rd", name: "R&D", essential: false, headcountPerLevel: 4, weeklyPerLevel: 9, outsourceDiscount: 0.25 },
-  { id: "tech_ops", name: "Tech Operations", essential: false, headcountPerLevel: 4, weeklyPerLevel: 7, outsourceDiscount: 0.38 },
-  { id: "distribution", name: "Distribution", essential: false, headcountPerLevel: 5, weeklyPerLevel: 8, outsourceDiscount: 0.42 },
-  { id: "streaming_ops", name: "Streaming Operations", essential: false, headcountPerLevel: 6, weeklyPerLevel: 11, outsourceDiscount: 0.35 },
-  { id: "hr", name: "HR", essential: false, headcountPerLevel: 2, weeklyPerLevel: 4, outsourceDiscount: 0.45 },
-];
-
-export const DEPARTMENT_MAP = Object.fromEntries(DEPARTMENT_SPECS.map((d) => [d.id, d]));
 
 export function initOpex(s) {
-  if (!s.opex) {
-    const isZeroStart = (s.cash || 0) === 0 || s.startPreset === "bootstrapped";
-    const departments = {};
-    for (const spec of DEPARTMENT_SPECS) {
-      let lvl = 0;
-      if (!isZeroStart) {
-        if (spec.id === "corporate_admin" || spec.id === "finance_accounting" || spec.id === "production") {
-          lvl = 1;
-        }
-      }
-      departments[spec.id] = {
-        id: spec.id,
-        level: lvl, // 0..4
-        outsourced: false,
-        suspended: false,
-      };
-    }
-    s.opex = {
-      officeTier: isZeroStart ? "garage" : "shared",
-      automationLevel: 0, // 0..3 (enhanced by Novux AI / R&D)
-      morale: 85,
-      nonessentialSuspended: false,
-      departments,
-      lastWeeklyBreakdown: null,
-      history: [],
-      restructuringLog: [],
-      intercompanyLedger: [],
-    };
-  }
-  const op = s.opex;
-  if (!op.officeTier || !OFFICE_TIERS[op.officeTier]) op.officeTier = "shared";
-  if (!op.departments) op.departments = {};
-  for (const spec of DEPARTMENT_SPECS) {
-    if (!op.departments[spec.id]) {
-      op.departments[spec.id] = { id: spec.id, level: 0, outsourced: false, suspended: false };
-    }
-  }
-  if (typeof op.automationLevel !== "number") op.automationLevel = 0;
-  if (typeof op.morale !== "number") op.morale = 85;
-  if (!Array.isArray(op.history)) op.history = [];
-  if (!Array.isArray(op.restructuringLog)) op.restructuringLog = [];
-  if (!Array.isArray(op.intercompanyLedger)) op.intercompanyLedger = [];
-  return op;
+  return ensureOpexState(s);
+}
+
+function getDeptPricingContext(s, deptId) {
+  const op = initOpex(s);
+  const eff = execEfficiencyModifiers(s);
+  const hasNovuxAi = isTechUnlocked(s, "novux_ai") || isTechUnlocked(s, "novux_script_ai") || isTechUnlocked(s, "novux_sphere");
+  const autoDiscount = clampNum(op.automationLevel * (hasNovuxAi ? 0.09 : 0.06), 0, 0.28);
+  let roleDisc = eff.globalOpexDiscount * 0.4;
+  if (deptId === "finance_accounting" || deptId === "legal_compliance") roleDisc = eff.financeOverheadDiscount;
+  else if (deptId === "corporate_admin" || deptId === "hr") roleDisc = eff.adminOverheadDiscount;
+  else if (deptId === "tech_ops" || deptId === "rd") roleDisc = eff.techOverheadDiscount;
+  else if (deptId === "marketing") roleDisc = eff.marketingEfficiency;
+  else if (deptId === "production") roleDisc = eff.productionEfficiency;
+  else if (deptId === "distribution") roleDisc = eff.distributionEfficiency;
+  return { eff, autoDiscount, roleDisc };
+}
+
+// Preview exact weekly/annualized payroll delta, VP addition/removal, and severance BEFORE confirming.
+export function previewDepartmentStaffing(s, { departmentId, headcount, staffingModel, workArrangement, suspended }) {
+  const op = initOpex(s);
+  const spec = DEPARTMENT_MAP[departmentId];
+  check(spec, "Select a valid department");
+  const dept = op.departments[departmentId];
+  const nextHeadcount = headcount != null && headcount !== "" ? clampNum(Math.round(Number(headcount)), 0, MAX_DEPT_HEADCOUNT) : dept.headcount;
+  const nextModel = staffingModel && STAFFING_MODELS[staffingModel] ? staffingModel : dept.staffingModel;
+  const nextArr = workArrangement && WORK_ARRANGEMENTS[workArrangement] ? workArrangement : dept.workArrangement;
+  const nextSuspended = suspended != null ? Boolean(suspended) : dept.suspended;
+  const { eff, autoDiscount, roleDisc } = getDeptPricingContext(s, departmentId);
+  const deptFx = departmentOperationalEffects(s);
+  return computeStaffingTransition(
+    s,
+    spec,
+    { headcount: dept.headcount, staffingModel: dept.staffingModel, workArrangement: dept.workArrangement, suspended: dept.suspended },
+    { headcount: nextHeadcount, staffingModel: nextModel, workArrangement: nextArr, suspended: nextSuspended },
+    {
+      restructuringDiscount: eff.restructuringDiscount,
+      layoffMoraleMitigation: deptFx.layoffMoraleMitigation,
+      autoDiscount,
+      roleDisc,
+    },
+  );
 }
 
 // Compute structural weekly OpEx strictly from real company footprint (NEVER % of revenue, cash, or valuation!).
@@ -97,42 +95,62 @@ export function computeOpexBreakdown(s) {
   const corp = initCorporate(s);
   const own = initOwnership(s);
   const re = initRealEstate(s);
+  const wf = workforceSummary(s);
+  const deptFx = departmentOperationalEffects(s);
 
-  // Automation discount (boosted by Novux AI / R&D tech)
   const hasNovuxAi = isTechUnlocked(s, "novux_ai") || isTechUnlocked(s, "novux_script_ai") || isTechUnlocked(s, "novux_sphere");
   const autoDiscount = clampNum(op.automationLevel * (hasNovuxAi ? 0.09 : 0.06), 0, 0.28);
 
-  // 1. Departments (headcount & staffing)
-  let totalHeadcount = 0;
+  // 1. Departments (flexible 0..500 headcount + automatic VP at >4 in-house staff)
   let deptWeekly = 0;
+  let deptStaffWeekly = 0;
+  let deptVpWeekly = 0;
   const departmentRows = DEPARTMENT_SPECS.map((spec) => {
     const d = op.departments[spec.id];
-    const headcount = d.level * spec.headcountPerLevel;
-    totalHeadcount += headcount;
-    let baseCost = d.level * spec.weeklyPerLevel;
-    if (d.outsourced) baseCost *= 1 - spec.outsourceDiscount;
-    if (d.suspended || (op.nonessentialSuspended && !spec.essential)) baseCost *= 0.2;
-
-    // Role-specific executive efficiency discounts
-    let roleDisc = eff.globalOpexDiscount * 0.4;
-    if (spec.id === "finance_accounting" || spec.id === "legal_compliance") roleDisc = eff.financeOverheadDiscount;
-    else if (spec.id === "corporate_admin" || spec.id === "hr") roleDisc = eff.adminOverheadDiscount;
-    else if (spec.id === "tech_ops" || spec.id === "rd") roleDisc = eff.techOverheadDiscount;
-    else if (spec.id === "marketing") roleDisc = eff.marketingEfficiency;
-    else if (spec.id === "production") roleDisc = eff.productionEfficiency;
-    else if (spec.id === "distribution") roleDisc = eff.distributionEfficiency;
-
-    const weeklyCost = d.level === 0 ? 0 : Math.max(1, Math.round(baseCost * (1 - autoDiscount) * (1 - roleDisc)));
-    deptWeekly += weeklyCost;
+    const wfRow = wf.byDepartment.find((x) => x.id === spec.id);
+    const fxRow = deptFx.byDept[spec.id];
+    const { roleDisc } = getDeptPricingContext(s, spec.id);
+    const suspended = Boolean(d.suspended || (op.nonessentialSuspended && !spec.essential));
+    const cost = computeDepartmentWeeklyCost(
+      spec,
+      { headcount: d.headcount, staffingModel: d.staffingModel, workArrangement: d.workArrangement, suspended },
+      { autoDiscount, roleDisc },
+    );
+    deptStaffWeekly += cost.weeklyStaffCost;
+    deptVpWeekly += cost.weeklyVpCost;
+    deptWeekly += cost.weeklyCost;
     return {
       id: spec.id,
       name: spec.name,
       essential: spec.essential,
-      level: d.level,
-      headcount,
-      outsourced: Boolean(d.outsourced),
-      suspended: Boolean(d.suspended || (op.nonessentialSuspended && !spec.essential)),
-      weeklyCost,
+      reportsTo: spec.reportsTo,
+      summary: spec.summary,
+      hiringHint: spec.hiringHint,
+      headcount: cost.headcount,
+      inHouseStaff: cost.inHouseStaff,
+      contractors: cost.contractors,
+      hasVp: Boolean(cost.hasVp),
+      vpCount: cost.hasVp,
+      deptEmployees: cost.deptEmployees,
+      vpTitle: wfRow.vpTitle,
+      leadershipLabel: wfRow.leadershipLabel,
+      staffingModel: d.staffingModel,
+      staffingModelLabel: wfRow.staffingModelLabel,
+      workArrangement: d.workArrangement,
+      workArrangementLabel: wfRow.workArrangementLabel,
+      outsourced: d.staffingModel === "outsourced",
+      suspended,
+      status: suspended ? "Suspended" : cost.headcount === 0 ? "Lean" : "Active",
+      workloadUnits: fxRow.workloadUnits,
+      recommendedStaff: fxRow.recommendedStaff,
+      workloadLabel: fxRow.workloadLabel,
+      effectiveness: fxRow.effectiveness,
+      effectivenessPct: fxRow.effectivenessPct,
+      bonusSummary: fxRow.bonusSummary,
+      weeklyStaffCost: cost.weeklyStaffCost,
+      weeklyVpCost: cost.weeklyVpCost,
+      weeklyCost: cost.weeklyCost,
+      annualizedCost: cost.annualizedCost,
     };
   });
 
@@ -145,61 +163,101 @@ export function computeOpexBreakdown(s) {
     (p) => Math.round((p.salary || 0) / 52),
   );
 
-  // 3. Office lease (Garage = $0/wk)
+  // 3. Office lease (Garage = $0/wk; reduced by COO + Corporate Admin effectiveness)
   const officeSpec = OFFICE_TIERS[op.officeTier] || OFFICE_TIERS.shared;
-  const officeWeekly = Math.round(officeSpec.weeklyCost * (1 - eff.adminOverheadDiscount * 0.3));
+  const officeWeekly = Math.round(
+    officeSpec.weeklyCost * (1 - eff.adminOverheadDiscount * 0.3) * (1 - deptFx.adminEfficiency * 0.5),
+  );
 
   // 4. Owned & leased facilities (paid by production.js & realestate.js -> reported for visibility, NOT double-charged!)
   const facilitiesChargedElsewhere = facilityWeeklyUpkeep(s) + realEstateWeeklyUpkeep(s);
 
-  // 5. Tech infrastructure & licensing support (scales with active R&D / tech licensing contracts, NOT revenue!)
+  // 5. Tech infrastructure & licensing support (reduced by CTO + Tech Ops effectiveness)
   const activeTechLicenses = (s.novux?.licenses || []).length;
   const activeResearch = Object.values(s.novux?.techs || {}).filter((t) => t.researching).length;
   const techInfraWeekly =
     activeTechLicenses === 0 && activeResearch === 0
       ? 0
-      : Math.max(1, Math.round((activeTechLicenses * 3 + activeResearch * 6) * (1 - eff.techOverheadDiscount)));
+      : Math.max(
+          1,
+          Math.round(
+            (activeTechLicenses * 3 + activeResearch * 6) *
+              (1 - eff.techOverheadDiscount) *
+              (1 - deptFx.techUpkeepDiscount),
+          ),
+        );
 
-  // 6. Legal, accounting & compliance (scales with active talent deals, IP deals, subsidiaries — NOT revenue!)
+  // 6. Legal, accounting & compliance (reduced by CFO + Legal & Compliance + Finance effectiveness)
   const activeAgreements = (s.agreements || []).filter((a) => a.status === "Active").length;
   const activeIpContracts = (s.ipPortfolio?.contracts || []).filter((c) => c.status === "Active").length;
   const activeSubs = (corp.subsidiaries || []).filter((sub) => sub.active).length;
   const complianceRaw =
-    totalHeadcount === 0 && activeAgreements === 0 && activeIpContracts === 0 && activeSubs === 0
+    wf.departmentStaff === 0 && activeAgreements === 0 && activeIpContracts === 0 && activeSubs === 0
       ? 0
       : Math.round(
-          (activeAgreements * 0.5 + activeIpContracts * 0.75 + activeSubs * 3 + (totalHeadcount > 15 ? 2 : 0)) *
-            (1 - eff.financeOverheadDiscount),
+          (activeAgreements * 0.5 + activeIpContracts * 0.75 + activeSubs * 3 + (wf.departmentStaff > 15 ? 2 : 0)) *
+            (1 - eff.financeOverheadDiscount) *
+            (1 - deptFx.legalComplianceDiscount),
         );
   const legalComplianceWeekly = Math.max(0, complianceRaw);
 
-  // 7. Insurance (scales with active film/TV shoots & owned/leased facilities — NOT revenue!)
+  // 7. Insurance (reduced by CFO + Finance & Accounting effectiveness)
   const activeFilmShoots = (s.films || []).filter((f) => ["Filming", "Prep", "Finishing"].includes(f.stage)).length;
   const activeTvShoots = (s.television?.series || []).filter((sh) => sh.status === "In Production").length;
   const facilityCount = (re.assets || []).length;
   const insuranceWeekly =
     activeFilmShoots === 0 && activeTvShoots === 0 && facilityCount === 0
       ? 0
-      : Math.max(1, Math.round((activeFilmShoots * 6 + activeTvShoots * 4 + facilityCount * 2) * (1 - eff.financeOverheadDiscount * 0.5)));
+      : Math.max(
+          1,
+          Math.round(
+            (activeFilmShoots * 6 + activeTvShoots * 4 + facilityCount * 2) *
+              (1 - eff.financeOverheadDiscount * 0.5) *
+              (1 - deptFx.financeEfficiency * 0.45) *
+              (1 - deptFx.productionCostDiscount * 0.6),
+          ),
+        );
 
-  // 8. Subsidiaries corporate admin overhead (per active subsidiary)
-  const subsidiariesWeekly = activeSubs > 0 ? Math.max(1, Math.round(activeSubs * 8 * (1 - eff.adminOverheadDiscount))) : 0;
+  // 8. Subsidiaries corporate admin overhead (reduced by COO + Corporate Admin effectiveness)
+  const subsidiariesWeekly =
+    activeSubs > 0
+      ? Math.max(
+          1,
+          Math.round(
+            activeSubs * 8 * (1 - eff.adminOverheadDiscount) * (1 - deptFx.adminEfficiency),
+          ),
+        )
+      : 0;
 
-  // 9. Streaming subscribers & CDN infrastructure (ONLY when player owns an active streaming service!)
+  // 9. Streaming subscribers & CDN infrastructure (reduced by CTO + Streaming Ops effectiveness)
   const playerService = (s.empire?.networks || []).find((n) => n.player && n.live);
   const streamingSubs = playerService ? playerService.subs || 0 : 0;
   const streamingWeekly = playerService
-    ? Math.max(5, Math.round((12 + streamingSubs * 0.002) * (1 - eff.techOverheadDiscount * 0.5)))
+    ? Math.max(
+        5,
+        Math.round(
+          (12 + streamingSubs * 0.002) *
+            (1 - eff.techOverheadDiscount * 0.5) *
+            (1 - deptFx.streamingCostDiscount),
+        ),
+      )
     : 0;
 
-  // 10. Distribution & exhibition ops (ONLY for active theatrical releases!)
+  // 10. Distribution & exhibition ops (reduced by Head of Distribution + Distribution dept effectiveness)
   const activeTheatrical = (s.films || []).filter((f) => f.stage === "In theaters").length;
   const distributionOpsWeekly =
-    activeTheatrical > 0 ? Math.max(1, Math.round(activeTheatrical * 10 * (1 - eff.distributionEfficiency))) : 0;
+    activeTheatrical > 0
+      ? Math.max(
+          1,
+          Math.round(
+            activeTheatrical * 10 * (1 - eff.distributionEfficiency) * (1 - deptFx.distributionOpsDiscount),
+          ),
+        )
+      : 0;
 
-  // 11. Public company reporting & SOX compliance (ONLY when public!)
+  // 11. Public company reporting & SOX compliance (reduced by CFO + Finance & Accounting effectiveness)
   const publicComplianceWeekly = own.publicCompany.isPublic
-    ? Math.max(5, Math.round(22 * (1 - eff.financeOverheadDiscount)))
+    ? Math.max(5, Math.round(22 * (1 - eff.financeOverheadDiscount) * (1 - deptFx.financeEfficiency)))
     : 0;
 
   // Legacy Finance executive skill (from empire.staff) also reduces administrative/finance waste when hired
@@ -207,7 +265,6 @@ export function computeOpexBreakdown(s) {
   const legacyFinReduction = legacyFinSkill > 0 ? Math.min(Math.floor(deptWeekly * 0.4), Math.max(6, Math.round(legacyFinSkill * 3))) : 0;
   deptWeekly = Math.max(0, deptWeekly - legacyFinReduction);
 
-  // Net OpEx charged directly by opexWeek (strictly excludes items charged by other modules!)
   const directChargedWeekly =
     deptWeekly +
     execSuiteWeekly +
@@ -225,8 +282,11 @@ export function computeOpexBreakdown(s) {
   return {
     directChargedWeekly: s.rules?.noOpex ? 0 : directChargedWeekly,
     totalStructuralWeekly: s.rules?.noOpex ? 0 : totalStructuralWeekly,
+    totalWeekly: s.rules?.noOpex ? 0 : totalStructuralWeekly,
     annualizedOpex: (s.rules?.noOpex ? 0 : totalStructuralWeekly) * 52,
-    totalHeadcount,
+    totalHeadcount: wf.totalEmployees,
+    workforce: wf,
+    departmentEffects: deptFx,
     officeTier: op.officeTier,
     officeLabel: officeSpec.label,
     automationLevel: op.automationLevel,
@@ -235,6 +295,8 @@ export function computeOpexBreakdown(s) {
     morale: op.morale,
     categories: {
       departments: deptWeekly,
+      departmentStaff: deptStaffWeekly,
+      departmentVps: deptVpWeekly,
       execSuite: execSuiteWeekly,
       legacyStaff: legacyStaffWeekly,
       offices: officeWeekly,
@@ -282,7 +344,6 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   const startWeek = Math.max(0, (s.week || 0) - lookbackWeeks);
   const entries = (s.ledger || []).filter((x) => x[0] >= startWeek && x[0] <= (s.week || 0));
 
-  // Categorize ledger entries strictly once each (zero double-counting!)
   let parentRevenue = 0;
   let productionSpend = 0;
   let marketingSpend = 0;
@@ -292,7 +353,6 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   let debtService = 0;
   let otherOpex = 0;
   let financingInflows = 0;
-  let subCatalogRevInLedger = 0;
 
   for (const [, label, amt] of entries) {
     const lbl = String(label || "");
@@ -300,7 +360,7 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
       if (/Capital|Loan|Funding Round|Equity Round|IPO Proceeds|Corporate Bond Issuance|Startup Financing|Sandbox capital/i.test(lbl)) {
         financingInflows += amt;
       } else if (/Subsidiary catalog/i.test(lbl)) {
-        subCatalogRevInLedger += amt;
+        // kept in subsidiary statements only
       } else {
         parentRevenue += amt;
       }
@@ -329,7 +389,6 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   const parentOperatingExpenses =
     productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex;
 
-  // Subsidiaries standalone statements + intercompany shared-service/IP eliminations
   const activeSubs = (corp.subsidiaries || []).filter((sub) => sub.active);
   let subsTotalRev = 0;
   let subsTotalExp = 0;
@@ -337,7 +396,6 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
 
   const subsidiaryStatements = activeSubs.map((sub) => {
     const subRev = sub.totalRevenue || Math.round((sub.annualCatalogRevenue || 0) * Math.min(1, lookbackWeeks / 52));
-    // Intercompany shared distribution/IP fee billed by parent to subsidiary (10% of subRev)
     const icFee = Math.round(subRev * 0.1);
     const subExp = Math.round(subRev * 0.35) + icFee;
     subsTotalRev += subRev;
@@ -354,13 +412,10 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
     };
   });
 
-  // Add any explicit intercompany transactions recorded in op.intercompanyLedger
   for (const ic of op.intercompanyLedger) {
     if (ic.week >= startWeek) intercompanyEliminations += ic.amount || 0;
   }
 
-  // Parent standalone includes ic fees billed to subsidiaries; consolidated eliminates them cleanly
-  // Also prevent double-counting subCatalogRevInLedger by keeping subsidiary revenue in subsTotalRev only
   const parentStandaloneRev = parentRevenue + intercompanyEliminations;
   const consolidatedRevenue = parentStandaloneRev + subsTotalRev - intercompanyEliminations;
   const consolidatedOperatingExpenses = parentOperatingExpenses + subsTotalExp - intercompanyEliminations;
@@ -381,6 +436,7 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
       operatingExpenses: consolidatedOperatingExpenses,
       debtService,
       netOperatingIncome: consolidatedNetOperatingIncome,
+      netIncome: consolidatedNetOperatingIncome,
       financingInflows,
     },
     expenseCategories: {
@@ -402,7 +458,103 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   };
 }
 
-// Department management actions: Expand, Reduce, Outsource
+// Primary flexible headcount staffing action: set exact headcount (0..500), staffing model, work arrangement, or suspend state.
+export function setDepartmentStaffing(s, { departmentId, headcount, staffingModel, workArrangement, suspended }, pay) {
+  const op = initOpex(s);
+  const spec = DEPARTMENT_MAP[departmentId];
+  check(spec, "Select a valid department");
+  const dept = op.departments[departmentId];
+
+  const nextHeadcount = headcount != null && headcount !== "" ? validateHeadcount(headcount) : dept.headcount;
+  const nextModel = staffingModel != null && staffingModel !== "" ? staffingModel : dept.staffingModel;
+  check(STAFFING_MODELS[nextModel], "Select a valid staffing model");
+  const nextArr = workArrangement != null && workArrangement !== "" ? workArrangement : dept.workArrangement;
+  check(WORK_ARRANGEMENTS[nextArr], "Select a valid work arrangement");
+  let nextSuspended = suspended != null ? (suspended === true || suspended === "1" || suspended === "true") : dept.suspended;
+  if (nextSuspended) check(!spec.essential, spec.name + " is an essential department and cannot be suspended");
+  if (nextHeadcount > dept.headcount) nextSuspended = false;
+
+  const preview = previewDepartmentStaffing(s, {
+    departmentId,
+    headcount: nextHeadcount,
+    staffingModel: nextModel,
+    workArrangement: nextArr,
+    suspended: nextSuspended,
+  });
+
+  dept.headcount = nextHeadcount;
+  dept.staffingModel = nextModel;
+  dept.outsourced = nextModel === "outsourced";
+  dept.workArrangement = nextArr;
+  dept.suspended = nextSuspended;
+
+  if (preview.severanceCost > 0) {
+    pay(s, null, "Restructuring Severance · " + spec.name, -preview.severanceCost, true);
+    op.morale = clampNum(op.morale - preview.moraleDrop, 20, 100);
+    op.restructuringLog.push({
+      week: s.week || 0,
+      type: "Layoffs",
+      detail:
+        spec.name +
+        " -" +
+        preview.cutInHouse +
+        " staff" +
+        (preview.vpRemoved ? " (incl. VP)" : ""),
+      cost: preview.severanceCost,
+    });
+    news(
+      s,
+      s.studio +
+        " downsized " +
+        spec.name +
+        " to " +
+        nextHeadcount +
+        " staff" +
+        (preview.vpRemoved ? " (VP removed)" : "") +
+        " (severance: " +
+        money(preview.severanceCost) +
+        ")",
+    );
+  } else if (nextHeadcount > preview.prevHeadcount) {
+    news(
+      s,
+      s.studio +
+        " expanded " +
+        spec.name +
+        " to " +
+        nextHeadcount +
+        " staff" +
+        (preview.vpAdded ? " (+1 automatic VP)" : ""),
+    );
+  } else if (preview.changed) {
+    news(
+      s,
+      s.studio +
+        " updated " +
+        spec.name +
+        " (" +
+        STAFFING_MODELS[nextModel].label +
+        ", " +
+        WORK_ARRANGEMENTS[nextArr].label +
+        ")",
+    );
+  }
+  return { dept, preview };
+}
+
+export function adjustDepartmentHeadcount(s, { departmentId, delta }, pay) {
+  const op = initOpex(s);
+  const spec = DEPARTMENT_MAP[departmentId];
+  check(spec, "Select a valid department");
+  const dept = op.departments[departmentId];
+  const d = Math.trunc(Number(delta) || 0);
+  check(d !== 0, "Specify a non-zero headcount adjustment");
+  const next = clampNum(dept.headcount + d, 0, MAX_DEPT_HEADCOUNT);
+  check(next !== dept.headcount, d > 0 ? spec.name + " is already at maximum headcount (" + MAX_DEPT_HEADCOUNT + ")" : spec.name + " has no headcount to reduce");
+  return setDepartmentStaffing(s, { departmentId, headcount: next }, pay);
+}
+
+// Backward-compatible department management actions: expand (+1), reduce (-1), outsource, hybrid, in_house, suspend
 export function updateDepartment(s, { departmentId, mode }, pay) {
   const op = initOpex(s);
   const spec = DEPARTMENT_MAP[departmentId];
@@ -410,68 +562,43 @@ export function updateDepartment(s, { departmentId, mode }, pay) {
   const dept = op.departments[departmentId];
 
   if (mode === "expand") {
-    check(dept.level < 4, spec.name + " is already at maximum level (4)");
-    dept.level++;
-    dept.suspended = false;
-    news(s, s.studio + " expanded " + spec.name + " to Level " + dept.level);
+    check(dept.headcount < MAX_DEPT_HEADCOUNT, spec.name + " is already at maximum headcount (" + MAX_DEPT_HEADCOUNT + ")");
+    return setDepartmentStaffing(s, { departmentId, headcount: dept.headcount + 1, suspended: false }, pay).dept;
   } else if (mode === "reduce") {
-    check(dept.level > 0, spec.name + " is already at Level 0");
-    return executeLayoffs(s, { departmentId, levelsToCut: 1 }, pay);
+    check(dept.headcount > 0, spec.name + " has no headcount to reduce");
+    return setDepartmentStaffing(s, { departmentId, headcount: dept.headcount - 1 }, pay).dept;
   } else if (mode === "outsource") {
-    dept.outsourced = !dept.outsourced;
-    news(
-      s,
-      s.studio +
-        (dept.outsourced ? " outsourced " : " brought in-house ") +
-        spec.name,
-    );
+    const nextModel = dept.staffingModel === "outsourced" ? "in_house" : "outsourced";
+    return setDepartmentStaffing(s, { departmentId, staffingModel: nextModel }, pay).dept;
+  } else if (mode === "hybrid" || mode === "in_house") {
+    return setDepartmentStaffing(s, { departmentId, staffingModel: mode }, pay).dept;
   } else if (mode === "suspend") {
     check(!spec.essential, spec.name + " is an essential department and cannot be suspended");
-    dept.suspended = !dept.suspended;
-    news(s, s.studio + (dept.suspended ? " suspended " : " resumed ") + spec.name);
+    return setDepartmentStaffing(s, { departmentId, suspended: !dept.suspended }, pay).dept;
   } else {
     check(false, "Unknown department mode");
   }
   return dept;
 }
 
-// Restructuring: Layoffs / downsizing with severance costs & morale trade-offs
-export function executeLayoffs(s, { departmentId, levelsToCut = 1 }, pay) {
+// Restructuring: Layoffs / downsizing with proportional severance & VP severance when crossing <= 4
+export function executeLayoffs(s, { departmentId, headcountToCut, levelsToCut }, pay) {
   const op = initOpex(s);
   const spec = DEPARTMENT_MAP[departmentId];
   check(spec, "Select a valid department for downsizing");
   const dept = op.departments[departmentId];
-  const cut = Math.min(dept.level, num(levelsToCut, 1, 4));
+  const rawCut = headcountToCut != null ? num(headcountToCut, 1, MAX_DEPT_HEADCOUNT) : num(levelsToCut ?? 1, 1, 4) * spec.legacyHeadcountPerLevel;
+  const cut = Math.min(dept.headcount, rawCut);
   check(cut > 0, spec.name + " has no headcount to reduce");
-
-  const cutHeadcount = cut * spec.headcountPerLevel;
-  const eff = execEfficiencyModifiers(s);
-  const severance = Math.max(1, Math.round(cutHeadcount * 10 * (1 - eff.restructuringDiscount)));
-
-  dept.level -= cut;
-  op.morale = clampNum(op.morale - cut * 6, 20, 100);
-  if (severance > 0) {
-    pay(s, null, "Restructuring Severance · " + spec.name, -severance, true);
-  }
-  const rec = {
+  const { preview } = setDepartmentStaffing(s, { departmentId, headcount: dept.headcount - cut }, pay);
+  return {
     week: s.week || 0,
     type: "Layoffs",
-    detail: spec.name + " -" + cut + " level(s) (" + cutHeadcount + " staff)",
-    cost: severance,
+    detail: spec.name + " -" + cut + " staff" + (preview.vpRemoved ? " (incl. VP)" : ""),
+    cost: preview.severanceCost,
+    vpRemoved: preview.vpRemoved,
+    vpSeverance: preview.vpSeverance,
   };
-  op.restructuringLog.push(rec);
-  news(
-    s,
-    s.studio +
-      " downsized " +
-      spec.name +
-      " by " +
-      cutHeadcount +
-      " staff (severance: " +
-      money(severance) +
-      ")",
-  );
-  return rec;
 }
 
 // Restructuring: Office consolidation or upgrade
@@ -569,7 +696,6 @@ export function opexWeek(s, pay) {
   const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart;
   if (execPart > 0) {
     pay(s, null, "Executive · C-Suite Base Salaries", -execPart, true);
-    // President's salary is paid here (weekly OpEx) and tracked in personal compensation.
     recordPresidentSalaryWeek(s, execPart);
     const pres = s.execSuite?.seats?.President;
     if (pres && !pres.deferredComp && (pres.baseSalary || 0) > 0 && s.corporate?.execComp) {
@@ -581,20 +707,34 @@ export function opexWeek(s, pay) {
     pay(s, null, "Overhead & interest", -overheadAndInt, true);
   }
 
-  // Gradual morale recovery
-  if (op.morale < 85) op.morale = Math.min(85, op.morale + 1);
+  // Gradual morale recovery (accelerated by HR department effectiveness)
+  const moraleStep = 1 + (breakdown.departmentEffects?.moraleRecoveryBonus || 0);
+  if (op.morale < 85) op.morale = Math.min(85, op.morale + moraleStep);
 
+  const wf = breakdown.workforce;
   op.history.push({
     week: s.week || 0,
     totalStructuralWeekly: breakdown.totalStructuralWeekly,
     directChargedWeekly: breakdown.directChargedWeekly,
-    headcount: breakdown.totalHeadcount,
+    headcount: wf.totalEmployees,
+    totalEmployees: wf.totalEmployees,
+    departmentStaff: wf.departmentStaff,
+    departmentHeads: wf.departmentHeads,
+    executives: wf.executives,
+    president: wf.president,
+    outsourcedContractors: wf.outsourcedContractors,
   });
   if (op.history.length > 104) op.history.shift();
 }
 
 export function opexAction(s, a, d, pay, availableCash) {
   switch (a) {
+    case "setDepartmentStaffing":
+      setDepartmentStaffing(s, d, pay);
+      return true;
+    case "adjustDepartmentHeadcount":
+      adjustDepartmentHeadcount(s, d, pay);
+      return true;
     case "updateDepartment":
       updateDepartment(s, d, pay);
       return true;

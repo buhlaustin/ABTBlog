@@ -129,7 +129,7 @@ import { ownershipAction, ownershipWeek } from "./ownership.js";
 import { settlePresidentFilmComp } from "./president-comp.js";
 import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
 import { startupFinanceAction, isPreFundingProtected } from "./startup-finance.js";
-import { opexAction, opexWeek } from "./opex.js";
+import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
 import { archiveWeek, captureAnnualArchive } from "./archives.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
@@ -555,6 +555,7 @@ function releasePower(s, f) {
   const evFx = eventModifiers(s, { subject: "player", genre: f.genre });
   const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: f.brand, universeId: f.universeId, filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
+  const deptFx = departmentOperationalEffects(s);
   const reFx = realEstateBonuses(s, f.genre);
   const multiFmt = calculateMultiFormatLift(
     s,
@@ -571,7 +572,7 @@ function releasePower(s, f) {
       Math.sqrt(f.budget) * 36 +
       Math.sqrt(f.ads) *
         65 *
-        (1 + 0.08 * skill(s, "Marketing") + (novuxFx.marketingLift || 0))) *
+        (1 + 0.08 * skill(s, "Marketing") + (novuxFx.marketingLift || 0) + (deptFx.marketingLift || 0))) *
       (0.32 + (popScore + director.rep) / 310 + s.rep / 350) *
       (0.35 + f.quality / 110 + f.script / 400) *
       brandMult *
@@ -1613,7 +1614,8 @@ function perform(state, action, d = {}) {
       }
       const novuxPost = novuxProductionModifiers(s, f);
       const rePost = realEstateBonuses(s, f.genre);
-      const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s));
+      const prodFx = departmentOperationalEffects(s);
+      const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s) + (prodFx.productionCraftBonus || 0));
       const rentalPost = postRentalFee(s);
       if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
       f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
@@ -1787,8 +1789,9 @@ function perform(state, action, d = {}) {
       planDate(s, f, future(s, d.wait), true);
       Object.assign(f, forecast(s, f, d));
       const mktFrac = playerMarketingFraction(f);
-      f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac);
-      const distPaid = Math.round(f.distribution * mktFrac);
+      const mktDeptFx = departmentOperationalEffects(s);
+      f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac * (1 - (mktDeptFx.marketingCostDiscount || 0)));
+      const distPaid = Math.round(f.distribution * mktFrac * (1 - (mktDeptFx.distributionOpsDiscount || 0) * 0.5));
       pay(s, f, "Marketing", -f.adsPaid);
       pay(s, f, "Distribution", -distPaid);
       f.confirmed = f.release;
@@ -2126,7 +2129,8 @@ function run(s, f) {
     }
     record(f, n);
     if (!prev) news(s, f.title + " opens to " + money(n) + " worldwide");
-    remit(s, f, "Theatrical rentals", Math.round(n * 0.45));
+    const rentalShare = 0.45 + (departmentOperationalEffects(s).theatricalRentalLift || 0);
+    remit(s, f, "Theatrical rentals", Math.round(n * rentalShare));
     if (
       o?.total != null
         ? gross(f) < o.total
