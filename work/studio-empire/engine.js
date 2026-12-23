@@ -144,6 +144,9 @@ import {
   activePost,
   facilityWeeklyUpkeep,
   upgradeFacility,
+  filmingRentalFee,
+  postRentalFee,
+  ownedFacilityCraftBonus,
   eraConditions,
   checkSchedulingConflicts,
 } from "./production.js";
@@ -490,6 +493,7 @@ export function quote(s, d) {
       remaining +
       consultantFee(s, film, budget) +
       producerFee +
+      filmingRentalFee(s) +
       sum(fees, (n) => n),
   };
 }
@@ -1372,6 +1376,9 @@ function perform(state, action, d = {}) {
         3,
         baseWeeks - (virtualStageInfo(s).weekReduction || 0),
       );
+      const rentalFilm = filmingRentalFee(s);
+      if (rentalFilm > 0)
+        pay(s, f, "Rented stages & freelance crew", -rentalFilm);
       stage(s, f, "Filming", shootWeeks);
       break;
     }
@@ -1606,7 +1613,9 @@ function perform(state, action, d = {}) {
       }
       const novuxPost = novuxProductionModifiers(s, f);
       const rePost = realEstateBonuses(s, f.genre);
-      const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4);
+      const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s));
+      const rentalPost = postRentalFee(s);
+      if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
       f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
       stage(
         s,
@@ -2217,6 +2226,9 @@ function tick(s, f) {
         f.bonus = 0;
         const baseWeeks = num(d.weeks, 3, 52);
         const shootWeeks = Math.max(3, baseWeeks - (vs.weekReduction || 0));
+        const rentalFilm = filmingRentalFee(s);
+        if (rentalFilm > 0)
+          pay(s, f, "Rented stages & freelance crew", -rentalFilm);
         stage(s, f, "Filming", shootWeeks);
         return true;
       } catch {

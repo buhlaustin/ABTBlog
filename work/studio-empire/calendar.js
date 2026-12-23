@@ -1,3 +1,4 @@
+import { syncStreamingPlatforms } from "./streamers.js";
 import { repairAgreements } from "./agreements.js";
 import { rivals, populate, genres } from "./world.js";
 import { initHistoricalStudios } from "./history.js";
@@ -140,6 +141,7 @@ export function migrate(s) {
     initUniverses(s);
     initCorporate(s);
     initHistoricalStudios(s);
+  syncStreamingPlatforms(s);
     initCareer(s);
     initIndustryEvents(s);
     initRealEstate(s);
@@ -194,6 +196,7 @@ export function migrate(s) {
   initUniverses(s);
   initCorporate(s);
   initHistoricalStudios(s);
+  syncStreamingPlatforms(s);
   initCareer(s);
   initIndustryEvents(s);
   initRealEstate(s);

@@ -1,3 +1,4 @@
+import { syncStreamingPlatforms } from "./streamers.js";
 import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead } from "./executives-p4c.js";
 import {
   check,
@@ -74,7 +75,7 @@ export function announce(
   manual = false,
   score = 78,
 ) {
-  const owner = company < 0 ? s.studio : s.companies[company].label;
+  const owner = company == null || company < 0 ? s.studio : s.companies[company]?.label || s.studio;
   publish(s, {
     source: ["empire", angle, key, s.week].join("/"),
     section:
@@ -209,23 +210,7 @@ function expandStaff(s) {
   e.permanentStaff = true;
 }
 export function syncNetworks(s) {
-  const e = s.empire;
-  const maxNet = Math.min(6, s.companies.length);
-  e.networks.length = Math.min(e.networks.length, maxNet);
-  s.companies.slice(0, maxNet).forEach((c, i) => {
-    if (!e.networks[i])
-      e.networks.push({
-        company: i,
-        name: c.label + [" Play", " Plus", " TV", " Now"][i % 4],
-        price: 7 + roll(e, 10),
-        subs: 500000 + roll(e, 3000000),
-        peak: 0,
-        marketing: 100,
-        library: 25 + roll(e, 60),
-        quality: 55,
-        originals: 0,
-      });
-  });
+  return syncStreamingPlatforms(s);
 }
 export const defaultScopeFor = (x, t) =>
   t === "Sharing"

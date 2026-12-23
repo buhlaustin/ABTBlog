@@ -383,38 +383,48 @@ export const PRODUCER_ROSTER = [
   },
 ];
 
+// New studios start with no owned facilities; legacy saves (created before the
+// zero-facility start) keep the 2/2/2 baseline they were initialised with.
+export const FACILITY_MODEL_VERSION = 2;
+const LEGACY_BASELINE = 2;
+const clampCount = (v, fallback) => {
+  const n = Number(v);
+  return Math.max(0, Math.min(MAX_FACILITY, Number.isFinite(n) ? n : fallback));
+};
+
 export function initFacilities(s) {
   if (!s) return s;
   if (!s.facilities || typeof s.facilities !== "object") {
+    // Legacy saves created before facilities existed keep their historical 2/2/2.
+    // New studios get explicit zero facilities at creation (see world.js create()).
     s.facilities = {
-      soundstages: 2,
-      crews: 2,
-      postFacilities: 2,
+      soundstages: LEGACY_BASELINE,
+      crews: LEGACY_BASELINE,
+      postFacilities: LEGACY_BASELINE,
       virtualStage: 0,
       invested: 0,
+      modelVersion: FACILITY_MODEL_VERSION,
     };
-  } else {
-    s.facilities.soundstages = Math.max(
-      2,
-      Math.min(MAX_FACILITY, Number(s.facilities.soundstages) || 2),
-    );
-    s.facilities.crews = Math.max(
-      2,
-      Math.min(MAX_FACILITY, Number(s.facilities.crews) || 2),
-    );
-    s.facilities.postFacilities = Math.max(
-      2,
-      Math.min(MAX_FACILITY, Number(s.facilities.postFacilities) || 2),
-    );
-    s.facilities.virtualStage = Math.max(
-      0,
-      Math.min(
-        VIRTUAL_STAGES.length - 1,
-        Number(s.facilities.virtualStage) || 0,
-      ),
-    );
-    s.facilities.invested = Math.max(0, Number(s.facilities.invested) || 0);
+    return s.facilities;
   }
+  const f = s.facilities;
+  // Saves from the previous model always stored at least 2 per category.
+  const legacy = f.modelVersion !== FACILITY_MODEL_VERSION;
+  const fallback = legacy ? LEGACY_BASELINE : 0;
+  f.soundstages = clampCount(f.soundstages, fallback);
+  f.crews = clampCount(f.crews, fallback);
+  f.postFacilities = clampCount(f.postFacilities, fallback);
+  if (legacy) {
+    f.soundstages = Math.max(LEGACY_BASELINE, f.soundstages);
+    f.crews = Math.max(LEGACY_BASELINE, f.crews);
+    f.postFacilities = Math.max(LEGACY_BASELINE, f.postFacilities);
+  }
+  f.modelVersion = FACILITY_MODEL_VERSION;
+  f.virtualStage = Math.max(
+    0,
+    Math.min(VIRTUAL_STAGES.length - 1, Number(f.virtualStage) || 0),
+  );
+  f.invested = Math.max(0, Number(f.invested) || 0);
   return s.facilities;
 }
 
@@ -473,12 +483,64 @@ export function filmingCapacity(s) {
   const f = initFacilities(s);
   const vs = virtualStageInfo(s);
   const re = realEstateBonuses(s);
+  const owned = Math.min(f.soundstages + (vs.bonusStages || 0), f.crews) + (re.filmingSlots || 0);
+  // Freelance / location-rental baseline: one shoot at a time on rented stages and freelance crews.
+  return owned > 0 ? owned : 1;
+}
+
+export function ownedFilmingCapacity(s) {
+  const f = initFacilities(s);
+  const vs = virtualStageInfo(s);
+  const re = realEstateBonuses(s);
   return Math.min(f.soundstages + (vs.bonusStages || 0), f.crews) + (re.filmingSlots || 0);
+}
+
+export function usesRentalFilming(s) {
+  return ownedFilmingCapacity(s) <= 0;
+}
+
+export function ownedPostCapacity(s) {
+  return initFacilities(s).postFacilities + (realEstateBonuses(s).postSlots || 0);
+}
+
+export function usesRentalPost(s) {
+  return ownedPostCapacity(s) <= 0;
+}
+
+// Modest per-film fees for renting stages / freelance crews / outside post houses ($K).
+export const RENTAL_FEES = { stage: 140, crew: 90, post: 75 };
+export const filmingRentalFee = (s) =>
+  usesRentalFilming(s) ? RENTAL_FEES.stage + RENTAL_FEES.crew : 0;
+export const postRentalFee = (s) => (usesRentalPost(s) ? RENTAL_FEES.post : 0);
+
+// Owned core facilities add a small craft lift (diminishing, capped).
+export function ownedFacilityCraftBonus(s) {
+  const f = initFacilities(s);
+  const owned = Math.min(f.soundstages, f.crews) + f.postFacilities;
+  return Math.min(3, Math.round(Math.sqrt(Math.max(0, owned)) * 10) / 10);
+}
+
+export function facilityCountLabel(s, kind) {
+  const f = initFacilities(s);
+  const n = f[kind];
+  const rental =
+    kind === "postFacilities" ? usesRentalPost(s) : usesRentalFilming(s);
+  const note =
+    n === 0
+      ? rental
+        ? kind === "postFacilities"
+          ? " (outside post house rental: 1 title at a time)"
+          : " (1 rental/location slot)"
+        : " (covered by real estate)"
+      : "";
+  return n + " / " + MAX_FACILITY + " owned" + note;
 }
 
 export function postCapacity(s) {
   const re = realEstateBonuses(s);
-  return initFacilities(s).postFacilities + (re.postSlots || 0);
+  const owned = initFacilities(s).postFacilities + (re.postSlots || 0);
+  // Outside post-house baseline keeps a zero-facility studio able to finish its first film.
+  return owned > 0 ? owned : 1;
 }
 
 export function activeFilming(s) {

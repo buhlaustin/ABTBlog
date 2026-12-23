@@ -1,3 +1,4 @@
+import { platformForStudio } from "./streamers.js";
 import { announce, skill } from "./empire.js";
 import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
 export const requirements = {
@@ -29,7 +30,7 @@ export function eligibility(s) {
 export const competition = (s) =>
   s.rules?.soloStreaming || s.rules?.noStudios
     ? []
-    : s.empire.networks.filter((c) => s.companies[c.company]);
+    : (s.empire?.networks || []).filter((c) => c && (c.platformId || s.companies?.[c.company]));
 export const mrr = (p) => (p.subs * p.price) / 1000;
 export function summary(s) {
   const p = s.empire.service;
@@ -302,15 +303,20 @@ function compete(s, c) {
         "The subscription previously cost $" + price + ".",
         c.company,
       );
+    const carries = (f) =>
+      c.platformId
+        ? platformForStudio(s, f.company)?.id === c.platformId
+        : f.company === c.company;
     const film = s.competition.find(
       (f) =>
-        f.company === c.company &&
+        carries(f) &&
         f.done &&
         (f.rightsEnd || 0) <= s.week &&
         f.quality >= 65,
     );
     if (film) {
       film.rightsEnd = s.week + 26;
+      film.streamingPlatform = c.name;
       c.leases.push({ title: film.title, end: film.rightsEnd });
       c.exclusive = film.title;
       if (film.quality > 90)
@@ -355,7 +361,7 @@ function milestone(s, c) {
   const high = [100000000, 50000000, 10000000, 5000000, 1000000, 100000].find(
     (n) => c.subs >= n && c.peak < n,
   );
-  if (high && (c.company == null || s.week > 1))
+  if (high && (c.platformId ? s.week > (c.launchedWeek ?? 0) + 4 : c.company == null || s.week > 1))
     announce(
       s,
       "subscribers",

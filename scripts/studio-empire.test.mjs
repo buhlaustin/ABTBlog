@@ -42,6 +42,7 @@ function cast(s) {
 }
 test("concurrent shoots, reservation, event pause, cancellation and contracts", () => {
   let s = start();
+  Object.assign(s.facilities, { soundstages: 2, crews: 2, postFacilities: 2 }); // owned facilities for parallel-shoot checks (new studios start at 0)
   for (const x of s.market.slice(0, 2)) {
     s = command(s, "buy", { id: x.id });
     s = command(s, "approve", { id: s.films.at(-1).id });

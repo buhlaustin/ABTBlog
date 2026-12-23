@@ -106,6 +106,7 @@ test("cameos require opt-in and concurrent assignments have distinct slots", () 
     role: "Cameo",
   });
   assert.throws(() => reserve(t));
+  Object.assign(t.facilities, { soundstages: 2, crews: 2, postFacilities: 2 }); // parallel shoots need owned facilities
   t = run(t, "sbSkip", { target: "Casting" });
   t = run(t, "shoot", cast);
   t = prep(t);
@@ -143,7 +144,7 @@ test("waived salary, signing and termination do not create phantom expenses", ()
   s = run(prep(s), "shoot", cast);
   assert.equal(payments(s, s.agreements[0]).paid, 0);
   s = run(run(s, "cancel"), "endDeal", { id: s.agreements[0].id });
-  assert.equal(s.cash, 100000);
+  assert.equal(s.cash, 100000 - 230); // $230K rented stages & freelance crew (zero owned facilities)
 });
 test("counteroffer, rejection and future commencement", () => {
   let s = start({ mode: "Career" });

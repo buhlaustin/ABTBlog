@@ -327,7 +327,7 @@ for (const format of ["Film", "Series"])
       episodes: 4,
     };
     const q = quote(state(), d);
-    assert.equal(q.total, 20800 + q.fees.reduce((a, b) => a + b, 0));
+    assert.equal(q.total, 20800 + 230 + q.fees.reduce((a, b) => a + b, 0)); // includes rented stages & freelance crew
     state().cash = q.total - 1;
     assert.throws(() => act("shoot", d), /Cannot cover/);
     state().cash++;
