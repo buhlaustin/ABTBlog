@@ -1,9 +1,15 @@
 import { sum } from "./world.js";
 
-export const MAX_CAST = 10;
+export const MAX_CAST = 20;
 export const CAST_ROLES = ["Lead", "Supporting", "Cameo"];
 
-const POP_WEIGHTS = [1.0, 1.0, 0.4, 0.25, 0.16, 0.1, 0.07, 0.05, 0.03, 0.02];
+const POP_WEIGHTS = [
+  1.0, 1.0, 0.4, 0.25, 0.16, 0.1, 0.07, 0.05, 0.03, 0.02,
+  // Slots 11-20: gentle diminishing tail so deep ensemble casts add depth
+  // without breaking box-office balance (max tail contribution: 0.106 * pop).
+  0.02, 0.015, 0.015, 0.01, 0.01, 0.01, 0.008, 0.008, 0.005, 0.005,
+];
+export { POP_WEIGHTS };
 
 export function normalizeRole(role, index = 0) {
   if (CAST_ROLES.includes(role)) return role;
@@ -19,7 +25,7 @@ function cleanText(value) {
 /**
  * Normalize casting input from either:
  * 1) Structured array (or JSON string) in d.cast
- * 2) Indexed form fields actor_1..actor_10 / role_1..role_10 / character_1..character_10 / characterId_1..characterId_10
+ * 2) Indexed form fields actor_1..actor_MAX_CAST / role_1..role_MAX_CAST / character_1..character_MAX_CAST / characterId_1..characterId_MAX_CAST
  * 3) Legacy { lead, support } fields
  * Empty optional slots are stripped cleanly.
  */
@@ -146,7 +152,7 @@ export function castEntries(f) {
  * Diminishing-returns cast popularity score on the legacy 2-actor scale (0..200 baseline).
  * - Legacy 2-actor [Lead, Supporting] film: exact parity (a.pop + b.pop).
  * - Single-actor solo vehicle: 1.45x solo pop (fair solo viability, below dual-star ceiling).
- * - 3..10 actor ensembles: diminishing marginal weights + soft cap above 200 so
+ * - 3..MAX_CAST actor ensembles: diminishing marginal weights + soft cap above 200 so
  *   stacking 10 stars never guarantees a record-breaking hit on its own.
  */
 export function castPopularity(s, f) {
@@ -172,7 +178,7 @@ export function castPopularity(s, f) {
 }
 
 /**
- * Acting quality & genre suitability for variable cast sizes (1..10).
+ * Acting quality & genre suitability for variable cast sizes (1..MAX_CAST).
  * Exact parity with legacy 2-actor films:
  *   skillScore = 0.16 * (a.skill + b.skill)
  *   fitScore   = genreFit(a, f) + genreFit(b, f)
@@ -216,7 +222,7 @@ export function castActingScore(s, f, genreFit) {
 
 /**
  * Ensemble chemistry from pairwise collaboration ties.
- * Exact parity for 2-actor films; averages all actor pairs for 3..10 actors;
+ * Exact parity for 2-actor films; averages all actor pairs for 3..MAX_CAST actors;
  * solo baseline for 1-actor films.
  */
 export function castChemistry(s, actorIds, rollFn) {

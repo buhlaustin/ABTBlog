@@ -102,7 +102,7 @@ try {
   await pager.getByRole("button", { name: "Previous" }).click();
   assert.match(await pager.innerText(), /Page 2 of 3/);
 
-  // 3. Verify Expanded Casting UI (compact default 2 slots, Add cast up to 10 max, remove, roles, character names, contract locking)
+  // 3. Verify Expanded Casting UI (compact default 2 slots, Add cast up to 20 max, remove, roles, character names, contract locking)
   await click("Productions");
   await p.getByRole("button", { name: /Ensemble Browser Test/ }).click();
 
@@ -110,19 +110,43 @@ try {
   const slotLocator = shootForm.locator(".cast-slot");
   // Compact default: 2 slots, NOT 10 upfront
   assert.equal(await slotLocator.count(), 2);
-  assert.match(await shootForm.locator(".cast-count").innerText(), /2 \/ 10/);
+  assert.match(await shootForm.locator(".cast-count").innerText(), /2 \/ 20/);
 
-  // Click + Add cast 8 times to reach 10 max
+  // Click + Add cast 18 times to reach 20 max
   const addBtn = shootForm.getByRole("button", { name: "+ Add cast" });
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 18; i++) {
     await addBtn.click();
   }
-  assert.equal(await slotLocator.count(), 10);
-  assert.match(await shootForm.locator(".cast-count").innerText(), /10 \/ 10/);
-  assert.equal(await addBtn.isDisabled(), true, "+ Add cast disabled at 10 max");
+  assert.equal(await slotLocator.count(), 20);
+  assert.match(await shootForm.locator(".cast-count").innerText(), /20 \/ 20/);
+  assert.equal(await addBtn.isDisabled(), true, "+ Add cast disabled at 20 max");
 
-  // Remove 5 slots down to 5 slots (we'll fill 4 and leave slot 5 empty to verify optional empty slot stripping)
-  for (let i = 0; i < 5; i++) {
+  // Slot 20 is wired correctly and 20 rows cause no horizontal overflow (desktop + mobile)
+  assert.equal(await slotLocator.last().getAttribute("data-slot"), "20");
+  assert.equal(await shootForm.locator('select[name="actor_20"]').count(), 1);
+  assert.match(await slotLocator.last().innerText(), /Actor 20/);
+  const overflowCheck = () =>
+    p.evaluate(() => {
+      const doc = document.documentElement;
+      const rows = [...document.querySelectorAll('form[data-action="shoot"] .cast-slot')];
+      const clipped = rows.filter((r) =>
+        [...r.querySelectorAll("select, input, button")].some(
+          (el) => el.getBoundingClientRect().right > r.getBoundingClientRect().right + 1,
+        ),
+      ).length;
+      return { pageOverflow: doc.scrollWidth - doc.clientWidth, clipped, rows: rows.length };
+    });
+  const desk = await overflowCheck();
+  assert.ok(desk.pageOverflow <= 1, "no horizontal page overflow at 20 cast slots (desktop): " + JSON.stringify(desk));
+  assert.equal(desk.clipped, 0, "no cast-slot control clipped at 20 slots (desktop)");
+  await p.setViewportSize({ width: 375, height: 812 });
+  const mob = await overflowCheck();
+  assert.ok(mob.pageOverflow <= 1, "no horizontal page overflow at 20 cast slots (375px): " + JSON.stringify(mob));
+  assert.equal(mob.clipped, 0, "no cast-slot control clipped at 20 slots (375px)");
+  await p.setViewportSize({ width: 1280, height: 900 });
+
+  // Remove 15 slots down to 5 slots (we'll fill 4 and leave slot 5 empty to verify optional empty slot stripping)
+  for (let i = 0; i < 15; i++) {
     await slotLocator.last().locator(".cast-remove").click();
   }
   assert.equal(await slotLocator.count(), 5);
@@ -179,7 +203,7 @@ try {
   assert.match(mainText, /The Watcher/);
 
   assert.deepEqual(errors, []);
-  console.log("Expanded casting (1-10 + Add cast + contracts) and finance ledger pagination browser smoke passed");
+  console.log("Expanded casting (1-20 + Add cast + contracts) and finance ledger pagination browser smoke passed");
 } finally {
   await browser.close();
 }
