@@ -4,6 +4,7 @@ import { initExecSuite } from "./executives-p4c.js";
 import { initNovux, isTechUnlocked } from "./novux.js";
 import { initOpex } from "./opex.js";
 import { money } from "./currency.js";
+import { publish } from "./editor.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const floatNum = (x, lo, hi) => {
@@ -512,6 +513,17 @@ export function applyForFinancing(s, pathId, d = {}, pay) {
     if (!reasons.length) reasons.push("competitive applicant pool this cycle");
     entry.reason = "Declined: " + reasons.join("; ") + ". Reapply in " + evalInfo.path.cooldownWeeks + " weeks.";
     st.applications.push(entry);
+    st.lastOutcome = {
+      week: s.week || 0,
+      pathId,
+      name: evalInfo.path.name,
+      approved: false,
+      amount: evalInfo.amount,
+      equityPct: evalInfo.equityPct,
+      dilutive: evalInfo.dilutive,
+      cooldownUntil: st.cooldowns[pathId],
+      reason: entry.reason,
+    };
     news(s, evalInfo.path.name + " passed on " + s.studio + " (" + entry.reason + ")");
     return entry;
   }
@@ -548,7 +560,21 @@ export function applyForFinancing(s, pathId, d = {}, pay) {
     money(amount) +
     (evalInfo.dilutive ? " (" + evalInfo.equityPct + "% equity)" : " (non-dilutive)");
   st.applications.push(entry);
+  st.lastOutcome = {
+    week: s.week || 0,
+    pathId,
+    name: investorLabel,
+    approved: true,
+    amount,
+    equityPct: evalInfo.equityPct,
+    dilutive: evalInfo.dilutive,
+    cooldownUntil: st.cooldowns[pathId],
+    reason: entry.reason,
+  };
 
+  const dealTerms = evalInfo.dilutive
+    ? evalInfo.equityPct + "% equity"
+    : "non-dilutive backing";
   news(
     s,
     s.studio +
@@ -558,6 +584,31 @@ export function applyForFinancing(s, pathId, d = {}, pay) {
       investorLabel +
       (evalInfo.dilutive ? " for " + evalInfo.equityPct + "% equity" : " (non-dilutive)"),
   );
+  publish(s, {
+    source: "financing/" + entry.id + "/" + pathId,
+    week: s.week || 0,
+    section: "Business",
+    score: 88,
+    angle: "financing",
+    refs: [],
+    heads: [
+      s.studio + " accepted into " + investorLabel + " with " + money(amount) + " backing",
+      investorLabel + " backs " + s.studio + " with " + money(amount) + " check",
+    ],
+    body: [
+      s.studio +
+        ", led by President " +
+        (s.producer || "its founder") +
+        ", has secured " +
+        money(amount) +
+        " through " +
+        investorLabel +
+        " (" +
+        dealTerms +
+        ").",
+      "The fresh capital strengthens the studio's runway as it builds out its upcoming production slate.",
+    ],
+  });
   return entry;
 }
 

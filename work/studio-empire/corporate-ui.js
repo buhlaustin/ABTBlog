@@ -188,8 +188,9 @@ export function equityAndCompPanel(
             ]),
           )
         : "") +
-      '<div class="grid">' +
-      "<div><h4>Declare Cash Dividend</h4>" +
+      '<div class="action-grid">' +
+      '<div class="action-card"><h4>Declare Cash Dividend</h4>' +
+      '<p class="action-card-desc">Distribute cash dividends proportionally between founder and external shareholders.</p>' +
       form(
         "declareDividend",
         field("Dividend total ($K, thousands)", "amount", 500, 50, 1000000),
@@ -209,13 +210,15 @@ export function equityAndCompPanel(
               ]),
           )
         : "") +
-      "</div><div><h4>Executive Compensation</h4>" +
+      '</div><div class="action-card"><h4>Executive Compensation</h4>' +
+      '<p class="action-card-desc">Set base compensation parameters and issue discretionary executive bonuses.</p>' +
       form(
         "configureExecComp",
-        field("CEO annual salary ($K)", "ceoSalary", c.execComp.ceoSalary || 0, 0, 50000) +
+        field("President annual salary ($K)", "ceoSalary", c.execComp.ceoSalary || 0, 0, 50000) +
           field("Bonus pool (%)", "bonusPoolPct", c.execComp.bonusPoolPct ?? 5, 0, 30),
         "Save Comp Settings",
       ) +
+      '<hr class="card-divider">' +
       form(
         "payExecBonus",
         field("Executive bonus payout ($K)", "amount", 250, 25, 100000),

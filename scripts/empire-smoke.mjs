@@ -49,7 +49,7 @@ try {
     await president.locator("span").innerText(),
     "President, Pine & Lake Pictures",
   );
-  assert.equal(await p.locator(".exec-seats button").count(), 8);
+  assert.equal(await p.locator(".exec-seats button").count(), 11);
   const cards = p.locator(".exec-profile");
   assert.equal(await cards.count(), 5);
   const first = await cards.first().getAttribute("data-executive");

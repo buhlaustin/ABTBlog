@@ -3,7 +3,16 @@ import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
 import { types, terms, rightsScopes, defaultScopeFor, quoteIP, roles, skill, chief } from "./empire.js";
-import { initExecSuite, DEPARTMENT_TO_EXEC_ROLE } from "./executives-p4c.js";
+import {
+  initExecSuite,
+  EXEC_ROLES,
+  EXEC_ROLE_IDS,
+  EXEC_ROLE_MAP,
+  DEPARTMENT_TO_EXEC_ROLE,
+  EXEC_ROLE_TO_DEPARTMENT,
+  computeExecEffectiveness,
+  execEfficiencyModifiers,
+} from "./executives-p4c.js";
 import {
   library,
   eligibility,
@@ -621,83 +630,240 @@ export function office(
   }
   function executives() {
     const { department = "Finance", order = "Skill", index = 0 } = filters;
-    const team = e.staff.filter((x) => x.hired);
-    initExecSuite(s);
-    const head = (role) => {
-      const holder = chief(s, role);
-      if (!holder) return null;
-      if (Array.isArray(holder.history)) return holder;
-      // C-Suite / founder occupant of the unified seat: adapt for display.
+    const ex = initExecSuite(s);
+    const eff = execEfficiencyModifiers(s);
+    const pres = ex.seats.President;
+
+    // All 11 reporting leadership seats in one unified visual hierarchy
+    const ORG_SEATS = [
+      { id: "Finance", roleId: "CFO", title: "CFO", fullTitle: "Chief Financial Officer", deptLabel: "Finance", desc: roles.Finance },
+      { id: "COO", roleId: "COO", title: "COO", fullTitle: "Chief Operating Officer", deptLabel: "Operations", desc: EXEC_ROLE_MAP.COO.impactArea },
+      { id: "Creative", roleId: "CCO", title: "CCO", fullTitle: "Chief Creative Officer", deptLabel: "Creative", desc: roles.Creative },
+      { id: "Marketing", roleId: "CMO", title: "CMO", fullTitle: "Chief Marketing Officer", deptLabel: "Marketing", desc: roles.Marketing },
+      { id: "CTO", roleId: "CTO", title: "CTO", fullTitle: "Chief Technology Officer", deptLabel: "Technology", desc: EXEC_ROLE_MAP.CTO.impactArea },
+      { id: "Studio President", roleId: "Studio President", title: "Studio President", fullTitle: "Studio President", deptLabel: "Film Division", desc: EXEC_ROLE_MAP["Studio President"].impactArea },
+      { id: "Production", roleId: "Head of Production", title: "Head of Production", fullTitle: "Head of Production", deptLabel: "Production", desc: roles.Production },
+      { id: "Casting", roleId: "Head of Casting", title: "Head of Casting", fullTitle: "Head of Casting", deptLabel: "Casting", desc: roles.Casting },
+      { id: "Distribution", roleId: "Head of Distribution", title: "Head of Distribution", fullTitle: "Head of Distribution", deptLabel: "Distribution", desc: roles.Distribution },
+      { id: "Acquisitions", roleId: "Head of Acquisitions", title: "Head of Acquisitions", fullTitle: "Head of Acquisitions", deptLabel: "Acquisitions", desc: roles.Acquisitions },
+      { id: "Streaming", roleId: "Head of Streaming", title: "Head of Streaming", fullTitle: "Head of Streaming", deptLabel: "Streaming", desc: roles.Streaming },
+    ];
+
+    const selectedSeat = ORG_SEATS.find((x) => x.id === department || x.roleId === department) || ORG_SEATS[0];
+    const isDeptMapped = Object.prototype.hasOwnProperty.call(roles, selectedSeat.id);
+
+    const headForSeat = (seatDef) => {
+      if (Object.prototype.hasOwnProperty.call(roles, seatDef.id)) {
+        const holder = chief(s, seatDef.id);
+        if (!holder) return null;
+        if (Array.isArray(holder.history)) return holder;
+        return {
+          ...holder,
+          unifiedSeat: true,
+          salary: holder.deferredComp ? 0 : holder.baseSalary || 0,
+          rep: holder.satisfaction ?? 80,
+          started: holder.contractStart ?? 0,
+          history: [holder.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
+        };
+      }
+      const seat = ex.seats?.[seatDef.roleId];
+      if (!seat || seat.status !== "Active") return null;
       return {
-        ...holder,
+        ...seat,
+        id: seat.role,
         unifiedSeat: true,
-        salary: holder.deferredComp ? 0 : holder.baseSalary || 0,
-        rep: holder.satisfaction ?? 80,
-        started: holder.contractStart ?? 0,
-        history: [holder.holderType === "player" ? "Founder self-appointed" : "C-Suite appointment"],
+        salary: seat.deferredComp ? 0 : seat.baseSalary || 0,
+        rep: seat.satisfaction ?? 80,
+        started: seat.contractStart ?? 0,
+        history: [seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
       };
     };
-    const current = head(department);
-    const locked = department === "Streaming" && !p;
+
+    const filledCount = EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length;
+    const totalAnnualPayroll = EXEC_ROLE_IDS.reduce((sumPay, id) => {
+      const seat = ex.seats[id];
+      if (!seat || seat.deferredComp) return sumPay;
+      return sumPay + (seat.baseSalary || 0);
+    }, 0);
+
+    const current = headForSeat(selectedSeat);
+    const locked = selectedSeat.id === "Streaming" && !p;
     const sorts = {
       Skill: (a, b) => b.skill - a.skill,
       Reputation: (a, b) => b.rep - a.rep,
       Experience: (a, b) => b.experience - a.experience,
       "Lowest salary": (a, b) => a.salary - b.salary,
     };
-    const applicants = e.staff
-      .filter((x) => x.role === department && !x.retired && !x.hired && !x.away)
-      .sort(sorts[order]);
-    const size = 5,
-      pages = Math.max(1, Math.ceil(applicants.length / size)),
-      page = Math.min(index, pages - 1);
-    const positions = Object.keys(roles);
-    const payroll = team.reduce((n, x) => n + x.salary, 0);
-    const seats = positions
-      .map((role) => {
-        const leader = head(role);
-        return `<button data-action="department" data-id="${role}" aria-pressed="${role === department}"><strong>${role}</strong><span>${leader ? esc(leader.name) : role === "Streaming" && !p ? "Requires service" : "Vacant"}</span></button>`;
-      })
-      .join("");
-    function profile(x) {
-      const incumbent = x === current;
-      const delta = current ? x.skill - current.skill : 0;
-      return `<div class="exec-profile ${incumbent ? "incumbent" : ""}" data-executive="${x.id}">
-      <div class="exec-grade">${x.skill}<small>Skill</small></div>
-      <div><strong>${esc(x.name)}${directed(x)}</strong>
-      <span>Rep ${x.rep} · ${x.experience} years of experience</span>
-      ${incumbent ? `<span>In office since ${date(s, x.started)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(payroll - current.salary + x.salary)} team payroll if hired</span>` : ""}</div>
-      <div class="exec-pay">${money(x.salary)} / yr
-      ${incumbent ? (x.unifiedSeat ? btn("Vacate / Terminate", "terminateExecutive", DEPARTMENT_TO_EXEC_ROLE[department] || department) : btn("Dismiss", "dismiss", x.id)) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
-      ${details("Career history · " + esc(x.history.at(-1)), `Age ${x.age} · ${esc(x.history.join(" → "))}` + editStaff(x))}
-      </div>`;
+
+    const seatsHtml = ORG_SEATS.map((seatDef) => {
+      const leader = headForSeat(seatDef);
+      const isSelected = seatDef.id === selectedSeat.id;
+      const statusText = leader
+        ? esc(leader.name)
+        : seatDef.id === "Streaming" && !p
+          ? "Requires service"
+          : "Vacant";
+      return `<button type="button" data-action="department" data-id="${esc(seatDef.id)}" aria-pressed="${isSelected}">
+        <span class="exec-seat-top"><strong>${esc(seatDef.title)}</strong><small class="exec-seat-dept">${esc(seatDef.deptLabel)}</small></span>
+        <span class="exec-seat-holder"><i class="seat-dot ${leader ? "is-filled" : "is-vacant"}"></i>${statusText}</span>
+      </button>`;
+    }).join("");
+
+    // Unified candidate pool for the selected seat
+    const size = 5;
+    let inspectorBody = "";
+    if (isDeptMapped) {
+      const applicants = e.staff
+        .filter((x) => x.role === selectedSeat.id && !x.retired && !x.hired && !x.away)
+        .sort(sorts[order]);
+      const pagesCount = Math.max(1, Math.ceil(applicants.length / size));
+      const pageIdx = Math.min(index, pagesCount - 1);
+      const teamPayroll = e.staff.filter((x) => x.hired).reduce((n, x) => n + x.salary, 0);
+
+      function profile(x) {
+        const incumbent = x === current;
+        const delta = current ? x.skill - current.skill : 0;
+        return `<div class="exec-profile ${incumbent ? "incumbent" : ""}" data-executive="${x.id}">
+        <div class="exec-grade">${x.skill}<small>Skill</small></div>
+        <div><strong>${esc(x.name)}${directed(x)}</strong>
+        <span>Rep ${x.rep} · ${x.experience} yrs experience</span>
+        ${incumbent ? `<span>In office since ${date(s, x.started)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(teamPayroll - current.salary + x.salary)} dept payroll if hired</span>` : ""}</div>
+        <div class="exec-pay"><span class="exec-pay-amt">${money(x.salary)} / yr</span>
+        ${incumbent ? (x.unifiedSeat ? btn("Vacate / Terminate", "terminateExecutive", DEPARTMENT_TO_EXEC_ROLE[selectedSeat.id] || selectedSeat.roleId) : btn("Dismiss", "dismiss", x.id)) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
+        ${details("Career history · " + esc(x.history.at(-1)), `Age ${x.age} · ${esc(x.history.join(" → "))}` + editStaff(x))}
+        </div>`;
+      }
+
+      const vacantBar = !current && !locked
+        ? `<div class="exec-vacant-bar"><span>This seat is currently vacant. Hire from the candidate pool below or step in yourself.</span><button type="button" data-action="appointPlayerExecutive" data-role="${esc(selectedSeat.roleId)}">Appoint Self</button></div>`
+        : "";
+
+      inspectorBody =
+        `<p class="panel-lead">${esc(selectedSeat.desc)}.</p>` +
+        (current ? profile(current) : locked ? "<p>Launch a streaming service to hire for this role.</p>" : vacantBar) +
+        `<div class="exec-tools"><strong>${applicants.length} candidates</strong>${select("Sort by", "execSort", Object.keys(sorts), order)}</div>` +
+        applicants.slice(pageIdx * size, (pageIdx + 1) * size).map(profile).join("") +
+        `<div class="exec-tools">${pageIdx ? btn("Previous", "execPage", pageIdx - 1) : ""}<span>Page ${pageIdx + 1} of ${pagesCount}</span>${pageIdx + 1 < pagesCount ? btn("Next", "execPage", pageIdx + 1) : ""}</div>` +
+        editStaff();
+    } else {
+      const roleCands = (ex.candidates || []).filter((c) => c.role === selectedSeat.roleId);
+      const sortedCands = [...roleCands].sort((a, b) =>
+        order === "Experience" ? b.experience - a.experience :
+        order === "Lowest salary" ? a.askSalary - b.askSalary :
+        b.skill - a.skill
+      );
+      const pagesCount = Math.max(1, Math.ceil(sortedCands.length / size));
+      const pageIdx = Math.min(index, pagesCount - 1);
+
+      const currentHtml = current
+        ? `<div class="exec-profile incumbent" data-executive="${esc(selectedSeat.roleId)}">
+            <div class="exec-grade">${Math.round(current.skill || 80)}<small>Skill</small></div>
+            <div><strong>${esc(current.name)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}</strong>
+            <span>Satisfaction ${current.satisfaction ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
+            <span>In office since ${date(s, current.started)}</span></div>
+            <div class="exec-pay"><span class="exec-pay-amt">${current.deferredComp ? "Deferred ($0)" : money(current.salary) + " / yr"}</span>
+            <button type="button" data-action="terminateExecutive" data-role="${esc(selectedSeat.roleId)}">Vacate / Terminate</button></div>
+          </div>`
+        : `<div class="exec-vacant-bar"><span>This seat is currently vacant. Hire from the executive slate below or step in yourself.</span><button type="button" data-action="appointPlayerExecutive" data-role="${esc(selectedSeat.roleId)}">Appoint Self</button></div>`;
+
+      const candCards = sortedCands.slice(pageIdx * size, (pageIdx + 1) * size).map((c) => `<div class="exec-profile" data-executive="${c.id}">
+        <div class="exec-grade">${c.skill}<small>Skill</small></div>
+        <div><strong>${esc(c.name)}</strong>
+        <span>${c.experience} yrs experience · Age ${c.age} · Ask ${c.askEquityPct.toFixed(2)}% equity</span></div>
+        <div class="exec-pay"><span class="exec-pay-amt">${money(c.askSalary)} / yr</span>
+        ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(c.role)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
+      </div>`).join("");
+
+      inspectorBody =
+        `<p class="panel-lead">${esc(selectedSeat.desc)}.</p>` +
+        currentHtml +
+        `<div class="exec-tools"><strong>${sortedCands.length} candidates</strong><div class="exec-tools-right">${btn("Refresh " + selectedSeat.title, "refreshExecutiveCandidates", selectedSeat.roleId)}${select("Sort by", "execSort", Object.keys(sorts), order)}</div></div>` +
+        (candCards || "<p>No candidates available — refresh to recruit a new slate.</p>") +
+        (pagesCount > 1 ? `<div class="exec-tools">${pageIdx ? btn("Previous", "execPage", pageIdx - 1) : ""}<span>Page ${pageIdx + 1} of ${pagesCount}</span>${pageIdx + 1 < pagesCount ? btn("Next", "execPage", pageIdx + 1) : ""}</div>` : "");
     }
+
+    // Compact full leadership roster table (12 seats) for at-a-glance comp/equity/actions
+    const rosterRows = EXEC_ROLES.map((r) => {
+      const seat = ex.seats[r.id];
+      const dept = EXEC_ROLE_TO_DEPARTMENT[r.id];
+      if (!seat) {
+        return [
+          "<strong>" + esc(r.label) + "</strong>",
+          dept ? esc(dept) : esc(r.department),
+          '<span class="badge-muted">Vacant</span>',
+          "—",
+          "—",
+          "—",
+          '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(r.id) + '">Appoint Self</button>',
+        ];
+      }
+      const effScore = computeExecEffectiveness(s, seat);
+      return [
+        "<strong>" + esc(r.label) + "</strong>",
+        dept ? esc(dept) : esc(r.department),
+        esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""),
+        seat.deferredComp ? "Deferred ($0)" : money(seat.baseSalary || 0) + "/yr",
+        (seat.equityPct || 0).toFixed(2) + "%",
+        effScore + "/100",
+        r.id === "President"
+          ? '<span class="badge-muted">Top Seat</span>'
+          : '<button type="button" data-action="terminateExecutive" data-role="' + esc(r.id) + '">Vacate / Terminate</button>',
+      ];
+    });
+
+    const filledRoles = EXEC_ROLE_IDS.filter((id) => ex.seats[id]).map((id) => [
+      id,
+      id + " (" + ex.seats[id].name + ")",
+    ]);
+    const renegForm = form(
+      "renegotiateExecutive",
+      select("Executive Seat", "role", filledRoles) +
+        field("Annual Base Salary ($K)", "baseSalary", pres?.baseSalary || 0, 0, 50000) +
+        field("Performance Bonus (%)", "performanceBonusPct", 10, 0, 50) +
+        field("Profit Participation (%)", "profitParticipationPct", 0, 0, 15) +
+        field("Additional Equity Grant (%)", "equityGrantPct", 0, 0, 5),
+      "Update Compensation Package",
+    );
+
+    const histRows = (ex.history || [])
+      .slice(-10)
+      .reverse()
+      .map((h) => ["W" + h.week, esc(h.type), esc(h.name), esc(h.role)]);
+
     return (
       stats([
-        ["Department heads", team.length + " / " + positions.length],
-        ["Annual payroll", money(payroll)],
-        ["Weekly average", money(payroll / 52)],
+        ["Filled Seats", filledCount + " / " + EXEC_ROLE_IDS.length],
+        ["Annual Payroll", money(totalAnnualPayroll)],
+        ["Weekly Payroll", money(totalAnnualPayroll / 52)],
+        ["CFO Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% Finance & Legal"],
+        ["COO Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% Admin & Ops"],
+        ["CTO Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% Tech & R&D"],
       ]) +
       panel(
         "Leadership team",
         `<div class="exec-president">
           <strong>${esc(s.producer)}</strong>
           <span>President, ${esc(s.studio)}</span>
+          <small class="exec-pres-comp">${pres?.deferredComp ? "Deferred Comp (" + money(pres.deferredAccrued || 0) + ")" : pres?.baseSalary ? money(pres.baseSalary) + "/yr" : "Founder · $0 salary"}</small>
         </div>
-        <div class="exec-seats" role="group" aria-label="Departments reporting to the president">${seats}</div><p>Choose a department to review candidates. Executives stay until dismissed or replaced.</p>`,
+        <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
+        <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
       panel(
-        department === "Finance"
-          ? "Chief Financial Officer"
-          : "Head of " + department,
-        `<p>${roles[department]}.</p>${current ? profile(current) : locked ? "<p>Launch a streaming service to hire for this role.</p>" : ""}
-      <div class="exec-tools"><strong>${applicants.length} applicants</strong>${select("Sort by", "execSort", Object.keys(sorts), order)}</div>
-      ${applicants
-        .slice(page * size, (page + 1) * size)
-        .map(profile)
-        .join("")}
-      <div class="exec-tools">${page ? btn("Previous", "execPage", page - 1) : ""}<span>Page ${page + 1} of ${pages}</span>${page + 1 < pages ? btn("Next", "execPage", page + 1) : ""}</div>` +
-          editStaff(),
+        selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
+        inspectorBody,
+      ) +
+      panel(
+        "Executive Leadership Roster",
+        table("Role|Division|Holder|Base Salary|Equity|Effectiveness|Action", rosterRows),
+      ) +
+      panel(
+        "Executive Compensation & Equity",
+        '<p class="panel-lead">Adjust base salary, performance bonus, profit participation, or equity grants for any filled leadership seat.</p>' +
+          renegForm +
+          (histRows.length
+            ? details("Executive Lifecycle & Moves (" + histRows.length + ")", table("Week|Event|Executive|Role", histRows))
+            : ""),
       )
     );
   }

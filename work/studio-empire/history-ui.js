@@ -27,11 +27,11 @@ export function studioDirectoryPanel(s, h, state = {}) {
     btn("20 Studios (Subsidiaries)", "studioView", "studios", viewMode === "studios" ? "gold" : "") +
     btn("Parent Companies (Consolidated)", "studioView", "parents", viewMode === "parents" ? "gold" : "") +
     "</div>" +
-    "<p><small>As of " +
+    '<p class="panel-lead">Industry standings as of ' +
     simYear +
     "-" +
     String(simMonth).padStart(2, "0") +
-    " · 5 distinct metrics tracked: Rolling 52-Week Market Share, Annual Market Share, Lifetime Box Office, Simulated Studio Revenue, and Historical Records (historical box office is never credited to studio cash; zero double-counting across subsidiaries and co-productions).</small></p>";
+    " — tracking rolling 52-week market share, annual box office, lifetime theatrical grosses, and studio revenue across major labels and parent groups.</p>";
 
   let detailHtml = "";
   if (selectedLabel) {
@@ -68,7 +68,7 @@ export function studioDirectoryPanel(s, h, state = {}) {
           ex.reputation +
           (ex.dualProducer
             ? ' <span class="badge-dual">Studio Executive · Also Credited Producer</span>'
-            : ' <span class="badge-exec">Studio Executive (Not Auto-Credited as Film Producer)</span>') +
+            : ' <span class="badge-exec">Studio Executive</span>') +
           "</p>" +
           "<p><small>Career History: " +
           (ex.tenures || [])
