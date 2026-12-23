@@ -2,6 +2,14 @@ import { check, clamp, name, news, num, sum } from "./world.js";
 const optText = (v) => String(v ?? "").trim().slice(0, 240);
 
 export const UNIVERSE_STATUSES = ["Active", "Concluded", "Retired"];
+export const CROSSOVER_TYPES = ["None", "Ensemble", "Major", "Minor", "Shared"];
+export const CROSSOVER_LABELS = {
+  None: "Standalone / Standard",
+  Ensemble: "Ensemble Crossover (Universe-level event, e.g. Avengers)",
+  Major: "Major Crossover (Host franchise + major guest, e.g. Hulk in Ragnarok)",
+  Minor: "Minor Crossover / Cameo (Host franchise + cameo, e.g. Stark in Hulk)",
+  Shared: "Shared Crossover (Co-owned by all tagged franchises, e.g. Alien vs. Predator)",
+};
 export const CHARACTER_STATUSES = ["Active", "Retired", "Deceased", "Alternate"];
 export const FYC_FOCUSES = [
   "General",
@@ -89,6 +97,9 @@ export function initUniverses(s) {
     if (f.universe === undefined) f.universe = null;
     if (f.sagaId === undefined) f.sagaId = null;
     if (f.phaseId === undefined) f.phaseId = null;
+    if (!CROSSOVER_TYPES.includes(f.crossoverType)) {
+      f.crossoverType = f.kind === "Crossover" ? "Ensemble" : "None";
+    }
     if (!Array.isArray(f.postCredits)) f.postCredits = [];
   }
   for (const r of s.plans || []) {
@@ -263,18 +274,32 @@ function aggregateFilms(s, films) {
   };
 }
 
-// Franchise-level totals credit ONLY films whose PRIMARY franchise is brandId.
-// Participating crossover appearances are reported separately to prevent double-counting.
+// Films listed under a franchise:
+// - Always includes films where brandId is the primary/host franchise.
+// - Includes Shared Crossovers (e.g. Alien vs. Predator) where brandId is a participating co-owner.
+// - NEVER clutters a standalone franchise's list with Ensemble, Major, or Minor guest crossovers.
+export function franchiseListedFilms(s, brandId) {
+  const id = +brandId;
+  return (s.films || []).filter((f) => {
+    if (f.stage === "Cancelled") return false;
+    if (primaryBrandOf(f) === id) return true;
+    return f.crossoverType === "Shared" && participatingBrandsOf(f).includes(id);
+  });
+}
+
+// Franchise-level totals credit primary films (+ Shared co-owned crossovers in listed films).
+// Non-shared participating crossover appearances are kept separate and never clutter the franchise film list.
 export function franchiseStats(s, brandId) {
   const id = +brandId;
-  const primaryFilms = (s.films || []).filter(
-    (f) => f.stage !== "Cancelled" && primaryBrandOf(f) === id,
-  );
+  const listedFilms = franchiseListedFilms(s, id);
   const crossoverAppearances = (s.films || []).filter(
-    (f) => f.stage !== "Cancelled" && participatingBrandsOf(f).includes(id),
+    (f) =>
+      f.stage !== "Cancelled" &&
+      f.crossoverType !== "Shared" &&
+      participatingBrandsOf(f).includes(id),
   );
   return {
-    ...aggregateFilms(s, primaryFilms),
+    ...aggregateFilms(s, listedFilms),
     crossoverAppearances,
   };
 }
@@ -327,6 +352,24 @@ export function universePowerModifier(s, f) {
   }
   // Crossover anticipation bonus from established characters across 2+ franchises
   const participating = participatingBrandsOf(f);
+  const cType = CROSSOVER_TYPES.includes(f.crossoverType)
+    ? f.crossoverType
+    : f.kind === "Crossover"
+      ? "Ensemble"
+      : "None";
+  if (cType !== "None" || f.kind === "Crossover" || participating.length > 0) {
+    const guestRec = sum(participating, (bid) => s.brands?.[bid]?.recognition || 25);
+    const guestCount = participating.length;
+    if (cType === "Ensemble") {
+      mod += Math.min(0.18, 0.05 + guestCount * 0.03 + guestRec * 0.0005);
+    } else if (cType === "Shared") {
+      mod += Math.min(0.14, 0.04 + guestCount * 0.035 + guestRec * 0.0004);
+    } else if (cType === "Major") {
+      mod += Math.min(0.12, 0.035 + guestCount * 0.025 + guestRec * 0.00035);
+    } else if (cType === "Minor") {
+      mod += Math.min(0.05, 0.02 + Math.min(2, guestCount) * 0.015);
+    }
+  }
   if (f.kind === "Crossover" || participating.length > 0) {
     const plan = (s.plans || []).find((r) => r.film === f.id);
     const involvedCharIds = new Set();
@@ -653,6 +696,54 @@ export function universeAction(s, f, a, d, pay) {
       };
       s.brands.push(b);
       news(s, b.title + " franchise launched inside " + u.title);
+      return true;
+    }
+    case "setFilmCrossover": {
+      const film = s.films.find((x) => x.id === +(d.film ?? d.id));
+      check(film, "Select a valid film");
+      const cType = CROSSOVER_TYPES.includes(d.crossoverType) ? d.crossoverType : "None";
+      film.crossoverType = cType;
+      if (d.universe !== undefined) {
+        const uid = d.universe === "" || d.universe == null ? null : +d.universe;
+        check(uid == null || getUniverse(s, uid), "Select a valid shared universe");
+        film.universe = uid;
+      }
+      if (d.primaryBrand !== undefined) {
+        const pb = d.primaryBrand === "" || d.primaryBrand == null ? null : +d.primaryBrand;
+        check(pb == null || s.brands[pb], "Select a valid primary franchise");
+        film.primaryBrand = pb;
+      }
+      if (d.participatingBrands !== undefined) {
+        const raw = Array.isArray(d.participatingBrands)
+          ? d.participatingBrands
+          : String(d.participatingBrands || "")
+              .split(",")
+              .map((v) => v.trim())
+              .filter(Boolean);
+        film.participatingBrands = raw
+          .map((v) => +v)
+          .filter((id) => Number.isFinite(id) && s.brands[id] && id !== film.primaryBrand);
+      } else if (d.guestBrand !== undefined && d.guestBrand !== "") {
+        const gid = +d.guestBrand;
+        if (s.brands[gid] && gid !== film.primaryBrand) {
+          film.participatingBrands = [...new Set([...(film.participatingBrands || []), gid])];
+        }
+      }
+      if (cType === "None") {
+        film.participatingBrands = [];
+      } else {
+        film.kind = "Crossover";
+      }
+      syncFilmBrands(film);
+      news(
+        s,
+        film.title +
+          " updated: " +
+          (cType === "None" ? "Standard release" : cType + " Crossover") +
+          (film.universe != null && getUniverse(s, film.universe)
+            ? " in " + getUniverse(s, film.universe).title
+            : ""),
+      );
       return true;
     }
     case "assignFilmUniverse": {

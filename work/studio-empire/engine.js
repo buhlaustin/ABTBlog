@@ -84,7 +84,7 @@ import {
   refresh,
   date,
 } from "./world.js";
-import { loans, term, serviceDebt, interest } from "./finance.js";
+import { loans, term, serviceDebt, interest, borrowingLimit } from "./finance.js";
 import {
   corporateAction,
   corporateWeek,
@@ -97,6 +97,8 @@ import {
   initCareer,
   careerAction,
   settleFounderFilmCareer,
+  personOrPlayer,
+  filmFounderRoles,
 } from "./career.js";
 import {
   initIndustryEvents,
@@ -143,7 +145,7 @@ import {
 } from "./production.js";
 export const reserve = (s) => sum(s.films, (f) => f.remaining || 0);
 export const available = (s) => s.cash - reserve(s);
-const borrowingLimit = (s) => 3000 - s.level * 1000 + s.rep * 100;
+
 export const credit = (s) =>
   Math.max(0, borrowingLimit(s) - (s.debt - (s.drawn || 0)));
 export const lineAvailable = (s) =>
@@ -374,10 +376,11 @@ function shootCost(s, budget) {
   );
 }
 export function quote(s, d) {
-  const director = s.people[+d.director];
+  const dirIsPlayer = d.director === "PLAYER";
+  const director = dirIsPlayer ? personOrPlayer(s, "PLAYER") : s.people[+d.director];
   const entries = parseCastInput(d);
   check(
-    director?.role === "Director" &&
+    (dirIsPlayer || director?.role === "Director") &&
       entries.length >= 1 &&
       entries.length <= MAX_CAST,
     "Choose a director and between 1 and " + MAX_CAST + " actors",
@@ -412,7 +415,7 @@ export function quote(s, d) {
     "Select a franchise before buying sequel options",
   );
   const assigned = cast.map((p, i) => {
-    if (!film) return null;
+    if (!film || p.isPlayer) return null;
     const meta = i > 0 ? castMeta[i - 1] : null;
     return booking(s, film, p, i, {
       role: meta?.role,
@@ -420,7 +423,7 @@ export function quote(s, d) {
     });
   });
   const fees = cast.map((p, i) => {
-    if (s.rules?.freeCast) return 0;
+    if (p.isPlayer || s.rules?.freeCast) return 0;
     if (assigned[i]) return assigned[i].x.price;
     const meta = i > 0 ? castMeta[i - 1] : null;
     const baseFee = Math.min(
@@ -488,7 +491,7 @@ export function quote(s, d) {
 }
 function releasePower(s, f) {
   if (f.original) return 0;
-  const director = f.cast ? s.people[f.cast[0]] : { rep: 50 };
+  const director = f.cast ? (personOrPlayer(s, f.cast[0]) || { rep: 50 }) : { rep: 50 };
   const popScore = f.cast ? castPopularity(s, f) : 100;
   const primaryId = primaryBrandOf(f);
   const brand = sum(f.brands, (id) => {
@@ -719,7 +722,9 @@ function releaseJob(s, f, p) {
   p.job = other?.id || 0;
 }
 function releaseWriter(s, f) {
-  const p = s.people[f.writer];
+  if (f.writer === "PLAYER" || f.writer == null) return;
+  const p = personOrPlayer(s, f.writer);
+  if (!p) return;
   p.until = Math.max(
     s.week,
     f.previousUntil || 0,
@@ -1016,9 +1021,9 @@ function perform(state, action, d = {}) {
       s.brands.push({
         id: s.brands.length,
         title: name(d.title),
-        description: name(d.description),
-        characters: name(d.characters),
-        canon: name(d.canon),
+        description: String(d.description || "").trim().slice(0, 200),
+        characters: String(d.characters || "").trim().slice(0, 200),
+        canon: String(d.canon || "").trim().slice(0, 200),
         confidence: 50,
         recognition: 0,
         loyalty: 0,
@@ -1123,8 +1128,26 @@ function perform(state, action, d = {}) {
     }
     case "write": {
       at("Review", "Development");
+      const weeks = num(d.weeks, 2, 24);
+      if (d.writer === "PLAYER") {
+        if (d.coWriter !== "" && d.coWriter != null) {
+          const co = s.people[+d.coWriter];
+          check(co?.role === "Writer" && free(s, co), "Choose an available co-writer");
+          const coFee = s.rules?.freeCast ? 0 : Math.ceil(fee(co) * 0.65);
+          pay(s, f, "Co-writer · " + co.name, -coFee);
+          co.until = Math.max(co.until, s.week + weeks);
+          f.coWriter = co.id;
+        } else {
+          delete f.coWriter;
+        }
+        if (f.stage === "Review") f.revisions++;
+        f.writer = "PLAYER";
+        const curRoles = filmFounderRoles(f);
+        if (!curRoles.includes("Writer")) f.founderRoles = [...curRoles, "Writer"];
+        stage(s, f, "Writing", weeks);
+        break;
+      }
       const p = s.people[d.writer],
-        weeks = num(d.weeks, 2, 24),
         r = p && booking(s, f, p, -1, { commit: true }),
         price = r?.revision
           ? 0
@@ -1287,7 +1310,7 @@ function perform(state, action, d = {}) {
         f.episodes = num(d.episodes, 2, 24);
         f.perEpisode = +d.budget;
         f.cadence = d.cadence === "Weekly" ? "Weekly" : "Binge";
-        f.showrunner = f.writer;
+        f.showrunner = filmFounderRoles(f).includes("Showrunner") ? "PLAYER" : f.writer;
       }
 
       if (f.series) f.target *= f.episodes;
@@ -1308,7 +1331,13 @@ function perform(state, action, d = {}) {
           }
         }
       }
+      if (cast[0]?.isPlayer) {
+        f.directorIsPlayer = true;
+        const curRoles = filmFounderRoles(f);
+        if (!curRoles.includes("Director")) f.founderRoles = [...curRoles, "Director"];
+      }
       cast.forEach((p, i) => {
+        if (p.isPlayer) return;
         const meta = i > 0 ? castMeta[i - 1] : null;
         const r = booking(s, f, p, i, {
           commit: true,
@@ -1694,7 +1723,7 @@ function perform(state, action, d = {}) {
         if (creditAmt > 0) pay(s, f, "Tax write-off", creditAmt, true);
         s.rep = clamp(s.rep - 4);
         s.trust = clamp((s.trust ?? 50) - 6);
-        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => x != null))) {
+        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => typeof x === "number"))) {
           const p = s.people[id];
           if (p) p.loyalty = clamp((p.loyalty || 0) - 12);
         }
@@ -1707,7 +1736,7 @@ function perform(state, action, d = {}) {
         );
       } else {
         s.trust = clamp((s.trust ?? 50) - 2);
-        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => x != null))) {
+        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => typeof x === "number"))) {
           const p = s.people[id];
           if (p) p.loyalty = clamp((p.loyalty || 0) - 4);
         }
@@ -2105,7 +2134,7 @@ function run(s, f) {
     );
   const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
-  careers(s, f, [f.writer, ...f.cast], releaseDelta(f));
+  careers(s, f, [f.writer, ...f.cast].filter((x) => typeof x === "number"), releaseDelta(f));
   settleFounderFilmCareer(s, f);
   recordNovuxSphereProof(s, f);
   updateBrands(s, f);
@@ -2192,6 +2221,7 @@ function tick(s, f) {
     case "Writing": {
       if (--f.left) return false;
       complete(s, f, true);
+      const p = personOrPlayer(s, f.writer) || { skill: 72, genre: f.genre };
       const co = f.coWriter != null ? s.people[f.coWriter] : null;
       const coBonus = co
         ? Math.min(
@@ -2214,7 +2244,7 @@ function tick(s, f) {
       return true;
     }
     case "Filming": {
-      const cast = f.cast.map((id) => s.people[id]),
+      const cast = f.cast.map((id) => personOrPlayer(s, id)),
         bill = Math.ceil(f.remaining / f.left);
       f.remaining -= bill;
       pay(s, f, "Photography", -bill, true);

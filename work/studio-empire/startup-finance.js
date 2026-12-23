@@ -334,6 +334,8 @@ export function applyStartPreset(s, presetId) {
 
   const o = initOwnership(s);
   if (preset.dilutionPct > 0 && preset.investorName) {
+    const founderHolder = o.shareholders.find((h) => h.category === "Founder");
+    if (founderHolder) founderHolder.investedAmount = 0;
     issueNewShares(s, {
       name: preset.investorName,
       category: preset.investorCategory || "VC",

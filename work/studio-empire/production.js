@@ -586,7 +586,16 @@ export function studioValuation(s) {
   const totalWip = wip + tvVal.wip;
   const totalLibrary = library + tvVal.library;
   const ip = ownedIps + brandEquity + ipPortfolioValuation(s);
-  const goodwill = (s.rep || 0) * 200;
+  const releasedFilmsCount = (s.films || []).filter((f) => f.stage === "Library").length;
+  const airedTvSeasons = (s.tv?.series || []).reduce(
+    (n, ser) => n + (ser.seasons || []).filter((se) => se.aired || (se.episodesAired || 0) > 0).length,
+    0,
+  );
+  const earnedTrackRecord = releasedFilmsCount + airedTvSeasons + (s.awards || 0);
+  const goodwill =
+    earnedTrackRecord > 0
+      ? Math.max(0, Math.round(Math.max(0, (s.rep || 0) - 6) * 200 * Math.min(1, earnedTrackRecord / 3)))
+      : 0;
   const total = Math.round(
     cash + totalWip + totalLibrary + facilities + ip + goodwill - liabilities,
   );

@@ -1,4 +1,5 @@
 import { sum, news } from "./world.js";
+import { studioValuation } from "./production.js";
 
 export const term = (amount, week) => ({
   principal: amount,
@@ -14,6 +15,38 @@ export const installment = (loan, count = 1) =>
       Math.round((loan.principal * loan.paid) / 72),
   );
 export const due = (loan) => loan.start + 4 * (loan.paid + 1);
+export function borrowingLimit(s) {
+  const baseLimit = Math.max(500, 3000 - (s.level || 0) * 1000 + (s.rep || 0) * 100);
+  const val = studioValuation(s);
+  const subValue = sum(s.corporate?.subsidiaries || [], (sub) => {
+    if (!sub || sub.active === false) return 0;
+    if (sub.kind === "Rival Studio") {
+      return Math.round((sub.annualCatalogRevenue || 0) * 3.5 + (sub.libraryFilmIds?.length || 0) * 180);
+    }
+    if (sub.kind === "IP Publisher") {
+      return Math.round((sub.annualCatalogRevenue || 0) * 2.5);
+    }
+    return Math.round(sub.valuation || 0);
+  });
+  const currentDebt = s.debt || 0;
+  const creditMult = 0.85 + Math.min(0.6, ((s.rep || 0) / 100) * 0.6);
+  const netCash = Math.max(0, val.cash - currentDebt);
+  const netEquityVal = Math.max(
+    0,
+    val.cash - currentDebt + val.wip + val.library + val.facilities + val.ip + val.goodwill,
+  );
+  const assetBacked = Math.round(
+    (netCash * 0.45 +
+      val.facilities * 0.65 +
+      val.library * 0.55 +
+      val.ip * 0.4 +
+      subValue * 0.5 +
+      netEquityVal * 0.25) *
+      creditMult,
+  );
+  return Math.max(baseLimit, Math.round(assetBacked / 100) * 100);
+}
+
 export const interest = (s) =>
   Math.ceil((s.debt * (2 + s.level) + (s.drawn || 0)) / 1000);
 export function serviceDebt(s, pay) {

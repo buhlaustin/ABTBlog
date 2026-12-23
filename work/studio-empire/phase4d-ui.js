@@ -361,15 +361,19 @@ export function sandboxExpansionPanel(s, h) {
       select("Parent Company (optional)", "parentCompany", [["", "Independent"], ...studioOptions], ""),
       "Create Company",
     ) + '</div>' +
-    '<div class="action-card"><h4>Assign Custom Executive</h4>' +
+    '<div class="action-card"><h4>Custom Executive Creator</h4>' +
     form(
-      "sbAssignExec",
-      select("Studio", "studioName", studioOptions, s.studio) +
-      field("Executive Name", "execName", "") +
-      select("Role", "role", [["President", "President"], ["CFO", "CFO"], ["COO", "COO"], ["CMO", "CMO"], ["CTO", "CTO"], ["Head of Production", "Head of Production"], ["Head of TV", "Head of TV"]], "CFO") +
-      field("Skill (40-100)", "skill", 88, 40, 100) +
-      field("Base Salary ($K/yr)", "salary", 650, 50, 50000),
-      "Assign Executive",
+      "sbCreateCustomExecutive",
+      field("Executive Name", "name", "") +
+      select("Role", "role", [["CFO", "CFO"], ["COO", "COO"], ["CCO", "CCO"], ["CMO", "CMO"], ["CTO", "CTO"], ["Head of Production", "Head of Production"], ["Head of Acquisitions", "Head of Acquisitions"], ["Head of Distribution", "Head of Distribution"], ["Head of Casting", "Head of Casting"], ["Head of Streaming", "Head of Streaming"]], "CFO") +
+      field("Skill (1–99)", "skill", 88, 1, 99) +
+      field("Experience (years)", "experience", 12, 0, 45) +
+      field("Base Salary ($K/yr)", "baseSalary", 1200, 0, 100000) +
+      field("Equity (%)", "equityPct", 0.5, 0, 25) +
+      field("Specialty", "specialty", "Debt & M&A Structuring") +
+      field("Former Studio", "formerStudio", "Universal Pictures") +
+      select("Placement", "mode", [["pool", "Add to Recruiting Pool"], ["appoint", "Appoint Directly to Seat"]], "appoint"),
+      "Create Executive",
     ) + '</div>' +
     '<div class="action-card"><h4>Establish Subsidiary Link</h4>' +
     form(

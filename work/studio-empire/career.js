@@ -61,6 +61,32 @@ export function initCareer(s) {
   return c;
 }
 
+export function playerCreativeSkill(s) {
+  const rep = s?.career?.reputation ?? s?.rep ?? 52;
+  return clamp(Math.round(58 + rep * 0.38), 52, 96);
+}
+
+export function personOrPlayer(s, id) {
+  if (id === "PLAYER") {
+    const sk = playerCreativeSkill(s);
+    const rep = s?.career?.reputation ?? s?.rep ?? 55;
+    return {
+      id: "PLAYER",
+      isPlayer: true,
+      name: s?.producer || "President",
+      role: "President",
+      skill: sk,
+      rep: clamp(Math.round(rep), 40, 100),
+      pop: clamp(Math.round(rep * 0.85), 35, 96),
+      fee: 0,
+      loyalty: 100,
+      credits: [],
+      awards: [],
+    };
+  }
+  return id != null ? s?.people?.[id] ?? null : null;
+}
+
 export function filmFounderRoles(f) {
   if (!f) return [];
   if (Array.isArray(f.founderRoles)) {
@@ -83,6 +109,49 @@ export function setFounderRoles(s, f, rolesInput) {
   // Showrunner is a television-only credit.
   if (!f.series) roles = roles.filter((r) => r !== "Showrunner");
   f.founderRoles = roles;
+
+  // Integrate self-assigned roles directly into the production workflow:
+  if (roles.includes("Writer")) {
+    if (f.writer == null) f.writer = "PLAYER";
+  } else if (f.writer === "PLAYER" && f.stage !== "Writing") {
+    f.writer = null;
+  }
+
+  f.directorIsPlayer = roles.includes("Director");
+  if (Array.isArray(f.cast) && f.cast.length > 0) {
+    if (roles.includes("Director") && f.cast[0] == null) f.cast[0] = "PLAYER";
+  }
+
+  if (roles.includes("Actor") || roles.includes("Cameo")) {
+    f.founderCastEntry = {
+      id: "PLAYER",
+      isPlayer: true,
+      name: s.producer || "President",
+      role: roles.includes("Actor") ? "Lead" : "Cameo",
+      character: roles.includes("Actor")
+        ? (s.producer || "President")
+        : (s.producer || "President") + " (Cameo)",
+    };
+  } else {
+    delete f.founderCastEntry;
+  }
+
+  if (f.series) {
+    if (roles.includes("Showrunner")) {
+      f.showrunner = "PLAYER";
+    } else if (f.showrunner === "PLAYER") {
+      f.showrunner = f.writer ?? null;
+    }
+    const matchingTv = (s.tv?.series || []).find(
+      (ser) => ser.filmId === f.id || ser.title === f.title,
+    );
+    if (matchingTv?.seasons?.length) {
+      const latest = matchingTv.seasons[matchingTv.seasons.length - 1];
+      if (roles.includes("Showrunner")) latest.showrunnerId = "PLAYER";
+      else if (latest.showrunnerId === "PLAYER") latest.showrunnerId = null;
+    }
+  }
+
   return roles;
 }
 
@@ -493,14 +562,20 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
 export function careerAction(s, f, a, d) {
   switch (a) {
     case "setFounderRoles": {
-      check(f, "Select a production");
+      const rawId = d.filmId ?? d.id;
+      const target =
+        f ||
+        (rawId !== "" && rawId != null
+          ? s.films.find((x) => x.id === +rawId)
+          : null);
+      check(target, "Select a production");
       const roles = CREATIVE_ROLES.filter((_, i) => d["role_" + i] || d[CREATIVE_ROLES[i]]);
-      setFounderRoles(s, f, roles);
+      setFounderRoles(s, target, roles);
       news(
         s,
         (s.producer || "President") +
           " updated creative credits on " +
-          f.title +
+          target.title +
           ": " +
           (roles.length ? roles.join(", ") : "None"),
       );

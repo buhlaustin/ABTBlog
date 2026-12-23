@@ -124,7 +124,7 @@ export function catalog(
     const details = [
       f.genre,
       ...brands(s, f),
-      f.cast && s.people[f.cast[0]]?.name,
+      f.cast && (f.cast[0] === "PLAYER" ? (s.producer || "President") : s.people[f.cast[0]]?.name),
     ].filter(Boolean);
     return `<section class="lib-card">
  <small>${format(f)} ${cancelled ? "" : "· " + date(s, released(f))}</small>

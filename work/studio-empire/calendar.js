@@ -173,16 +173,8 @@ export function migrate(s) {
   });
   for (const p of s.people)
     if (p.role === "Actor") p.category ??= p.id % 2 ? "Actress" : "Actor";
-  s.companies.forEach((c, i) => {
-    c.focus = [
-      "Prestige",
-      "Blockbusters",
-      "Horror",
-      "Franchises",
-      "Variety",
-      "Action",
-    ][i];
-    c.prestige = 30;
+  s.companies.forEach((c) => {
+    c.prestige = c.prestige || 30;
   });
   for (const [i, x] of s.competition.entries()) {
     x.id = -1 - i;

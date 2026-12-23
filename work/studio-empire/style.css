@@ -1913,3 +1913,68 @@ aside .logo {
     position: static;
   }
 }
+
+/* Shared Universe Overhaul & Compact Sub-Cards */
+.uni-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  color: #f4e6c1;
+  margin: 2px 4px 2px 0;
+}
+.uni-rollup { margin: 10px 0; }
+.uni-manage { margin-top: 12px; }
+.uni-manage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 10px;
+}
+.compact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.compact-form:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.compact-form button {
+  align-self: flex-start;
+  width: auto !important;
+  padding: 6px 14px;
+  font-size: 0.82rem;
+}
+
+/* Executive Annual Report Cards */
+.annual-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.annual-highlights {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.5;
+}
+.badge-danger {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: rgba(220, 68, 55, 0.16);
+  border: 1px solid rgba(220, 68, 55, 0.38);
+  color: #ff8e84;
+}
+.fin-export-details { margin-top: 12px; }

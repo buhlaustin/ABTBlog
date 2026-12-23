@@ -68,11 +68,12 @@ test("1: External IP catalog acquisition adds subsidiary, IPs, brands, and pays 
 });
 
 test("2: Rival studio acquisition transfers library & franchises with ZERO double-counting of historical box office", () => {
-  let s = makeWorld(150000);
+  let s = makeWorld(250000);
+  s.rep = 50;
   // Seed historical rival film for company 0
   s.competition.push({
     id: -999,
-    company: 0,
+    company: 19,
     title: "Rival Classic",
     genre: "Action",
     release: 0,
@@ -88,13 +89,13 @@ test("2: Rival studio acquisition transfers library & franchises with ZERO doubl
     audienceScore: 78,
   });
   const totalIndustryFilmsBefore = all(s).length;
-  const q = quoteRivalStudio(s, 0);
+  const q = quoteRivalStudio(s, 19);
   const cashBefore = s.cash;
 
-  s = command(s, "acquireRivalStudio", { companyIndex: 0 });
+  s = command(s, "acquireRivalStudio", { companyIndex: 19 });
 
   assert.equal(s.cash, cashBefore - q.price, "Historical box office must NOT be booked as new cash");
-  assert.equal(s.companies[0].acquired, true);
+  assert.equal(s.companies[19].acquired, true);
   assert.equal(all(s).length, totalIndustryFilmsBefore, "Historical rival films must NOT be duplicated into s.films");
 
   const acquiredFilm = s.competition.find((x) => x.id === -999);

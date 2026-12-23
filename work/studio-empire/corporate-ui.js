@@ -56,6 +56,7 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
         ["Talent Guarantees", money(l.talentGuarantees)],
         ["Deferred & Accrued Obligations", money(l.deferredObligations)],
         ["<strong>Total Liabilities</strong>", "<strong>" + money(l.total) + "</strong>"],
+        ["Founder Contributed Capital", money(eq.founderContributedCapital || 0)],
         ["Paid-in Investor Capital", money(eq.paidInCapital)],
         ["Retained Earnings", money(eq.retainedEarnings)],
         ["<strong>Total Net Worth</strong>", "<strong>" + money(eq.netWorth) + "</strong>"],
@@ -98,17 +99,24 @@ export function acquisitionsPanel(
       ) +
       "<h4>Rival Studio Acquisitions</h4>" +
       table(
-        "Studio|Focus|Library Films|Franchises|Est. Catalog Rev|Acquisition Price|Action",
+        "Studio|Parent|Focus|Library Films|Franchises|Catalog Rev|Acquisition Price|Status / Action",
         rivalQuotes.map((q) => [
           "<strong>" + esc(q.label) + "</strong>",
+          esc(q.parentCompany || "Independent"),
           esc(q.focus),
-          q.filmCount,
-          q.brandCount,
+          q.filmCount + (q.historicalFilmCount ? ' <small>(' + q.historicalFilmCount + " hist)</small>" : ""),
+          '<span title="' + esc((q.franchises || []).join(", ")) + '">' +
+            q.brandCount +
+            (q.franchises?.length ? " <small>(" + esc(q.franchises.slice(0, 2).join(", ")) + (q.franchises.length > 2 ? "…" : "") + ")</small>" : "") +
+            "</span>",
           money(q.annualCatalogRevenue) + "/yr",
-          money(q.price),
+          "<strong>" + money(q.price) + "</strong>",
           q.acquired
             ? '<span class="badge-ok">Subsidiary</span>'
-            : btn("Acquire Studio", "acquireRivalStudio", q.companyIndex),
+            : q.eligible
+              ? btn("Acquire Studio", "acquireRivalStudio", q.companyIndex, "gold") +
+                (q.requiresParentApproval ? '<br><small class="badge-muted">Parent divestiture</small>' : "")
+              : '<span class="badge-muted" title="' + esc(q.eligibilityReason) + '">' + esc(q.eligibilityReason) + "</span>",
         ]),
       ) +
       (cons.subsidiaries.length
@@ -641,9 +649,10 @@ export function financialReportModal(
           ]),
         )
       : "") +
-    '<textarea class="fin-report-raw" readonly rows="4" aria-label="Plain text financial report">' +
+    '<details class="fin-export-details"><summary>Plain-Text Export / Copy Source</summary>' +
+    '<textarea class="fin-report-raw" readonly rows="6" aria-label="Plain text financial report">' +
     esc(plainText) +
-    "</textarea>" +
+    "</textarea></details>" +
     "</div></div>"
   );
 }
