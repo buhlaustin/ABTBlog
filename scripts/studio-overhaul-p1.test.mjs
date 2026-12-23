@@ -275,6 +275,7 @@ test("1.5 Licensing valuations scale realistically for billion-dollar blockbuste
 
 test("1.6 & 2.1 Production concurrency governed by expandable soundstages, crews and post facilities", () => {
   let s = start({ cash: 200000 }, 41);
+  Object.assign(s.facilities, { soundstages: 2, crews: 2, postFacilities: 2 }); // owned facilities for parallel-shoot checks (new studios start at 0)
   assert.equal(filmingCapacity(s), 2);
   assert.equal(postCapacity(s), 2);
   assert.equal(facilityWeeklyUpkeep(s), 0);

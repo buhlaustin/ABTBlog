@@ -296,7 +296,7 @@ export function office(
       ranks = panel(
         "Subscription rankings",
         table(
-          "Service|Paid|Peak|Price|Library|Latest original|Exclusive",
+          "Service|Paid|Peak|Price|Library|Latest original|Exclusive|Studio partners",
           [...competition(s), ...(p ? [p] : [])]
             .sort((a, b) => b.subs - a.subs)
             .map((x) => [
@@ -307,6 +307,7 @@ export function office(
               x.library,
               esc(x.latest || "—"),
               esc(x.exclusive || "—"),
+              x.player || !x.platformId ? "—" : esc((x.carries || []).join(", ") || "Licenses from independents"),
             ]),
         ),
       );

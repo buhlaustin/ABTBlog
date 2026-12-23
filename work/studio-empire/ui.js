@@ -1,3 +1,4 @@
+import { facilityCountLabel } from "./production.js";
 import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS } from "./career.js";
 import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
@@ -162,6 +163,7 @@ const pages = [
   "Studio Archives",
   "Management Hub",
   "Research & Development",
+  "IP & Acquisitions",
 ];
 // Sidebar groups start collapsed; at most one group is open at a time (accordion).
 let openNavGroup = null;
@@ -614,9 +616,9 @@ function facilitiesPanel() {
   const vs = virtualStageInfo(s);
   const era = eraConditions(s);
   const rows = [
-    ["Soundstages", fac.soundstages + " / 10", "soundstages"],
-    ["Production crews", fac.crews + " / 10", "crews"],
-    ["Post-production suites", fac.postFacilities + " / 10", "postFacilities"],
+    ["Soundstages", facilityCountLabel(s, "soundstages"), "soundstages"],
+    ["Production crews", facilityCountLabel(s, "crews"), "crews"],
+    ["Post-production suites", facilityCountLabel(s, "postFacilities"), "postFacilities"],
     ["Virtual production", vs.name + " (Tier " + vs.tier + "/3)", "virtualStage"],
   ];
   const upgradeBtns = rows
@@ -1181,10 +1183,19 @@ function longSlate() {
           ].filter((i) => i != null);
           return [
             filmLink(f),
-            esc(f.brands.map((i) => s.brands[i].title).join(", ")),
+            esc((f.brands || []).map((i) => s.brands?.[i]?.title).filter(Boolean).join(", ")),
             f.stage,
             scheduleSummary(f),
-            esc(names.map((i) => s.people[i].name).join(", ")) +
+            esc(
+                names
+                  .map((i) =>
+                    i === "PLAYER"
+                      ? (s.producer || "President") + " (President)"
+                      : s.people?.[i]?.name || "",
+                  )
+                  .filter(Boolean)
+                  .join(", "),
+              ) +
               " " +
               reservations(s, f)
                 .map(
@@ -1731,7 +1742,6 @@ function finance() {
   const corpHelpers = { panel, stats, table, form, field, select, btn, esc, money };
   return (
     balanceSheetPanel(s, corpHelpers) +
-    acquisitionsPanel(s, corpHelpers) +
     commitmentsPanel(s, corpHelpers) +
     panel(
       "Company valuation (market) · " + money(val.total),
@@ -2659,6 +2669,7 @@ function render() {
       [8, "Overview"],
       [29, "Cap Table & Startup"],
       [31, "OpEx & Restructuring"],
+      [35, "IP & Acquisitions"],
     ]
       .map(([i, label]) => btn(label, "page", i, i === page ? "selected" : ""))
       .join("") +
@@ -2739,9 +2750,9 @@ function render() {
           (s.rules?.noStudios ? [] : s.competition)
             .filter((x) => x.release > s.week)
             .map((x) => [
-              esc(s.companies[x.company].label),
+              esc(s.companies?.[x.company]?.label || "Rival studio"),
               esc(x.title),
-              x.crew.map(person).join(" · "),
+              (x.crew || []).map(person).join(" · "),
             ]),
         ),
       ) +
@@ -2777,6 +2788,7 @@ function render() {
         "Research & Development",
         "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and distribution technology to give your films and series a competitive edge, and license proven breakthroughs to rival studios.</p>",
       ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => acquisitionsPanel(s, { panel, stats, table, form, field, select, btn, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   const corporateTechMenu = () =>
@@ -2788,7 +2800,7 @@ function render() {
   const navActive = (i) =>
     i === page ||
     (i === 21 && ([22, 23, 24, 33].includes(page))) ||
-    (i === 8 && [29, 31].includes(page));
+    (i === 8 && [29, 31, 35].includes(page));
   const navItem = (i, label = pages[i]) =>
     btn(label, "page", i, navActive(i) ? "selected" : "");
   const navGroup = (title, items) =>
@@ -2813,7 +2825,7 @@ function render() {
     navItem(10) + (s.rules ? navItem(18) : ""),
   )}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 ? suite.menu() : page === 8 || page === 29 || page === 31 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 ? suite.menu() : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)

@@ -1,3 +1,4 @@
+import { facilityCountLabel } from "./production.js";
 import {
   CREATIVE_ROLES,
   initCareer,
@@ -392,9 +393,9 @@ export function realEstatePanel(s, h) {
   const vs = virtualStageInfo(s);
   const era = eraConditions(s);
   const facRows = [
-    ["Soundstages", fac.soundstages + " / 10", "soundstages"],
-    ["Production crews", fac.crews + " / 10", "crews"],
-    ["Post-production suites", fac.postFacilities + " / 10", "postFacilities"],
+    ["Soundstages", facilityCountLabel(s, "soundstages"), "soundstages"],
+    ["Production crews", facilityCountLabel(s, "crews"), "crews"],
+    ["Post-production suites", facilityCountLabel(s, "postFacilities"), "postFacilities"],
     ["Virtual production", vs.name + " (Tier " + vs.tier + "/3)", "virtualStage"],
   ].map(([label, current, kind]) => {
     const cost = facilityUpgradeCost(s, kind);
@@ -437,6 +438,7 @@ export function realEstatePanel(s, h) {
       era.ticketPrice.toFixed(2) +
       ")</p>" +
       h.table("Facility|Current|Upgrade", facRows) +
+      "<p><small>New studios start with no owned facilities. Until you own soundstages and crews, your studio can shoot one film at a time on rented stages with freelance crews ($230K per film); with no owned post suites, finishing uses an outside post house ($75K per title). Owning facilities removes those rental fees, enables parallel shoots and adds a small craft lift.</small></p>" +
       "<p>" +
       h.btn(
         re.leaseExcessEnabled

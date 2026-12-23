@@ -89,6 +89,7 @@ export function acquisitionsPanel(
     ]) +
       "<p><small>Zero double-counting: every film's worldwide box office is counted once across parent and subsidiaries; acquired rival catalog films generate ongoing licensing revenue without re-booking historical box office as cash.</small></p>" +
       "<h4>External IP Publishers &amp; Catalogs</h4>" +
+      "<p><small>Buy whole publishers and libraries, from indie comics, pulp and tabletop catalogs to major comics, manga and video game vaults. Acquired properties become franchises you can develop into films and series.</small></p>" +
       table(
         "Publisher|Category|Properties|Annual Catalog Rev|Ask Price|Action",
         c.ipCatalogs.map((cat) => [
