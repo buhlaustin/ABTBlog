@@ -409,7 +409,12 @@ function buildSnapshotForYear(s, year) {
     valuation: currentEquityValuation(s),
     bondPrincipal: activeBondPrincipal(s),
     roundsInYear: (s.ownership?.rounds || []).filter((r) => filmYear(s, r.week ?? 0) === year),
-    startupFundingInYear: (s.startupFinance?.applications || []).filter((a) => a.approved && filmYear(s, a.week ?? 0) === year),
+    lifecycleStage: s.startup?.lifecycle?.stageLabel || "Bootstrapped / Pre-Seed",
+    lifecycleStageId: s.startup?.lifecycle?.stage || "pre_seed",
+    graduatedFromStartup: Boolean(s.startup?.lifecycle?.graduatedFromStartup),
+    lifecycleMilestonesInYear: (s.startup?.lifecycle?.milestones || []).filter((m) => filmYear(s, m.week ?? 0) === year),
+    fundingHistoryInYear: (s.startup?.fundingHistory || []).filter((h) => filmYear(s, h.week ?? 0) === year),
+    startupFundingInYear: (s.startup?.applications || s.startupFinance?.applications || []).filter((a) => a.approved && filmYear(s, a.week ?? 0) === year),
   };
 
   const industryMilestones = [
@@ -420,6 +425,14 @@ function buildSnapshotForYear(s, year) {
         title: ev.name || ev.type,
         category: "Industry Event",
         detail: ev.mitigated ? "Mitigated" : (ev.description || "Active shock"),
+      })),
+    ...(s.startup?.lifecycle?.milestones || [])
+      .filter((m) => filmYear(s, m.week ?? 0) === year)
+      .map((m) => ({
+        year,
+        title: m.label || "Corporate Maturity Milestone",
+        category: "Lifecycle",
+        detail: m.summary || "",
       })),
     ...(s.milestones || [])
       .filter((m) => filmYear(s, m.week ?? 0) === year)

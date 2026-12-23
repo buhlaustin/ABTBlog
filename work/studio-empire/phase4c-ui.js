@@ -14,8 +14,8 @@ import {
 } from "./executives-p4c.js";
 import {
   initStartupFinance,
-  FINANCING_PATHS,
-  evaluateFinancingOdds,
+  eligibleFinancingPaths,
+  eligibleCrowdfundingProjects,
   isPreFundingProtected,
 } from "./startup-finance.js";
 import {
@@ -175,6 +175,19 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         )
       : '<p class="panel-hint">IPO eligibility: ' + esc(ipoCheck.reason || "Build studio valuation to $50M+") + "</p>";
 
+  const fin = eligibleFinancingPaths(s);
+  const lc = fin.profile;
+  const crowdProjects = eligibleCrowdfundingProjects(s);
+
+  const lifecycleStats = stats([
+    ["Maturity Stage", esc(lc.stageLabel)],
+    ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
+    ["Maturity Index", lc.maturityScore + "/100"],
+    ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
+    ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
+    ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
+  ]);
+
   const startupHeader = stats([
     ["Starting Preset", esc(st.preset)],
     ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
@@ -188,21 +201,85 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     '<div class="action-bar">' +
     '<button type="button" class="gold" data-action="preparePitch">Prepare Investor Pitch ($0)</button>' +
     '<button type="button" data-action="conceptualPlan">Conceptual Slate &amp; Tech Planning ($0)</button>' +
+    (s.rules?.bypassFinancingEligibility
+      ? '<span class="badge-warn">Sandbox Override Active: Eligibility Locks Bypassed</span>'
+      : "") +
     "</div>";
 
-  const pathRows = FINANCING_PATHS.map((p) => {
-    const ev = evaluateFinancingOdds(s, p.id);
+  const formatTerms = (ev) =>
+    ev.path.financingKind === "debt"
+      ? "Institutional debt"
+      : ev.dilutive
+        ? ev.equityPct + "% equity"
+        : "Non-dilutive";
+
+  const availableRows = fin.available.map((ev) => {
+    const p = ev.path;
+    let actionCell;
+    if (ev.status === "cooldown" && !ev.sandboxOverride) {
+      actionCell = '<span class="badge-muted">' + esc(ev.lockReason || ("Cooldown · W" + ev.cooldownUntil)) + "</span>";
+    } else if (p.id === "crowdfunding" && crowdProjects.length > 0) {
+      const opts = crowdProjects
+        .map((film) => '<option value="' + film.id + '">' + esc(film.title) + " (" + money(film.budget || 0) + ")</option>")
+        .join("");
+      actionCell =
+        '<form class="inline-form" data-action="applyForFinancing">' +
+        '<input type="hidden" name="pathId" value="crowdfunding">' +
+        '<select name="filmId">' + opts + "</select> " +
+        '<button type="submit">Launch Campaign ($0)</button></form>';
+    } else {
+      actionCell =
+        '<button type="button" data-action="applyForFinancing" data-path-id="' +
+        p.id +
+        '">Apply ($0)</button>';
+    }
     return [
       esc(p.pathGroup),
-      "<strong>" + esc(p.name) + "</strong>",
+      "<strong>" + esc(p.name) + "</strong><div class=\"panel-hint\">" + esc(p.description) + "</div>",
       money(ev.amount),
-      p.dilutive ? p.equityPct + "% equity" : "Non-dilutive",
+      formatTerms(ev),
       Math.round(ev.odds * 100) + "%",
-      ev.onCooldown
-        ? '<span class="badge-muted">Cooldown · W' + ev.cooldownUntil + "</span>"
-        : '<button type="button" data-action="applyForFinancing" data-path-id="' + p.id + '">Apply ($0)</button>',
+      actionCell,
     ];
   });
+
+  const upcomingRows = fin.upcoming.map((ev) => [
+    esc(ev.path.pathGroup),
+    "<strong>" + esc(ev.path.name) + "</strong>",
+    money(ev.amount),
+    formatTerms(ev),
+    esc(ev.lockReason),
+  ]);
+
+  const retiredCompletedRows = [...fin.completed, ...fin.retired].map((ev) => [
+    esc(ev.path.pathGroup),
+    esc(ev.path.name),
+    ev.status === "completed"
+      ? '<span class="badge-ok">Completed' + (ev.completedCount > 1 ? " (" + ev.completedCount + "x)" : "") + "</span>"
+      : '<span class="badge-muted">Retired</span>',
+    esc(ev.lockReason),
+  ]);
+
+  const fundingHistRows = (st.fundingHistory || [])
+    .slice()
+    .reverse()
+    .map((h) => [
+      "W" + h.week + " (" + (h.year || s.year) + ")",
+      esc(h.pathGroup),
+      "<strong>" + esc(h.investor || h.name) + "</strong>" + (h.projectTitle ? " · " + esc(h.projectTitle) : ""),
+      money(h.amount),
+      h.financingKind === "debt"
+        ? "Debt"
+        : h.dilutive
+          ? h.equityPct + "% equity"
+          : "Non-dilutive",
+      esc(h.notes || ""),
+    ]);
+
+  const milestoneRows = (st.lifecycle?.milestones || [])
+    .slice()
+    .reverse()
+    .map((m) => ["W" + m.week + " (" + (m.year || s.year) + ")", "<strong>" + esc(m.label) + "</strong>", esc(m.summary)]);
 
   const appHistoryRows = st.applications
     .slice(-10)
@@ -272,11 +349,43 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         ),
     ) +
     panel(
-      "Startup Financing Hub",
-      '<p class="panel-lead">Pitch accelerators, grants, angels, and venture investors to fund your early slate without upfront application fees.</p>' +
+      "Corporate Lifecycle & Financing Hub",
+      '<p class="panel-lead">' +
+        esc(lc.stageSummary) +
+        " " +
+        esc(lc.nextStageHint) +
+        "</p>" +
+        lifecycleStats +
         startupHeader +
         freePrepBtns +
-        table("Path|Program / Investor|Est. Amount|Dilution|Est. Odds|Action", pathRows) +
+        '<h4 class="sub-heading">Available Financing Programs (' +
+        esc(lc.stageLabel) +
+        ")</h4>" +
+        (availableRows.length
+          ? table("Path|Program / Investor|Est. Amount|Terms|Est. Odds|Action", availableRows)
+          : '<p class="panel-empty">No financing programs are currently open — check Upcoming Requirements below or raise direct capital in Capital Structure.</p>') +
+        (upcomingRows.length
+          ? '<details class="sub-details"><summary>Upcoming &amp; Stage-Locked Opportunities (' +
+            upcomingRows.length +
+            ")</summary>" +
+            table("Path|Program|Est. Amount|Terms|Eligibility Requirement", upcomingRows) +
+            "</details>"
+          : "") +
+        (retiredCompletedRows.length
+          ? '<details class="sub-details"><summary>Completed &amp; Retired Programs (' +
+            retiredCompletedRows.length +
+            ")</summary>" +
+            table("Path|Program|Status|Notes", retiredCompletedRows) +
+            "</details>"
+          : "") +
+        (fundingHistRows.length
+          ? '<h4 class="sub-heading">Permanent Funding History</h4>' +
+            table("Date|Path|Investor / Program|Amount|Terms|Notes", fundingHistRows)
+          : "") +
+        (milestoneRows.length
+          ? '<h4 class="sub-heading">Corporate Lifecycle Milestones</h4>' +
+            table("Date|Milestone|Summary", milestoneRows)
+          : "") +
         (appHistoryRows.length
           ? '<h4 class="sub-heading">Recent Applications</h4>' +
             table("Week|Program|Outcome|Odds|Notes", appHistoryRows)

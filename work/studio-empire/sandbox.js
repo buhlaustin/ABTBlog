@@ -17,6 +17,7 @@ export const groups = {
     noInvestorPressure: "Disable investor pressure & dilution caps",
     noPublicMarkets: "Disable public market & IPO mechanics",
     noOpex: "Disable structural OpEx & overhead",
+    bypassFinancingEligibility: "Bypass corporate lifecycle & financing eligibility locks",
   },
   Production: {
     instantScript: "Instant writing",
