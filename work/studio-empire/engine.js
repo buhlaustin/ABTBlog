@@ -131,6 +131,7 @@ import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
 import { startupFinanceAction, startupFinanceWeek, syncLifecycleStage, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
 import { archiveWeek, captureAnnualArchive } from "./archives.js";
+import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
 import {
@@ -2508,6 +2509,7 @@ function advance(s, n) {
     executiveWeek(s);
     milestones(s);
     track(s);
+    evolveFilmRatings(s);
     weeklyCoverage(s);
     archiveWeek(s);
     if (s.week % 52 === 0) meeting(s, commitment);

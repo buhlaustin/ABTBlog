@@ -67,6 +67,7 @@ try {
   assert.match(body, /Golden Meridian/i);
 
   // 3. Navigate to Studio Archives: capture snapshot, inspect year, verify multi-studio comparison & Backlot archive
+  await click("Film Database & Archives");
   await click("Studio Archives");
   await click("Capture Current Year Snapshot");
   body = await p.locator("main.desk").innerText();

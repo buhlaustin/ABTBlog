@@ -1,6 +1,7 @@
 import { date } from "./world.js";
 import { deals, exclusiveUntil } from "./agreements.js";
 import { free } from "./engine.js";
+import { filmDbIdForSim, filmDbIdForHistorical } from "./film-database.js";
 import {
   ALL_TALENT_ROLES,
   computePersonCareer,
@@ -174,10 +175,10 @@ export function renderTalentProfile(s, p, uiState, h) {
       '<div class="action-grid" style="margin-top:10px">' +
       '<div class="action-card"><h4>Career Highlights</h4>' +
       "<p><strong>Highest-Grossing:</strong> " +
-      (topGross ? esc(topGross.title) + " (" + topGross.year + ") · " + money(topGross.gross) : "No box-office releases recorded yet") +
+      (topGross ? btn(esc(topGross.title), "openFilmDb", topGross.source === "Simulated" && topGross.filmId != null ? filmDbIdForSim(topGross.filmId) : filmDbIdForHistorical(topGross.title, topGross.year), "link") + " (" + topGross.year + ") · " + money(topGross.gross) : "No box-office releases recorded yet") +
       "</p>" +
       "<p><strong>Highest-Rated:</strong> " +
-      (topRated ? esc(topRated.title) + " (" + topRated.year + ") · " + topRated.critics + "/100" : "No critical reception recorded yet") +
+      (topRated ? btn(esc(topRated.title), "openFilmDb", topRated.source === "Simulated" && topRated.filmId != null ? filmDbIdForSim(topRated.filmId) : filmDbIdForHistorical(topRated.title, topRated.year), "link") + " (" + topRated.year + ") · " + topRated.critics + "/100" : "No critical reception recorded yet") +
       "</p>" +
       "<p><strong>Eligible Disciplines:</strong> " +
       esc(roles.join(", ")) +
@@ -240,7 +241,14 @@ export function renderTalentProfile(s, p, uiState, h) {
         ? table(
             "Title|Year|Source|Credits|WW Gross|Critics / Audience|Awards",
             items.map((e) => [
-              esc(e.title) + (e.estimated ? ' <span class="badge-est">Est.</span>' : ""),
+              btn(
+                esc(e.title),
+                "openFilmDb",
+                e.source === "Simulated" && e.filmId != null
+                  ? filmDbIdForSim(e.filmId)
+                  : filmDbIdForHistorical(e.title, e.year),
+                "link",
+              ) + (e.estimated ? ' <span class="badge-est">Est.</span>' : ""),
               e.year,
               e.source === "Simulated"
                 ? '<span class="badge-ok">Simulated</span>'

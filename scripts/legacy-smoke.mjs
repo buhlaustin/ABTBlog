@@ -34,6 +34,7 @@ try {
   const input = (name) => p.locator('[name="' + name + '"]').first();
   await click("Sandbox Mode");
   await click("Start Sandbox");
+  await click("Film Database & Archives");
   await click("Studio Legacy");
   const first = p.locator("tbody tr").first();
   assert.match(await first.innerText(), /Avatar.*\$2\.924B/s);
@@ -49,9 +50,10 @@ try {
   assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
   await click("Sandbox Controls");
   await p.getByText("Custom box office benchmark", { exact: true }).click();
-  await input("title").fill("Over the Moon");
+  await p.locator('form[data-action="sbBenchmark"] [name="title"]').fill("Over the Moon");
   await click("Add benchmark");
   await click("+1 week");
+  await click("Film Database & Archives");
   await click("Studio Legacy");
   assert.match(await first.innerText(), /Over the Moon/);
   assert.deepEqual(errors, []);
