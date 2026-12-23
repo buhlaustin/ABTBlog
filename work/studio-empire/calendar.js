@@ -2,6 +2,7 @@ import { syncStreamingPlatforms } from "./streamers.js";
 import { repairAgreements } from "./agreements.js";
 import { rivals, populate, genres } from "./world.js";
 import { initHistoricalStudios } from "./history.js";
+import { ensureAllPersonRoles } from "./talent.js";
 import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
@@ -105,6 +106,7 @@ export function agenda(s) {
 }
 export function migrate(s) {
   if (s) s.agreements ??= [];
+  if (s?.people) ensureAllPersonRoles(s);
   if (s) s.mode ??= "Career";
   if (!s) return s;
   const defaults = [

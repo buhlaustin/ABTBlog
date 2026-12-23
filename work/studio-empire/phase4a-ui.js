@@ -6,9 +6,10 @@ import {
   computeCareerStats,
   founderFilmography,
   careerLeaderboard,
+  presidentTalents,
 } from "./career.js";
 import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
-import { date } from "./world.js";
+import { date, genres } from "./world.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
 import {
   REAL_ESTATE_CATALOG,
@@ -91,7 +92,7 @@ export function compensationTrackerPanel(s, h) {
             "</details>",
         )
         .join("")
-    : "<p>No credited projects have paid you yet. Set your creative fees under Company → Executives.</p>";
+    : "<p>No credited projects have paid you yet. Set your creative fees under Founder → Compensation & Talents.</p>";
   const history = cs.rows.length
     ? table(
         "Date|Category|Role / Source|Amount",
@@ -127,101 +128,457 @@ export function compensationTrackerPanel(s, h) {
   );
 }
 
+export const PERSONAL_CAREER_TABS = [
+  ["overview", "Overview"],
+  ["creative", "Creative Career"],
+  ["filmography", "Filmography"],
+  ["wealth", "Wealth & Compensation"],
+  ["awards", "Awards & Legacy"],
+  ["rankings", "Industry Rankings"],
+];
+
+function renderWealthChartSvg(byYear, money) {
+  const ordered = [...byYear].sort((a, b) => a.year - b.year);
+  if (!ordered.length) return "";
+  const W = 560;
+  const H = 165;
+  const padL = 56;
+  const padR = 16;
+  const padT = 18;
+  const padB = 28;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const maxVal = Math.max(100, ...ordered.map((y) => Math.max(y.totalCompensation, y.totalCashReceived)));
+  const barGap = plotW / Math.max(1, ordered.length);
+  const barW = Math.max(14, Math.min(42, barGap * 0.56));
+
+  const bars = ordered
+    .map((y, i) => {
+      const cx = padL + barGap * i + barGap / 2;
+      const compH = Math.round((y.totalCompensation / maxVal) * plotH);
+      const divH = Math.round(((y.dividend || 0) / maxVal) * plotH);
+      const compY = padT + plotH - compH;
+      const divY = Math.max(padT, compY - divH);
+      return (
+        '<rect x="' +
+        (cx - barW / 2).toFixed(1) +
+        '" y="' +
+        compY.toFixed(1) +
+        '" width="' +
+        barW.toFixed(1) +
+        '" height="' +
+        Math.max(2, compH).toFixed(1) +
+        '" rx="3" fill="#d4af37" opacity="0.9"><title>FY ' +
+        y.year +
+        " Compensation: " +
+        money(y.totalCompensation) +
+        "</title></rect>" +
+        (divH > 0
+          ? '<rect x="' +
+            (cx - barW / 2).toFixed(1) +
+            '" y="' +
+            divY.toFixed(1) +
+            '" width="' +
+            barW.toFixed(1) +
+            '" height="' +
+            divH.toFixed(1) +
+            '" rx="3" fill="#38bdf8" opacity="0.85"><title>FY ' +
+            y.year +
+            " Dividends: " +
+            money(y.dividend) +
+            "</title></rect>"
+          : "") +
+        '<text x="' +
+        cx.toFixed(1) +
+        '" y="' +
+        (H - 8) +
+        '" text-anchor="middle" fill="#94a3b8" font-size="11">' +
+        y.year +
+        "</text>"
+      );
+    })
+    .join("");
+
+  return (
+    '<div style="margin:10px 0 14px;overflow-x:auto">' +
+    '<svg viewBox="0 0 ' +
+    W +
+    " " +
+    H +
+    '" style="width:100%;max-width:' +
+    W +
+    'px;height:auto;background:#0f172a;border:1px solid #1e293b;border-radius:8px" role="img" aria-label="Annual personal compensation and dividends chart">' +
+    '<line x1="' +
+    padL +
+    '" y1="' +
+    (padT + plotH) +
+    '" x2="' +
+    (W - padR) +
+    '" y2="' +
+    (padT + plotH) +
+    '" stroke="#334155" stroke-width="1"/>' +
+    '<text x="' +
+    (padL - 6) +
+    '" y="' +
+    (padT + 10) +
+    '" text-anchor="end" fill="#94a3b8" font-size="10">' +
+    money(maxVal) +
+    "</text>" +
+    '<text x="' +
+    (padL - 6) +
+    '" y="' +
+    (padT + plotH) +
+    '" text-anchor="end" fill="#94a3b8" font-size="10">$0</text>' +
+    bars +
+    "</svg>" +
+    '<p class="panel-hint" style="margin-top:4px"><span style="color:#d4af37">■</span> Earned Compensation (Salary, Bonus, Creative Pay) · <span style="color:#38bdf8">■</span> Shareholder Dividends</p>' +
+    "</div>"
+  );
+}
+
 export function personalCareerPanel(s, uiState, h) {
   const c = initCareer(s);
   const stats = computeCareerStats(s);
-  const roleFilter = uiState.careerRole || "All";
+  const cs = compensationSummary(s);
+  const talents = presidentTalents(s);
+  const activeSub = PERSONAL_CAREER_TABS.some(([id]) => id === uiState.careerSubTab)
+    ? uiState.careerSubTab
+    : "overview";
+
+  const tabBar =
+    '<div class="sub-tabs" role="tablist" aria-label="Personal Career views">' +
+    PERSONAL_CAREER_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (activeSub === id) +
+        '" class="' +
+        (activeSub === id ? "selected" : "") +
+        '" data-action="careerSubTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>";
+
+  const headerPanel = h.panel(
+    "Personal Career · " + h.esc(stats.name) + " (President, " + h.esc(stats.studio) + ")",
+    '<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
+      '<div><span class="badge-gold">' +
+      h.esc(stats.careerStage.label) +
+      "</span> " +
+      (stats.hallOfFame ? '<span class="badge-gold">★ Hall of Fame</span> ' : "") +
+      (stats.lifetimeAchievement ? '<span class="badge-gold">🏆 Lifetime Achievement</span> ' : "") +
+      '<span style="color:var(--muted);margin-left:6px">Career Started ' +
+      stats.startYear +
+      " · " +
+      stats.founderPct +
+      "% Studio Equity</span></div>" +
+      h.btn("Compensation & Talents →", "page", 36) +
+      "</div>" +
+      tabBar,
+  );
+
+  if (activeSub === "overview") {
+    const activeRows = stats.activeCommitments.length
+      ? h.table(
+          "Production|Type|Status|Your Roles|Genre",
+          stats.activeCommitments.map((x) => [
+            h.esc(x.title),
+            x.kind,
+            '<span class="badge-muted">' + h.esc(x.status + " (" + x.stage + ")") + "</span>",
+            h.esc(x.roles.join(", ")),
+            h.esc(x.genre),
+          ]),
+        )
+      : "<p>No active productions with personal creative credits right now. Assign yourself on any project in Development or Production.</p>";
+
+    const timelineRows = stats.timeline.length
+      ? h.table(
+          "Date|Category|Milestone|Details",
+          [...stats.timeline]
+            .reverse()
+            .map((e) => [
+              date(s, e.week),
+              '<span class="badge-muted">' + h.esc(e.category) + "</span>",
+              "<strong>" + h.esc(e.title) + "</strong>",
+              h.esc(e.detail),
+            ]),
+        )
+      : "<p>Complete milestones across founding, financing, releases, and awards to build your chronological career timeline.</p>";
+
+    return (
+      headerPanel +
+      h.panel(
+        "Executive &amp; Career Overview",
+        "<p>" +
+          h.esc(stats.careerStage.detail) +
+          "</p>" +
+          h.stats([
+            ["Personal Cash (Liquid)", h.money(stats.personalCash)],
+            ["Est. Personal Net Worth", h.money(stats.estimatedNetWorth)],
+            ["Industry Reputation", stats.reputation + "/100"],
+            ["Public Popularity", stats.popularity + "/100"],
+            ["Career Box Office", h.money(stats.totalGross)],
+            ["Released Productions", stats.totalCredits],
+            ["Awards (Wins / Nods)", stats.totalWins + " / " + stats.totalNominations],
+            ["Studio Ownership", stats.founderPct + "%"],
+          ]) +
+          '<p class="panel-hint">Active Creative Disciplines: ' +
+          (stats.distinctRoles.length ? h.esc(stats.distinctRoles.join(", ")) : "None credited yet — debut release pending") +
+          "</p>",
+      ) +
+      h.panel("Active Project Commitments (" + stats.activeCommitments.length + ")", activeRows) +
+      h.panel("Dynamic Career Timeline (" + stats.timeline.length + " events)", timelineRows)
+    );
+  }
+
+  if (activeSub === "creative") {
+    const skillMap = {
+      Writer: talents.writing,
+      Director: talents.directing,
+      Actor: talents.acting,
+      Cameo: talents.acting,
+      Producer: talents.producing,
+      "Executive Producer": talents.producing,
+      Showrunner: talents.showrunning,
+    };
+    const roleRows = CREATIVE_ROLES.map((role) => {
+      const r = stats.byRole[role];
+      return [
+        "<strong>" + h.esc(role) + "</strong>",
+        (skillMap[role] ?? 60) + "/100",
+        r.credits,
+        h.money(r.totalGross),
+        h.money(r.avgGross),
+        r.credits ? r.avgQuality + "/100" : "—",
+        h.money(r.earnings),
+        r.wins + "W / " + r.nominations + "N",
+      ];
+    });
+    return (
+      headerPanel +
+      h.panel(
+        "Creative Disciplines &amp; Capabilities",
+        h.stats([
+          ["Writing Skill", talents.writing + "/100"],
+          ["Directing Skill", talents.directing + "/100"],
+          ["Acting Skill", talents.acting + "/100"],
+          ["Producing Skill", talents.producing + "/100"],
+          ["Showrunning Skill", talents.showrunning + "/100"],
+          ["Genre Specialties", talents.genre ? h.esc(talents.genre + (talents.secondary ? " / " + talents.secondary : "")) : "Generalist"],
+        ]) +
+          h.table(
+            "Discipline|Skill|Credits|Cumulative WW Gross|Avg Gross|Avg Reception|Personal Comp|Awards",
+            roleRows,
+          ) +
+          (s.mode === "Sandbox"
+            ? '<p class="panel-hint">Customize your President&#39;s skills and genre specialties in ' +
+              h.btn("Founder → Compensation & Talents", "page", 36, "link") +
+              ".</p>"
+            : ""),
+      )
+    );
+  }
+
+  if (activeSub === "filmography") {
+    const roleFilter = uiState.careerRole || "All";
+    const statusFilter = uiState.careerFilmStatus || "All";
+    const kindFilter = uiState.careerFilmKind || "All";
+    const genreFilter = uiState.careerFilmGenre || "All";
+    const yearFilter = uiState.careerFilmYear || "All";
+    const sortBy = uiState.careerFilmSort || "newest";
+    const query = uiState.careerFilmQuery || "";
+    const pageOffset = Math.max(0, Number(uiState.careerFilmOffset) || 0);
+    const pageSize = 10;
+
+    const allWithActive = founderFilmography(s, { role: "All", includeUnreleased: true });
+    const years = [...new Set(allWithActive.map((x) => String(x.year)))].sort((a, b) => Number(b) - Number(a));
+    const filtered = founderFilmography(s, {
+      role: roleFilter,
+      status: statusFilter,
+      kind: kindFilter,
+      genre: genreFilter,
+      year: yearFilter,
+      query,
+      sortBy,
+      includeUnreleased: true,
+    });
+    const safeOffset = filtered.length ? Math.min(pageOffset, Math.floor((filtered.length - 1) / pageSize) * pageSize) : 0;
+    const pageItems = filtered.slice(safeOffset, safeOffset + pageSize);
+
+    return (
+      headerPanel +
+      h.panel(
+        "Personal Filmography (" + filtered.length + ")",
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
+          '<label>Search<input type="search" name="careerFilmQuery" value="' +
+          h.esc(query) +
+          '" placeholder="Title"></label>' +
+          h.select("Role", "careerRole", ["All", ...CREATIVE_ROLES], roleFilter) +
+          h.select("Status", "careerFilmStatus", ["All", "Released", "Upcoming", "In Development"], statusFilter) +
+          h.select("Type", "careerFilmKind", ["All", "Film", "Series"], kindFilter) +
+          h.select("Genre", "careerFilmGenre", ["All", ...genres], genreFilter) +
+          h.select("Year", "careerFilmYear", ["All", ...years], yearFilter) +
+          h.select(
+            "Sort",
+            "careerFilmSort",
+            [
+              ["newest", "Newest"],
+              ["gross", "Highest WW Gross"],
+              ["quality", "Highest Rated"],
+              ["awards", "Most Awarded"],
+              ["earnings", "Personal Comp"],
+            ],
+            sortBy,
+          ) +
+          "</div>" +
+          (filtered.length > pageSize
+            ? '<div class="row" style="gap:8px;margin-bottom:8px">' +
+              (safeOffset > 0 ? h.btn("Previous", "careerFilmPage", safeOffset - pageSize) : "") +
+              "<span>Showing " +
+              (safeOffset + 1) +
+              "–" +
+              Math.min(filtered.length, safeOffset + pageSize) +
+              " of " +
+              filtered.length +
+              "</span>" +
+              (safeOffset + pageSize < filtered.length ? h.btn("Next", "careerFilmPage", safeOffset + pageSize) : "") +
+              "</div>"
+            : "") +
+          (pageItems.length
+            ? h.table(
+                "Title|Type|Year|Status|Roles|WW Gross|Critics / Audience|Awards|Personal Comp",
+                pageItems.map((x) => [
+                  typeof x.id === "number" && h.filmLink ? h.filmLink(x.id, x.title) : h.esc(x.title),
+                  x.kind,
+                  x.year,
+                  x.status === "Released"
+                    ? '<span class="badge-ok">Released</span>'
+                    : '<span class="badge-muted">' + h.esc(x.status) + "</span>",
+                  h.esc(x.roles.join(", ")),
+                  x.status === "Released" ? h.money(x.totalGross) : "—",
+                  x.status === "Released"
+                    ? (x.critics != null ? x.critics : "—") + " / " + (x.audience != null ? x.audience : "—")
+                    : "—",
+                  x.wins || x.nominations ? x.wins + "W / " + x.nominations + "N" : "—",
+                  h.money(x.earnings),
+                ]),
+              )
+            : "<p>No credited productions match your current filters.</p>"),
+      )
+    );
+  }
+
+  if (activeSub === "wealth") {
+    const shareSales = (s.ownership?.history || []).filter((e) => /secondary|sale|buyback/i.test(e.type || ""));
+    const realizedShareProceeds = shareSales.reduce((n, e) => n + (e.founderProceeds || 0), 0);
+    return (
+      headerPanel +
+      h.panel(
+        "Personal Balance Sheet &amp; Accounting Separation",
+        '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
+          h.stats([
+            ["Personal Cash (Liquid)", h.money(stats.personalCash)],
+            ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
+            ["Estimated Personal Net Worth", h.money(stats.estimatedNetWorth)],
+            ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
+            ["Studio Valuation (100%)", h.money(stats.studioValuation)],
+            ["Studio Treasury (Corporate Asset)", h.money(stats.companyCash)],
+          ]) +
+          renderWealthChartSvg(cs.byYear, h.money),
+      ) +
+      compensationTrackerPanel(s, h)
+    );
+  }
+
+  if (activeSub === "awards") {
+    const released = founderFilmography(s, "All");
+    const topGross = released.slice().sort((a, b) => b.totalGross - a.totalGross)[0];
+    const topRated = released.slice().sort((a, b) => (b.quality || 0) - (a.quality || 0))[0];
+    const topAwarded = released.slice().sort((a, b) => b.wins - a.wins || b.nominations - a.nominations)[0];
+    const topDiscipline = CREATIVE_ROLES.map((r) => stats.byRole[r]).sort((a, b) => b.credits - a.credits)[0];
+
+    const honorsHtml =
+      (stats.hallOfFame
+        ? '<p><strong>★ Cinema Hall of Fame Inductee</strong> (Inducted ' +
+          stats.hallOfFame.year +
+          ") — " +
+          h.esc(stats.hallOfFame.citation) +
+          "</p>"
+        : '<p><strong>Cinema Hall of Fame:</strong> Not yet inducted (' +
+          stats.totalCredits +
+          "/10 credits; requires $4B+ gross, 5+ wins, or Lifetime Achievement with 88+ reputation).</p>") +
+      (stats.lifetimeAchievement
+        ? '<p><strong>🏆 Academy Lifetime Achievement Award</strong> (' +
+          stats.lifetimeAchievement.year +
+          ") — " +
+          h.esc(stats.lifetimeAchievement.citation) +
+          "</p>"
+        : '<p><strong>Lifetime Achievement Award:</strong> Not yet conferred (' +
+          stats.totalCredits +
+          "/8 credits; requires 3+ wins, $2.5B+ gross, or 85+ reputation).</p>");
+
+    return (
+      headerPanel +
+      h.panel(
+        "Honors &amp; Personal Career Records",
+        honorsHtml +
+          h.stats([
+            ["Career Award Wins", stats.totalWins],
+            ["Career Nominations", stats.totalNominations],
+            ["Highest-Grossing Film", topGross ? h.esc(topGross.title) + " (" + h.money(topGross.totalGross) + ")" : "None yet"],
+            ["Highest-Rated Film", topRated ? h.esc(topRated.title) + " (" + topRated.quality + "/100)" : "None yet"],
+            ["Most-Awarded Film", topAwarded && (topAwarded.wins || topAwarded.nominations) ? h.esc(topAwarded.title) + " (" + topAwarded.wins + "W/" + topAwarded.nominations + "N)" : "None yet"],
+            ["Most Prolific Role", topDiscipline && topDiscipline.credits ? h.esc(topDiscipline.role) + " (" + topDiscipline.credits + ")" : "None yet"],
+          ]),
+      ) +
+      h.panel(
+        "Individual Awards &amp; Nominations (" + c.awards.length + ")",
+        c.awards.length
+          ? h.table(
+              "Year|Production|Ceremony|Category|Role|Outcome",
+              [...c.awards]
+                .reverse()
+                .map((a) => [
+                  a.year,
+                  h.esc(a.filmTitle),
+                  h.esc(a.show),
+                  h.esc(a.category),
+                  h.esc(a.role),
+                  a.won ? '<span class="badge-gold">Winner</span>' : '<span class="badge-muted">Nominee</span>',
+                ]),
+            )
+          : "<p>No individual award wins or nominations yet. Release acclaimed productions with personal creative credits to compete in awards season.</p>",
+      )
+    );
+  }
+
+  // activeSub === "rankings"
   const lbRole = uiState.careerLbRole || "All";
   const lbSort = uiState.careerLbSort || "totalGross";
-  const filmog = founderFilmography(s, roleFilter);
   const lb = careerLeaderboard(s, lbRole, lbSort);
-
-  const honorsHtml =
-    (stats.hallOfFame
-      ? '<p><strong>★ Cinema Hall of Fame Inductee</strong> (Inducted ' +
-        stats.hallOfFame.year +
-        ") — " +
-        h.esc(stats.hallOfFame.citation) +
-        "</p>"
-      : "") +
-    (stats.lifetimeAchievement
-      ? '<p><strong>🏆 Academy Lifetime Achievement Award</strong> (' +
-        stats.lifetimeAchievement.year +
-        ") — " +
-        h.esc(stats.lifetimeAchievement.citation) +
-        "</p>"
-      : "") +
-    (!stats.hallOfFame && !stats.lifetimeAchievement
-      ? "<p>Build 8+ released credits with strong box office or awards to earn Lifetime Achievement &amp; Hall of Fame honors.</p>"
-      : "");
-
-  const roleRows = CREATIVE_ROLES.map((role) => {
-    const r = stats.byRole[role];
-    return [
-      h.esc(role),
-      r.credits,
-      h.money(r.totalGross),
-      h.money(r.avgGross),
-      r.credits ? r.avgQuality + "/100" : "—",
-      h.money(r.earnings),
-      r.wins + " / " + r.nominations,
-    ];
-  });
+  const playerEntry = lb.find((r) => r.isPlayer);
+  const aboveEntry = playerEntry && playerEntry.rank > 1 ? lb[playerEntry.rank - 2] : null;
+  const cutoffNote =
+    s.timeline === "fictional"
+      ? "Fictional timeline active — comparing simulated careers only."
+      : "Historical careers strictly calibrated to " + s.year + " (no future real-world accomplishments imposed).";
 
   return (
+    headerPanel +
     h.panel(
-      "Personal Career & Legacy · " + h.esc(stats.name) + " (President)",
-      h.stats([
-        ["Executive Title", "President"],
-        ["Personal Industry Reputation", stats.reputation + "/100"],
-        ["Personal Wealth", h.money(stats.personalWealth)],
-        ["Released Credits", stats.totalCredits],
-        ["Cumulative Career WW Gross", h.money(stats.totalGross)],
-        ["Career Award Wins / Nods", stats.totalWins + " / " + stats.totalNominations],
-        ["Active Creative Disciplines", stats.distinctRoles.length + " / 7"],
-      ]) + honorsHtml,
-    ) +
-    compensationTrackerPanel(s, h) +
-    h.panel(
-      "Independent Per-Role Career Statistics (7 Roles)",
-      h.table(
-        "Role|Credits|Cumulative WW Gross|Avg Gross|Avg Quality|Personal Earnings|Wins / Nods",
-        roleRows,
-      ),
-    ) +
-    h.panel(
-      "Personal Filmography",
-      h.select("Filter by role", "careerRole", ["All", ...CREATIVE_ROLES], roleFilter) +
-        h.table(
-          "Title|Type|Year|Roles|WW Gross|Quality|Awards|Personal Earnings",
-          filmog.length
-            ? filmog.map((x) => [
-                h.esc(x.title),
-                x.kind,
-                x.year,
-                h.esc(x.roles.join(", ")),
-                h.money(x.totalGross),
-                x.quality + "/100",
-                x.wins + "W / " + x.nominations + "N",
-                h.money(x.earnings),
-              ])
-            : [["No released credits in this role yet", "—", "—", "—", "—", "—", "—", "—"]],
-        ),
-    ) +
-    h.panel(
-      "Career Milestones (" + c.milestones.length + " unlocked)",
-      c.milestones.length
-        ? h.table(
-            "Unlocked|Milestone|Details",
-            [...c.milestones]
-              .reverse()
-              .map((m) => [date(s, m.week), h.esc(m.label), h.esc(m.detail)]),
-          )
-        : "<p>Release films with personal creative credits to unlock career milestones.</p>",
-    ) +
-    h.panel(
-      "All-Time Career Leaderboards",
-      h.select("Role Leaderboard", "careerLbRole", ["All", ...CREATIVE_ROLES], lbRole) +
+      "Industry Career Rankings",
+      '<p class="panel-lead">' +
+        h.esc(cutoffNote) +
+        "</p>" +
+        h.stats([
+          ["Your Current Rank", playerEntry ? "#" + playerEntry.rank + " of " + lb.length : "—"],
+          ["Next Rank Ahead", aboveEntry ? "#" + aboveEntry.rank + " " + h.esc(aboveEntry.name) + " (" + h.money(aboveEntry.totalGross) + ")" : "Top of leaderboard"],
+          ["Discipline Filter", lbRole],
+        ]) +
+        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">' +
+        h.select("Discipline", "careerLbRole", ["All", ...CREATIVE_ROLES], lbRole) +
         h.select(
           "Sort By",
           "careerLbSort",
@@ -229,23 +586,28 @@ export function personalCareerPanel(s, uiState, h) {
             ["totalGross", "Cumulative WW Gross"],
             ["wins", "Award Wins"],
             ["credits", "Credits"],
-            ["avgQuality", "Average Quality"],
+            ["avgQuality", "Average Reception"],
             ["reputation", "Industry Reputation"],
           ],
           lbSort,
         ) +
+        "</div>" +
         h.table(
-          "Rank|Name|Roles|Credits|WW Gross|Avg Quality|Wins / Nods|Reputation|Honors",
-          lb.slice(0, 20).map((r) => [
+          "Rank|Name|Roles|Credits|WW Gross|Avg Reception|Wins / Nods|Reputation|Honors",
+          lb.slice(0, 30).map((r) => [
             r.rank,
-            (r.isPlayer ? "<strong>" + h.esc(r.name) + "</strong>" : h.esc(r.name)),
+            r.isPlayer
+              ? "<strong>" + h.esc(r.name) + "</strong>"
+              : r.personId != null
+                ? h.btn(h.esc(r.name), "openPerson", r.personId, "link")
+                : h.esc(r.name),
             h.esc(r.roles.join(", ")),
             r.credits,
-            h.money(r.totalGross),
-            r.avgQuality + "/100",
+            h.money(r.totalGross) + (r.estimated ? ' <span class="badge-est">Est.</span>' : ""),
+            r.avgQuality ? r.avgQuality + "/100" : "—",
             r.wins + " / " + r.nominations,
             r.reputation + "/100",
-            (r.hallOfFame ? "★ HoF " : "") + (r.lifetimeAchievement ? "🏆 LA" : "") || "—",
+            ((r.hallOfFame ? "★ HoF " : "") + (r.lifetimeAchievement ? "🏆 LA" : "")).trim() || "—",
           ]),
         ),
     )

@@ -1,5 +1,19 @@
 import { profiles } from "./talent-profiles.js";
 import { roster } from "./roster.js";
+import {
+  multiRoleSpec,
+  historicalCutoffYear,
+  historicalSummaryAsOf,
+  historicalEntriesAsOf,
+} from "./talent-history.js";
+
+export const ALL_TALENT_ROLES = [
+  "Actor",
+  "Director",
+  "Writer",
+  "Producer",
+  "Showrunner",
+];
 
 const roles = new Map(
   Object.entries(roster).flatMap(([role, items]) =>
@@ -9,13 +23,19 @@ const roles = new Map(
 const rating = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 // Quotes use game dollars in thousands. Public recognition carries more
-// weight for performers, industry standing for writers and directors.
+// weight for performers, industry standing for writers, directors, and producers.
 export function askingFee(role, pop, skill, rep) {
   const draw =
     role === "Actor"
       ? pop * 0.65 + skill * 0.15 + rep * 0.2
       : pop * 0.25 + skill * 0.35 + rep * 0.4;
-  const ceiling = { Actor: 5800, Director: 3900, Writer: 560 }[role];
+  const ceiling = {
+    Actor: 5800,
+    Director: 3900,
+    Writer: 560,
+    Producer: 1400,
+    Showrunner: 1600,
+  }[role] ?? 1200;
   return 20 + Math.round(ceiling * (draw / 100) ** 5);
 }
 
@@ -34,6 +54,106 @@ export function baseline(name, role) {
   };
 }
 
+// Populate historically grounded multi-role eligibility and independent per-role
+// skills on an existing person record without duplicating s.people entries.
+export function ensurePersonRoles(s, p) {
+  if (!p) return p;
+  const primary = p.role || "Actor";
+  if (p.customRoles && Array.isArray(p.roles) && p.roles.length) {
+    if (!p.roles.includes(primary)) p.roles = [primary, ...p.roles];
+    p.roleSkills ??= {};
+    for (const r of p.roles) {
+      if (typeof p.roleSkills[r] !== "number") p.roleSkills[r] = p.skill ?? 60;
+    }
+    return p;
+  }
+  if (Array.isArray(p.roles) && p.roles.length > 1 && p.roleSkills && typeof p.roleSkills[primary] === "number") {
+    return p;
+  }
+
+  const startYear = s?.timeline === "fictional" ? 9999 : (s?.year || 2026);
+  const spec = s?.timeline === "fictional" ? null : multiRoleSpec(p.name);
+  if (!spec) return p;
+
+  const eligible = [primary];
+  const skills = { ...(p.roleSkills || {}) };
+  if (typeof skills[primary] !== "number") skills[primary] = p.skill ?? 60;
+
+  for (const entry of spec.roles) {
+    if (entry.since <= startYear) {
+      if (!eligible.includes(entry.role)) eligible.push(entry.role);
+      if (typeof skills[entry.role] !== "number") {
+        skills[entry.role] = entry.role === primary ? (p.skill ?? entry.skill) : entry.skill;
+      }
+    }
+  }
+  if (!p.bio && spec.bio) p.bio = spec.bio;
+  if (eligible.length > 1) {
+    p.roles = eligible;
+    p.roleSkills = skills;
+  }
+  return p;
+}
+
+export function ensureAllPersonRoles(s) {
+  if (!s?.people) return s;
+  for (const p of s.people) ensurePersonRoles(s, p);
+  return s;
+}
+
+export function personRoles(p, s = null) {
+  if (!p) return [];
+  if (s && (!Array.isArray(p.roles) || !p.roles.length)) ensurePersonRoles(s, p);
+  if (Array.isArray(p.roles) && p.roles.length) return p.roles;
+  return p.role ? [p.role] : [];
+}
+
+export function hasRole(p, role, s = null) {
+  if (!p || !role) return false;
+  return personRoles(p, s).includes(role);
+}
+
+export function roleSkill(p, role) {
+  if (!p) return 50;
+  const r = role || p.role;
+  if (p.roleSkills && typeof p.roleSkills[r] === "number") {
+    return p.roleSkills[r];
+  }
+  return p.skill ?? 50;
+}
+
+export function roleAskingFee(p, role) {
+  if (!p) return 20;
+  const r = role || p.role;
+  if (p.options) return p.lock;
+  if (r === p.role && typeof p.fee === "number") return p.fee;
+  return askingFee(r, p.pop ?? 50, roleSkill(p, r), p.rep ?? 50);
+}
+
+export function setPersonMultiRoles(s, p, { roles: nextRoles, roleSkills: nextSkills } = {}) {
+  if (!s || s.mode !== "Sandbox") {
+    throw Error("Talent multi-role customization is only available in Sandbox Mode");
+  }
+  if (!p) throw Error("Choose a talent profile");
+  const primary = p.role || "Actor";
+  const cleaned = Array.isArray(nextRoles)
+    ? [...new Set(nextRoles.filter((r) => ALL_TALENT_ROLES.includes(r)))]
+    : personRoles(p, s);
+  if (!cleaned.includes(primary)) cleaned.unshift(primary);
+  p.roles = cleaned;
+  p.customRoles = true;
+  p.roleSkills ??= {};
+  for (const r of cleaned) {
+    if (nextSkills && nextSkills[r] != null && nextSkills[r] !== "") {
+      const v = Number(nextSkills[r]);
+      if (Number.isFinite(v)) p.roleSkills[r] = rating(v);
+    }
+    if (typeof p.roleSkills[r] !== "number") p.roleSkills[r] = p.skill ?? 60;
+  }
+  if (typeof p.roleSkills[primary] === "number") p.skill = p.roleSkills[primary];
+  return p;
+}
+
 export function genreFit(p, f) {
   const matches = (g) => g && (g === f.genre || g === f.secondary);
   return matches(p.genre) ? 1 : matches(p.secondary) ? 0.75 : 0;
@@ -47,6 +167,161 @@ export function releaseDelta(f) {
     );
   const gain = f.revenue - f.cost;
   return gain > 0 ? Math.min(30, 8 + gain / 800) : -4;
+}
+
+// Compute the distinct roles a person held on a simulated film.
+export function filmRolesForPerson(f, personId) {
+  const found = [];
+  if (!f || personId == null) return found;
+  if (f.writer === personId || f.coWriter === personId) found.push("Writer");
+  if (Array.isArray(f.cast)) {
+    if (f.cast[0] === personId) found.push("Director");
+    if (f.cast.slice(1).includes(personId)) found.push("Actor");
+  }
+  if (Array.isArray(f.crew)) {
+    if (f.crew[0] === personId && !found.includes("Writer")) found.push("Writer");
+    if (f.crew[1] === personId && !found.includes("Director")) found.push("Director");
+    if (f.crew.slice(2).includes(personId) && !found.includes("Actor")) found.push("Actor");
+  }
+  if (f.producerId === personId && !found.includes("Producer")) found.push("Producer");
+  if (f.showrunner === personId && !found.includes("Showrunner")) found.push("Showrunner");
+  return found;
+}
+
+// Unified career history for any NPC in s.people: combines start-year-bounded
+// pre-start historical records with simulated in-game productions without
+// double-counting multi-role films in aggregate box office or credits.
+export function computePersonCareer(s, p) {
+  ensurePersonRoles(s, p);
+  const cutoff = historicalCutoffYear(s);
+  const histSummary = historicalSummaryAsOf(p.name, cutoff, "All");
+  const historicalEntries = historicalEntriesAsOf(p.name, cutoff, "All");
+
+  // Collect simulated films (player + rival) without duplicate film IDs
+  const simMap = new Map();
+  const addSimFilm = (f, isRival) => {
+    if (!f || f.stage === "Cancelled") return;
+    const rolesOnFilm = filmRolesForPerson(f, p.id);
+    if (!rolesOnFilm.length) return;
+    const released = isRival
+      ? Boolean(f.done || (f.release != null && f.release <= s.week))
+      : Boolean(f.release != null && f.release <= s.week);
+    if (!released) return;
+    const key = (isRival ? "rival:" : "film:") + f.id;
+    if (simMap.has(key)) return;
+    const relWeek = f.actualRelease ?? f.release ?? s.week;
+    const year = (s.year || 2026) + Math.floor(Math.max(0, relWeek) / 52);
+    const gross = (f.dom || 0) + (f.int || 0);
+    const awardsForFilm = (p.awards || []).filter((a) => a.film === f.id);
+    simMap.set(key, {
+      id: f.id,
+      title: f.title,
+      year,
+      week: relWeek,
+      kind: f.series ? "Series" : "Film",
+      roles: rolesOnFilm,
+      gross,
+      critics: f.critics ?? f.quality ?? null,
+      audience: f.audienceScore ?? f.quality ?? null,
+      wins: awardsForFilm.filter((a) => a.win).length,
+      nominations: awardsForFilm.length,
+      estimated: false,
+      source: "Simulated",
+      studio: isRival ? f.company : s.studio,
+    });
+  };
+
+  for (const f of s.films || []) addSimFilm(f, false);
+  for (const f of s.competition || []) addSimFilm(f, true);
+
+  const simulatedEntries = [...simMap.values()].sort((a, b) => b.year - a.year || (b.week || 0) - (a.week || 0));
+  const entries = [...simulatedEntries, ...historicalEntries].sort((a, b) => b.year - a.year);
+
+  const simCredits = simulatedEntries.length;
+  const simGross = simulatedEntries.reduce((n, e) => n + (e.gross || 0), 0);
+  const simWins = (p.awards || []).filter((a) => a.win).length;
+  const simNods = (p.awards || []).length;
+
+  const totalCredits = histSummary.credits + simCredits;
+  const totalGross = histSummary.totalGross + simGross;
+  const wins = histSummary.wins + simWins;
+  const nominations = histSummary.nominations + simNods;
+
+  // Quality average across simulated + historical
+  const simQualitySum = simulatedEntries.reduce((n, e) => n + (e.critics ?? 70), 0);
+  const qualityCount = histSummary.credits + simCredits;
+  const avgQuality = qualityCount
+    ? Math.round((histSummary.avgQuality * histSummary.credits + simQualitySum) / qualityCount)
+    : 0;
+
+  // Per-role breakdown (multi-role films contribute to each role's stats,
+  // while aggregate totalGross above counts each film only ONCE!)
+  const allRoles = [...new Set([...personRoles(p, s), ...histSummary.roles])];
+  const byRole = {};
+  for (const role of allRoles) {
+    const hRole = historicalSummaryAsOf(p.name, cutoff, role);
+    const sRole = simulatedEntries.filter((e) => e.roles.includes(role));
+    const rCredits = hRole.credits + sRole.length;
+    const rGross = hRole.totalGross + sRole.reduce((n, e) => n + (e.gross || 0), 0);
+    const rQualSum = hRole.avgQuality * hRole.credits + sRole.reduce((n, e) => n + (e.critics ?? 70), 0);
+    const rWins = hRole.wins + sRole.reduce((n, e) => n + (e.wins || 0), 0);
+    const rNods = hRole.nominations + sRole.reduce((n, e) => n + (e.nominations || 0), 0);
+    byRole[role] = {
+      role,
+      skill: roleSkill(p, role),
+      fee: roleAskingFee(p, role),
+      credits: rCredits,
+      totalGross: rGross,
+      avgQuality: rCredits ? Math.round(rQualSum / rCredits) : 0,
+      wins: rWins,
+      nominations: rNods,
+    };
+  }
+
+  // Combined awards list (simulated + dated historical awards)
+  const awardsList = [];
+  for (const a of p.awards || []) {
+    const film = (s.films || []).find((f) => f.id === a.film) || (s.competition || []).find((f) => f.id === a.film);
+    awardsList.push({
+      source: "Simulated",
+      year: (s.year || 2026) + Math.floor((a.week || 0) / 52),
+      title: film?.title || "Film #" + a.film,
+      show: a.show || "Academy Awards",
+      category: a.category || p.role,
+      win: Boolean(a.win),
+    });
+  }
+  for (const h of historicalEntries) {
+    if (h.wins > 0 || h.nominations > 0) {
+      awardsList.push({
+        source: "Historical",
+        year: h.year,
+        title: h.title,
+        show: "Major Industry Awards",
+        category: h.roles.join(" / "),
+        win: h.wins > 0,
+        detail: h.wins + " win(s) · " + h.nominations + " nomination(s)",
+      });
+    }
+  }
+  awardsList.sort((a, b) => b.year - a.year);
+
+  return {
+    roles: allRoles,
+    entries,
+    historicalEntries,
+    simulatedEntries,
+    totalCredits,
+    totalGross,
+    avgQuality,
+    wins,
+    nominations,
+    awardsList,
+    byRole,
+    estimated: histSummary.estimated,
+    hallOfFame: histSummary.hallOfFame || (totalCredits >= 10 && (totalGross >= 4000000 || wins >= 5)),
+    lifetimeAchievement: histSummary.lifetimeAchievement || (totalCredits >= 8 && (wins >= 3 || totalGross >= 2500000)),
+  };
 }
 
 // Older saves store cumulative ratings but no initial rolls. Rebuild the
@@ -93,4 +368,5 @@ export function rebaseTalent(s) {
     for (const field of ["genre", "secondary", "skill", "pop", "rep", "fee"])
       p[field] = base[field];
   }
+  ensureAllPersonRoles(s);
 }
