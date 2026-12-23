@@ -1,5 +1,6 @@
 import { repairAgreements } from "./agreements.js";
-import { rivals, populate } from "./world.js";
+import { rivals, populate, genres } from "./world.js";
+import { initHistoricalStudios } from "./history.js";
 import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
@@ -111,6 +112,12 @@ export function migrate(s) {
     for (const ip of s.empire?.ips || [])
       if (ip.holder === old) ip.holder = rivals[i];
   });
+  if (Array.isArray(s.demand) && s.demand.length < genres.length) {
+    while (s.demand.length < genres.length) {
+      const idx = s.demand.length;
+      s.demand.push(80 + (((s.seed + idx * 2654435761) >>> ((idx % 7) * 4)) % 41));
+    }
+  }
   if (s.version === 2) {
     if (s.people.length) populate(s);
     initPress(s);
@@ -120,6 +127,7 @@ export function migrate(s) {
     calibrateHistoricalRoster(s);
     initUniverses(s);
     initCorporate(s);
+    initHistoricalStudios(s);
     repairAgreements(s);
     return s;
   }
@@ -169,6 +177,7 @@ export function migrate(s) {
   calibrateHistoricalRoster(s);
   initUniverses(s);
   initCorporate(s);
+  initHistoricalStudios(s);
   repairAgreements(s);
   return s;
 }

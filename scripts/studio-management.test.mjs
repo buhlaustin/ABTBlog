@@ -76,9 +76,9 @@ test("historical studio credits cover the archive without booking rival revenue"
   );
   assert.equal(
     board(s).find((x) => x.title === "Avengers: Endgame").studio,
-    s.companies[0].label,
+    "Marvel Studios",
   );
-  assert.equal(s.companies[0].gross, 0);
+  assert.equal(s.companies.find((c) => c.label === "Marvel Studios").gross, 0);
 });
 import { roles } from "../work/studio-empire/empire.js";
 test("every role has ten qualified applicants including a senior choice", () => {

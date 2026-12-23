@@ -108,7 +108,7 @@ export function configure(s, d) {
   s.trust = num(d.trust ?? 50, 0, 100);
   s.rep = num(d.rep ?? 0, 0, 100);
   s.prestige = num(d.prestige ?? 0, 0, 100);
-  const m = num(d.rivals ?? 5, 0, 16);
+  const m = num(d.rivals ?? 5, 0, rivals.length);
   while (s.companies.length < m)
     s.companies.push({
       label: rivals[s.companies.length],

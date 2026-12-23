@@ -17,7 +17,7 @@ export const metrics = [
   "Estimated admissions",
 ];
 const archive = benchmarks
-  .map(([title, year, gross, dom, reported], i) => ({
+  .map(([title, year, gross, dom, reported, estimated], i) => ({
     id: "history" + i,
     title,
     year,
@@ -26,6 +26,7 @@ const archive = benchmarks
     origin: "Historical",
     studio: credits[i],
     reported,
+    estimated: Boolean(estimated),
   }))
   .sort((a, b) => b.gross - a.gross);
 const cutoff = (s, w) =>

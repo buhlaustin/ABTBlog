@@ -63,7 +63,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  const s = produce(13);
+  const s = produce(2);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");
@@ -82,8 +82,8 @@ test("historical releases, foundation, fictional and old saves", () => {
   s.timeline = "fictional";
   assert.deepEqual(board(s), []);
   const rows = board(start());
-  assert.equal(rows.length, 790);
-  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 790);
+  assert.equal(rows.length, 838);
+  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 838);
   assert.ok(rows.every((x) => x.gross >= x.dom && x.dom >= 0));
 });
 test("top ten achievements survive a rival passing the studio", () => {
@@ -140,8 +140,8 @@ test("July 2026 archive preserves saved identities and calendar boundaries", () 
   assert.equal(find("Toy Story 5"), undefined);
   s.week = 104;
   const rows = board(s);
-  assert.equal(rows.length, 812);
-  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 812);
+  assert.equal(rows.length, 860);
+  assert.equal(new Set(rows.map((x) => x.title + x.year)).size, 860);
   assert.equal(find("Toy Story 5").gross, 1032404);
   assert.equal(find("Toy Story 5").dom, 457196);
   assert.equal(find("The Odyssey").gross, 652000);

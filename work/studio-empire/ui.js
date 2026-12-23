@@ -1,3 +1,4 @@
+import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
 import { normalizeName } from "./roster.js";
 import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
 import {
@@ -105,6 +106,7 @@ const app = document.querySelector("#app"),
 import { conventionSeason, conventionQuote } from "./studio.js";
 import { office } from "./empire-ui.js";
 let suite;
+let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 const pages = [
   "Dashboard",
   "Productions",
@@ -528,9 +530,9 @@ function legacyPage() {
             .slice(start, start + 50)
             .map((x) => [
               rank(x),
-              x.origin === "Your studio"
+              (x.origin === "Your studio"
                 ? btn(esc(x.title), "film", x.id, "gold")
-                : esc(x.title),
+                : esc(x.title)) + (x.estimated ? ' <span class="badge-est" title="Estimated historical box office">Est.</span>' : ""),
               x.year,
               esc(x.studio ?? x.origin) +
                 (x.reported ? " · " + esc(x.reported) : ""),
@@ -1312,7 +1314,8 @@ function talent() {
         '<div id="talentResults">' +
         talentResults() +
         "</div>",
-    )
+    ) +
+    producersLeaderboardPanel(s, { panel, table, stats, select, btn, esc, money }, p3bState)
   );
 }
 function brands() {
@@ -1675,30 +1678,9 @@ function brands() {
   );
 }
 function box() {
-  const data = [
-      [esc(s.studio), sum(s.films, gross)],
-      ...s.companies.map((c) => [esc(c.label), c.gross]),
-    ],
-    total = sum(data, (x) => x[1]) || 1;
   return (
     panel("This week", rankings()) +
-    panel(
-      "Lifetime market share",
-      table(
-        "Studio|Gross|Share",
-        data.map(([label, n]) => [
-          label,
-          money(n),
-          '<progress value="' +
-            n +
-            '" max="' +
-            total +
-            '"></progress> ' +
-            ((100 * n) / total).toFixed(1) +
-            "%",
-        ]),
-      ),
-    )
+    studioDirectoryPanel(s, { panel, table, stats, btn, esc, money }, p3bState)
   );
 }
 import { loans, installment, due, interest, outlook } from "./finance.js";
@@ -3139,6 +3121,15 @@ async function handle(a, d) {
       case "calYear":
         calSelectedYear = +d.id;
         break;
+      case "studioView":
+        p3bState.studioView = d.id === "parents" ? "parents" : "studios";
+        break;
+      case "inspectStudio":
+        p3bState.selectedStudio = d.id || null;
+        break;
+      case "inspectProducer":
+        p3bState.selectedProducer = d.id || null;
+        break;
       case "roadmapView":
         filters.roadmapView = d.view || d.id || "timeline";
         break;
@@ -3578,6 +3569,11 @@ app.oninput = (e) => {
   if (name === "filter") {
     for (const row of app.querySelectorAll("#schedule tbody tr"))
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
+    return;
+  }
+  if (name === "producerSort") {
+    p3bState.producerSort = value;
+    render();
     return;
   }
   if (name === "paperSection") {

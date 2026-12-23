@@ -53,7 +53,7 @@ test("unlimited funds finance a $500M flop without guaranteeing returns", () => 
 });
 test("blank slate can run multiple seasons and direct a theatrical and award outcome", () => {
   let s = start({ ...presets["Blank Slate"], unlimited: true });
-  assert.equal(s.people.length, 1500);
+  assert.equal(s.people.length, 1650);
   s = act(s, "create", project);
   s = act(s, "sbSkip", { target: "Marketing" });
   s = act(s, "sbOutcome", {

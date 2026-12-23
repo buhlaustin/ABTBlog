@@ -9,7 +9,25 @@ export const genres = [
   "Thriller",
   "Action",
   "Fantasy",
+  "Sci-Fi",
+  "Superhero",
+  "Animation",
+  "Musical",
+  "Western",
+  "Sports",
+  "Biopic",
+  "Mystery",
+  "Crime",
+  "War",
+  "Historical Epic",
+  "Disaster",
+  "Satire",
 ];
+const GENRE_BUDGET_TIER = {
+  Drama: 0, Horror: 1, Comedy: 1, Satire: 1, Mystery: 2, Biopic: 2, Sports: 2,
+  Thriller: 3, Crime: 3, Western: 3, Musical: 3, Animation: 4, War: 4,
+  Action: 4, "Historical Epic": 5, Disaster: 5, "Sci-Fi": 5, Fantasy: 5, Superhero: 5,
+};
 import { studios as rivals } from "./studios.js";
 export { rivals };
 export const clamp = (x) => Math.min(100, Math.max(0, Math.round(x)));
@@ -67,7 +85,7 @@ export function refresh(s) {
   s.market = Array.from({ length: writers.length ? 7 : 0 }, () => {
     const writer = writers[roll(s, writers.length)].id,
       genre = pick(s, genres),
-      budget = 500 + roll(s, 8) * 500 + genres.indexOf(genre) ** 2 * 200;
+      budget = 500 + roll(s, 8) * 500 + (GENRE_BUDGET_TIER[genre] ?? 2) ** 2 * 200;
     const script = clamp(s.people[writer].skill * 0.6 + roll(s, 48));
     return {
       id: ++s.seq,
@@ -158,10 +176,8 @@ export function create(o, seed = Date.now() >>> 0) {
     ledger: [[0, "Capital", cash, 0]],
     people: [],
     competition: [],
-    demand: genres.map((_, i) => 80 + ((seed >>> (i * 4)) % 41)),
-    companies: rivals
-      .slice(0, 4 + level)
-      .map((label) => ({ label, gross: 0, brands: [] })),
+    demand: genres.map((_, i) => i < 6 ? 80 + ((seed >>> (i * 4)) % 41) : 80 + (((seed + i * 2654435761) >>> ((i % 7) * 4)) % 41)),
+    companies: rivals.map((label) => ({ label, gross: 0, brands: [] })),
   };
   populate(s, o.mode === "Sandbox");
   refresh(s);
@@ -174,17 +190,17 @@ export function create(o, seed = Date.now() >>> 0) {
 // Old saves retain their IDs, contracts, custom talent and historical names.
 // Use an independent stream when adding missing professionals on load.
 export function populate(s, sandbox = false) {
-  if (s.rosterVersion >= 2) return;
+  if (s.rosterVersion >= 3) return;
   if (s.rosterVersion === 1) rebaseTalent(s);
   for (const p of s.people)
     if (!p.secondary || p.secondary === p.genre)
       p.secondary = p.genre === "Drama" ? "Thriller" : "Drama";
   if (s.rosterVersion === 1) {
-    s.rosterVersion = 2;
-    return;
+    s.rosterVersion = 3;
   }
   const names = new Set(s.people.map((p) => normalizeName(p.name)));
   const randomSource = s.people.length ? { seed: s.seed ^ 9173 } : s;
+  const extSource = { seed: (s.seed ^ 0x51a7) >>> 0 };
   const next = { Writer: 0, Director: 0, Actor: 0 };
   function add(role) {
     const id = s.people.length,
@@ -192,9 +208,10 @@ export function populate(s, sandbox = false) {
       [name, category] = role === "Actor" ? entry : [entry];
     if (names.has(normalizeName(name))) return;
     // Keep the existing seeded schedule and market sequence independent of ratings.
-    for (let i = 0; i < 4; i++) random(randomSource);
-    const reliable = 75 + roll(randomSource, 26);
-    random(randomSource);
+    const rng = id >= 1500 ? extSource : randomSource;
+    for (let i = 0; i < 4; i++) random(rng);
+    const reliable = 75 + roll(rng, 26);
+    random(rng);
     s.people.push({
       id,
       role,
@@ -223,6 +240,9 @@ export function populate(s, sandbox = false) {
               : "Actor",
       );
   }
+  const baseCounts = { Writer: 300, Director: 400, Actor: 800 };
+  for (const role of Object.keys(roster))
+    while (next[role] < Math.min(baseCounts[role] ?? roster[role].length, roster[role].length)) add(role);
   for (const role of Object.keys(roster))
     while (next[role] < roster[role].length) add(role);
   s.rosterVersion = 2;

@@ -1,3 +1,4 @@
+import { executiveWeek } from "./history.js";
 import { commitment } from "./agreements.js";
 import {
   initUniverses,
@@ -184,6 +185,7 @@ export function scheduleRivals(s) {
   if (s.rules?.noStudios) return;
   for (const [i, c] of s.companies.entries()) {
     if (c.acquired) continue;
+    if (s.week < (i >= 5 ? Math.min(10, i - 4) : 0)) continue;
     if (s.competition.some((x) => x.company === i && x.release > s.week))
       continue;
     const crew = ["Writer", "Director", "Actor", "Actor"]
@@ -226,8 +228,8 @@ export function scheduleRivals(s) {
       company: i,
       title: brand ? brand.title + " " + ++brand.n : title(s),
       ...(brand ? { rivalBrand: brand.title } : {}),
-      release: s.week + (s.week ? 6 + roll(s, 8) : 2 + i * 2),
-      genre: genres[roll(s, 6)],
+      release: s.week + (s.week ? (s.competition.some((x) => x.company === i) ? Math.max(92, (c.cadence || 40) + 76) + roll(s, 26) : 5 + (i % 10) + roll(s, 6)) : 2 + i * 2),
+      genre: genres[roll(s, genres.length)],
       crew,
       dom: 0,
       int: 0,
@@ -469,7 +471,7 @@ function releasePower(s, f) {
     );
   });
   const { score } = windowInfo(s, f, f.release);
-  const demand = s.demand[genres.indexOf(f.genre)] / 100;
+  const demand = (s.demand[genres.indexOf(f.genre)] ?? 100) / 100;
   const season = f.strategy === "Streaming" ? 1 : score;
   const reach =
     f.strategy === "Limited" ? 0.88 : f.strategy === "Streaming" ? 1.65 : 1.55;
@@ -1451,7 +1453,7 @@ function perform(state, action, d = {}) {
         if (key !== "testing")
           boost +=
             Math.min(6, Math.sqrt(n / f.budget) * 17) *
-            (key === "effects" && genres.indexOf(f.genre) > 3 ? 1.6 : 1);
+            (key === "effects" && ["Action","Fantasy","Sci-Fi","Superhero","Disaster","War","Historical Epic","Animation"].includes(f.genre) ? 1.6 : 1);
       }
       f.quality = f.override?.quality ?? clamp(f.cut + boost - 10);
       stage(
@@ -2282,6 +2284,7 @@ function advance(s, n) {
     for (const f of s.films) if (f.stage === "Library") settle(s, f, pay);
     empireWeek(s, pay);
     corporateWeek(s, pay);
+  executiveWeek(s);
     milestones(s);
     track(s);
     weeklyCoverage(s);
