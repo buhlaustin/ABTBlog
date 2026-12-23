@@ -1,3 +1,4 @@
+import { initProducers } from "./production.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
@@ -236,6 +237,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
 export const categories = [
   [
     "Best Picture",
+    "Producer of the Year",
     "Best Director",
     "Best Actor",
     "Best Actress",
@@ -243,6 +245,7 @@ export const categories = [
   ],
   [
     "Best Picture",
+    "Producer of the Year",
     "Best Director",
     "Best Cinematography",
     "Best Film Editing",
@@ -258,6 +261,7 @@ export const categories = [
   ["Worst Picture", "Worst Director", "Worst Actor", "Worst Actress"],
   [
     "Best Picture",
+    "Producer of the Year",
     "Best Director",
     "Best Actor",
     "Best Actress",
@@ -280,6 +284,33 @@ export function actingCandidates(s, f, cat) {
     const p = s.people?.[e.id];
     return p?.role === "Actor" && wantActress === (p.category === "Actress");
   });
+}
+export function eligibleFilmProducers(s, f) {
+  const producers = [];
+  const seen = new Set();
+  const add = (entry) => {
+    if (!entry?.name) return;
+    const k = entry.name.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    producers.push(entry);
+  };
+  if (f.company == null) {
+    if (f.producer != null) {
+      const pr = initProducers(s).find((x) => x.id === f.producer);
+      if (pr) add({ id: pr.id, name: pr.name, studio: s.studio, role: "Producer" });
+    }
+    add({ id: "founder", name: s.producer, studio: s.studio, role: "Producer" });
+  } else {
+    const compLabel = s.companies?.[f.company]?.label || "Studio";
+    const aff = initProducers(s).find((x) => x.studioAffiliation === compLabel);
+    if (aff) add({ id: aff.id, name: aff.name, studio: compLabel, role: "Producer" });
+    else add({ id: null, name: compLabel + " Producing Team", studio: compLabel, role: "Producer" });
+  }
+  if (f.coProduction?.eligibleProducers?.length) {
+    for (const ep of f.coProduction.eligibleProducers) add({ ...ep, role: ep.role || "Co-Producer" });
+  }
+  return producers;
 }
 export function credit(f, cat) {
   const ids = participants(f);
@@ -387,25 +418,34 @@ function honor(s, c, cat, n, win) {
     bad = c.index === 4,
     delta = (bad ? -1 : 1) * (win ? 3 : 1);
   const studio = s.companies[f.company] || s;
-  const coProducers =
-    cat.includes("Picture") && f.coProduction?.eligibleProducers?.length
-      ? f.coProduction.eligibleProducers.map((ep) => ({ ...ep }))
-      : null;
+  const isProducerCat = cat === "Best Picture" || cat === "Producer of the Year";
+  const creditedProducers = isProducerCat ? eligibleFilmProducers(s, f) : null;
   const item = {
     week: c.week,
     show: c.label,
     category: cat,
     film: f.id,
+    title: f.title,
     win,
     manual: !!f.ballot?.[c.index + "-" + cat],
-    ...(coProducers ? { producers: coProducers, coProduction: true } : {}),
+    ...(creditedProducers?.length ? { producers: creditedProducers } : {}),
+    ...(isProducerCat && f.coProduction ? { coProduction: true } : {}),
   };
+  if (isProducerCat && creditedProducers?.length) {
+    const pool = initProducers(s);
+    for (const ep of creditedProducers) {
+      const pr = pool.find((x) => x.id === ep.id || x.name === ep.name);
+      if (pr) {
+        (pr.awards ??= []).push({ ...item });
+        if (!bad) pr.rep = clamp((pr.rep || 75) + delta);
+      }
+    }
+  }
   if (!bad) {
     const key = win ? "honors" : "nods";
     f[key] = (f[key] || 0) + 1;
   }
-  for (const target of [f, studio, p].filter(Boolean))
-    (target.awards ??= []).push(item);
+  for (const target of [f, studio, p].filter(Boolean)) (target.awards ??= []).push(item);
   if (p) {
     p.rep = clamp(p.rep + delta);
     if (win && !bad) p.pop = clamp(p.pop + 2);

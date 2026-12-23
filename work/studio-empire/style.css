@@ -1043,3 +1043,8 @@ label.is-locked {
   .fin-modal-backdrop { position: static; background: #fff; padding: 0; }
   .fin-modal { max-height: none; border: none; box-shadow: none; background: #fff; color: #000; }
 }
+
+/* Phase 3B badges */
+.badge-est { display:inline-block; font-size:0.72em; padding:1px 5px; border-radius:4px; background:rgba(212,175,55,0.2); border:1px solid rgba(212,175,55,0.55); color:#d4af37; margin-left:4px; vertical-align:middle; }
+.badge-dual { display:inline-block; font-size:0.78em; padding:2px 7px; border-radius:4px; background:rgba(99,102,241,0.2); border:1px solid rgba(129,140,248,0.55); color:#c7d2fe; margin-left:6px; }
+.badge-exec { display:inline-block; font-size:0.78em; padding:2px 7px; border-radius:4px; background:rgba(148,163,184,0.16); border:1px solid rgba(148,163,184,0.4); color:#cbd5e1; margin-left:6px; }

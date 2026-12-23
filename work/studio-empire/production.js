@@ -1,3 +1,4 @@
+import { eligibleHistoricalFilms } from "./history.js";
 import { check, clamp, date, news, sum } from "./world.js";
 
 export const MAX_FACILITY = 10;
@@ -185,6 +186,198 @@ export const PRODUCER_ROSTER = [
     rep: 73,
     bio: "Crowd-pleasing commercial producer with strong studio relations.",
   },
+  {
+    id: 12,
+    name: "Kevin Feige",
+    genre: "Superhero",
+    secondary: "Sci-Fi",
+    skill: 97,
+    budgetControl: 91,
+    fee: 2600,
+    rep: 97,
+    studioAffiliation: "Marvel Studios",
+    dualExecutive: true,
+    executiveRole: "President, Marvel Studios",
+    historicalTitles: ["Iron Man", "Iron Man 2", "Thor", "Captain America: The First Avenger", "The Avengers", "Iron Man 3", "Thor: The Dark World", "Captain America: The Winter Soldier", "Guardians of the Galaxy", "Avengers: Age of Ultron", "Ant-Man", "Captain America: Civil War", "Doctor Strange", "Guardians of the Galaxy Vol. 2", "Thor: Ragnarok", "Black Panther", "Avengers: Infinity War", "Ant-Man and the Wasp", "Captain Marvel", "Avengers: Endgame", "Shang-Chi and the Legend of the Ten Rings", "Doctor Strange in the Multiverse of Madness", "Black Panther: Wakanda Forever", "Guardians of the Galaxy Vol. 3", "Deadpool & Wolverine"],
+    historicalAwards: [{ year: 2018, title: "Black Panther", category: "Best Picture", show: "Academy Awards", win: false }],
+    bio: "Architect of the Marvel Cinematic Universe; serves as both President of Marvel Studios and credited lead producer.",
+  },
+  {
+    id: 13,
+    name: "Kathleen Kennedy",
+    genre: "Sci-Fi",
+    secondary: "Action",
+    skill: 93,
+    budgetControl: 86,
+    fee: 2200,
+    rep: 94,
+    studioAffiliation: "Lucasfilm",
+    dualExecutive: true,
+    executiveRole: "President, Lucasfilm",
+    historicalTitles: ["Jurassic Park", "Star Wars: Episode VII - The Force Awakens", "Rogue One: A Star Wars Story", "Star Wars: Episode VIII - The Last Jedi", "Star Wars: Episode IX - The Rise of Skywalker"],
+    historicalAwards: [{ year: 1993, title: "Jurassic Park", category: "Producer of the Year", show: "Academy Awards", win: true }],
+    bio: "Legendary blockbuster producer and President of Lucasfilm with decades of tentpole credits.",
+  },
+  {
+    id: 14,
+    name: "Jason Blum",
+    genre: "Horror",
+    secondary: "Thriller",
+    skill: 92,
+    budgetControl: 98,
+    fee: 1500,
+    rep: 92,
+    studioAffiliation: "Blumhouse Productions",
+    dualExecutive: true,
+    executiveRole: "Founder & CEO, Blumhouse Productions",
+    historicalTitles: ["Paranormal Activity", "Insidious", "The Purge", "Split", "Get Out", "Happy Death Day", "Halloween", "Us", "The Black Phone", "M3GAN", "Five Nights at Freddy's"],
+    historicalAwards: [{ year: 2017, title: "Get Out", category: "Best Picture", show: "Academy Awards", win: false }],
+    bio: "Micro-budget horror pioneer serving as Founder & CEO of Blumhouse and prolific credited film producer.",
+  },
+  {
+    id: 15,
+    name: "Emma Thomas",
+    genre: "Sci-Fi",
+    secondary: "Biopic",
+    skill: 96,
+    budgetControl: 94,
+    fee: 2400,
+    rep: 97,
+    studioAffiliation: "Universal Pictures",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["The Dark Knight", "Inception", "The Dark Knight Rises", "Interstellar", "Dunkirk", "Oppenheimer"],
+    historicalAwards: [{ year: 2023, title: "Oppenheimer", category: "Best Picture", show: "Academy Awards", win: true }, { year: 2023, title: "Oppenheimer", category: "Producer of the Year", show: "Academy Awards", win: true }],
+    bio: "Academy Award-winning producer of large-format auteur blockbusters delivered on schedule and under budget.",
+  },
+  {
+    id: 16,
+    name: "Jerry Bruckheimer",
+    genre: "Action",
+    secondary: "Disaster",
+    skill: 91,
+    budgetControl: 87,
+    fee: 2100,
+    rep: 92,
+    studioAffiliation: "Paramount Pictures",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Pirates of the Caribbean: Dead Man's Chest", "Pirates of the Caribbean: At World's End", "Pirates of the Caribbean: On Stranger Tides", "Top Gun: Maverick"],
+    historicalAwards: [{ year: 2022, title: "Top Gun: Maverick", category: "Best Picture", show: "Academy Awards", win: false }],
+    bio: "High-concept spectacle producer behind some of Hollywood's biggest theatrical crowd-pleasers.",
+  },
+  {
+    id: 17,
+    name: "David Heyman",
+    genre: "Fantasy",
+    secondary: "Comedy",
+    skill: 93,
+    budgetControl: 90,
+    fee: 2000,
+    rep: 94,
+    studioAffiliation: "Warner Bros. Pictures",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Harry Potter and the Sorcerer's Stone", "Harry Potter and the Chamber of Secrets", "Harry Potter and the Goblet of Fire", "Harry Potter and the Order of the Phoenix", "Harry Potter and the Half-Blood Prince", "Harry Potter and the Deathly Hallows: Part I", "Harry Potter and the Deathly Hallows: Part II", "Barbie"],
+    historicalAwards: [{ year: 2023, title: "Barbie", category: "Best Picture", show: "Academy Awards", win: false }],
+    bio: "Franchise and prestige producer spanning Harry Potter, Gravity, and Barbie.",
+  },
+  {
+    id: 18,
+    name: "Chris Meledandri",
+    genre: "Animation",
+    secondary: "Comedy",
+    skill: 93,
+    budgetControl: 96,
+    fee: 1900,
+    rep: 92,
+    studioAffiliation: "Illumination",
+    dualExecutive: true,
+    executiveRole: "Founder & CEO, Illumination",
+    historicalTitles: ["Despicable Me 2", "Minions", "The Secret Life of Pets", "Despicable Me 3", "Minions: The Rise of Gru", "The Super Mario Bros. Movie"],
+    historicalAwards: [{ year: 2023, title: "The Super Mario Bros. Movie", category: "Producer of the Year", show: "Critics Choice Awards", win: false }],
+    bio: "Animation mogul who pairs disciplined budgets with billion-dollar global family hits.",
+  },
+  {
+    id: 19,
+    name: "Amy Pascal",
+    genre: "Superhero",
+    secondary: "Drama",
+    skill: 91,
+    budgetControl: 88,
+    fee: 1850,
+    rep: 91,
+    studioAffiliation: "Columbia Pictures",
+    dualExecutive: true,
+    executiveRole: "Former Co-Chairman, Sony Pictures",
+    historicalTitles: ["Spider-Man: Homecoming", "Spider-Man: Into the Spider-Verse", "Spider-Man: Far from Home", "Spider-Man: No Way Home", "Spider-Man: Across the Spider-Verse", "Challengers"],
+    historicalAwards: [{ year: 2018, title: "Spider-Man: Into the Spider-Verse", category: "Producer of the Year", show: "Academy Awards", win: true }],
+    bio: "Veteran producer bridging Sony-Marvel Spider-Man co-productions and prestige dramas.",
+  },
+  {
+    id: 20,
+    name: "Jon Landau",
+    genre: "Sci-Fi",
+    secondary: "Historical Epic",
+    skill: 95,
+    budgetControl: 85,
+    fee: 2300,
+    rep: 96,
+    studioAffiliation: "20th Century Studios",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Titanic", "Avatar", "Avatar: The Way of Water"],
+    historicalAwards: [{ year: 1997, title: "Titanic", category: "Best Picture", show: "Academy Awards", win: true }, { year: 2009, title: "Avatar", category: "Best Picture", show: "Academy Awards", win: false }, { year: 2022, title: "Avatar: The Way of Water", category: "Best Picture", show: "Academy Awards", win: false }],
+    bio: "Oscar-winning producer of the highest-grossing theatrical spectacles in cinema history.",
+  },
+  {
+    id: 21,
+    name: "Barbara Broccoli",
+    genre: "Action",
+    secondary: "Thriller",
+    skill: 90,
+    budgetControl: 88,
+    fee: 1750,
+    rep: 92,
+    studioAffiliation: "Metro-Goldwyn-Mayer",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Skyfall", "Spectre", "No Time to Die"],
+    historicalAwards: [],
+    bio: "Custodian of global espionage cinema and long-running theatrical tentpole franchises.",
+  },
+  {
+    id: 22,
+    name: "Frank Marshall",
+    genre: "Action",
+    secondary: "Sci-Fi",
+    skill: 90,
+    budgetControl: 89,
+    fee: 1800,
+    rep: 92,
+    studioAffiliation: "Universal Pictures",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Jurassic World", "Jurassic World: Fallen Kingdom", "Jurassic World: Dominion"],
+    historicalAwards: [],
+    bio: "Prolific adventure producer behind blockbuster Jurassic and Indiana Jones installments.",
+  },
+  {
+    id: 23,
+    name: "Peter Safran",
+    genre: "Superhero",
+    secondary: "Horror",
+    skill: 88,
+    budgetControl: 90,
+    fee: 1600,
+    rep: 88,
+    studioAffiliation: "Warner Bros. Pictures",
+    dualExecutive: false,
+    executiveRole: null,
+    historicalTitles: ["Aquaman"],
+    historicalAwards: [],
+    bio: "Versatile genre producer spanning superhero tentpoles and lucrative horror universes.",
+  },
 ];
 
 export function initFacilities(s) {
@@ -226,11 +419,44 @@ export function initProducers(s) {
   if (!s) return s;
   if (!Array.isArray(s.producers) || !s.producers.length) {
     s.producers = PRODUCER_ROSTER.map((p) => ({
-      ...p,
+      id: p.id, name: p.name, genre: p.genre, secondary: p.secondary, skill: p.skill, budgetControl: p.budgetControl, fee: p.fee, rep: p.rep, bio: p.bio,
+      studioAffiliation: p.studioAffiliation || "Independent",
+      dualExecutive: Boolean(p.dualExecutive),
+      executiveRole: p.executiveRole || null,
       until: 0,
       job: null,
       credits: [],
+      awards: [],
+      milestones: [],
     }));
+    return s.producers;
+  }
+  const existingIds = new Set(s.producers.map((p) => p.id));
+  for (const baseP of PRODUCER_ROSTER) {
+    if (!existingIds.has(baseP.id)) {
+      s.producers.push({
+        id: baseP.id, name: baseP.name, genre: baseP.genre, secondary: baseP.secondary, skill: baseP.skill, budgetControl: baseP.budgetControl, fee: baseP.fee, rep: baseP.rep, bio: baseP.bio,
+        studioAffiliation: baseP.studioAffiliation || "Independent",
+        dualExecutive: Boolean(baseP.dualExecutive),
+        executiveRole: baseP.executiveRole || null,
+        until: 0,
+        job: null,
+        credits: [],
+        awards: [],
+        milestones: [],
+      });
+    }
+  }
+  for (const p of s.producers) {
+    const tpl = PRODUCER_ROSTER.find((x) => x.id === p.id);
+    p.credits ??= [];
+    p.awards ??= [];
+    p.milestones ??= [];
+    p.studioAffiliation ??= tpl?.studioAffiliation || "Independent";
+    p.dualExecutive ??= Boolean(tpl?.dualExecutive);
+    if (p.executiveRole === undefined) p.executiveRole = tpl?.executiveRole || null;
+    delete p.historicalTitles;
+    delete p.historicalAwards;
   }
   return s.producers;
 }
@@ -522,4 +748,144 @@ export function checkSchedulingConflicts(s, castIds) {
     conflicts,
     earliestFreeWeek,
   };
+}
+
+
+export function producerCareerStats(s, producer) {
+  const isFounder = producer?.id === "founder";
+  const histFilms = eligibleHistoricalFilms(s);
+  const histByTitle = new Map();
+  for (const h of histFilms) {
+    const k = h.title.toLowerCase();
+    if (!histByTitle.has(k) || h.gross > histByTitle.get(k).gross) histByTitle.set(k, h);
+  }
+  const filmography = [];
+  const seen = new Set();
+  const cutoffYear = s.timeline === "fictional" ? 0 : s.timeline === "historical" ? s.year + Math.floor(s.week / 52) : s.year - 1;
+
+  const tpl = !isFounder ? PRODUCER_ROSTER.find((x) => x.id === producer.id) : null;
+  const histTitles = tpl?.historicalTitles || [];
+  if (!isFounder && histTitles.length) {
+    for (const t of histTitles) {
+      const h = histByTitle.get(t.toLowerCase());
+      if (!h || seen.has(h.key)) continue;
+      seen.add(h.key);
+      filmography.push({
+        id: h.id,
+        title: h.title,
+        year: h.year,
+        studio: h.studio,
+        gross: h.gross,
+        historical: true,
+        estimated: Boolean(h.estimated),
+      });
+    }
+  }
+
+  for (const f of s.films || []) {
+    if (f.release == null || f.release > s.week || f.stage === "Cancelled") continue;
+    const credited = isFounder
+      ? true
+      : f.producer === producer.id ||
+        (f.coProduction?.eligibleProducers || []).some((ep) => ep.name === producer.name);
+    if (!credited) continue;
+    const key = "sim:" + f.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    filmography.push({
+      id: f.id,
+      title: f.title,
+      year: s.year + Math.floor(f.release / 52),
+      studio: s.studio,
+      gross: (f.dom || 0) + (f.int || 0),
+      historical: false,
+      coProduction: Boolean(f.coProduction),
+    });
+  }
+
+  const simAwards = isFounder
+    ? (s.awards || []).filter((a) => a.category === "Best Picture" || a.category === "Producer of the Year")
+    : (producer.awards || []);
+  const histAwards = !isFounder && Array.isArray(tpl?.historicalAwards)
+    ? tpl.historicalAwards.filter((a) => a.year <= cutoffYear)
+    : [];
+  const allAwards = [...histAwards, ...simAwards];
+
+  const lifetimeGross = filmography.reduce((n, x) => n + (x.gross || 0), 0);
+  const creditsCount = filmography.length;
+  const averageGross = creditsCount ? Math.round(lifetimeGross / creditsCount) : 0;
+  const highestGrossingFilm = filmography.slice().sort((a, b) => b.gross - a.gross)[0] || null;
+  const bestPictureWins = allAwards.filter((a) => a.category === "Best Picture" && a.win).length;
+  const bestPictureNods = allAwards.filter((a) => a.category === "Best Picture" && !a.win).length;
+  const producerAwardWins = allAwards.filter((a) => a.category === "Producer of the Year" && a.win).length;
+  const producerAwardNods = allAwards.filter((a) => a.category === "Producer of the Year" && !a.win).length;
+  const totalWins = allAwards.filter((a) => a.win).length;
+  const totalNods = allAwards.filter((a) => !a.win).length;
+
+  const milestones = [...(producer.milestones || [])];
+  if (lifetimeGross >= 10000000) milestones.push("$10B+ Career Box Office");
+  else if (lifetimeGross >= 1000000) milestones.push("$1B+ Career Box Office");
+  if (bestPictureWins > 0) milestones.push(bestPictureWins + "x Best Picture Winner");
+  if (producerAwardWins > 0) milestones.push(producerAwardWins + "x Producer of the Year");
+  if (producer.dualExecutive && producer.executiveRole) milestones.push("Dual-Hat: " + producer.executiveRole);
+
+  return {
+    id: producer.id,
+    name: producer.name,
+    studioAffiliation: isFounder ? s.studio : (producer.studioAffiliation || "Independent"),
+    dualExecutive: Boolean(producer.dualExecutive),
+    executiveRole: producer.executiveRole || null,
+    genre: producer.genre || "Drama",
+    secondary: producer.secondary || "Thriller",
+    skill: producer.skill ?? 85,
+    rep: producer.rep ?? (s.rep || 50),
+    creditsCount,
+    lifetimeGross,
+    averageGross,
+    highestGrossingFilm,
+    bestPictureWins,
+    bestPictureNods,
+    producerAwardWins,
+    producerAwardNods,
+    totalWins,
+    totalNods,
+    awards: allAwards,
+    filmography: filmography.sort((a, b) => b.gross - a.gross || b.year - a.year),
+    milestones: [...new Set(milestones)],
+    bio: producer.bio || "",
+  };
+}
+
+export const PRODUCER_SORTS = [
+  ["lifetimeGross", "Lifetime WW Box Office"],
+  ["averageGross", "Average Gross"],
+  ["credits", "Credits"],
+  ["bestPictureWins", "Best Picture Wins"],
+  ["nominations", "Award Nominations"],
+];
+
+export function producerLeaderboard(s, sortBy = "lifetimeGross") {
+  const list = initProducers(s).map((p) => producerCareerStats(s, p));
+  list.push(
+    producerCareerStats(s, {
+      id: "founder",
+      name: s.producer + " (You)",
+      studioAffiliation: s.studio,
+      dualExecutive: true,
+      executiveRole: "Founder & President, " + s.studio,
+      genre: "Variety",
+      secondary: "Drama",
+      skill: 85,
+      rep: s.rep || 50,
+      bio: "Founder and lead producer of " + s.studio + ".",
+    }),
+  );
+  const comparators = {
+    lifetimeGross: (a, b) => b.lifetimeGross - a.lifetimeGross || b.creditsCount - a.creditsCount,
+    averageGross: (a, b) => b.averageGross - a.averageGross || b.lifetimeGross - a.lifetimeGross,
+    credits: (a, b) => b.creditsCount - a.creditsCount || b.lifetimeGross - a.lifetimeGross,
+    bestPictureWins: (a, b) => b.bestPictureWins - a.bestPictureWins || b.totalWins - a.totalWins || b.lifetimeGross - a.lifetimeGross,
+    nominations: (a, b) => (b.totalNods + b.totalWins) - (a.totalNods + a.totalWins) || b.bestPictureWins - a.bestPictureWins,
+  };
+  return list.sort(comparators[sortBy] || comparators.lifetimeGross);
 }

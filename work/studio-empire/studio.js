@@ -802,7 +802,7 @@ export function retire(s) {
       retirement(s, p);
       const id = s.people.length;
       const skill = 35 + roll(s, 45),
-        genre = genres[roll(s, 6)];
+        genre = genres[roll(s, genres.length)];
       s.people.push({
         ...p,
         id,

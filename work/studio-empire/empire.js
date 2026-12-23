@@ -204,8 +204,9 @@ function expandStaff(s) {
 }
 export function syncNetworks(s) {
   const e = s.empire;
-  e.networks.length = Math.min(e.networks.length, s.companies.length);
-  s.companies.forEach((c, i) => {
+  const maxNet = Math.min(6, s.companies.length);
+  e.networks.length = Math.min(e.networks.length, maxNet);
+  s.companies.slice(0, maxNet).forEach((c, i) => {
     if (!e.networks[i])
       e.networks.push({
         company: i,
