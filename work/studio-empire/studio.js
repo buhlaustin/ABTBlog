@@ -3,6 +3,7 @@ import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
+import { saveSlateDraft, publishSlatePresentation } from "./slate-presentation.js";
 import { participants } from "./season.js";
 import { MAX_CAST, castPopularity, castEntries } from "./casting.js";
 import {
@@ -326,6 +327,14 @@ export function studioAction(s, f, a, d, pay) {
       }
       if (r.public && r.film) planFilm(s, r).announced = r.due;
       if (r.public) news(s, r.title + " · " + r.status + " · " + r.arc);
+      break;
+    }
+    case "saveSlateDraft": {
+      saveSlateDraft(s, +d.eventWeek, d.spec || d);
+      break;
+    }
+    case "publishSlate": {
+      publishSlatePresentation(s, d.spec || d, { eventWeek: d.eventWeek != null ? +d.eventWeek : s.week, pay });
       break;
     }
     case "saveConvention": {

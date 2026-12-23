@@ -129,6 +129,17 @@ import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
 import { conventionSeason, conventionQuote } from "./studio.js";
+import { renderSlateSvg, initSlatePresentations } from "./slate-presentation.js";
+import {
+  createDefaultBuilderState,
+  buildActiveSpecFromState,
+  applyPresetToBuilder,
+  addTeaserToBuilder,
+  slatePresentationModal,
+  slugFilename,
+  exportSlateSvgFile,
+  exportSlatePngFile,
+} from "./slate-presentation-ui.js";
 import { office } from "./empire-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
@@ -2622,6 +2633,18 @@ let licenses = {};
 let finReportPeriod = null;
 let finReportCopied = false;
 let calSelectedYear = null;
+let slateBuilder = null;
+let slateModal = null;
+let slateBuilderStudioKey = null;
+function getSlateBuilder(event) {
+  const studioKey = s ? (s.studio + ":" + (s.startYear || 0)) : "";
+  const week = event?.week ?? s?.week ?? 0;
+  if (!slateBuilder || slateBuilder.eventWeek !== week || slateBuilderStudioKey !== studioKey || (!slateBuilder.touched && slateBuilder.selectedKeys.length === 0)) {
+    slateBuilder = createDefaultBuilderState(s, event);
+    slateBuilderStudioKey = studioKey;
+  }
+  return slateBuilder;
+}
 function render() {
   if (!s || page === -1) {
     app.innerHTML = setup();
@@ -2648,6 +2671,7 @@ function render() {
     money,
     person,
     filmLink,
+    getSlateBuilder,
   });
   suite = office(s, {
     filters,
@@ -2838,7 +2862,7 @@ function render() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}`;
+ ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}${slatePresentationModal(slateModal, { btn, esc })}`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
 }
@@ -3263,6 +3287,149 @@ async function handle(a, d) {
       case "conHistory":
         filters.conHistory = id;
         break;
+      case "slateApplyPreset": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const added = applyPresetToBuilder(s, st, st.presetGroup);
+        st.presetGroup = "";
+        notify(added ? "Added " + added + " title" + (added === 1 ? "" : "s") + " to slate" : "No new non-secret titles in that group");
+        break;
+      }
+      case "slateAddTeaser": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const t = addTeaserToBuilder(st);
+        notify("Added teaser: " + t.title);
+        break;
+      }
+      case "slateMoveUp": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const idx = +d.id;
+        if (idx > 0 && idx < st.selectedKeys.length) {
+          [st.selectedKeys[idx - 1], st.selectedKeys[idx]] = [st.selectedKeys[idx], st.selectedKeys[idx - 1]];
+        }
+        break;
+      }
+      case "slateMoveDown": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const idx = +d.id;
+        if (idx >= 0 && idx + 1 < st.selectedKeys.length) {
+          [st.selectedKeys[idx + 1], st.selectedKeys[idx]] = [st.selectedKeys[idx], st.selectedKeys[idx + 1]];
+        }
+        break;
+      }
+      case "slateToggleEvent": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const key = String(d.id || "");
+        const cur = st.overrides[key];
+        const next = !(cur?.isFinale || cur?.isCrossover);
+        st.overrides[key] = { isFinale: next, isCrossover: next };
+        break;
+      }
+      case "slateRemoveItem": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const key = String(d.id || "");
+        st.touched = true;
+        st.selectedKeys = st.selectedKeys.filter((k) => k !== key);
+        break;
+      }
+      case "slateOpenPreview": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const spec = buildActiveSpecFromState(s, st);
+        slateModal = { mode: "preview", spec, revealCount: 0, reception: null };
+        break;
+      }
+      case "slateSaveDraft": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const spec = buildActiveSpecFromState(s, st);
+        s = command(s, "saveSlateDraft", { eventWeek: st.eventWeek, spec });
+        try { lastAutosave = await persist(auto(), s, lastAutosave); } catch { saveFailed = true; }
+        notify("Visual slate draft saved");
+        break;
+      }
+      case "slatePublish": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const spec = buildActiveSpecFromState(s, st);
+        s = command(s, "publishSlate", { eventWeek: st.eventWeek, spec });
+        try { lastAutosave = await persist(auto(), s, lastAutosave); } catch { saveFailed = true; }
+        initSlatePresentations(s);
+        const snap = s.slatePresentations.at(-1);
+        if (snap) {
+          slateModal = { mode: "published", spec: snap.spec, revealCount: snap.spec.items.length, reception: snap.reception };
+        }
+        notify("Official visual slate presentation published & archived");
+        break;
+      }
+      case "slateReplayArchive": {
+        initSlatePresentations(s);
+        const snap = s.slatePresentations.find((x) => x.id === d.id);
+        if (snap) {
+          slateModal = { mode: "archive", spec: snap.spec, revealCount: 0, reception: snap.reception };
+        }
+        break;
+      }
+      case "slateModalNext":
+        if (slateModal && slateModal.revealCount < slateModal.spec.items.length) {
+          slateModal.revealCount++;
+        }
+        break;
+      case "slateModalAll":
+        if (slateModal) slateModal.revealCount = slateModal.spec.items.length;
+        break;
+      case "slateModalRestart":
+        if (slateModal) slateModal.revealCount = 0;
+        break;
+      case "slateModalClose":
+        slateModal = null;
+        break;
+      case "slateExportSvg": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const spec = buildActiveSpecFromState(s, st);
+        const r = renderSlateSvg(spec);
+        exportSlateSvgFile(r.svg, slugFilename(spec.title, "svg"));
+        notify("Exported standalone SVG");
+        break;
+      }
+      case "slateExportPng": {
+        const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+        const spec = buildActiveSpecFromState(s, st);
+        const r = renderSlateSvg(spec);
+        await exportSlatePngFile(r.svg, r.width, r.height, slugFilename(spec.title, "png"), 2);
+        notify("Exported 2× PNG graphic");
+        break;
+      }
+      case "slateModalExportSvg":
+        if (slateModal) {
+          const r = renderSlateSvg(slateModal.spec);
+          exportSlateSvgFile(r.svg, slugFilename(slateModal.spec.title, "svg"));
+          notify("Exported standalone SVG");
+        }
+        break;
+      case "slateModalExportPng":
+        if (slateModal) {
+          const r = renderSlateSvg(slateModal.spec);
+          await exportSlatePngFile(r.svg, r.width, r.height, slugFilename(slateModal.spec.title, "png"), 2);
+          notify("Exported 2× PNG graphic");
+        }
+        break;
+      case "slateArchiveExportSvg": {
+        initSlatePresentations(s);
+        const snap = s.slatePresentations.find((x) => x.id === d.id);
+        if (snap) {
+          const r = renderSlateSvg(snap.spec);
+          exportSlateSvgFile(r.svg, slugFilename(snap.title, "svg"));
+          notify("Exported archived SVG");
+        }
+        break;
+      }
+      case "slateArchiveExportPng": {
+        initSlatePresentations(s);
+        const snap = s.slatePresentations.find((x) => x.id === d.id);
+        if (snap) {
+          const r = renderSlateSvg(snap.spec);
+          await exportSlatePngFile(r.svg, r.width, r.height, slugFilename(snap.title, "png"), 2);
+          notify("Exported archived 2× PNG");
+        }
+        break;
+      }
       case "openCampaign":
         navigate(13);
         filters.campaign = id;
@@ -3990,6 +4157,42 @@ app.oninput = (e) => {
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
     return;
   }
+  if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-slate-toggle")) {
+    const key = e.target.getAttribute("data-slate-toggle");
+    const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+    st.touched = true;
+    if (e.target.checked) {
+      if (!st.selectedKeys.includes(key)) st.selectedKeys.push(key);
+    } else {
+      st.selectedKeys = st.selectedKeys.filter((k) => k !== key);
+    }
+    render();
+    return;
+  }
+  if (name && name.startsWith("slate")) {
+    const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
+    const map = {
+      slateLayout: "layout",
+      slateTheme: "themeId",
+      slateTitle: "title",
+      slateSubtitle: "subtitle",
+      slateBanner: "banner",
+      slateConvName: "conventionName",
+      slateConvYear: "conventionYear",
+      slateCustomPrimary: "customPrimary",
+      slateCustomAccent: "customAccent",
+      slatePreset: "presetGroup",
+      slateTeaserTitle: "teaserTitle",
+      slateTeaserGenre: "teaserGenre",
+      slateTeaserFormat: "teaserFormat",
+      slateTeaserWindow: "teaserWindow",
+    };
+    if (map[name]) {
+      st[map[name]] = name === "slateConvYear" ? +value : value;
+      if (name !== "slatePreset" && !name.startsWith("slateTeaser")) render();
+      return;
+    }
+  }
   if (name === "archiveYear") { p4dState.archiveYear = +value; render(); return; }
   if (name === "archiveCompareA") { p4dState.compareA = value; render(); return; }
   if (name === "archiveCompareB") { p4dState.compareB = value; render(); return; }
@@ -4082,3 +4285,18 @@ app.oninput = (e) => {
 };
 await refreshSlots();
 render();
+
+window.addEventListener("keydown", (e) => {
+  if (!slateModal) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    slateModal = null;
+    render();
+  } else if (e.key === " " || e.key === "ArrowRight") {
+    e.preventDefault();
+    if (slateModal.revealCount < slateModal.spec.items.length) {
+      slateModal.revealCount++;
+      render();
+    }
+  }
+});
