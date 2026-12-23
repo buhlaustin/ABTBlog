@@ -14,7 +14,9 @@ import {
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
 import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
-import { studioArchivesPanel, managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
+import { managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
+import { industryArchivesHubPanel } from "./film-database-ui.js";
+import { filmDbIdForSim, filmDbIdForHistorical } from "./film-database.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
 import { renderTalentProfile } from "./talent-profile-ui.js";
@@ -130,7 +132,7 @@ import { office } from "./empire-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
-let p4dState = { archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
+let p4dState = { industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
   "Productions",
@@ -579,9 +581,16 @@ function legacyPage() {
             .slice(start, start + 50)
             .map((x) => [
               rank(x),
-              (x.origin === "Your studio"
-                ? btn(esc(x.title), "film", x.id, "gold")
-                : esc(x.title)) + (x.estimated ? ' <span class="badge-est" title="Estimated historical box office">Est.</span>' : ""),
+              btn(
+                esc(x.title),
+                "openFilmDb",
+                x.origin === "Your studio" || x.origin === "Rivals"
+                  ? filmDbIdForSim(x.id)
+                  : x.origin === "Custom"
+                    ? "custom:" + x.id
+                    : filmDbIdForHistorical(x.title, x.year),
+                x.origin === "Your studio" ? "gold" : "link",
+              ) + (x.estimated ? ' <span class="badge-est" title="Estimated historical box office">Est.</span>' : ""),
               x.year,
               esc(x.studio ?? x.origin) +
                 (x.reported ? " · " + esc(x.reported) : ""),
@@ -2545,6 +2554,9 @@ function report(f) {
             ["International", money(f.int)],
             ["Worldwide", money(gross(f))],
           ]) +
+            (f.release <= s.week
+              ? '<div style="margin:8px 0">' + btn("View Film Database Profile", "openFilmDb", filmDbIdForSim(f.id), "gold") + "</div>"
+              : "") +
             (f.weekly.length
               ? table(
                   "Week|Domestic|International|Gross|Change",
@@ -2755,7 +2767,10 @@ function render() {
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
     ...industry.views.slice(1),
     () => sandboxExpansionPanel(s, { panel, table, form, field, select, esc }) + boxUI().controls(),
-    legacyPage,
+    () => {
+      if (p4dState.industryHubTab !== "legacy" && !p4dState.selectedFilmId) p4dState.industryHubTab = "legacy";
+      return industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage);
+    },
     contracts,
     suite.views[0],
     suite.views[1],
@@ -2768,7 +2783,7 @@ function render() {
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => studioArchivesPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }),
+    () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
     () => managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }),
     () =>
       panel(
@@ -2788,7 +2803,8 @@ function render() {
   const navActive = (i) =>
     i === page ||
     (i === 21 && ([22, 23, 24, 33].includes(page))) ||
-    (i === 8 && [29, 31, 35].includes(page));
+    (i === 8 && [29, 31, 35].includes(page)) ||
+    (i === 32 && page === 19);
   const navItem = (i, label = pages[i]) =>
     btn(label, "page", i, navActive(i) ? "selected" : "");
   const navGroup = (title, items) =>
@@ -2807,7 +2823,7 @@ function render() {
     navItem(21, "Company") + navItem(8) + navItem(26) + navItem(34),
   )}${navGroup(
     "Industry",
-    navItem(9) + navItem(11) + navItem(32) + navItem(19),
+    navItem(9) + navItem(11) + navItem(32, "Film Database & Archives"),
   )}${navGroup("Founder", navItem(25) + navItem(36))}${navGroup(
     "Game",
     navItem(10) + (s.rules ? navItem(18) : ""),
@@ -3225,6 +3241,7 @@ function navigate(i) {
   paper = {};
   page = i;
   focus = detail = undefined;
+  p4dState.selectedFilmId = null;
   original = false;
   window.scrollTo(0, 0);
 }
@@ -3401,6 +3418,42 @@ async function handle(a, d) {
       case "talentProfileTab":
         p4aState.talentTab = d.id || "overview";
         break;
+      case "industryHubTab":
+        p4dState.industryHubTab = d.id || "filmDb";
+        p4dState.selectedFilmId = null;
+        if (page === 19 && p4dState.industryHubTab !== "legacy") page = 32;
+        window.scrollTo(0, 0);
+        break;
+      case "rankingsSub":
+        p4dState.rankingsSub = d.id || "top250";
+        window.scrollTo(0, 0);
+        break;
+      case "openFilmDb":
+        p4dState.filmDbReturn = {
+          page,
+          detail,
+          focus,
+          industryHubTab: p4dState.industryHubTab,
+        };
+        p4dState.selectedFilmId = d.id;
+        page = 32;
+        focus = undefined;
+        detail = undefined;
+        window.scrollTo(0, 0);
+        break;
+      case "closeFilmDb": {
+        p4dState.selectedFilmId = null;
+        const ret = p4dState.filmDbReturn;
+        p4dState.filmDbReturn = null;
+        if (ret) {
+          page = ret.page;
+          detail = ret.detail;
+          focus = ret.focus;
+          if (ret.industryHubTab) p4dState.industryHubTab = ret.industryHubTab;
+        }
+        window.scrollTo(0, 0);
+        break;
+      }
       case "careerSubTab":
         p4aState.careerSubTab = d.id || "overview";
         break;
@@ -3943,6 +3996,17 @@ app.oninput = (e) => {
   if (name === "archiveBacklotQuery") { p4dState.backlotQuery = value; render(); return; }
   if (name === "archiveBacklotTopic") { p4dState.backlotTopic = value; render(); return; }
   if (name === "archiveBacklotSection") { p4dState.backlotSection = value; render(); return; }
+  if (["filmDbQuery", "filmDbOrigin", "filmDbGenre", "filmDbDecade", "filmDbSort"].includes(name)) {
+    p4dState[name] = value;
+    p4dState.filmDbOffset = "0";
+    render();
+    return;
+  }
+  if (name === "filmDbOffset" || name === "top250Offset") {
+    p4dState[name] = value;
+    render();
+    return;
+  }
   if (name === "mgmtCalQuery") { p4dState.calQuery = value; p4dState.calPage = 1; render(); return; }
   if (name === "mgmtCalType") { p4dState.calType = value; p4dState.calPage = 1; render(); return; }
   if (name === "mgmtCalSort") { p4dState.calSort = value; p4dState.calPage = 1; render(); return; }

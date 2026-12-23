@@ -91,6 +91,7 @@ try {
   assert.match(body, /Oppenheimer/i);
 
   // 4. Studio Legacy: Verify Marvel Studios attribution & Est. badge on estimated entries
+  await click("Film Database & Archives");
   await click("Studio Legacy");
   await p.locator('select[name="legacy_studio"]').selectOption("Neon");
   body = await p.locator("main.desk").innerText();
