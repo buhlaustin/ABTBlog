@@ -1,4 +1,5 @@
 import { date, genres } from "./world.js";
+import { generateFinancialReport, computeBalanceSheet } from "./corporate.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
@@ -535,7 +536,7 @@ export function office(
                 " · " +
                 money(f.perEpisode) +
                 " each · Showrunner " +
-                esc(s.people[f.showrunner].name)
+                esc(f.showrunner === "PLAYER" ? (s.producer || "President") + " (President)" : (s.people[f.showrunner]?.name || "TBA"))
               : " · Writer serves as showrunner")
           : "Film") +
         "</p>" +
@@ -641,7 +642,7 @@ export function office(
       { id: "Creative", roleId: "CCO", title: "CCO", fullTitle: "Chief Creative Officer", deptLabel: "Creative", desc: roles.Creative },
       { id: "Marketing", roleId: "CMO", title: "CMO", fullTitle: "Chief Marketing Officer", deptLabel: "Marketing", desc: roles.Marketing },
       { id: "CTO", roleId: "CTO", title: "CTO", fullTitle: "Chief Technology Officer", deptLabel: "Technology", desc: EXEC_ROLE_MAP.CTO.impactArea },
-      { id: "Studio President", roleId: "Studio President", title: "Studio President", fullTitle: "Studio President", deptLabel: "Film Division", desc: EXEC_ROLE_MAP["Studio President"].impactArea },
+
       { id: "Production", roleId: "Head of Production", title: "Head of Production", fullTitle: "Head of Production", deptLabel: "Production", desc: roles.Production },
       { id: "Casting", roleId: "Head of Casting", title: "Head of Casting", fullTitle: "Head of Casting", deptLabel: "Casting", desc: roles.Casting },
       { id: "Distribution", roleId: "Head of Distribution", title: "Head of Distribution", fullTitle: "Head of Distribution", deptLabel: "Distribution", desc: roles.Distribution },
@@ -768,8 +769,9 @@ export function office(
 
       const candCards = sortedCands.slice(pageIdx * size, (pageIdx + 1) * size).map((c) => `<div class="exec-profile" data-executive="${c.id}">
         <div class="exec-grade">${c.skill}<small>Skill</small></div>
-        <div><strong>${esc(c.name)}</strong>
-        <span>${c.experience} yrs experience · Age ${c.age} · Ask ${c.askEquityPct.toFixed(2)}% equity</span></div>
+        <div><strong>${esc(c.name)}${c.tier ? ' <span class="badge-muted">' + esc(c.tier) + "</span>" : ""}${c.custom ? ' <span class="badge-gold">Custom</span>' : ""}</strong>
+        <span>${c.experience} yrs exp · Age ${c.age} · Ask ${c.askEquityPct.toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
+        ${c.specialty ? "<span>Specialty: " + esc(c.specialty) + "</span>" : ""}</div>
         <div class="exec-pay"><span class="exec-pay-amt">${money(c.askSalary)} / yr</span>
         ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(c.role)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
       </div>`).join("");
@@ -825,6 +827,44 @@ export function office(
       "Update Compensation Package",
     );
 
+    const customExecRoles = EXEC_ROLES.filter((r) => r.id !== "President").map((r) => [r.id, r.label]);
+    const sandboxCustomExecPanel = s.mode === "Sandbox"
+      ? panel(
+          "Sandbox · Custom Executive Creator",
+          '<p class="panel-lead">Design a custom executive and either add them to the recruiting pool or appoint them directly to a seat.</p>' +
+            '<div class="action-grid">' +
+            '<div class="action-card"><h4>Add to Recruiting Pool</h4>' +
+            form(
+              "sbCreateCustomExecutive",
+              '<input type="hidden" name="mode" value="pool">' +
+                field("Executive Name", "name", "") +
+                select("Role", "role", customExecRoles, selectedSeat.roleId) +
+                field("Skill (1–99)", "skill", 88, 1, 99) +
+                field("Experience (years)", "experience", 14, 0, 45) +
+                field("Base Salary ($K/yr)", "baseSalary", 1200, 0, 100000) +
+                field("Equity (%)", "equityPct", 0.5, 0, 25) +
+                field("Specialty", "specialty", "Franchise Slate Strategy") +
+                field("Former Studio", "formerStudio", "Universal Pictures"),
+              "Add to Recruiting Pool",
+            ) +
+            '</div><div class="action-card"><h4>Appoint Directly to Seat</h4>' +
+            form(
+              "sbCreateCustomExecutive",
+              '<input type="hidden" name="mode" value="appoint">' +
+                field("Executive Name", "name", "") +
+                select("Role", "role", customExecRoles, selectedSeat.roleId) +
+                field("Skill (1–99)", "skill", 92, 1, 99) +
+                field("Experience (years)", "experience", 16, 0, 45) +
+                field("Base Salary ($K/yr)", "baseSalary", 1400, 0, 100000) +
+                field("Equity (%)", "equityPct", 0.75, 0, 25) +
+                field("Specialty", "specialty", "Global Studio Operations") +
+                field("Former Studio", "formerStudio", "Warner Bros. Pictures"),
+              "Appoint Directly to Seat",
+            ) +
+            "</div></div>",
+        )
+      : "";
+
     const histRows = (ex.history || [])
       .slice(-10)
       .reverse()
@@ -857,6 +897,7 @@ export function office(
         "Executive Leadership Roster",
         table("Role|Division|Holder|Base Salary|Equity|Effectiveness|Action", rosterRows),
       ) +
+      sandboxCustomExecPanel +
       panel(
         "Executive Compensation & Equity",
         '<p class="panel-lead">Adjust base salary, performance bonus, profit participation, or equity grants for any filled leadership seat.</p>' +
@@ -868,43 +909,129 @@ export function office(
     );
   }
   function reports() {
+    const liveRep = generateFinancialReport(s, "Annual");
+    const liveInc = liveRep.incomeStatement;
+    const liveBs = computeBalanceSheet(s);
+    const liveCf = liveRep.cashFlow;
+    const yoyBadge = (cur, prev) => {
+      if (prev == null || prev === 0) return '<span class="badge-muted">—</span>';
+      const pct = Math.round(((cur - prev) / Math.abs(prev)) * 100);
+      const cls = pct >= 0 ? "badge-ok" : "badge-danger";
+      return '<span class="' + cls + '">' + (pct >= 0 ? "+" : "") + pct + "% YoY</span>";
+    };
+
+    const ytdCard = panel(
+      "FY " + ((s.year || 2026) + Math.floor((s.week || 0) / 52)) + " Executive Report · Live YTD",
+      '<div class="report-toolbar">' +
+        btn("Open Full Annual Statement", "openFinReport", "Annual", "gold") +
+        btn("Quarterly Statement", "openFinReport", "Quarterly") +
+        btn("Copy / Export Report", "copyFinReport", "Annual") +
+        "</div>" +
+        stats([
+          ["YTD Revenue", money(liveInc.totalRevenue)],
+          ["YTD Expenses", money(liveInc.totalExpenses)],
+          ["Net Operating Income", money(liveInc.netOperatingIncome)],
+          ["Ending Cash", money(liveCf.endingCash)],
+          ["Total Assets", money(liveBs.assets.total)],
+          ["Total Net Worth", money(liveBs.equity.netWorth)],
+        ]) +
+        '<div class="grid">' +
+        "<div><h4>Income Statement (Trailing 52 Weeks)</h4>" +
+        table("Line Item|Amount", [
+          ["Theatrical Rentals", money(liveInc.theatricalRevenue)],
+          ["Streaming & Licensing", money(liveInc.streamingLicensingRevenue)],
+          ["Catalog & Subsidiaries", money(liveInc.catalogSubsidiaryRevenue)],
+          ["<strong>Total Revenue</strong>", "<strong>" + money(liveInc.totalRevenue) + "</strong>"],
+          ["Production & Talent Costs", money(-liveInc.productionCosts)],
+          ["Marketing & Distribution", money(-liveInc.marketingCosts)],
+          ["Overhead, Facilities & Exec Comp", money(-(liveInc.overheadInterestCosts + liveInc.execFacilitiesCosts))],
+          ["<strong>Net Operating Income</strong>", "<strong>" + money(liveInc.netOperatingIncome) + "</strong>"],
+        ]) +
+        "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
+        table("Account|Amount", [
+          ["Total Assets", money(liveBs.assets.total)],
+          ["Total Liabilities", money(liveBs.liabilities.total)],
+          ["Paid-in Investor Capital", money(liveBs.equity.paidInCapital)],
+          ["Retained Earnings", money(liveBs.equity.retainedEarnings)],
+          ["<strong>Total Net Worth</strong>", "<strong>" + money(liveBs.equity.netWorth) + "</strong>"],
+          ["Operating Cash Flow", money(liveCf.operatingCashFlow)],
+          ["Investing Cash Flow", money(liveCf.investingCashFlow)],
+          ["Financing Cash Flow", money(liveCf.financingCashFlow)],
+        ]) +
+        "</div></div>" +
+        (liveRep.topFilms.length
+          ? "<h4>Slate Performance Highlights</h4>" +
+            table(
+              "Film|WW Box Office|Studio Receipts|Cost|Net",
+              liveRep.topFilms.map((f) => [
+                "<strong>" + esc(f.title) + "</strong>",
+                money(f.worldwideGross),
+                money(f.studioReceipts),
+                money(f.cost),
+                money(f.net),
+              ]),
+            )
+          : '<p class="panel-hint">Release feature films or series to populate Slate Performance Highlights.</p>'),
+    );
+
+    const closedCards = e.reports
+      .map(({ year, values, goals, advice, manual }, i) => {
+        const prev = e.reports[i - 1]?.values || {};
+        const revDelta = yoyBadge(values.Revenue, prev.Revenue);
+        const profDelta = yoyBadge(values.Profit, prev.Profit);
+        return panel(
+          "FY " +
+            year +
+            (manual ? " †" : "") +
+            " Executive Annual Report",
+          '<div class="annual-card-header">' +
+            '<span class="badge-gold">Closed Fiscal Year</span> ' +
+            revDelta +
+            " " +
+            profDelta +
+            " " +
+            btn("Full Financial Statement", "openFinReport", "Annual") +
+            "</div>" +
+            stats([
+              ["Annual Revenue", money(values.Revenue || 0)],
+              ["Net Profit", money(values.Profit || 0)],
+              ["Releases", values.Releases ?? values.Features ?? 0],
+              ["Originals", values.Originals ?? 0],
+              ["Awards", values.Awards ?? 0],
+              ["Subscribers", values.Subscribers != null ? String(values.Subscribers) : "—"],
+            ]) +
+            '<div class="grid">' +
+            "<div><h4>Financial &amp; Goal Scorecard</h4>" +
+            table(
+              "Metric|FY " + year + "|Prior Year|YoY|Annual Goal",
+              Object.entries(values).map(([k, v]) => [
+                "<strong>" + esc(k) + "</strong>",
+                measure(k, v),
+                measure(k, prev[k]),
+                typeof v === "number" && typeof prev[k] === "number" ? yoyBadge(v, prev[k]) : "—",
+                goals[k] == null
+                  ? "—"
+                  : measure(k, goals[k]) +
+                    ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
+                      ? ' <span class="badge-ok">Met</span>'
+                      : ' <span class="badge-danger">Missed</span>'),
+              ]),
+            ) +
+            "</div><div><h4>Executive Commentary &amp; Milestones</h4>" +
+            (advice.length
+              ? '<ul class="annual-highlights">' +
+                advice.map((line) => "<li>" + esc(line) + "</li>").join("") +
+                "</ul>"
+              : '<p class="panel-hint">Steady operational execution across the fiscal year.</p>') +
+            "</div></div>",
+        );
+      })
+      .reverse()
+      .join("");
+
     return (
-      panel(
-        "Annual meeting",
-        "<p>Rankings show cumulative worldwide box office share. Each report closes after 52 weeks.</p>" +
-          e.reports
-            .map(({ year, values, goals, advice, manual }, i) => {
-              const prev = e.reports[i - 1]?.values || {};
-              return details(
-                year +
-                  (manual ? " †" : "") +
-                  " · Net " +
-                  money(values.Profit) +
-                  " · " +
-                  values.Features +
-                  " features",
-                "<p>" +
-                  esc(advice.join(" ")) +
-                  "</p>" +
-                  table(
-                    "Measure|Year end|Previous|Goal",
-                    Object.entries(values).map(([k, v]) => [
-                      esc(k),
-                      measure(k, v),
-                      measure(k, prev[k]),
-                      goals[k] == null
-                        ? "—"
-                        : measure(k, goals[k]) +
-                          ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
-                            ? " · Met"
-                            : " · Missed"),
-                    ]),
-                  ),
-              );
-            })
-            .reverse()
-            .join(""),
-      ) +
+      ytdCard +
+      (closedCards || "") +
       panel(
         "Optional annual goals",
         rows(e.goals) +

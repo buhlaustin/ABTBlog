@@ -214,7 +214,7 @@ test("4. Custom Sandbox World Builder: company, executive, subsidiary link, cap 
   const ex = assignCustomExecutive(s, {
     studioName: "Nova Reel Studios",
     execName: "Elena Vance",
-    role: "Studio President",
+    role: "COO",
     skill: 94,
     salary: 1200,
   });

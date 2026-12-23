@@ -584,7 +584,7 @@ export function empireAction(s, f, a, d, pay) {
       break;
     case "cutChoice": {
       check(f?.stage === "Filming" && !f.event && !f.authority && !f.hold);
-      const director = s.people[f.cast[0]],
+      const director = f.cast[0] === "PLAYER" ? { name: s.producer || "President", skill: 78, rep: s.rep || 55, pop: 65 } : s.people[f.cast[0]],
         freedom = d.authority === "Director";
       check(
         freedom || !f.contracts.some((t) => t.control && t.id === director.id),

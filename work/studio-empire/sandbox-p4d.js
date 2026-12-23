@@ -1,7 +1,7 @@
 // Phase 4D: Sandbox Expansion — 10 Independent Controls, Classic Film-Focused Mode & Custom World Builder
 import { check, name, num, news } from "./world.js";
 import { initOwnership } from "./ownership.js";
-import { initExecSuite } from "./executives-p4c.js";
+import { initExecSuite, createCustomExecutive, EXEC_ROLE_IDS } from "./executives-p4c.js";
 import { initCorporate } from "./corporate.js";
 import { initArchives, recordArchiveEvent, publishBacklotEvent } from "./archives.js";
 
@@ -201,19 +201,19 @@ export function assignCustomExecutive(s, opts = {}) {
   s.sandboxWorld.customExecutives.push(entry);
 
   if (st.toLowerCase() === s.studio.toLowerCase()) {
-    const slotRole = ["CFO", "COO", "CMO", "CTO", "Head of Production", "Head of Distribution", "Head of TV", "Head of IP"].find((r) => r.toLowerCase() === role.toLowerCase());
-    if (slotRole && s.execSuite?.roster) {
-      s.execSuite.roster[slotRole] = {
-        role: slotRole,
+    const slotRole = EXEC_ROLE_IDS.find((r) => r !== "President" && r.toLowerCase() === role.toLowerCase());
+    if (slotRole) {
+      createCustomExecutive(s, {
         name: personName,
-        isPlayer: false,
-        skill: sk,
-        loyalty: 85,
+        role: slotRole,
+        skill: Math.min(99, sk),
+        experience: Number(opts.experience ?? 12),
         baseSalary: sal,
-        equityPct: 0.5,
-        hiredWeek: s.week,
-        custom: true,
-      };
+        equityPct: Number(opts.equityPct ?? 0.5),
+        specialty: opts.specialty || "Studio Leadership",
+        formerStudio: opts.formerStudio || "Independent",
+        mode: opts.mode === "pool" ? "pool" : "appoint",
+      });
     }
   } else {
     const company = s.companies.find((c) => c.label.toLowerCase() === st.toLowerCase());
@@ -393,6 +393,10 @@ export function sandboxP4dAction(s, action, d) {
       specialty: d.specialty,
       parentCompany: d.parentCompany,
     });
+    return true;
+  }
+  if (action === "sbCreateCustomExecutive") {
+    createCustomExecutive(s, d);
     return true;
   }
   if (action === "sbAssignExec") {

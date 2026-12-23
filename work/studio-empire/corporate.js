@@ -1,6 +1,17 @@
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
 import { studioValuation, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
 import { recordPersonalEarning } from "./career.js";
+import {
+  historicalStudioLibrary,
+  parentAtDate,
+  simDate,
+} from "./history.js";
+import {
+  initOwnership,
+  capTable,
+  issueNewShares,
+  payOwnershipDividend,
+} from "./ownership.js";
 import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
@@ -235,30 +246,88 @@ export function initCorporate(s) {
 export function quoteRivalStudio(s, companyIndex) {
   const company = s.companies?.[companyIndex];
   if (!company) return null;
-  const libFilms = (s.competition || []).filter(
+  const simFilms = (s.competition || []).filter(
     (x) => x.company === companyIndex && x.release <= s.week,
   );
-  const libraryGross = sum(libFilms, (x) => (x.dom || 0) + (x.int || 0));
-  const libraryValue = Math.round(libraryGross * 0.08 + libFilms.length * 450);
-  const brandCount = (company.brands || []).length;
-  const brandValue = brandCount * 1600;
-  const prestigeValue = (company.prestige || 30) * 140;
-  const price = Math.max(
-    12000,
-    Math.round((libraryValue + brandValue + prestigeValue) / 100) * 100,
+  const simGross = sum(simFilms, (x) => (x.dom || 0) + (x.int || 0));
+  const hist = historicalStudioLibrary(s, company.label);
+
+  const filmCount = simFilms.length + hist.count;
+  const libraryGross = simGross + hist.lifetimeGross;
+
+  const franchiseNames = new Set((company.brands || []).map((b) => b.title));
+  for (const fn of hist.franchises) franchiseNames.add(fn);
+  const franchises = [...franchiseNames];
+  const brandCount = franchises.length;
+
+  const { year, month } = simDate(s);
+  const parentCompany = company.acquired
+    ? s.studio
+    : parentAtDate(company.label, year, month) || "Independent";
+  const isIndependent =
+    !parentCompany ||
+    parentCompany === "Independent" ||
+    parentCompany.includes("Independent") ||
+    parentCompany === company.label;
+  const requiresParentApproval = !isIndependent && !company.acquired;
+
+  const simLibraryVal = Math.round(simGross * 0.08 + simFilms.length * 450);
+  const histLibraryVal = Math.round(hist.lifetimeGross * 0.045 + hist.count * 2500);
+  const franchiseVal = brandCount * (hist.tier === "Indie" ? 4500 : hist.tier === "Boutique Subsidiary" ? 8000 : 85000);
+  const divestiturePremium = requiresParentApproval ? 1.15 : 1.0;
+
+  const rawPrice = Math.max(
+    hist.baseValuationK,
+    Math.round((hist.baseValuationK * 0.65 + simLibraryVal + histLibraryVal + franchiseVal) * divestiturePremium),
   );
+  const price = Math.max(50000, Math.round(rawPrice / 1000) * 1000);
   const annualCatalogRevenue = Math.max(
-    600,
-    Math.round(libraryValue * 0.09 + brandCount * 180),
+    1800,
+    Math.round((price * 0.055 + hist.count * 420 + brandCount * 650) / 100) * 100,
   );
+
+  const val = studioValuation(s);
+  const acquirerScale = Math.max(val.total || 0, s.cash || 0);
+  const minRep = requiresParentApproval ? 65 : 25;
+  const minScale = requiresParentApproval ? Math.round(price * 0.45) : Math.round(price * 0.2);
+  const isSandboxFree = s.mode === "Sandbox" && Boolean(s.rules?.unlimited);
+  let eligible = true;
+  let eligibilityReason = requiresParentApproval
+    ? "Parent approval ready (" + parentCompany + ")"
+    : "Independent · Open to acquisition";
+  if (company.acquired) {
+    eligible = false;
+    eligibilityReason = "Owned Subsidiary";
+  } else if (!isSandboxFree) {
+    if ((s.rep || 0) < minRep) {
+      eligible = false;
+      eligibilityReason = requiresParentApproval
+        ? "Requires " + parentCompany + " divestiture approval (Rep " + minRep + "+)"
+        : "Requires Studio Reputation " + minRep + "+";
+    } else if (acquirerScale < minScale && (s.cash || 0) < price) {
+      eligible = false;
+      eligibilityReason = requiresParentApproval
+        ? parentCompany + " requires acquirer scale >= " + money(minScale)
+        : "Requires acquirer scale >= " + money(minScale);
+    }
+  }
+
   return {
     companyIndex,
     label: company.label,
-    focus: company.focus || "General",
+    focus: hist.focus || company.focus || "General",
+    tier: hist.tier,
+    parentCompany,
+    requiresParentApproval,
+    eligible,
+    eligibilityReason,
     prestige: company.prestige || 30,
-    filmCount: libFilms.length,
+    filmCount,
+    historicalFilmCount: hist.count,
+    simulatedFilmCount: simFilms.length,
     libraryGross,
     brandCount,
+    franchises,
     price,
     annualCatalogRevenue,
     acquired: !!company.acquired,
@@ -360,6 +429,7 @@ export function acquireRivalStudio(s, companyIndex, pay) {
   const company = s.companies?.[idx];
   check(company && !company.acquired, "Rival studio unavailable or already acquired");
   const q = quoteRivalStudio(s, idx);
+  check(q.eligible, q.eligibilityReason || "Acquisition not approved");
   pay(s, null, "Studio Acquisition · " + company.label, -q.price);
 
   const subId = ++c.seq;
@@ -379,9 +449,15 @@ export function acquireRivalStudio(s, companyIndex, pay) {
     }
   }
 
-  // Transfer rival franchises into player brands tagged with subsidiaryId
+  // Transfer rival franchises (simulated + historical IP) into player brands tagged with subsidiaryId
   const brandIds = [];
-  for (const rb of company.brands || []) {
+  const allRivalBrands = [
+    ...(company.brands || []),
+    ...q.franchises
+      .filter((t) => !(company.brands || []).some((b) => b.title.toLowerCase() === t.toLowerCase()))
+      .map((t) => ({ title: t, genre: "Action", recognition: 72 })),
+  ];
+  for (const rb of allRivalBrands) {
     let existing = s.brands.find(
       (b) => b.title.toLowerCase() === rb.title.toLowerCase(),
     );
@@ -421,6 +497,7 @@ export function acquireRivalStudio(s, companyIndex, pay) {
     purchasePrice: q.price,
     companyIndex: idx,
     libraryFilmIds,
+    historicalFilmCount: q.historicalFilmCount || 0,
     ipIds,
     brandIds,
     annualCatalogRevenue: q.annualCatalogRevenue,
@@ -509,7 +586,7 @@ export function subsidiarySummary(s, sub) {
     name: sub.name,
     kind: sub.kind,
     acquiredWeek: sub.acquiredWeek,
-    catalogFilmCount: catalogFilms.length,
+    catalogFilmCount: catalogFilms.length + (sub.historicalFilmCount || 0),
     newFilmCount: playerSubFilms.length,
     activeSlateCount: activeSlate.length,
     ipCount: (sub.ipIds || []).length,
@@ -591,19 +668,31 @@ export function investorOffers(s) {
 
 export function raiseInvestment(s, d, pay) {
   const c = initCorporate(s);
+  initOwnership(s);
+  const ct = capTable(s);
   const offers = investorOffers(s);
   const picked = offers.find((o) => o.id === d.roundId || o.round === d.round);
   check(picked, "Select an investment round");
   const equityPct = d.equityPct != null ? num(d.equityPct, 1, 49) : picked.equityPct;
   check(
-    c.founderEquityPct - equityPct >= 10,
+    ct.founderPct - equityPct >= 10,
     "Founder must retain at least 10% equity",
   );
   const amount = d.amount != null ? num(d.amount, 500, 5000000) : picked.amount;
   const investorName = String(d.name || picked.name).trim();
+  const category =
+    picked.id === "angel" ? "Angel" : picked.id === "pe" ? "Private Equity" : "Venture Capital";
 
   pay(s, null, "Equity Round · " + picked.round, amount);
-  c.founderEquityPct = Math.round((c.founderEquityPct - equityPct) * 100) / 100;
+  issueNewShares(s, {
+    name: investorName,
+    category,
+    targetPct: equityPct,
+    investedAmount: amount,
+    round: picked.round,
+  });
+  const afterCt = capTable(s);
+  c.founderEquityPct = afterCt.founderPct;
   const inv = {
     id: ++c.seq,
     name: investorName,
@@ -634,50 +723,29 @@ export function raiseInvestment(s, d, pay) {
 
 export function declareDividend(s, amountInput, pay) {
   const c = initCorporate(s);
-  const amount = num(amountInput, 50, 100000000);
-  pay(s, null, "Dividend distribution", -amount);
-
-  const founderPct = c.founderEquityPct;
-  const founderPayout = Math.round((amount * founderPct) / 100);
-  const investorPayout = amount - founderPayout;
+  initOwnership(s);
+  const res = payOwnershipDividend(s, amountInput, pay);
+  const founderPct = capTable(s).founderPct;
+  c.founderEquityPct = founderPct;
+  const entry = c.dividends[c.dividends.length - 1] || {
+    week: s.week,
+    totalAmount: res.totalAmount,
+    founderPayout: res.founderPayout,
+    investorPayout: res.totalAmount - res.founderPayout,
+    founderPct,
+  };
   const totalInvPct = sum(c.investors, (i) => i.equityPct || 0);
-  if (totalInvPct > 0 && investorPayout > 0) {
+  if (totalInvPct > 0 && entry.investorPayout > 0) {
     let distributed = 0;
     c.investors.forEach((inv, idx) => {
       const share =
         idx === c.investors.length - 1
-          ? investorPayout - distributed
-          : Math.round((investorPayout * inv.equityPct) / totalInvPct);
+          ? entry.investorPayout - distributed
+          : Math.round((entry.investorPayout * inv.equityPct) / totalInvPct);
       inv.dividendsPaid = (inv.dividendsPaid || 0) + share;
       distributed += share;
     });
   }
-  const entry = {
-    week: s.week,
-    totalAmount: amount,
-    founderPayout,
-    investorPayout,
-    founderPct,
-  };
-  c.dividends.push(entry);
-  if (founderPayout > 0) {
-    recordPersonalEarning(s, {
-      amount: founderPayout,
-      role: "Producer",
-      source: "Studio Dividend (" + founderPct + "% ownership)",
-    });
-  }
-  news(
-    s,
-    s.studio +
-      " declares " +
-      money(amount) +
-      " dividend (Founder: " +
-      money(founderPayout) +
-      ", Investors: " +
-      money(investorPayout) +
-      ")",
-  );
   return entry;
 }
 
@@ -779,14 +847,23 @@ export function computeBalanceSheet(s) {
   const deferredObligations = accruedInterest + Math.round(upcomingSpots * 0.25);
   const totalLiabilities = debt + contractualCommitments + deferredObligations;
 
-  // Equity — exact accounting identity: Assets = Liabilities + Total Equity
+  // Equity — authoritative s.ownership cap table + exact accounting identity: Assets = Liabilities + Total Equity
+  const own = initOwnership(s);
+  const ct = capTable(s);
   const netWorth = totalAssets - totalLiabilities;
-  const paidInCapital = sum(c.investors, (i) => i.investedAmount || 0);
-  const founderPct = c.founderEquityPct;
+  const founderContributedCapital = sum(
+    own.shareholders.filter((h) => h.category === "Founder"),
+    (h) => h.investedAmount || 0,
+  );
+  const paidInCapital = sum(
+    own.shareholders.filter((h) => h.category !== "Founder"),
+    (h) => h.investedAmount || 0,
+  );
+  const founderPct = ct.founderPct;
   const externalPct = Math.round((100 - founderPct) * 100) / 100;
   const founderEquity = Math.round((netWorth * founderPct) / 100);
   const externalInvestorEquity = netWorth - founderEquity;
-  const retainedEarnings = netWorth - paidInCapital;
+  const retainedEarnings = netWorth - founderContributedCapital - paidInCapital;
 
   // Studio Valuation reconciliation: studioValuation(s).total + subsidiaries === totalAssets - debt
   const valuationWithSubsidiaries = val.total + subsidiaries;
@@ -816,6 +893,7 @@ export function computeBalanceSheet(s) {
       externalPct,
       founderEquity,
       externalInvestorEquity,
+      founderContributedCapital,
       paidInCapital,
       retainedEarnings,
       netWorth,

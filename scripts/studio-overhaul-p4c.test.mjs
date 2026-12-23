@@ -200,7 +200,7 @@ test("4C.4 President = Founder (no separate CEO), all 10 exec roles, comp packag
   let s = create({ studio: "Leadership Pictures", producer: "Austin Buhl", year: 2026, level: 1, cash: 50000 }, 5150);
   const ex = initExecSuite(s);
 
-  assert.equal(EXEC_ROLES.length, 12, "Unified leadership roster has 12 executive roles (10 C-Suite + Head of Casting + Head of Streaming)");
+  assert.equal(EXEC_ROLES.length, 11, "Unified leadership roster has 11 executive roles (President + 10 C-Suite & department heads; no redundant Studio President)");
   assert.equal(EXEC_ROLE_IDS[0], "President", "Top executive role must be President");
   assert.equal(EXEC_ROLE_IDS.includes("CEO"), false, "Must have NO separate CEO seat");
   assert.equal(ex.seats.CEO, undefined);

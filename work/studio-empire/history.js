@@ -736,6 +736,148 @@ export function computeParentRollups(s) {
 
 // Idempotently initialize historical studio reputation, prestige, franchise recognition,
 // market share & leadership for the chosen start year. NEVER credits historical box office to cash!
+
+export const STUDIO_GROUNDING_MAP = {
+  "Walt Disney Pictures": {
+    focus: "Family / Blockbusters",
+    tier: "Major",
+    baseValuationK: 4200000,
+    franchises: ["The Lion King", "Frozen", "Pirates of the Caribbean", "Zootopia", "Aladdin", "Beauty and the Beast", "Maleficent"],
+  },
+  "Marvel Studios": {
+    focus: "Superheroes / Blockbusters",
+    tier: "Major Subsidiary",
+    baseValuationK: 6500000,
+    franchises: ["The Avengers", "Iron Man", "Captain America", "Thor", "Guardians of the Galaxy", "Black Panther", "Doctor Strange"],
+  },
+  "Pixar Animation Studios": {
+    focus: "Animation / Family",
+    tier: "Major Subsidiary",
+    baseValuationK: 4800000,
+    franchises: ["Toy Story", "The Incredibles", "Finding Nemo", "Inside Out", "Monsters, Inc.", "Cars", "Coco"],
+  },
+  "Lucasfilm": {
+    focus: "Sci-Fi / Franchises",
+    tier: "Major Subsidiary",
+    baseValuationK: 5200000,
+    franchises: ["Star Wars", "Indiana Jones", "Willow"],
+  },
+  "20th Century Studios": {
+    focus: "Sci-Fi / Blockbusters",
+    tier: "Major Subsidiary",
+    baseValuationK: 3600000,
+    franchises: ["Avatar", "Planet of the Apes", "Alien", "Predator", "X-Men", "Deadpool", "Ice Age"],
+  },
+  "Searchlight Pictures": {
+    focus: "Indie / Prestige",
+    tier: "Boutique Subsidiary",
+    baseValuationK: 260000,
+    franchises: ["Searchlight Prestige Library"],
+  },
+  "Universal Pictures": {
+    focus: "Blockbusters / Franchises",
+    tier: "Major",
+    baseValuationK: 5800000,
+    franchises: ["Jurassic Park", "Fast & Furious", "Jason Bourne", "Jaws", "Back to the Future"],
+  },
+  "Illumination": {
+    focus: "Animation / Family",
+    tier: "Major Subsidiary",
+    baseValuationK: 2400000,
+    franchises: ["Despicable Me / Minions", "The Secret Life of Pets", "Sing", "Super Mario Bros."],
+  },
+  "DreamWorks Animation": {
+    focus: "Animation / Family",
+    tier: "Major Subsidiary",
+    baseValuationK: 2100000,
+    franchises: ["Shrek", "Kung Fu Panda", "How to Train Your Dragon", "Madagascar", "Trolls"],
+  },
+  "Focus Features": {
+    focus: "Indie / Prestige",
+    tier: "Boutique Subsidiary",
+    baseValuationK: 220000,
+    franchises: ["Downton Abbey"],
+  },
+  "Warner Bros. Pictures": {
+    focus: "Blockbusters / Franchises",
+    tier: "Major",
+    baseValuationK: 6000000,
+    franchises: ["Harry Potter", "DC / Batman", "The Matrix", "Dune", "Mad Max", "MonsterVerse"],
+  },
+  "New Line Cinema": {
+    focus: "Fantasy / Horror",
+    tier: "Mid-Major Subsidiary",
+    baseValuationK: 1400000,
+    franchises: ["The Lord of the Rings", "The Hobbit", "The Conjuring", "It", "A Nightmare on Elm Street"],
+  },
+  "Columbia Pictures": {
+    focus: "Action / Franchises",
+    tier: "Major",
+    baseValuationK: 4900000,
+    franchises: ["Spider-Man", "Jumanji", "Ghostbusters", "Men in Black", "Bad Boys"],
+  },
+  "Sony Pictures Animation": {
+    focus: "Animation / Family",
+    tier: "Mid-Major Subsidiary",
+    baseValuationK: 950000,
+    franchises: ["Spider-Verse", "Hotel Transylvania", "Cloudy with a Chance of Meatballs"],
+  },
+  "Paramount Pictures": {
+    focus: "Blockbusters / Action",
+    tier: "Major",
+    baseValuationK: 4100000,
+    franchises: ["Mission: Impossible", "Top Gun", "Transformers", "Star Trek", "A Quiet Place", "Scream"],
+  },
+  "Lionsgate": {
+    focus: "Action / Young Adult",
+    tier: "Mid-Major",
+    baseValuationK: 850000,
+    franchises: ["The Hunger Games", "John Wick", "Twilight", "Saw", "Now You See Me"],
+  },
+  "A24": {
+    focus: "Indie / Prestige",
+    tier: "Indie",
+    baseValuationK: 240000,
+    franchises: ["Everything Everywhere", "Hereditary / Midsommar", "X / Pearl"],
+  },
+  "Metro-Goldwyn-Mayer": {
+    focus: "Action / Legacy Franchises",
+    tier: "Mid-Major Subsidiary",
+    baseValuationK: 1600000,
+    franchises: ["James Bond", "Rocky / Creed", "Legally Blonde", "RoboCop"],
+  },
+  "Blumhouse Productions": {
+    focus: "Horror / Thriller",
+    tier: "Indie",
+    baseValuationK: 180000,
+    franchises: ["Insidious", "The Purge", "Paranormal Activity", "Five Nights at Freddy's"],
+  },
+  "Neon": {
+    focus: "Indie / Prestige",
+    tier: "Indie",
+    baseValuationK: 75000,
+    franchises: ["Neon Prestige Slate"],
+  },
+};
+
+export function studioGrounding(label) {
+  return STUDIO_GROUNDING_MAP[label] || null;
+}
+
+export function historicalStudioLibrary(s, studioLabel) {
+  const hist = eligibleHistoricalFilms(s).filter((f) => f.studio === studioLabel);
+  const lifetimeGross = hist.reduce((acc, f) => acc + (f.gross || 0), 0);
+  const g = studioGrounding(studioLabel);
+  return {
+    count: hist.length,
+    lifetimeGross,
+    franchises: g?.franchises || [],
+    focus: g?.focus || studioProfile(studioLabel)?.focus || "General",
+    tier: g?.tier || "Mid-Major",
+    baseValuationK: g?.baseValuationK || 120000,
+  };
+}
+
 export function initHistoricalStudios(s) {
   if (!s) return s;
   // Normalize legacy studio names on existing saves without overwriting manual names
@@ -748,7 +890,11 @@ export function initHistoricalStudios(s) {
   for (const c of s.companies || []) {
     if (!c.manual && legacyMap[c.label]) c.label = legacyMap[c.label];
     const prof = studioProfile(c.label);
-    if (prof && !c.focus) c.focus = prof.focus;
+    const ground = studioGrounding(c.label);
+    if (!c.manual) {
+      if (ground?.focus) c.focus = ground.focus;
+      else if (prof?.focus) c.focus = prof.focus;
+    }
     if (prof && !c.cadence) c.cadence = prof.cadence;
   }
 

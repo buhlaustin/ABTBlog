@@ -61,7 +61,7 @@ export function rebaseTalent(s) {
   }
   for (const f of s.films)
     if (f.stage === "Library")
-      record([f.writer, ...(f.cast || [])], releaseDelta(f));
+      record([f.writer, ...(f.cast || [])].filter((id) => typeof id === "number"), releaseDelta(f));
   for (const f of s.competition)
     if (f.done && f.crew) record(f.crew, f.power > 6500 ? 4 : -1);
   for (const p of s.people) {

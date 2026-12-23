@@ -18,7 +18,6 @@ export const EXEC_ROLES = [
   { id: "CCO", label: "CCO", department: "Production", marketSalary: 1350, impactArea: "Slate creative quality & talent morale" },
   { id: "CMO", label: "CMO", department: "Marketing", marketSalary: 1150, impactArea: "Marketing efficiency & release awareness" },
   { id: "CTO", label: "CTO", department: "Tech Operations", marketSalary: 1250, impactArea: "Novux R&D, automation & tech infra efficiency" },
-  { id: "Studio President", label: "Studio President", department: "Production", marketSalary: 1200, impactArea: "Film division slate execution" },
   { id: "Head of Production", label: "Head of Production", department: "Production", marketSalary: 950, impactArea: "Physical production & schedule discipline" },
   { id: "Head of Acquisitions", label: "Head of Acquisitions", department: "Legal & Compliance", marketSalary: 900, impactArea: "IP acquisitions & licensing deal terms" },
   { id: "Head of Distribution", label: "Head of Distribution", department: "Distribution", marketSalary: 950, impactArea: "Theatrical & streaming distribution ops" },
@@ -33,11 +32,42 @@ const EXEC_FIRST_NAMES = [
   "Elena", "Marcus", "Claire", "David", "Priya", "Julian", "Hannah", "Victor",
   "Sophia", "Arthur", "Naomi", "Devon", "Rachel", "Owen", "Camille", "Grant",
   "Tessa", "Nolan", "Maya", "Graham", "Lydia", "Caleb", "Iris", "Malcolm",
-];
+  "Adriana", "benjamin", "Beatrice", "Carlos", "diana", "Elliott", "Farah", "Gideon",
+  "Helena", "Isaac", "Jasmine", "Kenneth", "Lauren", "Mateo", "Nadia", "Oliver",
+  "Paloma", "Quentin", "Rebecca", "Samuel", "Theresa", "Umar", "Valerie", "Wesley",
+].map((n) => n[0].toUpperCase() + n.slice(1));
 const EXEC_LAST_NAMES = [
   "Vance", "Sterling", "Kowalski", "Patel", "Mercer", "Sinclair", "Chen", "Hargrove",
   "Delgado", "Whitman", "Keller", "Okafor", "Benson", "Caldwell", "Takahashi", "Rowe",
   "Alvarez", "Preston", "Lindqvist", "Morales", "Sutton", "Hayes", "Galloway", "Park",
+  "Ashford", "Blackwood", "Castillo", "Donovan", "Ellison", "Fitzgerald", "Grayson", "Holloway",
+  "Ibrahim", "Jensen", "Kimura", "Langford", "Mendoza", "Nakamura", "Ortega", "Pemberton",
+  "Quinn", "Ramirez", "Strickland", "Thornton", "Upton", "Vasquez", "Westbrook", "Zimmerman",
+];
+const FORMER_STUDIOS = [
+  "Universal Pictures", "Warner Bros. Pictures", "Walt Disney Pictures", "Paramount Pictures",
+  "Columbia Pictures", "A24", "Searchlight Pictures", "Focus Features", "Lionsgate",
+  "20th Century Studios", "Marvel Studios", "Pixar Animation Studios", "Blumhouse Productions",
+  "Neon", "New Line Cinema", "DreamWorks Animation", "Metro-Goldwyn-Mayer", "Lucasfilm",
+  "Sony Pictures Animation", "Illumination",
+];
+const ROLE_SPECIALTIES = {
+  CFO: ["Debt & M&A Structuring", "Tax Credit Optimization", "IPO & Investor Relations", "Slate Co-Financing", "Cost Discipline & Treasury"],
+  COO: ["Multi-Division Operations", "Post-Merger Integration", "Studio Restructuring", "Global Backlot Logistics", "Enterprise Scaling"],
+  CCO: ["Franchise World-Building", "Awards & Prestige Development", "Genre Tentpole Packaging", "Auteur Talent Relations", "Script-to-Screen Quality"],
+  CMO: ["Global Theatrical Rollouts", "Viral & Social Campaigns", "Awards Season Positioning", "Four-Quadrant Event Marketing", "International Market Localization"],
+  CTO: ["Virtual Production & LED Volumes", "Cloud Render Pipelines", "AI Workflow Automation", "Streaming Platform Architecture", "Post-Production Tech Stack"],
+  "Head of Production": ["Location & Tax Incentive Shoots", "Megabudget Schedule Control", "Soundstage & Crew Management", "VFX Pipeline Oversight", "Multi-Unit Physical Production"],
+  "Head of Acquisitions": ["Festival Bidding & Breakouts", "IP & Book Rights Licensing", "Catalog & Library Deals", "International Pre-Sales", "Co-Production Structuring"],
+  "Head of Distribution": ["Domestic Theatrical Booking", "Global Release Windows", "IMAX & PLF Negotiations", "PVOD & Home Entertainment", "Exhibitor Relations"],
+  "Head of Casting": ["A-List Star Packaging", "Multi-Picture Franchise Deals", "Breakout Talent Discovery", "Ensemble Chemistry", "Agency Negotiation"],
+  "Head of Streaming": ["SVOD Retention & Churn", "Original Series Commissioning", "Global Subscriber Acquisition", "AVOD & Ad-Tier Monetization", "Content Windowing"],
+};
+const EXEC_TIERS = [
+  { label: "Rising Indie Exec", minSkill: 56, maxSkill: 68, minExp: 4, maxExp: 9, salMult: 0.72, eqMult: 0.75 },
+  { label: "Established VP", minSkill: 69, maxSkill: 79, minExp: 8, maxExp: 15, salMult: 0.95, eqMult: 1.0 },
+  { label: "Veteran Studio SVP", minSkill: 80, maxSkill: 89, minExp: 14, maxExp: 22, salMult: 1.22, eqMult: 1.25 },
+  { label: "Industry Heavyweight", minSkill: 90, maxSkill: 97, minExp: 19, maxExp: 28, salMult: 1.52, eqMult: 1.55 },
 ];
 
 function detRand(seed, idx) {
@@ -47,24 +77,56 @@ function detRand(seed, idx) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-function makeCandidate(seed, seq, roleId) {
+function makeCandidate(seed, seq, roleId, usedNames = null, tierHint = null) {
   const spec = EXEC_ROLE_MAP[roleId] || EXEC_ROLES[1];
-  const fn = EXEC_FIRST_NAMES[Math.floor(detRand(seed, seq * 3 + 1) * EXEC_FIRST_NAMES.length)];
-  const ln = EXEC_LAST_NAMES[Math.floor(detRand(seed, seq * 3 + 2) * EXEC_LAST_NAMES.length)];
-  const skill = Math.round(58 + detRand(seed, seq * 3 + 3) * 38); // 58..96
-  const experience = Math.round(4 + detRand(seed, seq * 3 + 4) * 22);
-  const age = Math.min(62, 30 + experience + Math.round(detRand(seed, seq * 3 + 5) * 6));
-  const askSalary = Math.round((spec.marketSalary || 1000) * (0.7 + (skill / 100) * 0.7));
+  let fnIdx = Math.floor(detRand(seed, seq * 5 + 1) * EXEC_FIRST_NAMES.length);
+  let lnIdx = Math.floor(detRand(seed, seq * 5 + 2) * EXEC_LAST_NAMES.length);
+  let fullName = EXEC_FIRST_NAMES[fnIdx] + " " + EXEC_LAST_NAMES[lnIdx];
+  if (usedNames) {
+    let probe = 0;
+    while (usedNames.has(fullName) && probe < 2304) {
+      fnIdx = (fnIdx + 7) % EXEC_FIRST_NAMES.length;
+      lnIdx = (lnIdx + 11 + (probe % 5)) % EXEC_LAST_NAMES.length;
+      fullName = EXEC_FIRST_NAMES[fnIdx] + " " + EXEC_LAST_NAMES[lnIdx];
+      probe++;
+    }
+    usedNames.add(fullName);
+  }
+  const tierIdx =
+    tierHint != null
+      ? tierHint % EXEC_TIERS.length
+      : Math.floor(detRand(seed, seq * 5 + 3) * EXEC_TIERS.length);
+  const tier = EXEC_TIERS[tierIdx];
+  const skill = Math.round(
+    tier.minSkill + detRand(seed, seq * 5 + 4) * (tier.maxSkill - tier.minSkill),
+  );
+  const experience = Math.round(
+    tier.minExp + detRand(seed, seq * 5 + 5) * (tier.maxExp - tier.minExp),
+  );
+  const age = Math.min(64, 28 + experience + Math.round(detRand(seed, seq * 5 + 6) * 6));
+  const askSalary = Math.round(
+    (spec.marketSalary || 1000) * tier.salMult * (0.9 + detRand(seed, seq * 5 + 7) * 0.2),
+  );
+  const specs = ROLE_SPECIALTIES[roleId] || [spec.impactArea];
+  const specialty = specs[Math.floor(detRand(seed, seq * 5 + 8) * specs.length)];
+  const formerStudio =
+    FORMER_STUDIOS[Math.floor(detRand(seed, seq * 5 + 9) * FORMER_STUDIOS.length)];
+  const prevTitle =
+    tierIdx >= 3 ? "EVP" : tierIdx === 2 ? "SVP" : tierIdx === 1 ? "VP" : "Director";
   return {
     id: seq,
-    name: fn + " " + ln,
+    name: fullName,
     role: roleId,
+    tier: tier.label,
     skill,
     experience,
     age,
+    specialty,
+    formerStudio,
+    careerHistory: "Former " + prevTitle + " at " + formerStudio,
     askSalary,
     askSigningBonus: Math.round(askSalary * 0.15),
-    askEquityPct: Math.round((0.25 + (skill - 55) * 0.03) * 100) / 100,
+    askEquityPct: Math.round(Math.max(0.15, (0.25 + (skill - 55) * 0.03) * tier.eqMult) * 100) / 100,
     currentEmployer: "Free Agent",
   };
 }
@@ -108,7 +170,7 @@ export function initExecSuite(s) {
     for (const r of EXEC_ROLES) {
       if (r.id === "President") continue;
       for (let i = 0; i < 2; i++) {
-        candidates.push(makeCandidate(seed, ++seq, r.id));
+        candidates.push(makeCandidate(seed, ++seq, r.id, null, 2));
       }
     }
 
@@ -146,8 +208,34 @@ export function initExecSuite(s) {
       status: "Active",
     };
   }
-  // Ensure NO separate CEO key ever exists
+  // Ensure NO separate CEO or redundant Studio President seat ever exists (migrate cleanly)
   delete ex.seats.CEO;
+  for (const legacyKey of ["Studio President", "studio_president"]) {
+    const legacySeat = ex.seats[legacyKey];
+    if (legacySeat) {
+      if (legacySeat.holderType === "hired") {
+        if (!ex.seats.COO) {
+          ex.seats.COO = { ...legacySeat, role: "COO" };
+        } else if (!ex.seats["Head of Production"]) {
+          ex.seats["Head of Production"] = { ...legacySeat, role: "Head of Production" };
+        } else {
+          ex.history = Array.isArray(ex.history) ? ex.history : [];
+          ex.history.push({ week: s.week || 0, type: "Consolidated", name: legacySeat.name, role: "Studio President" });
+        }
+      }
+      delete ex.seats[legacyKey];
+    }
+  }
+  if (Array.isArray(ex.playerExtraRoles)) {
+    ex.playerExtraRoles = ex.playerExtraRoles.filter(
+      (r) => r !== "Studio President" && r !== "studio_president",
+    );
+  }
+  if (Array.isArray(ex.candidates)) {
+    ex.candidates = ex.candidates.filter(
+      (c) => c.role !== "Studio President" && c.role !== "studio_president",
+    );
+  }
   if (!Array.isArray(ex.candidates)) ex.candidates = [];
   if (!Array.isArray(ex.history)) ex.history = [];
   if (!Array.isArray(ex.rivalMoves)) ex.rivalMoves = [];
@@ -604,9 +692,98 @@ export function execSuiteAction(s, a, d, pay, availableCash) {
     case "refreshExecutiveCandidates":
       refreshExecutiveCandidates(s, d);
       return true;
+    case "createCustomExecutive":
+    case "sbCreateCustomExecutive":
+      createCustomExecutive(s, d);
+      return true;
     default:
       return false;
   }
+}
+
+export function createCustomExecutive(s, d = {}) {
+  check(s.mode === "Sandbox", "Custom Executive Creator is available in Sandbox Mode");
+  const ex = initExecSuite(s);
+  const roleId = EXEC_ROLE_IDS.includes(d.role) && d.role !== "President" ? d.role : "CFO";
+  const execName = String(d.name || d.execName || "").trim();
+  check(execName.length >= 2, "Enter an executive name (at least 2 characters)");
+  const skill = clampNum(d.skill ?? 85, 1, 99);
+  const experience = clampNum(d.experience ?? 12, 0, 45);
+  const baseSalary = clampNum(d.baseSalary ?? d.salary ?? 1200, 0, 100000);
+  const equityPct = Math.round(clampNum(d.equityPct ?? 0.5, 0, 25) * 100) / 100;
+  const specialty = String(d.specialty || EXEC_ROLE_MAP[roleId]?.impactArea || "Studio Leadership").trim().slice(0, 80);
+  const formerStudio = String(d.formerStudio || "Independent").trim().slice(0, 60);
+  const mode = d.mode === "appoint" ? "appoint" : "pool";
+  const age = Math.min(66, 26 + experience);
+  const tier =
+    skill >= 90 ? "Industry Heavyweight" : skill >= 80 ? "Veteran Studio SVP" : skill >= 69 ? "Established VP" : "Rising Indie Exec";
+
+  if (mode === "appoint") {
+    const prev = ex.seats[roleId];
+    if (prev && prev.holderType === "hired") {
+      ex.history.push({ week: s.week || 0, type: "Replaced", name: prev.name, role: roleId });
+    }
+    const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+    if (dept) releaseLegacyHead(s, dept, null);
+    ex.playerExtraRoles = ex.playerExtraRoles.filter((r) => r !== roleId);
+    const seat = {
+      id: ++ex.seq,
+      role: roleId,
+      holderType: "hired",
+      name: execName,
+      tier,
+      skill,
+      experience,
+      age,
+      specialty,
+      formerStudio,
+      careerHistory: "Former executive at " + formerStudio,
+      baseSalary,
+      deferredComp: false,
+      deferredAccrued: 0,
+      signingBonus: 0,
+      performanceBonusPct: 10,
+      profitParticipationPct: 0,
+      equityPct,
+      contractStart: s.week || 0,
+      contractYears: 5,
+      severanceMonths: 6,
+      satisfaction: 92,
+      effectiveness: Math.round(skill * 0.9),
+      status: "Active",
+      custom: true,
+    };
+    if (equityPct > 0) {
+      initOwnership(s);
+      grantEquityShares(s, { name: execName + " (" + roleId + ")", targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
+    }
+    ex.seats[roleId] = seat;
+    computeExecEffectiveness(s, seat);
+    ex.history.push({ week: s.week || 0, type: "Custom Appointed", name: execName, role: roleId });
+    news(s, "Sandbox: Appointed custom executive " + execName + " as " + roleId + " (" + money(baseSalary) + "/yr)");
+    return seat;
+  }
+
+  const cand = {
+    id: ++ex.seq,
+    name: execName,
+    role: roleId,
+    tier,
+    skill,
+    experience,
+    age,
+    specialty,
+    formerStudio,
+    careerHistory: "Former executive at " + formerStudio,
+    askSalary: baseSalary,
+    askSigningBonus: Math.round(baseSalary * 0.15),
+    askEquityPct: equityPct,
+    currentEmployer: "Free Agent",
+    custom: true,
+  };
+  ex.candidates.unshift(cand);
+  news(s, "Sandbox: Added custom executive " + execName + " to the " + roleId + " recruiting pool");
+  return cand;
 }
 
 // ---------------------------------------------------------------------------
@@ -630,7 +807,7 @@ export const DEPARTMENT_TO_EXEC_ROLE = {
 export const EXEC_ROLE_TO_DEPARTMENT = Object.fromEntries(
   Object.entries(DEPARTMENT_TO_EXEC_ROLE).map(([d, r]) => [r, d]),
 );
-export const DEEP_POOL_PER_ROLE = 10;
+export const DEEP_POOL_PER_ROLE = 22;
 
 function legacyHead(s, dept) {
   return s.empire?.staff?.find((x) => x.role === dept && x.hired) || null;
@@ -670,12 +847,26 @@ function seatFromDepartmentHead(p, roleId, s) {
   };
 }
 function ensureDeepPool(s, ex) {
+  const usedNames = new Set(ex.candidates.map((c) => c.name));
+  for (const roleId of EXEC_ROLE_IDS) {
+    if (ex.seats[roleId]?.name) usedNames.add(ex.seats[roleId].name);
+  }
   for (const r of EXEC_ROLES) {
     if (r.id === "President") continue;
-    let count = ex.candidates.filter((c) => c.role === r.id).length;
+    const existing = ex.candidates.filter((c) => c.role === r.id);
+    for (const c of existing) {
+      if (!c.specialty) c.specialty = (ROLE_SPECIALTIES[r.id] || [r.impactArea])[0];
+      if (!c.formerStudio) {
+        c.formerStudio = FORMER_STUDIOS[(c.id || 1) % FORMER_STUDIOS.length];
+        c.careerHistory = "Former VP at " + c.formerStudio;
+      }
+      if (!c.tier) {
+        c.tier = c.skill >= 90 ? "Industry Heavyweight" : c.skill >= 80 ? "Veteran Studio SVP" : c.skill >= 69 ? "Established VP" : "Rising Indie Exec";
+      }
+    }
+    let count = existing.length;
     while (count < DEEP_POOL_PER_ROLE) {
-      const c = makeCandidate(s.seed || 1337, ++ex.seq, r.id);
-      c.specialty = r.impactArea;
+      const c = makeCandidate(s.seed || 1337, ++ex.seq, r.id, usedNames, (count + 2) % EXEC_TIERS.length);
       ex.candidates.push(c);
       count++;
     }

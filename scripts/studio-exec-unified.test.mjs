@@ -17,10 +17,10 @@ import { consolidatedFinancialStatements } from "../work/studio-empire/opex.js";
 const fresh = () => create({ studio: "Unified Pictures", producer: "Austin Buhl", year: 2026, level: 1, cash: 50000 }, 777);
 const staffFor = (s, dept) => s.empire.staff.find((x) => x.role === dept && !x.hired && !x.retired);
 
-test("Unified roster: 12 roles cover every legacy department", () => {
+test("Unified roster: 11 roles cover every legacy department", () => {
   const s = fresh();
   const ex = initExecSuite(s);
-  assert.equal(EXEC_ROLE_IDS.length, 12);
+  assert.equal(EXEC_ROLE_IDS.length, 11);
   for (const dept of ["Finance", "Production", "Marketing", "Casting", "Creative", "Distribution", "Acquisitions", "Streaming"]) {
     assert.ok(EXEC_ROLE_IDS.includes(DEPARTMENT_TO_EXEC_ROLE[dept]), "missing mapping for " + dept);
   }

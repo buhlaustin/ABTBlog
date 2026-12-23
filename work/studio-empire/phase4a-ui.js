@@ -28,6 +28,18 @@ import {
   quoteReRelease,
 } from "./novux.js";
 import { date } from "./world.js";
+import {
+  initFacilities,
+  virtualStageInfo,
+  VIRTUAL_STAGES,
+  facilityUpgradeCost,
+  facilityWeeklyUpkeep,
+  filmingCapacity,
+  activeFilming,
+  postCapacity,
+  activePost,
+  eraConditions,
+} from "./production.js";
 
 export function personalCareerPanel(s, uiState, h) {
   const c = initCareer(s);
@@ -181,6 +193,7 @@ export function founderRolesFilmPanel(s, f, h) {
         "setFounderRoles",
         '<input type="hidden" name="id" value="' + f.id + '">' + boxes,
         "Update personal credits",
+        f.id,
       ),
   );
 }
@@ -289,17 +302,55 @@ export function realEstatePanel(s, h) {
     ];
   });
 
+  const fac = initFacilities(s);
+  const vs = virtualStageInfo(s);
+  const era = eraConditions(s);
+  const facRows = [
+    ["Soundstages", fac.soundstages + " / 10", "soundstages"],
+    ["Production crews", fac.crews + " / 10", "crews"],
+    ["Post-production suites", fac.postFacilities + " / 10", "postFacilities"],
+    ["Virtual production", vs.name + " (Tier " + vs.tier + "/3)", "virtualStage"],
+  ].map(([label, current, kind]) => {
+    const cost = facilityUpgradeCost(s, kind);
+    const nextLabel =
+      kind === "virtualStage" && VIRTUAL_STAGES[fac.virtualStage + 1]
+        ? "Build " + VIRTUAL_STAGES[fac.virtualStage + 1].name
+        : "Expand " + label.toLowerCase();
+    return [
+      h.esc(label),
+      h.esc(current),
+      cost != null
+        ? h.form(
+            "upgradeFacility",
+            '<input type="hidden" name="kind" value="' + kind + '">',
+            nextLabel + " · " + h.money(cost),
+          )
+        : "Max tier",
+    ];
+  });
+  const totalInfraUpkeep = weeklyCost + facilityWeeklyUpkeep(s);
+
   return h.panel(
     "Studio Infrastructure & Real Estate",
     h.stats([
-      ["Owned Properties", bonuses.ownedCount],
-      ["Leased Properties", bonuses.leasedCount],
+      ["Filming Capacity", activeFilming(s) + " / " + filmingCapacity(s)],
+      ["Post Capacity", activePost(s) + " / " + postCapacity(s)],
+      ["Virtual Stage", vs.name],
+      ["Owned / Leased Properties", bonuses.ownedCount + " / " + bonuses.leasedCount],
       ["Real Estate Fixed Assets", h.money(bookVal)],
-      ["Weekly Upkeep & Leases", h.money(weeklyCost)],
-      ["Bonus Capacity", "+" + bonuses.filmingSlots + " film / +" + bonuses.postSlots + " post"],
+      ["Total Weekly Upkeep & Leases", h.money(totalInfraUpkeep)],
       ["Excess Rentable Slots", excess.excessSlots + " (" + h.money(excess.potentialWeekly) + "/wk est.)"],
       ["Total Rival Lease Income", h.money(re.totalRentalIncome)],
     ]) +
+      "<h4>Core Studio Facilities &amp; Production Tech</h4>" +
+      "<p>" +
+      h.esc(vs.description) +
+      " · " +
+      h.esc(era.eraLabel) +
+      " (avg ticket $" +
+      era.ticketPrice.toFixed(2) +
+      ")</p>" +
+      h.table("Facility|Current|Upgrade", facRows) +
       "<p>" +
       h.btn(
         re.leaseExcessEnabled
