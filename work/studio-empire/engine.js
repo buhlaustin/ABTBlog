@@ -1,4 +1,12 @@
-import { executiveWeek } from "./history.js";
+import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
+import { detectHistoricalFranchise } from "./film-database.js";
+import {
+  pickStudioGenre,
+  initRivalCapital,
+  chargeRivalProductionTick,
+  scheduleLiveHistoricalReleases,
+  studioHasUpcomingHistoricalFilm,
+} from "./live-historical.js";
 import { commitment } from "./agreements.js";
 import {
   initUniverses,
@@ -238,10 +246,28 @@ function pay(s, f, type, n, forced = false) {
 }
 export function scheduleRivals(s) {
   if (s.rules?.noStudios) return;
+  initRivalCapital(s, historicalValuationScale(simDate(s).year));
+
+  // In historical mode, feed post-start historical films into s.competition
+  // on their historical release windows (rolling 52-week horizon, zero duplicates).
+  if (s.timeline === "historical") {
+    scheduleLiveHistoricalReleases(s, {
+      seasonalFn: seasonal,
+      detectFranchiseFn: detectHistoricalFranchise,
+      rivalPlanFn: rivalPlan,
+      datedFn: dated,
+      newsFn: news,
+      dateFn: date,
+      displayNameFn: studioDisplayNameAt,
+    });
+  }
+
   for (const [i, c] of s.companies.entries()) {
     if (c.acquired) continue;
     if (s.week < (i >= 5 ? Math.min(10, i - 4) : 0)) continue;
     if (s.competition.some((x) => x.company === i && x.release > s.week))
+      continue;
+    if (s.timeline === "historical" && studioHasUpcomingHistoricalFilm(s, i))
       continue;
     const crew = ["Writer", "Director", "Actor", "Actor"]
       .map((role) => {
@@ -279,12 +305,13 @@ export function scheduleRivals(s) {
           1.4 - Math.max(0, brand.n - 2) * 0.08 - (brand.fatigue || 0) * 0.005,
         )
       : 1;
+    const peekGenre = pickStudioGenre(s, c, null, random, genres);
     const film = {
       company: i,
-      title: brand ? brand.title + " " + ++brand.n : title(s),
+      title: brand ? brand.title + " " + ++brand.n : title(s, peekGenre),
       ...(brand ? { rivalBrand: brand.title } : {}),
       release: s.week + (s.week ? (s.competition.some((x) => x.company === i) ? Math.max(92, (c.cadence || 40) + 76) + roll(s, 26) : 5 + (i % 10) + roll(s, 6)) : 2 + i * 2),
-      genre: genres[roll(s, genres.length)],
+      genre: pickStudioGenre(s, c, roll, random, genres),
       crew,
       dom: 0,
       int: 0,
@@ -326,9 +353,20 @@ export function scheduleRivals(s) {
         film.release = best;
       }
     }
+    const midProdFrac =
+      s.week === 0 && film.release < 24 ? Math.max(0.25, film.release / 24) : 1;
+    film.productionCostTarget = Math.round((film.budget || 0) * midProdFrac);
+    film.productionSpendCharged = 0;
     s.competition.push(film);
     dated(s, film);
-    news(s, c.label + " books " + film.title + " for " + date(s, film.release));
+    news(
+      s,
+      studioDisplayNameAt(s, c.label, film.release) +
+        " books " +
+        film.title +
+        " for " +
+        date(s, film.release),
+    );
   }
 }
 function hire(s, f, p, multi, price, weeks, r, assignedRole = null) {
@@ -1876,7 +1914,10 @@ function updateBrands(s, f) {
   updateUniverseOnRelease(s, f);
 }
 function record(f, n) {
-  const domesticShare = 0.46 - 0.16 * Math.min(1, (f.budget || 0) / 180000);
+  const domesticShare =
+    f.historicalDomRatio != null
+      ? f.historicalDomRatio
+      : 0.46 - 0.16 * Math.min(1, (f.budget || 0) / 180000);
   const dom = Math.round(n * domesticShare),
     prev = f.weekly.at(-1)?.total;
   f.dom += dom;
@@ -1934,9 +1975,15 @@ function rivalsTick(s) {
       }
   }
   for (const x of s.competition) {
-    // Reconsider once when another studio announces a competing release.
     const company = s.companies[x.company];
+    if (!company) continue;
+    // Charge rival production spending smoothly before/on release (no free blockbusters!)
+    if (!x.done && s.week <= x.release) {
+      chargeRivalProductionTick(s, x, company);
+    }
+    // Reconsider once when another studio announces a competing release (procedural films only).
     if (
+      !x.historicalLive &&
       !s.rules?.noReleases &&
       !s.rules?.noStudios &&
       !company.interval &&
@@ -1968,12 +2015,26 @@ function rivalsTick(s) {
     if (x.release > s.week || x.done) continue;
     if (!x.weekly.length)
       x.power = Math.round(x.power * windowInfo(s, x, x.release).score);
+    // Dynamic competition during theatrical legs when fresh releases hit the same window
+    let legsCompMult = 1;
+    if (x.weekly.length > 0 && !s.rules?.noCompetition) {
+      const wkInfo = windowInfo(s, x, s.week);
+      if (wkInfo.penalty > 1.05) {
+        legsCompMult = Math.max(0.72, 1 / (1 + (wkInfo.penalty - 1) * 0.45));
+      }
+    }
     const rivalEv = eventModifiers(s, { subject: "rival", genre: x.genre });
-    const n = Math.round(x.power * rivalEv.theatricalMult * (x.retention ?? 0.57) ** x.weekly.length),
+    const n = Math.round(
+      x.power * rivalEv.theatricalMult * legsCompMult * (x.retention ?? 0.57) ** x.weekly.length,
+    ),
       c = s.companies[x.company];
     record(x, n);
     c.gross += n;
-    x.revenue += Math.round(n * 0.45);
+    const netShare = Math.round(n * 0.45);
+    x.revenue += netShare;
+    if (typeof c.workingCapital === "number") c.workingCapital += netShare;
+    if (typeof c.capital === "number") c.capital += netShare;
+    c.totalStudioRevenue = (c.totalStudioRevenue || 0) + netShare;
     if (
       x.release === s.week &&
       n > 6500 &&
@@ -2005,8 +2066,12 @@ function rivalsTick(s) {
     }
     if (n < 160) {
       x.done = true;
+      delete x.productionCostTarget;
       x.licenseRevenue = Math.round(x.power * 0.04);
       x.revenue += x.licenseRevenue;
+      if (typeof c.workingCapital === "number") c.workingCapital += x.licenseRevenue;
+      if (typeof c.capital === "number") c.capital += x.licenseRevenue;
+      c.totalStudioRevenue = (c.totalStudioRevenue || 0) + x.licenseRevenue;
       const rivalBrand = c.brands.find(
         (b) =>
           b.title === x.rivalBrand ||

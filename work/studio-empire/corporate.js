@@ -3,8 +3,10 @@ import { studioValuation, activeBondPrincipalOf, initFacilities, initProducers, 
 import { recordPersonalEarning } from "./career.js";
 import {
   historicalStudioLibrary,
+  historicalValuationScale,
   parentAtDate,
   simDate,
+  studioDisplayName,
 } from "./history.js";
 import {
   initOwnership,
@@ -727,7 +729,10 @@ export function quoteRivalStudio(s, companyIndex) {
 
   const simLibraryVal = Math.round(simGross * 0.08 + simFilms.length * 450);
   const histLibraryVal = Math.round(hist.lifetimeGross * 0.045 + hist.count * 2500);
-  const franchiseVal = brandCount * (hist.tier === "Indie" ? 4500 : hist.tier === "Boutique Subsidiary" ? 8000 : 85000);
+  const valScale = historicalValuationScale(year);
+  const franchiseVal = Math.round(
+    brandCount * (hist.tier === "Indie" ? 4500 : hist.tier === "Boutique Subsidiary" ? 8000 : 85000) * valScale,
+  );
   const divestiturePremium = requiresParentApproval ? 1.15 : 1.0;
 
   const rawPrice = Math.max(
@@ -769,6 +774,7 @@ export function quoteRivalStudio(s, companyIndex) {
   return {
     companyIndex,
     label: company.label,
+    displayName: studioDisplayName(company.label, year, month),
     focus: hist.focus || company.focus || "General",
     tier: hist.tier,
     parentCompany,
@@ -788,11 +794,18 @@ export function quoteRivalStudio(s, companyIndex) {
   };
 }
 
+export function effectiveIpCatalogPrice(s, cat) {
+  const { year } = simDate(s || { year: 2026, week: 0 });
+  const scaled = Math.round((cat.askPrice * historicalValuationScale(year)) / 100) * 100;
+  return Math.max(500, scaled);
+}
+
 export function acquireIpCatalog(s, catalogId, pay) {
   const c = initCorporate(s);
   const cat = c.ipCatalogs.find((x) => x.id === catalogId);
   check(cat && !cat.acquired, "IP catalog unavailable or already acquired");
-  pay(s, null, "IP Acquisition · " + cat.name, -cat.askPrice);
+  const price = effectiveIpCatalogPrice(s, cat);
+  pay(s, null, "IP Acquisition · " + cat.name, -price);
 
   const subId = ++c.seq;
   const ipIds = [];

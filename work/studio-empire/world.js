@@ -3,6 +3,7 @@ import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
 import { applyStartPreset, START_PRESETS } from "./startup-finance.js";
+import { generateGenreTitle } from "./live-historical.js";
 export const genres = [
   "Drama",
   "Horror",
@@ -90,7 +91,7 @@ export function refresh(s) {
     const script = clamp(s.people[writer].skill * 0.6 + roll(s, 48));
     return {
       id: ++s.seq,
-      title: title(s),
+      title: title(s, genre),
       writer,
       genre,
       budget,
@@ -116,40 +117,7 @@ export function refresh(s) {
     };
   });
 }
-export const title = (s) =>
-  pick(s, [
-    "Quiet",
-    "Last",
-    "Crimson",
-    "Midnight",
-    "Hidden",
-    "Neon",
-    "Paper",
-    "Glass",
-    "Cold",
-    "Wild",
-    "Little",
-    "Dead",
-    "Broken",
-    "Saint",
-  ]) +
-  " " +
-  pick(s, [
-    "Harbor",
-    "Summer",
-    "Ghosts",
-    "Signal",
-    "Valley",
-    "Ashes",
-    "Rain",
-    "County",
-    "Water",
-    "Run",
-    "Echo",
-    "Hearts",
-    "Ridge",
-    "Mercy",
-  ]);
+export const title = (s, genre = null) => generateGenreTitle(s, genre, roll);
 export function create(o, seed = Date.now() >>> 0) {
   const level = num(o.level, 0, 2),
     presetSpec = o.startPreset ? START_PRESETS[o.startPreset] : null,

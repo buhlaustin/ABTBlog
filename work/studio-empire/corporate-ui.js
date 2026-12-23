@@ -2,6 +2,7 @@ import { date } from "./world.js";
 import {
   initCorporate,
   quoteRivalStudio,
+  effectiveIpCatalogPrice,
   consolidatedParentSummary,
   investorOffers,
   computeBalanceSheet,
@@ -97,7 +98,7 @@ export function acquisitionsPanel(
           esc(cat.category),
           esc(cat.properties.map((p) => p.title).join(", ")),
           money(cat.annualCatalogRevenue) + "/yr",
-          money(cat.askPrice),
+          money(effectiveIpCatalogPrice(s, cat)),
           cat.acquired
             ? '<span class="badge-ok">Owned Subsidiary</span>'
             : btn("Acquire Catalog", "acquireIpCatalog", cat.id, "gold"),
@@ -107,7 +108,7 @@ export function acquisitionsPanel(
       table(
         "Studio|Parent|Focus|Library Films|Franchises|Catalog Rev|Acquisition Price|Status / Action",
         rivalQuotes.map((q) => [
-          "<strong>" + esc(q.label) + "</strong>",
+          "<strong>" + esc(q.displayName || q.label) + "</strong>",
           esc(q.parentCompany || "Independent"),
           esc(q.focus),
           q.filmCount + (q.historicalFilmCount ? ' <small>(' + q.historicalFilmCount + " hist)</small>" : ""),

@@ -1,7 +1,8 @@
 import { syncStreamingPlatforms } from "./streamers.js";
 import { repairAgreements } from "./agreements.js";
 import { rivals, populate, genres } from "./world.js";
-import { initHistoricalStudios } from "./history.js";
+import { initHistoricalStudios, historicalValuationScale, simDate } from "./history.js";
+import { initRivalCapital } from "./live-historical.js";
 import { ensureAllPersonRoles } from "./talent.js";
 import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
@@ -143,6 +144,7 @@ export function migrate(s) {
     initUniverses(s);
     initCorporate(s);
     initHistoricalStudios(s);
+    initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
     initCareer(s);
     initIndustryEvents(s);
@@ -198,6 +200,7 @@ export function migrate(s) {
   initUniverses(s);
   initCorporate(s);
   initHistoricalStudios(s);
+  initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
   initCareer(s);
   initIndustryEvents(s);

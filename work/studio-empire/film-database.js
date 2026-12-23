@@ -4,6 +4,7 @@
 // introducing a parallel scoring engine or double-counting reception modifiers.
 
 import { benchmarks } from "./benchmarks.js";
+import { studioDisplayName } from "./history.js";
 import { credits as benchmarkStudios } from "./studios.js";
 import { all as allSimFilms, studio as simStudioName } from "./season.js";
 import { HISTORICAL_CAREER_RECORDS } from "./talent-history.js";
@@ -471,15 +472,12 @@ export function currentSimYearMonth(s) {
 }
 
 export function isHistoricalEntryVisible(s, entryYear, entryMonth = 1) {
+  void entryMonth;
   if (!s || s.timeline === "fictional") return false;
-  const { year, month } = currentSimYearMonth(s);
-  if (s.timeline === "foundation") {
-    return entryYear < (s.year || 2016);
-  }
-  // Historical mode: strictly <= current simulation year/month (zero future leakage)
-  if (entryYear < year) return true;
-  if (entryYear > year) return false;
-  return (entryMonth || 1) <= month;
+  // Strictly pre-start (< s.year) for static historical records in BOTH foundation and
+  // historical modes: in historical mode, post-start releases enter live via s.competition
+  // so there are ZERO duplicates in Film Database / Top 250.
+  return entryYear < (s.year || 2016);
 }
 
 // ── Historical Metadata & Franchise Mapping ──────────────────────────────────
@@ -594,7 +592,11 @@ function normalizeSimFilm(s, f) {
       // ignore if film has no structured casting
     }
   }
-  if (Array.isArray(f.crew)) {
+  if (Array.isArray(f.historicalCredits)) {
+    for (const hc of f.historicalCredits) {
+      for (const r of hc.roles || []) addCredit(hc.personId, r);
+    }
+  } else if (Array.isArray(f.crew)) {
     for (const id of f.crew) {
       addCredit(id, personById(id)?.role || "Key Talent");
     }
@@ -635,7 +637,7 @@ function normalizeSimFilm(s, f) {
     runtime: f.runtime || (98 + (hashSeed("rt:" + f.id) % 58)),
     format: f.original ? "Streaming Original" : f.strategy || "Theatrical",
     strategy: f.strategy || "Wide",
-    studio: studioLabel,
+    studio: isPlayer ? studioLabel : studioDisplayName(studioLabel, year, f.historicalMonth || 6),
     gross: grossK,
     dom: f.dom || 0,
     int: f.int || 0,
@@ -651,7 +653,7 @@ function normalizeSimFilm(s, f) {
     chemistry: f.chemistry ?? 55,
     stage: f.stage || (isPlayer ? "Release" : "Released"),
     onStreaming: Boolean(f.original || f.stage === "Library" || (f.onAir != null && f.onAir <= s.week)),
-    franchise: brandObj?.title || (f.franchiseName || null),
+    franchise: brandObj?.title || f.franchiseName || f.rivalBrand || null,
     franchiseId: brandObj?.id ?? null,
     universe: uniObj?.title || uniObj?.name || null,
     universeId: uniObj?.id ?? null,
@@ -865,22 +867,28 @@ export function getAllDatabaseFilms(s, opts = {}) {
     }
   }
 
-  // 3. Date-filtered historical films
+  // Track normalized title::year across simulated films for zero-duplicate guarantee
+  const seenTitleYear = new Set(results.map((r) => normTitle(r.title) + "::" + r.year));
+
+  // 3. Date-filtered pre-start historical films
   if (s && s.timeline !== "fictional") {
     for (const h of getHistoricalBaseCatalog()) {
       if (!isHistoricalEntryVisible(s, h.year, h.month)) continue;
       if (seenIds.has(h.id)) continue;
+      const tyKey = normTitle(h.title) + "::" + h.year;
+      if (seenTitleYear.has(tyKey)) continue;
       const credits = h.rawCredits.map((c) => ({
         personId: peopleByName.get(c.name.toLowerCase()) ?? null,
         name: c.name,
         roles: c.roles,
       }));
-      // Don't bloat save state with 250+ untouched historical film ratings until opened,
-      // UNLESS already persisted; deterministic calculation guarantees identical values every time!
       const alreadyPersisted = Boolean(s.filmRatings?.[h.id]);
-      const rating = ensureFilmRating(s, h, { persist: alreadyPersisted });
+      const eraStudio = studioDisplayName(h.studio, h.year, h.month || 6);
+      const hydrated = { ...h, studio: eraStudio };
+      const rating = ensureFilmRating(s, hydrated, { persist: alreadyPersisted });
       seenIds.add(h.id);
-      results.push({ ...h, credits, rating });
+      seenTitleYear.add(tyKey);
+      results.push({ ...hydrated, credits, rating });
     }
   }
 

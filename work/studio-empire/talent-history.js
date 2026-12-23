@@ -957,6 +957,9 @@ export function multiRoleSpec(name) {
 // imposed onto an alternate-history playthrough, and fictional mode excludes all history.
 export function historicalCutoffYear(s) {
   if (!s || s.timeline === "fictional") return -Infinity;
+  // In historical mode, films from s.year onward enter as live scheduled releases,
+  // so static historical credits stop strictly before s.year (zero duplicates).
+  if (s.timeline === "historical") return (s.year || 2026) - 1;
   return s.year || 2026;
 }
 

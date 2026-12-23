@@ -5,6 +5,7 @@ import {
   computeParentRollups,
   studioProfile,
   studioExecutive,
+  studioDisplayName,
 } from "./history.js";
 import {
   PRODUCER_SORTS,
@@ -42,16 +43,19 @@ export function studioDirectoryPanel(s, h, state = {}) {
       const prof = studioProfile(r.label);
       const ownershipStr = prof
         ? prof.ownership
-            .map(
-              (o) =>
+            .filter((o) => o.fromYear <= simYear)
+            .map((o) => {
+              const ended = o.toYear != null && (o.toYear < simYear || (o.toYear === simYear && (o.toMonth || 12) < simMonth));
+              return (
                 esc(o.parent) +
                 " (" +
                 o.fromYear +
                 (o.fromMonth ? "/" + String(o.fromMonth).padStart(2, "0") : "") +
                 "–" +
-                (o.toYear ? o.toYear + (o.toMonth ? "/" + String(o.toMonth).padStart(2, "0") : "") : "Present") +
-                ")",
-            )
+                (ended ? o.toYear + (o.toMonth ? "/" + String(o.toMonth).padStart(2, "0") : "") : "Present") +
+                ")"
+              );
+            })
             .join(" → ")
         : esc(r.parent);
 
@@ -85,7 +89,7 @@ export function studioDirectoryPanel(s, h, state = {}) {
       ].sort((a, b) => b.gross - a.gross);
 
       detailHtml = panel(
-        "Studio Profile · " + esc(r.label),
+        "Studio Profile · " + esc(r.displayName || r.label),
         btn("✕ Close profile", "inspectStudio", "") +
           stats([
             ["Parent Company", esc(r.parent)],
@@ -128,7 +132,7 @@ export function studioDirectoryPanel(s, h, state = {}) {
           "Parent Company|Subsidiaries|Rolling 52-Wk Share|Annual Share|Lifetime WW Gross|Studio Revenue (Sim)|Historical Records",
           parents.map((p) => [
             "<strong>" + esc(p.parent) + "</strong>",
-            esc(p.subsidiaries.join(", ")),
+            esc(p.subsidiaries.map((sub) => studioDisplayName(sub, simYear, simMonth)).join(", ")),
             p.rolling52WeekMarketShare.toFixed(1) + "%",
             p.annualMarketShare.toFixed(1) + "%",
             money(p.lifetimeBoxOffice),
@@ -139,7 +143,7 @@ export function studioDirectoryPanel(s, h, state = {}) {
       : table(
           "Studio|Parent Company|Studio Executive|Rolling 52-Wk Share|Annual Share|Lifetime WW Gross|Studio Revenue (Sim)|Historical Records",
           trackedRows.map((r) => [
-            btn(esc(r.label) + (r.isPlayer ? " ★" : ""), "inspectStudio", r.label, "link"),
+            btn(esc(r.displayName || r.label) + (r.isPlayer ? " ★" : ""), "inspectStudio", r.label, "link"),
             esc(r.parent),
             r.executive
               ? esc(r.executive.name) + (r.executive.dualProducer ? " <small>(Dual-Hat)</small>" : "")

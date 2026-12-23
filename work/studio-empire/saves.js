@@ -7,7 +7,7 @@ const key = (i) => "studio-empire:v1:" + i;
 function pack(json) {
   if (json.length < 100000) return json;
   const dict = new Map(),
-    out = ["~"];
+    out = ["~2"];
   let code = -1,
     next = 256;
   for (const byte of new TextEncoder().encode(json)) {
@@ -21,7 +21,12 @@ function pack(json) {
       continue;
     }
     out.push(String.fromCharCode(code));
-    if (next < 0xd800) dict.set(pair, next++);
+    if (next < 0xd800) {
+      dict.set(pair, next++);
+    } else {
+      dict.clear();
+      next = 256;
+    }
     code = byte;
   }
   out.push(String.fromCharCode(code));
@@ -29,15 +34,23 @@ function pack(json) {
 }
 function unpack(raw) {
   if (!raw?.startsWith("~")) return raw;
-  const dict = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i));
+  const resettable = raw.startsWith("~2");
+  const start = resettable ? 2 : 1;
+  let dict = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i));
   let last = "",
     bytes = "";
-  for (let i = 1; i < raw.length; i++) {
+  for (let i = start; i < raw.length; i++) {
     const code = raw.charCodeAt(i);
     if (code > dict.length || code >= 0xd800 || (!last && code >= 256))
       throw Error("Invalid compressed save");
     const word = dict[code] ?? last + last[0];
-    if (last && dict.length < 0xd800) dict.push(last + word[0]);
+    if (last) {
+      if (dict.length < 0xd800) {
+        dict.push(last + word[0]);
+      } else if (resettable) {
+        dict = Array.from({ length: 256 }, (_, j) => String.fromCharCode(j));
+      }
+    }
     bytes += word;
     last = word;
   }

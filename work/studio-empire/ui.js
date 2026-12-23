@@ -88,6 +88,7 @@ import {
 import { target, windowInfo, future } from "./windows.js";
 import { openingRange } from "./engine.js";
 import { board, timelines, metrics } from "./legacy.js";
+import { studioDisplayNameAt } from "./history.js";
 import {
   money,
   exact,
@@ -409,7 +410,7 @@ function calendar(n) {
       .map((x) => [
         date(s, x.release),
         x.company == null ? filmLink(x) : esc(x.title),
-        esc(s.companies[x.company]?.label || s.studio),
+        esc(x.company != null && s.companies[x.company] ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : s.studio),
         x.genre,
       ]),
   );
@@ -531,7 +532,7 @@ function legacyPage() {
         ) +
         " · " +
         rows.filter((x) => x.origin === "Historical").length +
-        " benchmarks. Selected grosses through July 2026, rounded to $1,000. The source column dates partial 2026 totals. Historical mode adds each year’s films in January. † Manual results.</p>" +
+        " benchmarks. Selected grosses through July 2026, rounded to $1,000. The source column dates partial 2026 totals. Historical mode schedules post-start films as live theatrical releases. † Manual results.</p>" +
         select("Chart", "legacy_metric", metrics, metric) +
         select(
           "Show",
@@ -2749,7 +2750,7 @@ function render() {
           (s.rules?.noStudios ? [] : s.competition)
             .filter((x) => x.release > s.week)
             .map((x) => [
-              esc(s.companies?.[x.company]?.label || "Rival studio"),
+              esc(s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival studio"),
               esc(x.title),
               (x.crew || []).map(person).join(" · "),
             ]),

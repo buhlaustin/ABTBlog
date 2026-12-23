@@ -5,8 +5,12 @@ import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
 import { castEntries } from "./casting.js";
+import { studioDisplayNameAt } from "./history.js";
 export const all = (s) => [...s.films, ...s.competition];
-export const studio = (s, f) => s.companies[f.company]?.label ?? s.studio;
+export const studio = (s, f) =>
+  s.companies[f.company]?.label
+    ? studioDisplayNameAt(s, s.companies[f.company].label, f.release ?? s.week)
+    : s.studio;
 export const participants = (f) => (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number");
 export function seasonCommand(s, f, a, d, pay) {
   switch (a) {

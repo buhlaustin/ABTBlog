@@ -15,7 +15,7 @@ export const STREAMING_PLATFORMS = [
     rebrands: [{ year: 2021, month: 3, name: "Paramount+" }],
     price: 6,
     subs: 2000000,
-    parents: ["Paramount Global"],
+    parents: ["Viacom", "ViacomCBS", "Paramount Global"],
   },
   { id: "apple", name: "Apple TV+", launch: { year: 2019, month: 11 }, price: 5, subs: 10000000, parents: [] },
   {

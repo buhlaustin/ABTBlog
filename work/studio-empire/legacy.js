@@ -5,8 +5,8 @@ import { news } from "./world.js";
 import { money as dollars } from "./currency.js";
 
 export const timelines = [
-  ["foundation", "Foundation · films before launch"],
-  ["historical", "Historical · add films each year"],
+  ["historical", "Historical · live historical releases"],
+  ["foundation", "Foundation · pre-start history, procedural post-start"],
   ["fictional", "Fictional · simulated films only"],
 ];
 export const metrics = [
@@ -29,10 +29,9 @@ const archive = benchmarks
     estimated: Boolean(estimated),
   }))
   .sort((a, b) => b.gross - a.gross);
-const cutoff = (s, w) =>
-  s.timeline === "fictional"
-    ? 0
-    : s.year + (s.timeline === "historical" ? Math.floor(w / 52) : -1);
+// Both foundation and historical keep static archive strictly pre-start (< s.year);
+// in historical mode, post-start releases enter live via s.competition with zero duplicates.
+const cutoff = (s) => (s.timeline === "fictional" ? 0 : (s.year || 2026) - 1);
 function score(x, metric, year) {
   switch (metric) {
     case "Domestic":

@@ -1,5 +1,6 @@
 import { date, sum } from "./world.js";
 import { agenda, festivals } from "./calendar.js";
+import { studioDisplayNameAt } from "./history.js";
 import { media, value } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { all, studio, participants, credit } from "./season.js";
@@ -947,7 +948,7 @@ export function screens(s, h) {
         [s, ...s.companies]
           .map((c, i) =>
             block(
-              esc(c.label || s.studio) + " · " + esc(c.focus || s.producer),
+              esc(c.label ? studioDisplayNameAt(s, c.label) : s.studio) + " · " + esc(c.focus || s.producer),
               profile(
                 all(s).filter((f) =>
                   i ? f.company === i - 1 : f.company == null,
@@ -1011,7 +1012,7 @@ export function screens(s, h) {
         (p.retired ? "Retired" : "Active") +
         " · " +
         Object.entries(p.rivals || {})
-          .map(([i, v]) => esc(s.companies[i].label) + " " + v)
+          .map(([i, v]) => esc(studioDisplayNameAt(s, s.companies[i].label)) + " " + v)
           .join(" · ") +
         lines(
           Object.entries(s.ties)
