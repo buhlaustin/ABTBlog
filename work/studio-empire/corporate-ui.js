@@ -1,4 +1,5 @@
 import { date } from "./world.js";
+import { renderAcquisitionDueDiligence } from "./ma-diligence-ui.js";
 import {
   initCorporate,
   quoteRivalStudio,
@@ -71,15 +72,38 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
   );
 }
 
-export function acquisitionsPanel(
-  s,
-  { panel, stats, table, form, field, select, btn, esc, money },
-) {
+export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
+  const hasState = maybeHelpers !== undefined;
+  const state = hasState ? (stateOrHelpers || {}) : {};
+  const h = hasState ? maybeHelpers : stateOrHelpers;
+  const { panel, stats, table, form, field, select, btn, esc, money } = h;
+
+  if (state.maDiligenceTarget) {
+    return renderAcquisitionDueDiligence(s, state.maDiligenceTarget, h);
+  }
+
   const c = initCorporate(s);
   const cons = consolidatedParentSummary(s);
   const rivalQuotes = (s.companies || []).map((_, i) => quoteRivalStudio(s, i));
+  const subTab = state.acquisitionsSubTab || "publishers";
 
-  return panel(
+  const tabBtn = (id, label) =>
+    '<button type="button" class="' +
+    (subTab === id ? "selected" : "") +
+    '" data-action="acquisitionsTab" data-id="' +
+    id +
+    '">' +
+    label +
+    "</button>";
+
+  const subNav =
+    '<div class="sub-tabs acquisitions-sub-tabs" role="tablist">' +
+    tabBtn("publishers", "External IP & Publishers (" + c.ipCatalogs.length + ")") +
+    tabBtn("studios", "Rival Studio Acquisitions (" + rivalQuotes.length + ")") +
+    tabBtn("owned", "Owned IP & Subsidiaries (" + cons.subsidiaryCount + ")") +
+    "</div>";
+
+  const kpiBar = panel(
     "Acquisitions & Subsidiaries · Consolidated Roll-Up",
     stats([
       ["Subsidiaries", cons.subsidiaryCount],
@@ -88,47 +112,88 @@ export function acquisitionsPanel(
       ["Subsidiary Catalog Revenue", money(cons.subsidiaryCatalogRevenue)],
       ["Subsidiary Valuation", money(cons.totalSubsidiaryValuation)],
     ]) +
-      "<p><small>Zero double-counting: every film's worldwide box office is counted once across parent and subsidiaries; acquired rival catalog films generate ongoing licensing revenue without re-booking historical box office as cash.</small></p>" +
-      "<h4>External IP Publishers &amp; Catalogs</h4>" +
-      "<p><small>Buy whole publishers and libraries, from indie comics, pulp and tabletop catalogs to major comics, manga and video game vaults. Acquired properties become franchises you can develop into films and series.</small></p>" +
-      table(
-        "Publisher|Category|Properties|Annual Catalog Rev|Ask Price|Action",
-        c.ipCatalogs.map((cat) => [
-          "<strong>" + esc(cat.name) + "</strong>",
-          esc(cat.category),
-          esc(cat.properties.map((p) => p.title).join(", ")),
-          money(cat.annualCatalogRevenue) + "/yr",
-          money(effectiveIpCatalogPrice(s, cat)),
-          cat.acquired
-            ? '<span class="badge-ok">Owned Subsidiary</span>'
-            : btn("Acquire Catalog", "acquireIpCatalog", cat.id, "gold"),
-        ]),
-      ) +
-      "<h4>Rival Studio Acquisitions</h4>" +
-      table(
-        "Studio|Parent|Focus|Library Films|Franchises|Catalog Rev|Acquisition Price|Status / Action",
-        rivalQuotes.map((q) => [
-          "<strong>" + esc(q.displayName || q.label) + "</strong>",
-          esc(q.parentCompany || "Independent"),
-          esc(q.focus),
-          q.filmCount + (q.historicalFilmCount ? ' <small>(' + q.historicalFilmCount + " hist)</small>" : ""),
-          '<span title="' + esc((q.franchises || []).join(", ")) + '">' +
-            q.brandCount +
-            (q.franchises?.length ? " <small>(" + esc(q.franchises.slice(0, 2).join(", ")) + (q.franchises.length > 2 ? "…" : "") + ")</small>" : "") +
-            "</span>",
-          money(q.annualCatalogRevenue) + "/yr",
-          "<strong>" + money(q.price) + "</strong>",
-          q.acquired
-            ? '<span class="badge-ok">Subsidiary</span>'
-            : q.eligible
-              ? btn("Acquire Studio", "acquireRivalStudio", q.companyIndex, "gold") +
-                (q.requiresParentApproval ? '<br><small class="badge-muted">Parent divestiture</small>' : "")
-              : '<span class="badge-muted" title="' + esc(q.eligibilityReason) + '">' + esc(q.eligibilityReason) + "</span>",
-        ]),
-      ) +
+      "<p><small>Zero double-counting: every film's worldwide box office is counted once across parent and subsidiaries; acquired rival catalog films generate ongoing licensing revenue without re-booking historical box office as cash.</small></p>",
+  );
+
+  let bodyHtml = "";
+
+  if (subTab === "publishers") {
+    bodyHtml = panel(
+      "External IP Publishers & Catalogs",
+      "<p><small>Buy whole publishers and libraries, from indie comics, pulp and tabletop catalogs to major comics, manga and video game vaults. Click any publisher to open its full 7-section Acquisition Due Diligence Profile.</small></p>" +
+        table(
+          "Publisher|Category|Properties|Annual Catalog Rev|Ask Price|Action",
+          c.ipCatalogs.map((cat) => [
+            '<button type="button" class="link-btn" data-action="openMaDiligence" data-id="publisher:' +
+              esc(cat.id) +
+              '">' +
+              esc(cat.name) +
+              "</button>",
+            esc(cat.category),
+            esc(cat.properties.map((p) => p.title).join(", ")),
+            money(cat.annualCatalogRevenue) + "/yr",
+            money(effectiveIpCatalogPrice(s, cat)),
+            '<div class="ma-row-actions">' +
+              btn("Inspect / Due Diligence", "openMaDiligence", "publisher:" + cat.id, "") +
+              (cat.acquired
+                ? '<span class="badge-ok">Owned Subsidiary</span>'
+                : btn("Acquire Catalog", "acquireIpCatalog", cat.id, "gold")) +
+              "</div>",
+          ]),
+        ),
+    );
+  } else if (subTab === "studios") {
+    bodyHtml = panel(
+      "Rival Studio Acquisitions",
+      "<p><small>Evaluate competing studios across era-accurate corporate parents, date-gated franchises, film libraries, streaming obligations, and parent willingness to sell. Click any studio for full M&amp;A Due Diligence.</small></p>" +
+        table(
+          "Studio|Parent|Focus|Library Films|Franchises|Catalog Rev|Acquisition Price|Status / Action",
+          rivalQuotes.map((q) => [
+            '<button type="button" class="link-btn" data-action="openMaDiligence" data-id="studio:' +
+              q.companyIndex +
+              '">' +
+              esc(q.displayName || q.label) +
+              "</button>",
+            esc(q.parentCompany || "Independent"),
+            esc(q.focus),
+            q.filmCount +
+              (q.historicalFilmCount ? " <small>(" + q.historicalFilmCount + " hist)</small>" : ""),
+            '<span title="' +
+              esc((q.franchises || []).join(", ")) +
+              '">' +
+              q.brandCount +
+              (q.franchises?.length
+                ? " <small>(" +
+                  esc(q.franchises.slice(0, 2).join(", ")) +
+                  (q.franchises.length > 2 ? "…" : "") +
+                  ")</small>"
+                : "") +
+              "</span>",
+            money(q.annualCatalogRevenue) + "/yr",
+            "<strong>" + money(q.price) + "</strong>",
+            '<div class="ma-row-actions">' +
+              btn("Inspect / Due Diligence", "openMaDiligence", "studio:" + q.companyIndex, "") +
+              (q.acquired
+                ? '<span class="badge-ok">Subsidiary</span>'
+                : q.eligible
+                  ? btn("Acquire Studio", "acquireRivalStudio", q.companyIndex, "gold") +
+                    (q.requiresParentApproval
+                      ? '<small class="badge-muted">Parent divestiture</small>'
+                      : "")
+                  : '<span class="badge-muted" title="' +
+                    esc(q.eligibilityReason) +
+                    '">' +
+                    esc(q.eligibilityReason) +
+                    "</span>") +
+              "</div>",
+          ]),
+        ),
+    );
+  } else {
+    bodyHtml = panel(
+      "Owned IP & Subsidiaries",
       (cons.subsidiaries.length
-        ? "<h4>Owned Subsidiaries</h4>" +
-          table(
+        ? table(
             "Subsidiary|Type|Catalog Films|Active Slate|Catalog Rev Earned|Valuation",
             cons.subsidiaries.map((sub) => [
               "<strong>" + esc(sub.name) + "</strong>",
@@ -139,21 +204,24 @@ export function acquisitionsPanel(
               money(sub.valuation),
             ]),
           )
-        : "") +
-      "<details><summary>Launch New Subsidiary Imprint ($250K)</summary>" +
-      form(
-        "createSubsidiary",
-        field("Subsidiary name", "name") +
-          select("Division type", "kind", [
-            "Imprint",
-            "Specialty Label",
-            "Animation Division",
-            "Genre Label",
-          ]),
-        "Create Subsidiary",
-      ) +
-      "</details>",
-  );
+        : '<p class="panel-lead">No acquired publishers, rival studios, or subsidiary labels yet. Explore External IP &amp; Publishers or Rival Studio Acquisitions, or launch a new imprint below.</p>') +
+        "<details open><summary>Launch New Subsidiary Imprint ($250K)</summary>" +
+        form(
+          "createSubsidiary",
+          field("Subsidiary name", "name") +
+            select("Division type", "kind", [
+              "Imprint",
+              "Specialty Label",
+              "Animation Division",
+              "Genre Label",
+            ]),
+          "Create Subsidiary",
+        ) +
+        "</details>",
+    );
+  }
+
+  return kpiBar + subNav + bodyHtml;
 }
 
 export function equityAndCompPanel(

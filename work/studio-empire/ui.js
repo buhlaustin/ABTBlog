@@ -145,7 +145,7 @@ import { corporateLifePanel } from "./corporate-life-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
-let p4dState = { corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
+let p4dState = { acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
   "Productions",
@@ -2817,7 +2817,7 @@ function render() {
         "Research & Development",
         "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and distribution technology to give your films and series a competitive edge, and license proven breakthroughs to rival studios.</p>",
       ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => acquisitionsPanel(s, { panel, stats, table, form, field, select, btn, esc, money }),
+    () => acquisitionsPanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
     () => suite.founderSettings(),
     () => corporateLifePanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
   ];
@@ -3270,6 +3270,7 @@ function navigate(i) {
   page = i;
   focus = detail = undefined;
   p4dState.selectedFilmId = null;
+  if (i !== 35) p4dState.maDiligenceTarget = null;
   original = false;
   window.scrollTo(0, 0);
 }
@@ -3740,8 +3741,50 @@ async function handle(a, d) {
             !confirm("Confirm this decision?")
           )
             return;
-          if (a === "acquireIpCatalog") d = { ...d, catalogId: d.id };
-          if (a === "acquireRivalStudio") d = { ...d, companyIndex: +d.id };
+          if (a === "acquisitionsTab") {
+            p4dState.acquisitionsSubTab = d.id || "publishers";
+            p4dState.maDiligenceTarget = null;
+            render();
+            return;
+          }
+          if (a === "openMaDiligence") {
+            const raw = String(d.id || "");
+            const [kind, val] = raw.split(":");
+            if (kind === "studio") {
+              p4dState.maDiligenceTarget = { kind: "studio", companyIndex: +val };
+              p4dState.acquisitionsSubTab = "studios";
+            } else if (kind === "publisher") {
+              p4dState.maDiligenceTarget = { kind: "publisher", catalogId: val };
+              p4dState.acquisitionsSubTab = "publishers";
+            }
+            window.scrollTo(0, 0);
+            render();
+            return;
+          }
+          if (a === "closeMaDiligence") {
+            p4dState.maDiligenceTarget = null;
+            window.scrollTo(0, 0);
+            render();
+            return;
+          }
+          if (a === "acquireIpCatalog") {
+            const raw = String(d.id || "");
+            if (raw.includes("|")) {
+              const [cid, cPct, dPct, ePct] = raw.split("|");
+              d = { ...d, catalogId: cid, financing: { cashPct: +cPct, debtPct: +dPct, equityPct: +ePct } };
+            } else {
+              d = { ...d, catalogId: raw };
+            }
+          }
+          if (a === "acquireRivalStudio") {
+            const raw = String(d.id || "");
+            if (raw.includes("|")) {
+              const [idxStr, cPct, dPct, ePct] = raw.split("|");
+              d = { ...d, companyIndex: +idxStr, financing: { cashPct: +cPct, debtPct: +dPct, equityPct: +ePct } };
+            } else {
+              d = { ...d, companyIndex: +raw };
+            }
+          }
           if (a === "raiseInvestment") d = { ...d, roundId: d.id };
           if (["buyRealEstate", "constructRealEstate", "leaseRealEstate"].includes(a)) d = { ...d, type: d.id };
           if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };

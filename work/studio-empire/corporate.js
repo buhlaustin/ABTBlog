@@ -13,6 +13,7 @@ import {
   capTable,
   issueNewShares,
   payOwnershipDividend,
+  financeAcquisition,
 } from "./ownership.js";
 import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
@@ -800,12 +801,31 @@ export function effectiveIpCatalogPrice(s, cat) {
   return Math.max(500, scaled);
 }
 
-export function acquireIpCatalog(s, catalogId, pay) {
+export function acquireIpCatalog(s, catalogId, pay, financing = null) {
   const c = initCorporate(s);
   const cat = c.ipCatalogs.find((x) => x.id === catalogId);
   check(cat && !cat.acquired, "IP catalog unavailable or already acquired");
   const price = effectiveIpCatalogPrice(s, cat);
-  pay(s, null, "IP Acquisition · " + cat.name, -price);
+  const useStructured =
+    financing &&
+    ((Number(financing.debtPct) || 0) > 0 || (Number(financing.equityPct) || 0) > 0);
+  let financingRecord = null;
+  if (useStructured) {
+    financingRecord = financeAcquisition(
+      s,
+      {
+        targetName: cat.name,
+        price,
+        cashPct: Number(financing.cashPct) || 0,
+        debtPct: Number(financing.debtPct) || 0,
+        equityPct: Number(financing.equityPct) || 0,
+      },
+      pay,
+      s.cash,
+    );
+  } else {
+    pay(s, null, "IP Acquisition · " + cat.name, -price);
+  }
 
   const subId = ++c.seq;
   const ipIds = [];
@@ -861,16 +881,17 @@ export function acquireIpCatalog(s, catalogId, pay) {
     name: cat.name,
     kind: "IP Publisher",
     acquiredWeek: s.week,
-    purchasePrice: cat.askPrice,
+    purchasePrice: price,
     companyIndex: null,
     libraryFilmIds: [],
     ipIds,
     brandIds,
     annualCatalogRevenue: cat.annualCatalogRevenue,
-    valuation: Math.round(cat.askPrice * 0.85),
+    valuation: Math.round(price * 0.85),
     active: true,
     totalRevenue: 0,
-    totalCosts: cat.askPrice,
+    totalCosts: price,
+    financingId: financingRecord?.id || null,
   };
   c.subsidiaries.push(sub);
   cat.acquired = true;
@@ -885,19 +906,38 @@ export function acquireIpCatalog(s, catalogId, pay) {
       " (" +
       cat.properties.length +
       " properties) for " +
-      money(cat.askPrice),
+      money(price),
   );
   return sub;
 }
 
-export function acquireRivalStudio(s, companyIndex, pay) {
+export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
   const c = initCorporate(s);
   const idx = +companyIndex;
   const company = s.companies?.[idx];
   check(company && !company.acquired, "Rival studio unavailable or already acquired");
   const q = quoteRivalStudio(s, idx);
   check(q.eligible, q.eligibilityReason || "Acquisition not approved");
-  pay(s, null, "Studio Acquisition · " + company.label, -q.price);
+  const useStructured =
+    financing &&
+    ((Number(financing.debtPct) || 0) > 0 || (Number(financing.equityPct) || 0) > 0);
+  let financingRecord = null;
+  if (useStructured) {
+    financingRecord = financeAcquisition(
+      s,
+      {
+        targetName: q.displayName || company.label,
+        price: q.price,
+        cashPct: Number(financing.cashPct) || 0,
+        debtPct: Number(financing.debtPct) || 0,
+        equityPct: Number(financing.equityPct) || 0,
+      },
+      pay,
+      s.cash,
+    );
+  } else {
+    pay(s, null, "Studio Acquisition · " + company.label, -q.price);
+  }
 
   const subId = ++c.seq;
   company.acquired = true;
@@ -972,6 +1012,7 @@ export function acquireRivalStudio(s, companyIndex, pay) {
     active: true,
     totalRevenue: 0,
     totalCosts: q.price,
+    financingId: financingRecord?.id || null,
   };
   // Existing exclusive third-party streaming contracts stay honoured until they expire;
   // only future releases follow the new owner.
@@ -1838,12 +1879,30 @@ export function formatFinancialReportText(report) {
 export function corporateAction(s, f, a, d, pay) {
   initCorporate(s);
   switch (a) {
-    case "acquireIpCatalog":
-      acquireIpCatalog(s, d.catalogId || d.id, pay);
+    case "acquireIpCatalog": {
+      const raw = String(d.catalogId ?? d.id ?? "");
+      let catalogId = raw;
+      let financing = d.financing || null;
+      if (!financing && raw.includes("|")) {
+        const [cid, cPct, dPct, ePct] = raw.split("|");
+        catalogId = cid;
+        financing = { cashPct: +cPct, debtPct: +dPct, equityPct: +ePct };
+      }
+      acquireIpCatalog(s, catalogId, pay, financing);
       return true;
-    case "acquireRivalStudio":
-      acquireRivalStudio(s, d.companyIndex ?? d.id, pay);
+    }
+    case "acquireRivalStudio": {
+      const raw = String(d.companyIndex ?? d.id ?? "");
+      let companyIndex = d.companyIndex ?? d.id;
+      let financing = d.financing || null;
+      if (!financing && raw.includes("|")) {
+        const [idxStr, cPct, dPct, ePct] = raw.split("|");
+        companyIndex = +idxStr;
+        financing = { cashPct: +cPct, debtPct: +dPct, equityPct: +ePct };
+      }
+      acquireRivalStudio(s, companyIndex, pay, financing);
       return true;
+    }
     case "createSubsidiary":
       createSubsidiary(s, d.name, d.kind, pay);
       return true;
