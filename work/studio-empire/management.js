@@ -877,30 +877,42 @@ export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope =
   }
   const tvShows = s.television?.series || [];
 
-  // Market Position: era-accurate competitors
+  // Market Position: era-accurate competitors.
+  // computeStudioMetrics returns { rows, ... } (not an array / .studios), so read .rows.
+  // Active studios = player + every rival company in s.companies. Historical-only
+  // distributor labels (not simulated rivals) are excluded.
   const studioMetricsRaw = computeStudioMetrics(s);
-  const studioMetrics = Array.isArray(studioMetricsRaw) ? studioMetricsRaw : (studioMetricsRaw?.studios || []);
-  const rankedStudios = [...studioMetrics]
-    .sort((a, b) => (b.annualGross || 0) - (a.annualGross || 0))
+  const studioMetrics = Array.isArray(studioMetricsRaw)
+    ? studioMetricsRaw
+    : studioMetricsRaw?.rows || studioMetricsRaw?.studios || [];
+  const activeMetrics = studioMetrics.filter(
+    (m) =>
+      m.isPlayer || m.companyIndex != null,
+  );
+  if (!activeMetrics.some((m) => m.isPlayer)) {
+    activeMetrics.push({ label: s.studio, isPlayer: true });
+  }
+  const rankedStudios = [...activeMetrics]
+    .sort(
+      (a, b) =>
+        (b.annualGross || 0) - (a.annualGross || 0) ||
+        (b.rolling52WeekGross || 0) - (a.rolling52WeekGross || 0) ||
+        (b.lifetimeBoxOffice || 0) - (a.lifetimeBoxOffice || 0),
+    )
     .map((m, idx) => ({
       rank: idx + 1,
-      studio: m.isPlayer ? s.studio : studioDisplayNameAt(s, m.label, s.week || 0),
+      studio: m.isPlayer ? s.studio : m.displayName || studioDisplayNameAt(s, m.label, s.week || 0),
       isPlayer: Boolean(m.isPlayer),
+      acquired: Boolean(m.acquired),
       annualGross: m.annualGross || 0,
       rolling52WeekGross: m.rolling52WeekGross || 0,
       lifetimeBoxOffice: m.lifetimeBoxOffice || 0,
-      studioRevenue: m.isPlayer ? auth.incomeStatement.totalRevenue : (m.studioRevenue || 0),
+      // Simulated studio operating receipts ONLY — never box-office gross.
+      studioRevenue: m.isPlayer ? auth.incomeStatement.totalRevenue : m.studioRevenue || 0,
       annualMarketShare: m.annualMarketShare || 0,
-      rollingShare: m.rolling52WeekShare ?? m.rollingShare ?? 0,
+      rollingShare: m.rolling52WeekMarketShare ?? m.rolling52WeekShare ?? m.rollingShare ?? 0,
     }));
-  const playerRankRow = rankedStudios.find((r) => r.isPlayer) || {
-    rank: rankedStudios.length + 1,
-    studio: s.studio,
-    annualGross: 0,
-    annualMarketShare: 0,
-    rollingShare: 0,
-    studioRevenue: auth.incomeStatement.totalRevenue,
-  };
+  const playerRankRow = rankedStudios.find((r) => r.isPlayer);
 
   // Assets & Ownership
   const ownedAssets = (reState.assets || []).filter((a) => a.ownership === "Owned");
@@ -960,7 +972,7 @@ export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope =
       rollingShare: playerRankRow.rollingShare,
       playerWwGross: totalWwGross,
       playerStudioRevenue: auth.incomeStatement.totalRevenue,
-      competitors: rankedStudios.slice(0, 12),
+      competitors: rankedStudios,
     },
     assets: {
       ownedFacilities: ownedAssets.length,
