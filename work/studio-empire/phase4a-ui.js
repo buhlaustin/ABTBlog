@@ -568,18 +568,50 @@ export function personalCareerPanel(s, uiState, h) {
   // activeSub === "rankings"
   const lbRole = uiState.careerLbRole || "All";
   const lbSort = uiState.careerLbSort || "totalGross";
+  const lbQuery = String(uiState.careerLbQuery || "");
+  const lbPageSize = CAREER_LB_PAGE_SIZE;
+  // Rank, "of N" and Next Rank Ahead always come from the full role leaderboard,
+  // so searching by name never changes where the player stands.
   const lb = careerLeaderboard(s, lbRole, lbSort);
   const playerEntry = lb.find((r) => r.isPlayer);
   const aboveEntry = playerEntry && playerEntry.rank > 1 ? lb[playerEntry.rank - 2] : null;
+  const q = lbQuery.trim().toLowerCase();
+  const visible = q ? lb.filter((r) => String(r.name).toLowerCase().includes(q)) : lb;
+  const pageCount = Math.max(1, Math.ceil(visible.length / lbPageSize));
+  const reqPage = Math.max(1, Math.floor(Number(uiState.careerLbPage) || 1));
+  const page = Math.min(reqPage, pageCount);
+  const start = (page - 1) * lbPageSize;
+  const pageItems = visible.slice(start, start + lbPageSize);
   const cutoffNote =
     s.timeline === "fictional"
-      ? "Fictional timeline active — comparing simulated careers only."
-      : "Historical careers strictly calibrated to " + s.year + " (no future real-world accomplishments imposed).";
+      ? "Fictional timeline: every career is built entirely from releases in this simulation."
+      : "Career totals combine pre-" +
+        s.year +
+        " historical credits with simulated releases since " +
+        s.year +
+        ". Every working member of the industry is ranked, including those still awaiting their first credit.";
+
+  const pager =
+    '<div class="row career-lb-pager" style="gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">' +
+    (page > 1 ? h.btn("Previous", "careerLbPage", page - 1) : "") +
+    "<span>" +
+    (visible.length
+      ? "Showing " + (start + 1) + "–" + Math.min(visible.length, start + lbPageSize) + " of " + visible.length
+      : "No matches") +
+    (q ? " matching “" + h.esc(lbQuery.trim()) + "”" : "") +
+    " · Page " +
+    page +
+    " of " +
+    pageCount +
+    "</span>" +
+    (page < pageCount ? h.btn("Next", "careerLbPage", page + 1) : "") +
+    (playerEntry ? h.btn("Jump to My Rank", "careerLbJump", "") : "") +
+    "</div>";
 
   return (
     headerPanel +
     h.panel(
-      "Industry Career Rankings",
+      "Industry Career Rankings (" + lb.length + ")",
       '<p class="panel-lead">' +
         h.esc(cutoffNote) +
         "</p>" +
@@ -602,28 +634,37 @@ export function personalCareerPanel(s, uiState, h) {
           ],
           lbSort,
         ) +
+        '<label>Search by name<input type="search" name="careerLbQuery" value="' +
+        h.esc(lbQuery) +
+        '" placeholder="Talent name"></label>' +
         "</div>" +
-        h.table(
-          "Rank|Name|Roles|Credits|WW Gross|Avg Reception|Wins / Nods|Reputation|Honors",
-          lb.slice(0, 30).map((r) => [
-            r.rank,
-            r.isPlayer
-              ? "<strong>" + h.esc(r.name) + "</strong>"
-              : r.personId != null
-                ? h.btn(h.esc(r.name), "openPerson", r.personId, "link")
-                : h.esc(r.name),
-            h.esc(r.roles.join(", ")),
-            r.credits,
-            h.money(r.totalGross) + (r.estimated ? ' <span class="badge-est">Est.</span>' : ""),
-            r.avgQuality ? r.avgQuality + "/100" : "—",
-            r.wins + " / " + r.nominations,
-            r.reputation + "/100",
-            ((r.hallOfFame ? "★ HoF " : "") + (r.lifetimeAchievement ? "🏆 LA" : "")).trim() || "—",
-          ]),
-        ),
+        pager +
+        (pageItems.length
+          ? h.table(
+              "Rank|Name|Roles|Credits|WW Gross|Avg Reception|Wins / Nods|Reputation|Honors",
+              pageItems.map((r) => [
+                r.rank,
+                r.isPlayer
+                  ? "<strong>" + h.esc(r.name) + "</strong>"
+                  : r.personId != null
+                    ? h.btn(h.esc(r.name), "openPerson", r.personId, "link")
+                    : h.esc(r.name),
+                h.esc(r.roles.join(", ")),
+                r.credits,
+                h.money(r.totalGross) + (r.estimated ? ' <span class="badge-est">Est.</span>' : ""),
+                r.avgQuality ? r.avgQuality + "/100" : "—",
+                r.wins + " / " + r.nominations,
+                r.reputation + "/100",
+                ((r.hallOfFame ? "★ HoF " : "") + (r.lifetimeAchievement ? "🏆 LA" : "")).trim() || "—",
+              ]),
+            )
+          : "<p>No talent matches that name.</p>") +
+        (pageCount > 1 ? pager : ""),
     )
   );
 }
+
+export const CAREER_LB_PAGE_SIZE = 50;
 
 export function founderRolesFilmPanel(s, f, h) {
   if (!f || f.company != null || ["Library", "Cancelled"].includes(f.stage)) return "";
