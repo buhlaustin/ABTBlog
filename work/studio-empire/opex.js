@@ -3,7 +3,7 @@ import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite } fro
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
-import { initCorporate } from "./corporate.js";
+import { initCorporate, computeAuthoritativeFinancials } from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
@@ -343,107 +343,57 @@ export function computeBurnAndRunway(s) {
   };
 }
 
-// Subsidiary vs. Consolidated Financial Statements with Intercompany Eliminations & Zero Double-Counting
+// Subsidiary vs. Consolidated Financial Statements — powered by Single Authoritative Financial Layer
 export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
-  const corp = initCorporate(s);
-  const op = initOpex(s);
-  const startWeek = Math.max(0, (s.week || 0) - lookbackWeeks);
-  const entries = (s.ledger || []).filter((x) => x[0] >= startWeek && x[0] <= (s.week || 0));
-
-  let parentRevenue = 0;
-  let productionSpend = 0;
-  let marketingSpend = 0;
-  let execSalaries = 0;
-  let facilityCosts = 0;
-  let rdSpend = 0;
-  let debtService = 0;
-  let otherOpex = 0;
-  let financingInflows = 0;
-
-  for (const [, label, amt] of entries) {
-    const lbl = String(label || "");
-    if (amt > 0) {
-      if (/Capital|Loan|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Corporate Bond Issuance|Startup Financing|Sandbox capital/i.test(lbl)) {
-        financingInflows += amt;
-      } else if (/Subsidiary catalog/i.test(lbl)) {
-        // kept in subsidiary statements only
-      } else {
-        parentRevenue += amt;
-      }
-    } else if (amt < 0) {
-      const abs = -amt;
-      if (/Production|Screenplay|Filming|Reshoot|Post|Cast|Director|Writer|TV Series|Original IP/i.test(lbl)) {
-        productionSpend += abs;
-      } else if (/Marketing|Trailer|Campaign|Convention|Festival|FYC|Super Bowl/i.test(lbl)) {
-        marketingSpend += abs;
-      } else if (/Executive|CEO Salary|Signing Bonus|Severance|Profit Participation/i.test(lbl)) {
-        execSalaries += abs;
-      } else if (/Facilit|Real estate/i.test(lbl)) {
-        facilityCosts += abs;
-      } else if (/Novux|R&D|Automation/i.test(lbl)) {
-        rdSpend += abs;
-      } else if (/Loan|Debt|Interest|Bond Coupon|Bond Redemption|Bond Maturity|Installment/i.test(lbl)) {
-        debtService += abs;
-      } else if (/Dividend|Share Repurchase|Acquisition|Buyout/i.test(lbl)) {
-        // Capital allocation / investing outflow (not operating expense)
-      } else {
-        otherOpex += abs;
-      }
-    }
-  }
-
-  const parentOperatingExpenses =
-    productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex;
-
-  const activeSubs = (corp.subsidiaries || []).filter((sub) => sub.active);
-  let subsTotalRev = 0;
-  let subsTotalExp = 0;
-  let intercompanyEliminations = 0;
-
-  const subsidiaryStatements = activeSubs.map((sub) => {
-    const subRev = sub.totalRevenue || Math.round((sub.annualCatalogRevenue || 0) * Math.min(1, lookbackWeeks / 52));
-    const icFee = Math.round(subRev * 0.1);
-    const subExp = Math.round(subRev * 0.35) + icFee;
-    subsTotalRev += subRev;
-    subsTotalExp += subExp;
-    intercompanyEliminations += icFee;
-    return {
-      id: sub.id,
-      name: sub.name,
-      kind: sub.kind,
-      revenue: subRev,
-      expenses: subExp,
-      intercompanyFee: icFee,
-      netIncome: subRev - subExp,
-    };
+  const auth = computeAuthoritativeFinancials(s, {
+    afterWeek: (s.week || 0) - lookbackWeeks,
+    endWeek: s.week || 0,
+    scope: "consolidated",
   });
+  const inc = auth.incomeStatement;
+  const cf = auth.cashFlow;
+  const eb = auth.entityBreakdown;
 
-  for (const ic of op.intercompanyLedger) {
-    if (ic.week >= startWeek) intercompanyEliminations += ic.amount || 0;
-  }
+  const productionSpend = inc.productionCosts;
+  const marketingSpend = inc.marketingCosts;
+  const execSalaries = inc.payrollAndExecCosts;
+  const facilityCosts = inc.facilitiesUpkeepCosts;
+  const rdSpend = inc.rdCosts;
+  const debtService = 0; // Interest is included in overheadAndInterest; debt principal repayments are financing cash flows
+  const otherOpex = inc.corporateLifeCosts + inc.overheadInterestCosts + inc.otherOperatingCosts;
+  const totalCategorySum = productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex;
 
-  const parentStandaloneRev = parentRevenue + intercompanyEliminations;
-  const consolidatedRevenue = parentStandaloneRev + subsTotalRev - intercompanyEliminations;
-  const consolidatedOperatingExpenses = parentOperatingExpenses + subsTotalExp - intercompanyEliminations;
-  const consolidatedNetOperatingIncome = consolidatedRevenue - consolidatedOperatingExpenses - debtService;
+  const activeSubs = (s.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
+  const subById = new Map(activeSubs.map((sub) => [sub.id, sub]));
+  let icElim = eb.intercompanyEliminations || 0;
+  const subRows = eb.subsidiaries.map((sub) => {
+    const rawSub = subById.get(sub.id);
+    const feeBase = Math.max(sub.revenue || 0, rawSub?.totalRevenue || 0);
+    const icFee = rawSub && feeBase > 0 ? Math.round(feeBase * 0.1) : 0;
+    icElim += icFee;
+    return { ...sub, intercompanyFee: icFee };
+  });
+  const parentStandaloneRev = eb.parent.revenue + icElim;
 
   return {
     lookbackWeeks,
     parent: {
       revenue: parentStandaloneRev,
-      operatingExpenses: parentOperatingExpenses,
+      operatingExpenses: eb.parent.expenses,
       debtService,
-      netOperatingIncome: parentStandaloneRev - parentOperatingExpenses - debtService,
+      netOperatingIncome: parentStandaloneRev - eb.parent.expenses - debtService,
     },
-    subsidiaries: subsidiaryStatements,
-    intercompanyEliminations,
+    subsidiaries: subRows,
+    intercompanyEliminations: icElim,
     consolidated: {
-      revenue: consolidatedRevenue,
-      operatingExpenses: consolidatedOperatingExpenses,
+      revenue: inc.totalRevenue,
+      operatingExpenses: inc.totalExpenses,
       debtService,
-      netOperatingIncome: consolidatedNetOperatingIncome,
-      netIncome: consolidatedNetOperatingIncome,
-      financingInflows,
+      netOperatingIncome: inc.netOperatingIncome,
+      netIncome: inc.netOperatingIncome,
+      financingInflows: cf.debtInflows + cf.equityInflows + cf.capitalContributions,
+      financingCashFlow: cf.financingCashFlow,
+      investingCashFlow: cf.investingCashFlow,
     },
     expenseCategories: {
       productionSpend,
@@ -455,16 +405,13 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
       otherOpex,
     },
     doubleCountCheck: {
-      parentOpexSum: parentOperatingExpenses,
-      categorySum: productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex,
-      zeroDoubleCount:
-        parentOperatingExpenses ===
-        productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex,
+      parentOpexSum: inc.totalExpenses,
+      categorySum: totalCategorySum,
+      zeroDoubleCount: inc.totalExpenses === totalCategorySum,
     },
   };
 }
 
-// Primary flexible headcount staffing action: set exact headcount (0..500), staffing model, work arrangement, or suspend state.
 export function setDepartmentStaffing(s, { departmentId, headcount, staffingModel, workArrangement, suspended, communicationMode }, pay) {
   const op = initOpex(s);
   const spec = DEPARTMENT_MAP[departmentId];

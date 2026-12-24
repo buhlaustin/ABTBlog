@@ -66,12 +66,17 @@ export function serviceDebt(s, pay) {
   }
   s.loans = s.loans.filter((x) => x.balance);
 }
+const OUTLOOK_NON_OP = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|IP Acquisition|Studio Acquisition|Acquisition Cash|Subsidiary formation|Subsidiary Divestiture|Franchise sale|Platform launch|Facility ·|Office Upgrade|Office Consolidation Exit Fee|Virtual Stage)|^Real estate · (Purchase|Construct|Upgrade|Sale of|Lease deposit)/i;
+const OUTLOOK_DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Venture Capital|Pre-Seed|Seed VC|Series [A-C]|Growth Equity|Mezzanine|Strategic|Co-Financing|Follow-On/i;
+
 export function outlook(s) {
-  const rows = s.ledger.filter(
-    ([w, t]) =>
-      w > s.week - 4 &&
-      !["Loan", "Repayment", "Credit draw", "Credit payment"].includes(t),
-  );
+  const rows = (s.ledger || []).filter(([w, tRaw]) => {
+    if (w <= s.week - 4) return false;
+    const t = String(tRaw || "");
+    if (OUTLOOK_NON_OP.test(t)) return false;
+    if (t.startsWith("Startup Financing") && OUTLOOK_DILUTIVE_STARTUP.test(t)) return false;
+    return true;
+  });
   return {
     income: sum(rows, (r) => Math.max(0, r[2])),
     expenses: sum(rows, (r) => Math.max(0, -r[2])),

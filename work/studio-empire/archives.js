@@ -19,7 +19,7 @@ import {
   consolidatedFinancialStatements,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet } from "./corporate.js";
+import { computeBalanceSheet, computeAuthoritativeFinancials } from "./corporate.js";
 
 export const BACKLOT_TOPICS = [
   "All Topics",
@@ -466,19 +466,31 @@ function buildSnapshotForYear(s, year) {
     })),
   };
 
-  const stmt = consolidatedFinancialStatements(s, 52);
+  const isCurrentYear = year === simDate(s).year;
+  const auth = isCurrentYear
+    ? computeAuthoritativeFinancials(s, { period: "trailing_52w", scope: "consolidated" })
+    : (() => {
+        const startYear = s.year || 2026;
+        const yearOffset = year - startYear;
+        const afterWeek = yearOffset * 52;
+        const endWeek = Math.min(s.week || 0, (yearOffset + 1) * 52);
+        return computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
+      })();
   const opex = computeOpexBreakdown(s);
   const wf = workforceSummary(s);
-  const bs = computeBalanceSheet(s);
+  const bs = auth.balanceSheet;
   const financials = {
-    revenue: stmt.consolidated.revenue,
+    revenue: auth.incomeStatement.totalRevenue,
+    expenses: auth.incomeStatement.totalExpenses,
     opex: opex.annualizedOpex,
-    netProfit: stmt.consolidated.netOperatingIncome,
+    netProfit: auth.incomeStatement.netOperatingIncome,
+    financingCashFlow: auth.cashFlow.financingCashFlow,
+    investingCashFlow: auth.cashFlow.investingCashFlow,
     cash: s.cash || 0,
     valuation: currentEquityValuation(s),
-    assets: bs.totalAssets,
-    liabilities: bs.totalLiabilities,
-    equity: bs.shareholdersEquity,
+    assets: bs.assets.total,
+    liabilities: bs.liabilities.total,
+    equity: bs.equity.netWorth,
   };
 
   const careerStats = computeCareerStats(s);

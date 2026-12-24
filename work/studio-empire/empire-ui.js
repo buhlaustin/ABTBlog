@@ -59,6 +59,8 @@ export function office(
     "Original spending",
     "Platform costs",
     "Platform net",
+    "Financing cash flow",
+    "Investing cash flow",
   ]);
   const measure = (k, v) =>
     esc(
@@ -69,8 +71,17 @@ export function office(
       "Measure|Value",
       Object.entries(obj).map(([k, v]) => [esc(k), measure(k, v)]),
     );
-  const menu = () =>
-    [go(33, "Management Hub"), go(37, "Corporate Life"), go(23), go(21), go(22), go(24)].join("");
+  const menu = (activePage = 33) =>
+    '<div class="sub-tabs company-tabs">' +
+    [
+      [33, "Executive Overview"],
+      [23, "Executives"],
+      [37, "Corporate Life"],
+      [24, "Annual Reports"],
+    ]
+      .map(([i, label]) => btn(label, "page", i, i === activePage ? "selected" : ""))
+      .join("") +
+    "</div>";
   const yn = ["No", "Yes"];
   const directed = (x) => (x?.manual ? " †" : "");
   function editIP(x = {}) {

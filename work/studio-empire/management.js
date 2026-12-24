@@ -17,6 +17,15 @@ import { computeCareerStats } from "./career.js";
 import { renewTvSeries, cancelTvSeries } from "./tv.js";
 import { listArchiveYears, getArchiveYear } from "./archives.js";
 import { simDate } from "./history.js";
+import { computeAuthoritativeFinancials, REPORTING_PERIODS, normalizeReportingPeriod, classifyLedgerEntry } from "./corporate.js";
+import { computeCorporateLifeSummary } from "./corporate-life.js";
+import { getAllDatabaseFilms, filmDbIdForSim } from "./film-database.js";
+import { computeStudioMetrics, studioDisplayNameAt } from "./history.js";
+import { computeLifecycleProfile, eligibleFinancingPaths } from "./startup-finance.js";
+import { loans, due, borrowingLimit, interest } from "./finance.js";
+import { money } from "./currency.js";
+import { initRealEstate } from "./realestate.js";
+
 
 export function buildCorporateStructureTree(s) {
   const parent = consolidatedParentSummary(s);
@@ -503,4 +512,517 @@ export function managementAction(s, action, d, pay, availableCash) {
     return true;
   }
   return false;
+}
+
+
+// ---- Executive Overview (Reworked Corporate Hub) ----
+
+export const EXECUTIVE_SUBVIEWS = [
+  { id: "overview", label: "Overview" },
+  { id: "financials", label: "Financial Performance" },
+  { id: "workforce", label: "Workforce" },
+  { id: "operations", label: "Operations" },
+  { id: "market", label: "Market Position" },
+  { id: "assets", label: "Assets & Ownership" },
+];
+
+export function buildScopeOptions(s) {
+  const subs = (s.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
+  const opts = [{ id: "consolidated", label: "Consolidated" }];
+  if (subs.length > 0) {
+    opts.push({ id: "parent", label: "Parent Only (" + s.studio + ")" });
+    for (const sub of subs) {
+      opts.push({ id: "subsidiary:" + sub.id, label: sub.name + " (" + (sub.kind || "Subsidiary") + ")" });
+    }
+  }
+  return opts;
+}
+
+export function buildExecutiveHeader(s, { period = "trailing_52w", scope = "consolidated" } = {}) {
+  const normPeriod = normalizeReportingPeriod(period);
+  const scopeOptions = buildScopeOptions(s);
+  const validScope = scopeOptions.some((o) => o.id === scope) ? scope : "consolidated";
+  const auth = computeAuthoritativeFinancials(s, { period: normPeriod, scope: validScope });
+  const ct = capTable(s);
+  const lifecycle = computeLifecycleProfile(s);
+  const startYear = s.year || 2026;
+  const weeks = s.week || 0;
+  const yearsOperating = Math.floor(weeks / 52);
+  const remWeeks = weeks % 52;
+  const isPublic = Boolean(s.ownership?.isPublic);
+  const subs = (s.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
+
+  return {
+    studio: s.studio,
+    president: s.producer,
+    foundingDate: "Jan " + startYear,
+    currentDate: date(s),
+    operatingHistory: yearsOperating > 0 ? yearsOperating + " yr " + remWeeks + " wk" : weeks + " wk",
+    weeksOperating: weeks,
+    lifecycleStage: lifecycle.stageLabel || "Bootstrapped / Pre-Seed",
+    lifecycleStageId: lifecycle.stage || "pre_seed",
+    publicStatus: isPublic ? "Public" : "Private",
+    isPublic,
+    ticker: isPublic ? (s.ownership?.ticker || "STUD") : null,
+    sharePrice: isPublic ? (s.ownership?.sharePrice || 0) : 0,
+    marketValuation: auth.balanceSheet.marketValuation,
+    founderOwnershipPct: ct.founderPct,
+    subsidiaryCount: subs.length,
+    period: normPeriod,
+    periodLabel: REPORTING_PERIODS.find((p) => p.id === normPeriod)?.label || "Trailing 52W",
+    periods: REPORTING_PERIODS,
+    scope: validScope,
+    scopeLabel: scopeOptions.find((o) => o.id === validScope)?.label || "Consolidated",
+    scopeOptions,
+    deltas: {
+      revenueDelta: auth.priorPeriod?.revenueDelta ?? null,
+      revenueDeltaPct: auth.priorPeriod?.revenueDeltaPct ?? null,
+      netIncomeDelta: auth.priorPeriod?.netIncomeDelta ?? null,
+    },
+  };
+}
+
+export function buildStrategicAlerts(s) {
+  const alerts = [];
+  const burn = computeBurnAndRunway(s);
+  const wf = workforceSummary(s);
+  const cl = computeCorporateLifeSummary(s);
+  const excess = computeExcessCapacity(s);
+  const activeLoans = loans(s);
+  const week = s.week || 0;
+
+  // 1. Low cash runway
+  if ((s.cash || 0) < 0 || (burn.weeklyOpex > 0 && burn.runwayWeeks != null && burn.runwayWeeks < 12)) {
+    alerts.push({
+      id: "low-runway",
+      severity: (s.cash || 0) < 0 || (burn.runwayWeeks ?? 99) < 6 ? "critical" : "warning",
+      category: "Liquidity",
+      title: (s.cash || 0) < 0 ? "Cash shortfall requires immediate funding" : "Cash runway below 12 weeks (" + Math.max(0, Math.round(burn.runwayWeeks || 0)) + " wk)",
+      detail: "Cash on hand " + money(s.cash || 0) + " vs. weekly structural OpEx " + money(burn.weeklyOpex || 0) + ".",
+      actionLabel: "Open Finances",
+      targetPage: 8,
+    });
+  }
+
+  // 2. Upcoming debt maturities / bonds
+  const soonLoan = activeLoans.find((l) => due(l) - week <= 4);
+  const bonds = (s.ownership?.bonds || []).filter((b) => !b.redeemed && (b.remainingPrincipal || 0) > 0);
+  const soonBond = bonds.find((b) => (b.maturityWeek || 0) - week <= 13);
+  if (soonBond) {
+    alerts.push({
+      id: "bond-maturity",
+      severity: "critical",
+      category: "Debt",
+      title: "Corporate bond maturing within 13 weeks (" + (soonBond.label || "Bond") + ")",
+      detail: "Principal due " + money(soonBond.remainingPrincipal || 0) + " at " + date(s, soonBond.maturityWeek) + ".",
+      actionLabel: "Manage Debt",
+      targetPage: 8,
+    });
+  } else if (soonLoan && (s.debt || 0) > 0) {
+    alerts.push({
+      id: "loan-payment",
+      severity: "info",
+      category: "Debt",
+      title: "Scheduled term loan installment approaching",
+      detail: "Total studio debt " + money(s.debt || 0) + "; weekly interest " + money(interest(s)) + ".",
+      actionLabel: "Review Debt",
+      targetPage: 8,
+    });
+  }
+
+  // 3. Morale / Corporate Life
+  if (cl.enabled && (cl.morale < 55 || cl.leadershipConfidence < 50)) {
+    alerts.push({
+      id: "morale-drop",
+      severity: cl.morale < 40 ? "critical" : "warning",
+      category: "Culture",
+      title: "Employee morale or leadership confidence is under pressure",
+      detail: "Morale " + cl.morale + "/100 · Leadership confidence " + cl.leadershipConfidence + "/100 · Retention risk " + cl.retentionRisk + ".",
+      actionLabel: "Open Corporate Life",
+      targetPage: 37,
+    });
+  }
+
+  // 4. Understaffed departments (when studio has active productions)
+  const activeFilmsCount = (s.films || []).filter((f) => !["Library", "Cancelled", "Shelved"].includes(f.stage)).length;
+  const zeroDepts = wf.byDepartment.filter((d) => !d.suspended && d.headcount === 0);
+  if (activeFilmsCount > 0 && zeroDepts.length >= 4) {
+    alerts.push({
+      id: "understaffed-depts",
+      severity: "warning",
+      category: "Workforce",
+      title: zeroDepts.length + " departments currently unstaffed during active production",
+      detail: "Expanding core departments unlocks operational efficiency and reduces external rental overhead.",
+      actionLabel: "Manage Staffing",
+      targetPage: 31,
+    });
+  }
+
+  // 5. Expiring talent contracts or rival leases
+  const expiringDeals = (s.agreements || []).filter((a) => a.status === "Active" && a.end != null && a.end - week <= 8 && a.end >= week);
+  if (expiringDeals.length > 0) {
+    alerts.push({
+      id: "expiring-contracts",
+      severity: "warning",
+      category: "Contracts",
+      title: expiringDeals.length + " talent agreement" + (expiringDeals.length === 1 ? "" : "s") + " expiring within 8 weeks",
+      detail: "Review renewals before locked talent returns to the open market.",
+      actionLabel: "Open Contracts",
+      targetPage: 20,
+    });
+  }
+  const expiringLeases = (excess.activeLeases || []).filter((l) => (l.endWeek || 0) - week <= 4);
+  if (expiringLeases.length > 0) {
+    alerts.push({
+      id: "expiring-leases",
+      severity: "info",
+      category: "Facilities",
+      title: expiringLeases.length + " rival facility lease" + (expiringLeases.length === 1 ? "" : "s") + " wrapping within 4 weeks",
+      detail: "Stages will return to studio availability or re-enter the rival leasing pool.",
+      actionLabel: "Open Real Estate",
+      targetPage: 26,
+    });
+  }
+
+  // 6. Facility bottlenecks
+  const filmCap = filmingCapacity(s);
+  const actFilm = activeFilming(s);
+  const postCap = postCapacity(s);
+  const actPost = activePost(s);
+  if (actFilm >= filmCap && filmCap > 0) {
+    alerts.push({
+      id: "facility-bottleneck",
+      severity: "warning",
+      category: "Facilities",
+      title: "Production stages at full capacity (" + actFilm + "/" + filmCap + " filming · " + actPost + "/" + postCap + " post)",
+      detail: "Additional shoots will incur external stage rental fees until new facilities are acquired or leased.",
+      actionLabel: "Expand Facilities",
+      targetPage: 26,
+    });
+  }
+
+  // 7. Upcoming major releases
+  const upcomingReleases = (s.films || []).filter(
+    (f) => f.release != null && f.release > week && f.release <= week + 6 && !["Cancelled", "Library", "Shelved"].includes(f.stage),
+  );
+  if (upcomingReleases.length > 0) {
+    alerts.push({
+      id: "upcoming-releases",
+      severity: "opportunity",
+      category: "Slate",
+      title: upcomingReleases.length + " release" + (upcomingReleases.length === 1 ? "" : "s") + " opening within 6 weeks",
+      detail: upcomingReleases.slice(0, 3).map((f) => f.title + " (" + date(s, f.release) + ")").join(" · "),
+      actionLabel: "Release Calendar",
+      targetPage: 5,
+    });
+  }
+
+  // 8. Lifecycle financing eligibility
+  const eligRaw = eligibleFinancingPaths(s);
+  const eligPaths = Array.isArray(eligRaw) ? eligRaw.filter((p) => p.eligible) : (eligRaw?.eligible || []);
+  if (eligPaths.length > 0 && !s.ownership?.isPublic) {
+    alerts.push({
+      id: "financing-eligible",
+      severity: "opportunity",
+      category: "Capital",
+      title: eligPaths.length + " financing path" + (eligPaths.length === 1 ? "" : "s") + " currently open for your stage",
+      detail: "Eligible: " + eligPaths.slice(0, 3).map((p) => p.label || p.name || p.id).join(", ") + ".",
+      actionLabel: "Cap Table & Startup",
+      targetPage: 29,
+    });
+  }
+
+  const order = { critical: 0, warning: 1, opportunity: 2, info: 3 };
+  alerts.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+  return alerts;
+}
+
+export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = "consolidated" } = {}) {
+  const auth = computeAuthoritativeFinancials(s, { period, scope });
+  const endW = auth.window.endWeek;
+  const startW = Number.isFinite(auth.window.afterWeek) ? Math.max(0, auth.window.afterWeek) : 0;
+  const span = Math.max(1, endW - startW);
+  const bucketCount = span <= 13 ? Math.min(Math.max(4, span), 8) : Math.min(8, Math.max(4, Math.ceil(span / 13)));
+  const bucketSize = Math.max(1, Math.ceil(span / bucketCount));
+
+  const subs = s.corporate?.subsidiaries || [];
+  const subByName = new Map(subs.map((sub) => [String(sub.name || "").toLowerCase(), sub]));
+  const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
+  const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
+
+  const buckets = [];
+  for (let i = 0; i < bucketCount; i++) {
+    const bStart = startW + i * bucketSize;
+    const bEnd = i === bucketCount - 1 ? endW : Math.min(endW, bStart + bucketSize);
+    buckets.push({
+      label: "W" + bEnd,
+      startWeek: bStart,
+      endWeek: bEnd,
+      revenue: 0,
+      expenses: 0,
+      netIncome: 0,
+      cashDelta: 0,
+      cashEnd: 0,
+      valuationEst: 0,
+    });
+  }
+
+  // Compute running cash from week 0 through endW
+  let runningCash = 0;
+  const sortedLedger = [...(s.ledger || [])].sort((a, b) => (a[0] || 0) - (b[0] || 0));
+  let bi = 0;
+
+  for (const [w, typeRaw, amtRaw, filmId] of sortedLedger) {
+    const amt = Number(amtRaw) || 0;
+    if (w <= endW) runningCash += amt;
+    if (w <= startW || w > endW) continue;
+
+    while (bi < buckets.length - 1 && w > buckets[bi].endWeek) {
+      buckets[bi].cashEnd = runningCash - amt;
+      bi++;
+    }
+    const b = buckets[bi];
+    const t = String(typeRaw || "");
+    const cls = classifyLedgerEntry(t, amt);
+
+    let entrySubId = null;
+    if (/^Subsidiary catalog · /i.test(t)) {
+      const matched = subByName.get(t.replace(/^Subsidiary catalog · /i, "").trim().toLowerCase());
+      if (matched) entrySubId = matched.id;
+    } else if (filmId && subFilmMap.has(filmId)) {
+      entrySubId = subFilmMap.get(filmId);
+    }
+
+    if (scope === "parent" && entrySubId) continue;
+    if (targetSubId && String(entrySubId ?? '') !== String(targetSubId)) continue;
+
+    b.cashDelta += amt;
+    if (cls.section === "operatingRevenue") b.revenue += cls.amount;
+    else if (cls.section === "operatingExpense") b.expenses += cls.amount;
+    b.netIncome = b.revenue - b.expenses;
+  }
+
+  const nonCashVal = Math.max(0, (auth.balanceSheet.marketValuation || 0) - (s.cash || 0));
+  let lastCash = (s.cash || 0) - buckets.reduce((a, b) => a + b.cashDelta, 0);
+  for (let i = 0; i < buckets.length; i++) {
+    lastCash += buckets[i].cashDelta;
+    buckets[i].cashEnd = i === buckets.length - 1 ? (s.cash || 0) : lastCash;
+    const progress = buckets.length > 1 ? (i + 1) / buckets.length : 1;
+    buckets[i].valuationEst = Math.max(0, buckets[i].cashEnd + Math.round(nonCashVal * (0.65 + 0.35 * progress)));
+  }
+
+  const inc = auth.incomeStatement;
+  const opexMix = [
+    { label: "Production", value: inc.productionCosts, color: "#c9a84c" },
+    { label: "Marketing", value: inc.marketingCosts, color: "#5b8fd9" },
+    { label: "Payroll & Execs", value: inc.payrollAndExecCosts, color: "#52b788" },
+    { label: "Corporate Life", value: inc.corporateLifeCosts, color: "#9b7ede" },
+    { label: "Facilities", value: inc.facilitiesUpkeepCosts, color: "#e09f3e" },
+    { label: "R&D", value: inc.rdCosts, color: "#4cc9f0" },
+    { label: "Overhead & Interest", value: inc.overheadInterestCosts + inc.otherOperatingCosts, color: "#e07a5f" },
+  ].filter((x) => x.value > 0);
+
+  return { buckets, opexMix };
+}
+
+export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope = "consolidated" } = {}) {
+  const header = buildExecutiveHeader(s, { period, scope });
+  const auth = computeAuthoritativeFinancials(s, { period: header.period, scope: header.scope });
+  const alerts = buildStrategicAlerts(s);
+  const trends = buildFinancialTrendSeries(s, { period: header.period, scope: header.scope });
+  const org = buildExecutiveOrgChart(s);
+  const wf = org.workforce;
+  const corpLife = computeCorporateLifeSummary(s);
+  const opexBreakdown = computeOpexBreakdown(s);
+  const burn = computeBurnAndRunway(s);
+  const cap = buildProductionCapacityOverview(s);
+  const excess = computeExcessCapacity(s);
+  const own = buildOwnershipSummary(s);
+  const tree = buildCorporateStructureTree(s);
+  const reState = initRealEstate(s);
+
+  // Operations: scope-filtered films (zero double-counting!)
+  const targetSubId = header.scope.startsWith("subsidiary:") ? header.scope.slice("subsidiary:".length) : null;
+  const scopedFilms = (s.films || []).filter((f) => {
+    if (f.stage === "Cancelled") return false;
+    if (header.scope === "parent") return !f.subsidiaryId;
+    if (targetSubId) return String(f.subsidiaryId ?? '') === String(targetSubId);
+    return true;
+  });
+  const releasedFilms = scopedFilms.filter((f) => f.release != null && f.release <= (s.week || 0));
+  const activePipeline = scopedFilms.filter((f) => !["Library", "Shelved"].includes(f.stage));
+  const totalWwGross = releasedFilms.reduce((a, f) => a + (f.dom || 0) + (f.int || 0), 0);
+  const totalStudioReceipts = releasedFilms.reduce((a, f) => a + (f.revenue || 0), 0);
+  const totalFilmCost = releasedFilms.reduce((a, f) => a + (f.cost || 0), 0);
+  const roiPct = totalFilmCost > 0 ? Number((((totalStudioReceipts - totalFilmCost) / totalFilmCost) * 100).toFixed(1)) : 0;
+
+  // Film Database ratings for player films
+  const dbPlayerFilms = getAllDatabaseFilms(s, { origin: "Player" });
+  const avgCritics = dbPlayerFilms.length
+    ? Math.round(dbPlayerFilms.reduce((a, x) => a + (x.critics || 0), 0) / dbPlayerFilms.length)
+    : 0;
+  const avgAudience = dbPlayerFilms.length
+    ? Math.round(dbPlayerFilms.reduce((a, x) => a + (x.audience || 0), 0) / dbPlayerFilms.length)
+    : 0;
+  const avgCommunity = dbPlayerFilms.length
+    ? Number((dbPlayerFilms.reduce((a, x) => a + (x.communityRating || 0), 0) / dbPlayerFilms.length).toFixed(1))
+    : 0;
+
+  // Awards count
+  let awardsWon = 0;
+  for (const c of s.ceremonies || []) {
+    for (const cat of c.categories || []) {
+      if (cat.winner && cat.winner.studio === s.studio) awardsWon++;
+    }
+  }
+  const tvShows = s.television?.series || [];
+
+  // Market Position: era-accurate competitors
+  const studioMetricsRaw = computeStudioMetrics(s);
+  const studioMetrics = Array.isArray(studioMetricsRaw) ? studioMetricsRaw : (studioMetricsRaw?.studios || []);
+  const rankedStudios = [...studioMetrics]
+    .sort((a, b) => (b.annualGross || 0) - (a.annualGross || 0))
+    .map((m, idx) => ({
+      rank: idx + 1,
+      studio: m.isPlayer ? s.studio : studioDisplayNameAt(s, m.label, s.week || 0),
+      isPlayer: Boolean(m.isPlayer),
+      annualGross: m.annualGross || 0,
+      rolling52WeekGross: m.rolling52WeekGross || 0,
+      lifetimeBoxOffice: m.lifetimeBoxOffice || 0,
+      studioRevenue: m.isPlayer ? auth.incomeStatement.totalRevenue : (m.studioRevenue || 0),
+      annualMarketShare: m.annualMarketShare || 0,
+      rollingShare: m.rolling52WeekShare ?? m.rollingShare ?? 0,
+    }));
+  const playerRankRow = rankedStudios.find((r) => r.isPlayer) || {
+    rank: rankedStudios.length + 1,
+    studio: s.studio,
+    annualGross: 0,
+    annualMarketShare: 0,
+    rollingShare: 0,
+    studioRevenue: auth.incomeStatement.totalRevenue,
+  };
+
+  // Assets & Ownership
+  const ownedAssets = (reState.assets || []).filter((a) => a.ownership === "Owned");
+  const leasedAssets = (reState.assets || []).filter((a) => a.ownership === "Leased");
+  const creditLimit = borrowingLimit(s);
+  const creditHeadroom = Math.max(0, creditLimit - (s.debt || 0));
+  const novuxUnlocked = Object.values(s.novux?.techs || {}).filter((t) => t?.unlocked).length;
+  const activeFranchises = (s.brands || []).filter((b) => (b.entries || 0) > 0 || (b.gross || 0) > 0).length;
+
+  return {
+    header,
+    financials: auth,
+    alerts,
+    trends,
+    tree,
+    workforce: {
+      summary: wf,
+      org,
+      corporateLife: corpLife,
+      opexBreakdown,
+      burn,
+    },
+    operations: {
+      scopedFilms,
+      releasedFilms,
+      activePipeline,
+      tvShows,
+      totalWwGross,
+      totalStudioReceipts,
+      totalFilmCost,
+      roiPct,
+      avgCritics,
+      avgAudience,
+      avgCommunity,
+      awardsWon,
+      topFilms: [...releasedFilms]
+        .sort((a, b) => (b.dom || 0) + (b.int || 0) - ((a.dom || 0) + (a.int || 0)))
+        .slice(0, 10)
+        .map((f) => ({
+          id: f.id,
+          dbId: filmDbIdForSim(f.id),
+          title: f.title,
+          genre: f.genre,
+          stage: f.stage,
+          wwGross: (f.dom || 0) + (f.int || 0),
+          studioRevenue: f.revenue || 0,
+          cost: f.cost || 0,
+          net: (f.revenue || 0) - (f.cost || 0),
+          critics: f.critics || 0,
+          audience: f.audienceScore || 0,
+        })),
+    },
+    market: {
+      playerRank: playerRankRow.rank,
+      totalStudios: rankedStudios.length,
+      annualMarketShare: playerRankRow.annualMarketShare,
+      rollingShare: playerRankRow.rollingShare,
+      playerWwGross: totalWwGross,
+      playerStudioRevenue: auth.incomeStatement.totalRevenue,
+      competitors: rankedStudios.slice(0, 12),
+    },
+    assets: {
+      ownedFacilities: ownedAssets.length,
+      leasedFacilities: leasedAssets.length,
+      facilitiesBookValue: realEstateBookValue(s),
+      facilitiesWeeklyUpkeep: realEstateWeeklyUpkeep(s),
+      filmingCapacity: cap.filmingCapacity,
+      activeFilming: cap.activeFilming,
+      postCapacity: cap.postCapacity,
+      activePost: cap.activePost,
+      excessCapacity: excess,
+      novuxUnlocked,
+      activeFranchises,
+      ownedIps: (s.empire?.ips || []).filter((x) => x.deal).length,
+      ownership: own,
+      debtTotal: auth.balanceSheet.liabilities.debt,
+      creditLimit,
+      creditHeadroom,
+      dividendsPaid: auth.cashFlow.dividendsPaid,
+      shareBuybacks: auth.cashFlow.shareBuybacks,
+    },
+  };
+}
+
+export function formatExecutiveSummaryText(s, { period = "trailing_52w", scope = "consolidated" } = {}) {
+  const data = buildExecutiveOverviewData(s, { period, scope });
+  const h = data.header;
+  const inc = data.financials.incomeStatement;
+  const cf = data.financials.cashFlow;
+  const bs = data.financials.balanceSheet;
+  const wf = data.workforce.summary;
+  const lines = [
+    "============================================================",
+    h.studio.toUpperCase() + " — EXECUTIVE OVERVIEW (" + h.periodLabel.toUpperCase() + " · " + h.scopeLabel.toUpperCase() + ")",
+    "As of " + h.currentDate + " | President: " + h.president + " | Stage: " + h.lifecycleStage,
+    "Status: " + h.publicStatus + (h.ticker ? " ($" + h.ticker + " @ " + money(h.sharePrice) + ")" : "") +
+      " | Market Valuation: " + money(h.marketValuation) + " | Founder Ownership: " + h.founderOwnershipPct.toFixed(2) + "%",
+    "============================================================",
+    "",
+    "OPERATING PERFORMANCE (Excludes Debt & Equity Financing)",
+    "  Operating Revenue:        " + money(inc.totalRevenue),
+    "  Operating Expenses:       " + money(inc.totalExpenses),
+    "  Net Operating Income:     " + money(inc.netOperatingIncome) + " (" + inc.operatingMarginPct + "% margin)",
+    "",
+    "CASH FLOW SUMMARY",
+    "  Operating Cash Flow:      " + money(cf.operatingCashFlow),
+    "  Investing Cash Flow:      " + money(cf.investingCashFlow),
+    "  Financing Cash Flow:      " + money(cf.financingCashFlow) + " (Debt Inflows: " + money(cf.debtInflows) + " | Equity Inflows: " + money(cf.equityInflows) + ")",
+    "  Ending Cash:              " + money(cf.endingCash),
+    "",
+    "BALANCE SHEET & WORKFORCE",
+    "  Total Assets:             " + money(bs.assets.total),
+    "  Total Liabilities:        " + money(bs.liabilities.total),
+    "  Net Worth (Equity):       " + money(bs.equity.netWorth),
+    "  Total Employees:          " + wf.totalEmployees + " (" + wf.departmentStaff + " Dept Staff + " + wf.departmentHeads + " VPs + " + wf.executives + " C-Suite + " + wf.president + " President)",
+    "  Contractors (Separate):   " + wf.outsourcedContractors,
+    "",
+    "OPERATIONS & MARKET POSITION",
+    "  Studio Rank:              #" + data.market.playerRank + " of " + data.market.totalStudios + " (" + data.market.annualMarketShare + "% annual share)",
+    "  Released Films:           " + data.operations.releasedFilms.length + " | Worldwide Gross: " + money(data.operations.totalWwGross) + " | Studio Receipts: " + money(data.operations.totalStudioReceipts),
+    "  Strategic Alerts:         " + data.alerts.length,
+    "============================================================",
+  ];
+  return lines.join("\n");
 }
