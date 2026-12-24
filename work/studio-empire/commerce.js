@@ -236,7 +236,7 @@ export function commerce(s, f, a, d, pay) {
   return true;
 }
 export function commerceWeek(s, f, pay) {
-  if (f.stage === "Library") {
+  if (f.stage === "Library" || (f.stage === "In theaters" && f.activeReRelease != null)) {
     if (
       s.week === f.license ||
       s.week % 26 === 0 ||

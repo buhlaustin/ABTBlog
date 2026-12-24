@@ -592,26 +592,40 @@ export function computeStudioMetrics(s) {
         industryRollingTotal += ww;
       }
     }
-    // Attribute theatrical re-releases occurring in later years / rolling window without double-counting
+    // Attribute theatrical re-releases occurring in later years / rolling window without double-counting.
+    // Multi-week re-releases attribute each week's gross to the year / window that week fell in;
+    // legacy one-week entries (no weekly breakdown) attribute their total to the launch week.
     for (const [rIdx, rr] of (f.reReleases || []).entries()) {
       const rrKey = key + ":rr:" + rIdx;
-      const rrYear = rr.year ?? s.year + Math.floor(rr.week / 52);
-      if (fYear !== simYear && rrYear === simYear) {
-        b.annualGross += rr.total || 0;
+      const startWeek = rr.startWeek ?? rr.week ?? 0;
+      const slices =
+        Array.isArray(rr.weekly) && rr.weekly.length
+          ? rr.weekly.map((w) => ({ week: w.week ?? startWeek, total: w.total || 0 }))
+          : [{ week: startWeek, total: rr.total || 0, year: rr.year }];
+      let annualAdd = 0;
+      let rollingAdd = 0;
+      for (const sl of slices) {
+        const slYear = sl.year ?? s.year + Math.floor(sl.week / 52);
+        if (fYear !== simYear && slYear === simYear) annualAdd += sl.total;
+        if (
+          !(f.release >= s.week - 51 && f.release <= s.week) &&
+          sl.week >= s.week - 51 &&
+          sl.week <= s.week
+        )
+          rollingAdd += sl.total;
+      }
+      if (annualAdd) {
+        b.annualGross += annualAdd;
         if (!industryAnnualSeen.has(rrKey)) {
           industryAnnualSeen.add(rrKey);
-          industryAnnualTotal += rr.total || 0;
+          industryAnnualTotal += annualAdd;
         }
       }
-      if (
-        !(f.release >= s.week - 51 && f.release <= s.week) &&
-        rr.week >= s.week - 51 &&
-        rr.week <= s.week
-      ) {
-        b.rolling52WeekGross += rr.total || 0;
+      if (rollingAdd) {
+        b.rolling52WeekGross += rollingAdd;
         if (!industryRollingSeen.has(rrKey)) {
           industryRollingSeen.add(rrKey);
-          industryRollingTotal += rr.total || 0;
+          industryRollingTotal += rollingAdd;
         }
       }
     }

@@ -133,6 +133,8 @@ import {
   recordNovuxSphereProof,
   novuxWeek,
   PREMIUM_FORMATS,
+  isActiveReRelease,
+  tickReRelease,
 } from "./novux.js";
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek } from "./tv.js";
@@ -2540,6 +2542,9 @@ function tick(s, f) {
       }
       break;
     case "In theaters":
+      // A library film back in theaters on a re-release runs its own multi-week
+      // engagement; never re-run the original release (scores, settlement, credits).
+      if (isActiveReRelease(f)) return tickReRelease(s, f, pay);
       run(s, f);
       return !active(f);
   }

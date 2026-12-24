@@ -10,6 +10,7 @@ import {
   novuxPanel,
   multiFormatSelectorHtml,
   reReleasePanel,
+  reReleaseRunPanel,
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
@@ -659,7 +660,9 @@ const list = (films) =>
           f.left +
           " wk"
         : f.stage === "In theaters"
-          ? f.weekly.length + " wk"
+          ? activeReRelease(f)
+            ? "Re-release · wk " + (activeReRelease(f).weekly?.length || 1)
+            : f.weekly.length + " wk"
           : "—",
       money(f.cost),
       money(f.revenue),
@@ -697,24 +700,37 @@ function calendar(n) {
   );
 }
 function rankings(n) {
-  const items = [...s.competition, ...s.films]
-    .filter((x) => x.weekly[s.week - x.release])
-    .sort((a, b) => b.weekly.at(-1).total - a.weekly.at(-1).total);
+  const items = [];
+  for (const x of [...s.competition, ...s.films]) {
+    const rr = x.company == null ? reReleaseChartWeek(x, s.week) : null;
+    if (rr) {
+      items.push({ x, w: rr.entry, week: rr.weekNo, rr });
+    } else if (x.weekly[s.week - x.release]) {
+      items.push({ x, w: x.weekly.at(-1), week: x.weekly.length });
+    }
+  }
+  items.sort((a, b) => b.w.total - a.w.total);
   return table(
-    "#|Film|Week|Worldwide|Change",
-    items.slice(0, n).map((x, i) => {
-      const w = x.weekly.at(-1);
-      return [
-        i + 1,
-        x.company == null ? filmLink(x) : esc(x.title),
-        x.weekly.length,
-        money(w.total),
-        w.change + "%",
-      ];
-    }),
+    "#|Film|Week|Domestic|Worldwide|Change",
+    items.slice(0, n).map(({ x, w, week, rr }, i) => [
+      i + 1,
+      (x.company == null ? filmLink(x) : esc(x.title)) +
+        (rr
+          ? ' <span class="badge" title="' +
+            esc(reReleaseLabel(x, rr.rr, rr.index)) +
+            '">(Re-Release' +
+            (rr.rr.edition && rr.rr.edition !== "Standard" ? " · " + esc(rr.rr.edition) : "") +
+            ")</span>"
+          : ""),
+      week,
+      money(w.dom || 0),
+      money(w.total),
+      w.change + "%",
+    ]),
   );
 }
 import { catalog } from "./catalog.js";
+import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
 let industry;
 const libraryScreen = () =>
   catalog(s, filters, { esc, select, btn, stats, panel, go, table });
@@ -2714,6 +2730,7 @@ function report(f) {
     scheduleForm(f) +
     coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
     founderRolesFilmPanel(s, f, { panel, form, esc }) +
+    reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +
     reReleasePanel(s, f, { panel, form, field, select, table, esc, money }) +
     castingDeals(f) +
     panel(

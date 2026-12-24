@@ -37,6 +37,7 @@ import {
   isTechUnlocked,
   canLicenseTechToRivals,
   quoteReRelease,
+  reReleaseLabel,
 } from "./novux.js";
 import {
   initFacilities,
@@ -1054,6 +1055,81 @@ export function multiFormatSelectorHtml(s, f) {
   );
 }
 
+const rrStart = (r) => r.startWeek ?? r.week ?? 0;
+const rrStatus = (r) => (r.status === "active" || r.active ? "In theaters" : "Completed");
+
+// Lineage: original theatrical run vs every re-release run, plus the live re-release banner.
+export function reReleaseRunPanel(s, f, h) {
+  if (!f || f.company != null || f.writtenOff) return "";
+  const runs = Array.isArray(f.reReleases) ? f.reReleases : [];
+  const activeIdx = f.activeReRelease != null && runs[f.activeReRelease] ? f.activeReRelease : -1;
+  if (!runs.length && activeIdx < 0) return "";
+  const lifetime = (f.dom || 0) + (f.int || 0);
+  const rrDom = runs.reduce((n, r) => n + (r.dom || 0), 0);
+  const rrInt = runs.reduce((n, r) => n + (r.int || 0), 0);
+  const orig = f.originalRun || {
+    actualRelease: f.actualRelease ?? f.release,
+    release: f.release,
+    opening: f.weekly?.[0]?.total || 0,
+    weeks: (f.weekly || []).length,
+    dom: Math.max(0, (f.dom || 0) - rrDom),
+    int: Math.max(0, (f.int || 0) - rrInt),
+  };
+  const origGross = orig.gross ?? (orig.dom || 0) + (orig.int || 0);
+  const origDate = date(s, orig.actualRelease ?? orig.release ?? 0);
+
+  let banner = "";
+  if (activeIdx >= 0) {
+    const rr = runs[activeIdx];
+    banner =
+      "<p><b>" +
+      h.esc(reReleaseLabel(f, rr, activeIdx)) +
+      " · Week " +
+      (rr.weekly?.length || 1) +
+      (rr.plannedWeeks ? " of ~" + rr.plannedWeeks : "") +
+      "</b> · In theaters</p>" +
+      h.stats([
+        ["Original release", origDate],
+        ["Original WW gross", h.money(origGross)],
+        ["Re-release run gross", h.money(rr.total || 0)],
+        ["Re-release opening", h.money(rr.opening || 0)],
+        ["Lifetime WW gross", h.money(lifetime)],
+      ]);
+  }
+
+  const rows = [
+    [
+      "Original run",
+      origDate,
+      (orig.weeks || 0) + " wk",
+      h.money(orig.opening || 0),
+      h.money(origGross),
+      "—",
+      "Completed",
+    ],
+    ...runs.map((r, i) => {
+      const start = rrStart(r);
+      const legacy = !Array.isArray(r.weekly);
+      const end = r.endWeek ?? (legacy ? start : null);
+      const weeks = r.weeks ?? (legacy ? 1 : r.weekly.length);
+      return [
+        h.esc(reReleaseLabel(f, r, i)),
+        date(s, start) + (end != null && end !== start ? " – " + date(s, end) : ""),
+        weeks + " wk" + (legacy ? " (legacy)" : ""),
+        h.money(r.opening ?? r.total ?? 0),
+        h.money(r.total || 0),
+        h.money(r.rental || 0),
+        rrStatus(r),
+      ];
+    }),
+    ["<b>Lifetime total</b>", "", "", "", "<b>" + h.money(lifetime) + "</b>", "", ""],
+  ];
+  return h.panel(
+    "Release lineage · original run & re-releases",
+    banner + h.table("Run|Dates|Duration|Opening|WW Gross|Net Rental|Status", rows),
+  );
+}
+
 export function reReleasePanel(s, f, h) {
   if (!f || f.stage !== "Library" || f.writtenOff || f.company != null) return "";
   const availableEditions = RERELEASE_EDITIONS.filter(
@@ -1065,9 +1141,10 @@ export function reReleasePanel(s, f, h) {
   const historyHtml =
     Array.isArray(f.reReleases) && f.reReleases.length
       ? h.table(
-          "Date|Edition|Formats|Marketing|Re-Release Gross|Net Rental",
+          "Date|Edition|Formats|Weeks|Marketing|Re-Release Gross|Net Rental",
           f.reReleases.map((r) => [
-            date(s, r.week),
+            date(s, r.startWeek ?? r.week),
+            h.esc(r.edition),
             h.esc(r.edition),
             r.formats?.length ? h.esc(r.formats.join(", ")) : "Standard",
             h.money(r.marketing),
@@ -1081,7 +1158,7 @@ export function reReleasePanel(s, f, h) {
     "Theatrical Re-Release" + (hasRestore ? " · Novux Restore Active (+25% BO, -40% Remaster Cost)" : ""),
     "<p>Bring " +
       h.esc(f.title) +
-      " back to theaters as an Anniversary, Director's Cut, or NovuxVision/VR event. Re-releases add to cumulative worldwide box office, attribute to current-year market share, and refresh franchise momentum.</p>" +
+      " back to theaters as an Anniversary, Director's Cut, or NovuxVision/VR event for a multi-week theatrical run on the weekly box office charts. Re-releases add to cumulative worldwide box office, attribute to current-year market share, and refresh franchise momentum.</p>" +
       "<p>Standard baseline projection: ~" +
       h.money(sampleQuote.projectedTotal) +
       " WW gross (mastering " +

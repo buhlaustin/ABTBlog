@@ -266,7 +266,7 @@ export function buildUnifiedReleaseCalendar(s, opts = {}) {
         detail: "Theatrical / Premium Re-Release",
         week: rw,
         dateLabel: date(s, rw),
-        status: rw > s.week ? "Scheduled" : "Completed",
+        status: rw > s.week ? "Scheduled" : rr.status === "active" || rr.active ? "In theaters" : "Completed",
         budgetOrValue: rr.gross || 0,
       });
     }

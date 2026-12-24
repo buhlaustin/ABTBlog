@@ -632,11 +632,155 @@ export function quoteReRelease(s, f, { edition = "Standard", marketing = 400, fo
   };
 }
 
+// ---- Multi-week theatrical re-release runs ----
+
+const RERELEASE_MAX_WEEKS = 8;
+const RERELEASE_MIN_WEEKS = 3;
+
+export function isActiveReRelease(f) {
+  return Boolean(f && f.activeReRelease != null && Array.isArray(f.reReleases) && f.reReleases[f.activeReRelease]);
+}
+
+export function activeReRelease(f) {
+  return isActiveReRelease(f) ? f.reReleases[f.activeReRelease] : null;
+}
+
+// Re-release week currently playing in theaters this game week (active or just closed this week).
+export function reReleaseChartWeek(f, week) {
+  for (const [i, rr] of (f?.reReleases || []).entries()) {
+    if (!Array.isArray(rr.weekly)) continue;
+    const idx = rr.weekly.findIndex((w) => w.week === week);
+    if (idx >= 0) return { rr, index: i, entry: rr.weekly[idx], weekNo: idx + 1 };
+  }
+  return null;
+}
+
+export function reReleaseLabel(f, rr, index) {
+  const ed = RERELEASE_EDITIONS.find((e) => e.id === rr.edition);
+  return "Re-Release #" + (index + 1) + " · " + (ed?.label || rr.edition || "Theatrical Re-Release");
+}
+
+// Preserve the original theatrical run before the first re-release touches lifetime gross.
+export function snapshotOriginalRun(f) {
+  if (f.originalRun) return f.originalRun;
+  const prior = f.reReleases || [];
+  const rrDom = prior.reduce((n, r) => n + (r.dom || 0), 0);
+  const rrInt = prior.reduce((n, r) => n + (r.int || 0), 0);
+  const dom = Math.max(0, (f.dom || 0) - rrDom);
+  const int = Math.max(0, (f.int || 0) - rrInt);
+  f.originalRun = {
+    release: f.release,
+    actualRelease: f.actualRelease ?? f.release,
+    opening: f.weekly?.[0]?.total || 0,
+    openingWeekend: f.openingWeekend ?? f.weekly?.[0]?.total ?? 0,
+    weeks: (f.weekly || []).length,
+    dom,
+    int,
+    gross: dom + int,
+    critics: f.critics ?? null,
+    audienceScore: f.audienceScore ?? null,
+    honors: f.honors || 0,
+    nods: f.nods || 0,
+    entered: Boolean(f.entered),
+  };
+  return f.originalRun;
+}
+
+function planReReleaseRun(f, q, total) {
+  const audience = f.audienceScore ?? f.quality ?? 65;
+  let weeks = RERELEASE_MIN_WEEKS;
+  if (["Anniversary", "Director's Cut", "NovuxVision Remaster"].includes(q.edition)) weeks++;
+  if (q.edition === "NovuxVision Remaster" || q.edition === "Director's Cut") weeks++;
+  if (audience >= 78) weeks++;
+  if ((q.multiFormat?.formats || []).length) weeks++;
+  if (q.hasRestore) weeks++;
+  weeks = Math.max(RERELEASE_MIN_WEEKS, Math.min(RERELEASE_MAX_WEEKS, weeks));
+  // Re-releases are front-loaded: strong opening, steeper drops than a new release, longer legs for loved films.
+  const legs = Math.min(0.74, 0.46 + audience / 400);
+  const weights = Array.from({ length: weeks }, (_, i) => legs ** i);
+  const wsum = weights.reduce((a, b) => a + b, 0);
+  const plan = weights.map((w) => Math.max(1, Math.round((total * w) / wsum)));
+  plan[0] += total - plan.reduce((a, b) => a + b, 0);
+  return plan;
+}
+
+function reReleaseRental(s, f, n) {
+  const share = 0.45 + (departmentOperationalEffects(s).theatricalRentalLift || 0);
+  const amount = Math.round(n * share);
+  const frac = f?.coProduction ? (f.coProduction.revenueSplitPct ?? 50) / 100 : 1;
+  return Math.round(amount * frac);
+}
+
+function recordReReleaseWeek(s, f, rr, pay) {
+  const i = rr.weekly.length;
+  const n = Math.max(0, rr.plan[i] || 0);
+  const dom = Math.round(n * 0.48);
+  const prev = rr.weekly.at(-1)?.total;
+  const rental = reReleaseRental(s, f, n);
+  rr.weekly.push({ week: s.week, dom, int: n - dom, total: n, change: prev ? Math.round((n / prev - 1) * 100) : 0, rental });
+  rr.dom += dom;
+  rr.int += n - dom;
+  rr.total += n;
+  rr.rental += rental;
+  rr.weeks = rr.weekly.length;
+  if (i === 0) rr.opening = n;
+  f.dom = (f.dom || 0) + dom;
+  f.int = (f.int || 0) + n - dom;
+  if (rental) pay(s, f, "Re-release theatrical rentals", rental);
+  if (i === 0)
+    news(s, f.title + " (" + rr.editionLabel + " re-release) opens to " + "$".concat((n / 1000).toFixed(1), "M worldwide"));
+}
+
+function closeReRelease(s, f, rr) {
+  rr.status = "completed";
+  rr.active = false;
+  rr.endWeek = s.week;
+  rr.weeks = rr.weekly.length;
+  delete rr.plan;
+  f.activeReRelease = null;
+  f.stage = "Library";
+  f.history?.push?.(
+    "Re-release closed · " + rr.editionLabel + " · " + rr.weeks + " weeks · $" + (rr.total / 1000).toFixed(1) + "M worldwide",
+  );
+  news(
+    s,
+    f.title +
+      " (" +
+      rr.editionLabel +
+      " re-release) closes after " +
+      rr.weeks +
+      " weeks with $" +
+      (rr.total / 1000).toFixed(1) +
+      "M worldwide · lifetime $" +
+      (((f.dom || 0) + (f.int || 0)) / 1000).toFixed(1) +
+      "M. Back in the library.",
+  );
+}
+
+// Called from the weekly tick for a film that is back in theaters on a re-release.
+export function tickReRelease(s, f, pay) {
+  const rr = activeReRelease(f);
+  if (!rr) {
+    f.activeReRelease = null;
+    f.stage = "Library";
+    return false;
+  }
+  if (!Array.isArray(rr.plan)) rr.plan = [rr.projectedTotal || 200];
+  if (rr.weekly.length < rr.plan.length) recordReReleaseWeek(s, f, rr, pay);
+  if (rr.weekly.length >= rr.plan.length) {
+    closeReRelease(s, f, rr);
+    return true;
+  }
+  return false;
+}
+
 export function launchReRelease(s, f, opts, pay, availableCash) {
   const q = quoteReRelease(s, f, opts);
+  check(!isActiveReRelease(f), "This film is already back in theaters");
   const lastReRelease = (f.reReleases || []).at(-1);
   if (lastReRelease) {
-    check((s.week || 0) - lastReRelease.week >= 26, "Wait at least 26 weeks between theatrical re-releases");
+    const lastEnd = lastReRelease.endWeek ?? lastReRelease.week ?? 0;
+    check((s.week || 0) - lastEnd >= 26, "Wait at least 26 weeks between theatrical re-releases");
   }
   if (!s.rules?.unlimited) {
     check(q.totalCost <= availableCash, "Insufficient available cash for re-release");
@@ -645,33 +789,45 @@ export function launchReRelease(s, f, opts, pay, availableCash) {
   }
 
   pay(s, f, "Re-release · " + q.editionLabel, -q.totalCost);
+  snapshotOriginalRun(f);
 
-  // Realized gross with small deterministic variance
+  // Realized run gross with small deterministic variance, spread over a multi-week theatrical run
   const variance = 0.9 + (novuxRoll(s, 40 + (f.id || 0), 23) / 100);
   const total = Math.max(200, Math.round(q.projectedTotal * variance));
-  const dom = Math.round(total * 0.48);
-  const int = total - dom;
-  const rental = Math.round(total * 0.48);
+  const plan = planReReleaseRun(f, q, total);
 
-  f.dom = (f.dom || 0) + dom;
-  f.int = (f.int || 0) + int;
   if (!Array.isArray(f.reReleases)) f.reReleases = [];
   const rec = {
     week: s.week || 0,
+    startWeek: s.week || 0,
+    endWeek: null,
     year: (s.year || 2026) + Math.floor((s.week || 0) / 52),
     edition: q.edition,
+    editionLabel: q.editionLabel,
     formats: q.multiFormat.formats,
     marketing: q.marketing,
     masteringCost: q.masteringCost,
     totalCost: q.totalCost,
     hasRestore: q.hasRestore,
-    dom,
-    int,
-    total,
-    rental,
+    projectedTotal: total,
+    plannedWeeks: plan.length,
+    plan,
+    weekly: [],
+    weeks: 0,
+    opening: 0,
+    dom: 0,
+    int: 0,
+    total: 0,
+    rental: 0,
+    status: "active",
+    active: true,
   };
   f.reReleases.push(rec);
-  pay(s, f, "Re-release theatrical rentals", rental);
+  f.activeReRelease = f.reReleases.length - 1;
+  f.stage = "In theaters";
+
+  // Opening week plays immediately on launch, like a normal release opening.
+  recordReReleaseWeek(s, f, rec, pay);
 
   // Refresh franchise momentum on primary & participating brands
   for (const bid of f.brands || []) {
@@ -685,11 +841,14 @@ export function launchReRelease(s, f, opts, pay, availableCash) {
   news(
     s,
     f.title +
-      " (" +
+      " returns to theaters · " +
       q.editionLabel +
-      ") re-released to $" +
-      (total / 1000).toFixed(1) +
-      "M worldwide!",
+      " re-release · planned " +
+      plan.length +
+      "-week run. Original release " +
+      "lifetime $" +
+      ((f.originalRun.gross || 0) / 1000).toFixed(1) +
+      "M.",
   );
   return rec;
 }

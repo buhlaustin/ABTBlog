@@ -405,6 +405,7 @@ test("5. Film Re-Releases: cumulative WW gross update, Novux Restore boost, accu
     audienceScore: 88,
     honors: 2,
     brands: [0],
+    contracts: [],
     weekly: [],
   };
   s.films.push(classic);
@@ -419,9 +420,14 @@ test("5. Film Re-Releases: cumulative WW gross update, Novux Restore boost, accu
 
   const origGross = classic.dom + classic.int;
   s = command(s, "reReleaseFilm", { id: 7777, edition: "Anniversary", marketing: 800 });
+  // Re-releases now play out as a multi-week theatrical run; advance until it closes.
+  for (let i = 0; i < 12 && s.films.find((f) => f.id === 7777).activeReRelease != null; i++)
+    s = command(s, "advance", { weeks: 1 });
   const updated = s.films.find((f) => f.id === 7777);
   const rr = updated.reReleases[0];
   assert.ok(rr && rr.total > 0);
+  assert.ok(rr.weekly.length > 1, "Re-release must run for more than one week");
+  assert.equal(updated.stage, "Library");
   assert.equal(updated.dom + updated.int, origGross + rr.total, "Re-release must add to cumulative lifetime WW gross");
   assert.ok(s.brands[0].fatigue < 32, "Re-release must refresh franchise momentum (reduce fatigue)");
   assert.ok(s.brands[0].recognition > 65, "Re-release must lift franchise recognition");
