@@ -806,42 +806,54 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
   const peopleByName = new Map((s.people || []).map((p) => [p.name, p]));
   const legends = [];
   const seen = new Set();
+  const historical = Number.isFinite(cutoff);
+  // Talent that has not debuted yet in this save is not part of the industry yet.
+  const notYetDebuted = (p) => Boolean(p && p.debutWeek != null && p.debutWeek > (s.week || 0));
 
-  if (Number.isFinite(cutoff)) {
+  const personRow = (p, name = p.name) => {
+    const pc = computePersonCareer(s, p);
+    if (role !== "All" && !pc.roles.includes(role)) return null;
+    const rStat = role !== "All" ? pc.byRole[role] : null;
+    return {
+      name,
+      isPlayer: false,
+      personId: p.id,
+      roles: pc.roles,
+      credits: rStat ? rStat.credits : pc.totalCredits,
+      totalGross: rStat ? rStat.totalGross : pc.totalGross,
+      avgQuality: rStat ? rStat.avgQuality : pc.avgQuality,
+      wins: rStat ? rStat.wins : pc.wins,
+      nominations: rStat ? rStat.nominations : pc.nominations,
+      reputation: p.rep ?? 70,
+      hallOfFame: pc.hallOfFame,
+      lifetimeAchievement: pc.lifetimeAchievement,
+      estimated: pc.estimated,
+    };
+  };
+
+  if (historical) {
+    // Historical legends: dated records are cut off strictly before the start year,
+    // so real-world releases after s.year never leak in. Legends are listed even with
+    // zero credits so far, as long as they hold the filtered role.
     for (const legendName of HISTORICAL_LEGEND_NAMES) {
       const p = peopleByName.get(legendName) || null;
+      if (notYetDebuted(p)) continue;
       if (p) {
-        const pc = computePersonCareer(s, p);
-        if (role !== "All" && !pc.roles.includes(role)) continue;
-        const rStat = role !== "All" ? pc.byRole[role] : null;
-        const credits = rStat ? rStat.credits : pc.totalCredits;
-        if (credits <= 0 && (rStat ? rStat.totalGross : pc.totalGross) <= 0) continue;
+        const row = personRow(p, legendName);
+        if (!row) continue;
+        row.reputation = p.rep ?? 88;
         seen.add(legendName);
-        legends.push({
-          name: legendName,
-          isPlayer: false,
-          personId: p.id,
-          roles: pc.roles,
-          credits,
-          totalGross: rStat ? rStat.totalGross : pc.totalGross,
-          avgQuality: rStat ? rStat.avgQuality : pc.avgQuality,
-          wins: rStat ? rStat.wins : pc.wins,
-          nominations: rStat ? rStat.nominations : pc.nominations,
-          reputation: p.rep ?? 88,
-          hallOfFame: pc.hallOfFame,
-          lifetimeAchievement: pc.lifetimeAchievement,
-          estimated: pc.estimated,
-        });
+        legends.push(row);
       } else {
-        const hs = historicalSummaryAsOf(legendName, cutoff, role);
-        if (role !== "All" && !hs.roles.includes(role)) continue;
-        if (hs.credits <= 0 && hs.totalGross <= 0) continue;
+        const hsAny = historicalSummaryAsOf(legendName, cutoff, "All");
+        const hs = role === "All" ? hsAny : historicalSummaryAsOf(legendName, cutoff, role);
+        if (role !== "All" && !hsAny.roles.includes(role) && hs.credits <= 0) continue;
         seen.add(legendName);
         legends.push({
           name: legendName,
           isPlayer: false,
           personId: null,
-          roles: hs.roles,
+          roles: hsAny.roles.length ? hsAny.roles : hs.roles,
           credits: hs.credits,
           totalGross: hs.totalGross,
           avgQuality: hs.avgQuality,
@@ -855,24 +867,31 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
       }
     }
 
-    // Include notable active producers from PRODUCER_ROSTER (start-year scaled so pre-2026 starts don't leak future gross)
+    // Active producers from PRODUCER_ROSTER (start-year scaled so pre-2026 starts don't leak future gross)
     if (role === "All" || role === "Producer") {
       const eraScale = cutoff >= 2025 ? 1 : Math.max(0.25, Math.min(1, (cutoff - 1995) / 30));
       for (const pr of PRODUCER_ROSTER) {
         if (seen.has(pr.name)) continue;
         if (pr.debutYear && pr.debutYear > cutoff) continue;
-        const scaledGross = Math.round((pr.historicalGross || 0) * eraScale);
-        if (scaledGross < 1200000) continue;
         const p = peopleByName.get(pr.name) || null;
+        if (p) {
+          if (notYetDebuted(p)) continue;
+          const row = personRow(p, pr.name);
+          if (!row) continue;
+          seen.add(pr.name);
+          legends.push(row);
+          continue;
+        }
+        const scaledGross = Math.round((pr.historicalGross || 0) * eraScale);
         seen.add(pr.name);
         legends.push({
           name: pr.name,
           isPlayer: false,
-          personId: p ? p.id : null,
+          personId: null,
           roles: ["Producer"],
-          credits: Math.max(1, Math.round((pr.historicalFilms || 10) * eraScale)),
+          credits: scaledGross > 0 ? Math.max(1, Math.round((pr.historicalFilms || 10) * eraScale)) : 0,
           totalGross: scaledGross,
-          avgQuality: Math.round((pr.skill || 78) * 0.92),
+          avgQuality: scaledGross > 0 ? Math.round((pr.skill || 78) * 0.92) : 0,
           wins: Math.round((pr.historicalWins || 0) * eraScale),
           nominations: Math.round((pr.historicalNods || 0) * eraScale),
           reputation: pr.rep || 80,
@@ -884,38 +903,28 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
     }
   }
 
-  // Also include active simulated stars who have released films in-game
+  // Full talent database: every person in s.people matching the role filter,
+  // including those with zero credits or gross so far.
   for (const p of s.people || []) {
-    if (seen.has(p.name) || !(p.credits?.length > 0)) continue;
-    const pc = computePersonCareer(s, p);
-    if (role !== "All" && !pc.roles.includes(role)) continue;
-    const rStat = role !== "All" ? pc.byRole[role] : null;
-    const totalGross = rStat ? rStat.totalGross : pc.totalGross;
-    const credits = rStat ? rStat.credits : pc.totalCredits;
-    if (credits <= 0) continue;
+    if (!p || seen.has(p.name) || notYetDebuted(p)) continue;
+    const row = personRow(p);
     seen.add(p.name);
-    legends.push({
-      name: p.name,
-      isPlayer: false,
-      personId: p.id,
-      roles: pc.roles,
-      credits,
-      totalGross,
-      avgQuality: rStat ? rStat.avgQuality : pc.avgQuality,
-      wins: rStat ? rStat.wins : pc.wins,
-      nominations: rStat ? rStat.nominations : pc.nominations,
-      reputation: p.rep ?? 70,
-      hallOfFame: pc.hallOfFame,
-      lifetimeAchievement: pc.lifetimeAchievement,
-      estimated: pc.estimated,
-    });
+    if (!row) continue;
+    legends.push(row);
   }
 
   const rows = [playerRow, ...legends];
   const key = ["totalGross", "wins", "credits", "avgQuality", "reputation"].includes(sortBy)
     ? sortBy
     : "totalGross";
-  rows.sort((a, b) => (b[key] || 0) - (a[key] || 0) || b.totalGross - a.totalGross);
+  rows.sort(
+    (a, b) =>
+      (b[key] || 0) - (a[key] || 0) ||
+      (b.totalGross || 0) - (a.totalGross || 0) ||
+      (b.credits || 0) - (a.credits || 0) ||
+      (b.reputation || 0) - (a.reputation || 0) ||
+      String(a.name).localeCompare(String(b.name)),
+  );
   return rows.map((r, i) => ({ ...r, rank: i + 1 }));
 }
 

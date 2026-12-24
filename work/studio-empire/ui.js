@@ -1,5 +1,5 @@
 import { facilityCountLabel } from "./production.js";
-import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS } from "./career.js";
+import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS, careerLeaderboard } from "./career.js";
 import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
 import {
@@ -145,7 +145,7 @@ import { office } from "./empire-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
@@ -2649,6 +2649,23 @@ function getSlateBuilder(event) {
   return slateBuilder;
 }
 function render() {
+  // Keep focus + caret in the Career Rankings name search across re-renders.
+  const lbSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "careerLbQuery";
+  const lbSearchCaret = lbSearchActive ? document.activeElement.selectionStart : null;
+  renderInner();
+  if (lbSearchActive) {
+    const box = app.querySelector('input[name="careerLbQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (lbSearchCaret != null) box.setSelectionRange(lbSearchCaret, lbSearchCaret);
+      } catch {}
+    }
+  }
+}
+
+function renderInner() {
   if (!s || page === -1) {
     app.innerHTML = setup();
     if (sandboxSetup) applyPreset(app.querySelector("form"), 0);
@@ -3630,6 +3647,17 @@ async function handle(a, d) {
       case "careerSubTab":
         p4aState.careerSubTab = d.id || "overview";
         break;
+      case "careerLbPage":
+        p4aState.careerLbPage = Math.max(1, Number(id) || 1);
+        break;
+      case "careerLbJump": {
+        // Clear any name search and land on the page holding the player's row.
+        p4aState.careerLbQuery = "";
+        const full = careerLeaderboard(s, p4aState.careerLbRole || "All", p4aState.careerLbSort || "totalGross");
+        const me = full.find((r) => r.isPlayer);
+        p4aState.careerLbPage = me ? Math.floor((me.rank - 1) / 50) + 1 : 1;
+        break;
+      }
       case "careerFilmPage":
         p4aState.careerFilmOffset = Math.max(0, Number(id) || 0);
         break;
@@ -4306,9 +4334,10 @@ app.oninput = (e) => {
   if (name === "mgmtProdQuery") { p4dState.prodQuery = value; p4dState.prodPage = 1; render(); return; }
   if (name === "mgmtProdKind") { p4dState.prodKind = value; p4dState.prodPage = 1; render(); return; }
   if (name === "mgmtProdSort") { p4dState.prodSort = value; p4dState.prodPage = 1; render(); return; }
-  if (["careerRole", "careerFilmStatus", "careerFilmKind", "careerFilmGenre", "careerFilmYear", "careerFilmSort", "careerFilmQuery", "careerLbRole", "careerLbSort", "talentFilmSource", "talentFilmRole"].includes(name)) {
+  if (["careerRole", "careerFilmStatus", "careerFilmKind", "careerFilmGenre", "careerFilmYear", "careerFilmSort", "careerFilmQuery", "careerLbRole", "careerLbSort", "careerLbQuery", "talentFilmSource", "talentFilmRole"].includes(name)) {
     p4aState[name] = value;
     if (name.startsWith("careerFilm") || name === "careerRole") p4aState.careerFilmOffset = 0;
+    if (name === "careerLbRole" || name === "careerLbSort" || name === "careerLbQuery") p4aState.careerLbPage = 1;
     render();
     return;
   }
