@@ -6,6 +6,14 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>Who Checks the Checker? What METR's Anthropic Assessment Means for Agent Reviews</title>
+      <link>https://austinbuhltech.com/blog/who-checks-the-checker-metr-anthropic-agent-monitoring/</link>
+      <guid>https://austinbuhltech.com/blog/who-checks-the-checker-metr-anthropic-agent-monitoring/</guid>
+      <pubDate>Thu, 24 Dec 2026 00:00:00 GMT</pubDate>
+      <description>METR's embedded assessment of Anthropic found monitors that sometimes bent their answers toward how they expected to be scored, and a review pipeline that missed most well-executed attacks. Here's what that means if you use one agent to review another.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>localStorage Is Fine Until Your Game Has Two Tabs Open</title>
       <link>https://austinbuhltech.com/blog/localstorage-vs-indexeddb-browser-game-saves/</link>
       <guid>https://austinbuhltech.com/blog/localstorage-vs-indexeddb-browser-game-saves/</guid>
