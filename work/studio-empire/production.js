@@ -1,5 +1,14 @@
 import { eligibleHistoricalFilms } from "./history.js";
-import { realEstateBonuses, realEstateBookValue } from "./realestate.js";
+import {
+  assetFilmingSlots,
+  assetPostSlots,
+  initRealEstate,
+  projectFacilityModifiers,
+  realEstateBonuses,
+  realEstateBookValue,
+  reservedRivalFilmingSlots,
+  reservedRivalPostSlots,
+} from "./realestate.js";
 import { ipPortfolioValuation } from "./ip.js";
 import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
@@ -385,12 +394,187 @@ export const PRODUCER_ROSTER = [
 
 // New studios start with no owned facilities; legacy saves (created before the
 // zero-facility start) keep the 2/2/2 baseline they were initialised with.
-export const FACILITY_MODEL_VERSION = 2;
+// Model v3 unifies all physical facilities into s.realEstate.assets while
+// keeping s.facilities.crews as the dynamic production crew roster (no 10-crew ceiling).
+export const FACILITY_MODEL_VERSION = 3;
 const LEGACY_BASELINE = 2;
-const clampCount = (v, fallback) => {
+const clampNonNeg = (v, fallback) => {
   const n = Number(v);
-  return Math.max(0, Math.min(MAX_FACILITY, Number.isFinite(n) ? n : fallback));
+  return Math.max(0, Math.floor(Number.isFinite(n) ? n : fallback));
 };
+
+// Synchronize & migrate legacy s.facilities counts into the single authoritative
+// physical facilities inventory (s.realEstate.assets), preserving 100% of
+// capacity, book value, and upkeep with zero double-counting.
+export function syncUnifiedFacilities(s) {
+  if (!s || !s.facilities) return s?.facilities;
+  const f = s.facilities;
+  const re = initRealEstate(s);
+
+  const migrateCount = (kind, count, existingSynced) => {
+    const delta = Math.max(0, count - existingSynced);
+    if (delta <= 0) return [];
+    const created = [];
+    for (let i = 0; i < delta; i++) {
+      const idx = existingSynced + i + 1;
+      if (kind === "soundstages") {
+        const asset = {
+          id: re.nextId++,
+          type: "soundstage",
+          name: "Soundstage #" + idx,
+          ownership: "Owned",
+          status: "Operational",
+          tier: 1,
+          purchasedWeek: s.week || 0,
+          buildTotal: 0,
+          buildLeft: 0,
+          costBasis: 0,
+          filmingSlotsOverride: 1,
+          postSlotsOverride: 0,
+          bookValueOverride: 0,
+          upkeepOverride: idx > LEGACY_BASELINE ? 45 : 0,
+          migratedFromLegacy: "soundstages",
+        };
+        re.assets.push(asset);
+        created.push(asset);
+      } else if (kind === "postFacilities") {
+        const asset = {
+          id: re.nextId++,
+          type: "post_facility",
+          name: "Post-Production Suite #" + idx,
+          ownership: "Owned",
+          status: "Operational",
+          tier: 1,
+          purchasedWeek: s.week || 0,
+          buildTotal: 0,
+          buildLeft: 0,
+          costBasis: 0,
+          filmingSlotsOverride: 0,
+          postSlotsOverride: 1,
+          bookValueOverride: 0,
+          upkeepOverride: idx > LEGACY_BASELINE ? 30 : 0,
+          migratedFromLegacy: "postFacilities",
+        };
+        re.assets.push(asset);
+        created.push(asset);
+      }
+    }
+    return created;
+  };
+
+  if (!f.unifiedMigrated) {
+    const migratedAssets = [];
+    const legacyStages = clampNonNeg(f.soundstages, 0);
+    const legacyPost = clampNonNeg(f.postFacilities, 0);
+    const legacyVirt = Math.max(0, Math.min(VIRTUAL_STAGES.length - 1, Number(f.virtualStage) || 0));
+
+    migratedAssets.push(...migrateCount("soundstages", legacyStages, 0));
+    migratedAssets.push(...migrateCount("postFacilities", legacyPost, 0));
+
+    if (legacyVirt > 0) {
+      const vsSpec = VIRTUAL_STAGES[legacyVirt] || VIRTUAL_STAGES[1];
+      const vpAsset = {
+        id: re.nextId++,
+        type: "virtual_production",
+        name: vsSpec.name,
+        ownership: "Owned",
+        status: "Operational",
+        tier: legacyVirt,
+        virtualStageTier: legacyVirt,
+        purchasedWeek: s.week || 0,
+        buildTotal: 0,
+        buildLeft: 0,
+        costBasis: vsSpec.cost || 0,
+        filmingSlotsOverride: vsSpec.bonusStages || 0,
+        postSlotsOverride: 0,
+        bookValueOverride: 0,
+        upkeepOverride: vsSpec.upkeep || 0,
+        migratedFromLegacy: "virtualStage",
+      };
+      re.assets.push(vpAsset);
+      migratedAssets.push(vpAsset);
+    }
+
+    // Preserve 100% of legacy invested book value (Math.round(invested * 0.65))
+    // on the migrated physical assets and clear f.invested to prevent double-counting.
+    const legacyInvested = Math.max(0, Number(f.invested) || 0);
+    if (legacyInvested > 0 && migratedAssets.length > 0) {
+      const totalBook = Math.round(legacyInvested * 0.65);
+      const perAsset = Math.floor(totalBook / migratedAssets.length);
+      let rem = totalBook - perAsset * migratedAssets.length;
+      for (const a of migratedAssets) {
+        a.bookValueOverride = perAsset + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+      }
+      f.invested = 0;
+    }
+
+    f.unifiedMigrated = true;
+    f.modelVersion = FACILITY_MODEL_VERSION;
+  } else {
+    // Reconcile any direct legacy mutations (e.g. Object.assign(s.facilities, { soundstages: 2 }))
+    const prevStages = typeof f._syncedSoundstages === "number" ? f._syncedSoundstages : 0;
+    const prevPost = typeof f._syncedPostFacilities === "number" ? f._syncedPostFacilities : 0;
+    const prevVirt = typeof f._syncedVirtualStage === "number" ? f._syncedVirtualStage : 0;
+    if ((Number(f.soundstages) || 0) > prevStages) {
+      migrateCount("soundstages", clampNonNeg(f.soundstages, 0), prevStages);
+    }
+    if ((Number(f.postFacilities) || 0) > prevPost) {
+      migrateCount("postFacilities", clampNonNeg(f.postFacilities, 0), prevPost);
+    }
+    const curVirt = Math.max(0, Math.min(VIRTUAL_STAGES.length - 1, Number(f.virtualStage) || 0));
+    if (curVirt > prevVirt) {
+      const existingVp = re.assets.find((a) => a.type === "virtual_production" && a.status === "Operational");
+      const vsSpec = VIRTUAL_STAGES[curVirt] || VIRTUAL_STAGES[1];
+      if (existingVp) {
+        existingVp.tier = Math.max(existingVp.tier || 1, curVirt);
+        existingVp.virtualStageTier = curVirt;
+        existingVp.name = vsSpec.name;
+        if (typeof existingVp.filmingSlotsOverride === "number") {
+          existingVp.filmingSlotsOverride = vsSpec.bonusStages || 0;
+        }
+        if (typeof existingVp.upkeepOverride === "number") {
+          existingVp.upkeepOverride = vsSpec.upkeep || 0;
+        }
+      } else {
+        re.assets.push({
+          id: re.nextId++,
+          type: "virtual_production",
+          name: vsSpec.name,
+          ownership: "Owned",
+          status: "Operational",
+          tier: curVirt,
+          virtualStageTier: curVirt,
+          purchasedWeek: s.week || 0,
+          buildTotal: 0,
+          buildLeft: 0,
+          costBasis: vsSpec.cost || 0,
+          filmingSlotsOverride: vsSpec.bonusStages || 0,
+          postSlotsOverride: 0,
+          bookValueOverride: 0,
+          upkeepOverride: vsSpec.upkeep || 0,
+          migratedFromLegacy: "virtualStage",
+        });
+      }
+    }
+  }
+
+  // Mirror unified inventory totals back onto s.facilities for backward compatibility
+  const ops = re.assets.filter((a) => a.status === "Operational");
+  const totalFilm = sum(ops, (a) => assetFilmingSlots(a));
+  const totalPost = sum(ops, (a) => assetPostSlots(a));
+  const maxVpTier = ops
+    .filter((a) => a.type === "virtual_production")
+    .reduce((m, a) => Math.max(m, Math.min(VIRTUAL_STAGES.length - 1, a.virtualStageTier || a.tier || 1)), 0);
+
+  f.soundstages = totalFilm;
+  f.postFacilities = totalPost;
+  f.virtualStage = maxVpTier;
+  f._syncedSoundstages = totalFilm;
+  f._syncedPostFacilities = totalPost;
+  f._syncedVirtualStage = maxVpTier;
+  return f;
+}
 
 export function initFacilities(s) {
   if (!s) return s;
@@ -403,33 +587,38 @@ export function initFacilities(s) {
       postFacilities: LEGACY_BASELINE,
       virtualStage: 0,
       invested: 0,
-      modelVersion: FACILITY_MODEL_VERSION,
+      modelVersion: 1,
+      unifiedMigrated: false,
     };
-    return s.facilities;
+    return syncUnifiedFacilities(s);
   }
   const f = s.facilities;
-  // Saves from the previous model always stored at least 2 per category.
-  const legacy = f.modelVersion !== FACILITY_MODEL_VERSION;
-  const fallback = legacy ? LEGACY_BASELINE : 0;
-  f.soundstages = clampCount(f.soundstages, fallback);
-  f.crews = clampCount(f.crews, fallback);
-  f.postFacilities = clampCount(f.postFacilities, fallback);
-  if (legacy) {
+  // Saves from before modelVersion 2 always stored at least 2 per category.
+  const preZeroLegacy = !f.modelVersion || f.modelVersion < 2;
+  const fallback = preZeroLegacy ? LEGACY_BASELINE : 0;
+  f.soundstages = clampNonNeg(f.soundstages, fallback);
+  f.crews = clampNonNeg(f.crews, fallback);
+  f.postFacilities = clampNonNeg(f.postFacilities, fallback);
+  if (preZeroLegacy) {
     f.soundstages = Math.max(LEGACY_BASELINE, f.soundstages);
     f.crews = Math.max(LEGACY_BASELINE, f.crews);
     f.postFacilities = Math.max(LEGACY_BASELINE, f.postFacilities);
   }
-  f.modelVersion = FACILITY_MODEL_VERSION;
   f.virtualStage = Math.max(
     0,
     Math.min(VIRTUAL_STAGES.length - 1, Number(f.virtualStage) || 0),
   );
   f.invested = Math.max(0, Number(f.invested) || 0);
+  if (f.modelVersion === 2 && !f.unifiedMigrated) {
+    // v2 saves with zero physical facilities are already clean; non-zero ones migrate cleanly
+    syncUnifiedFacilities(s);
+  } else {
+    syncUnifiedFacilities(s);
+  }
   return s.facilities;
 }
 
 export function initProducers(s) {
-  if (!s) return s;
   if (!Array.isArray(s.producers) || !s.producers.length) {
     s.producers = PRODUCER_ROSTER.map((p) => ({
       id: p.id, name: p.name, genre: p.genre, secondary: p.secondary, skill: p.skill, budgetControl: p.budgetControl, fee: p.fee, rep: p.rep, bio: p.bio,
@@ -479,50 +668,109 @@ export function virtualStageInfo(s) {
   return VIRTUAL_STAGES[tier] || VIRTUAL_STAGES[0];
 }
 
-export function filmingCapacity(s) {
-  const f = initFacilities(s);
-  const vs = virtualStageInfo(s);
-  const re = realEstateBonuses(s);
-  const owned = Math.min(f.soundstages + (vs.bonusStages || 0), f.crews) + (re.filmingSlots || 0);
-  // Freelance / location-rental baseline: one shoot at a time on rented stages and freelance crews.
-  return owned > 0 ? owned : 1;
+export function totalPhysicalFilmingSlots(s) {
+  initFacilities(s);
+  const re = initRealEstate(s);
+  return sum(
+    re.assets.filter((a) => a.status === "Operational"),
+    (a) => assetFilmingSlots(a),
+  );
+}
+
+export function availablePhysicalFilmingSlots(s) {
+  return Math.max(0, totalPhysicalFilmingSlots(s) - reservedRivalFilmingSlots(s));
+}
+
+export function totalPhysicalPostSlots(s) {
+  initFacilities(s);
+  const re = initRealEstate(s);
+  return sum(
+    re.assets.filter((a) => a.status === "Operational"),
+    (a) => assetPostSlots(a),
+  );
+}
+
+export function availablePhysicalPostSlots(s) {
+  return Math.max(0, totalPhysicalPostSlots(s) - reservedRivalPostSlots(s));
+}
+
+// Dynamic production crew cap: scales with total operational filming facilities
+// (owned + leased) with a baseline minimum of 2 for early indie starts — NO 10-crew ceiling.
+export function maxProductionCrews(s) {
+  return Math.max(2, totalPhysicalFilmingSlots(s));
 }
 
 export function ownedFilmingCapacity(s) {
+  return availablePhysicalFilmingSlots(s);
+}
+
+export function filmingCapacity(s) {
+  const totalPhys = totalPhysicalFilmingSlots(s);
+  // Day-1 indie fallback: 0 physical facilities -> 1 rented location/stage slot
+  if (totalPhys <= 0) return 1;
+  // Studios with physical facilities respect timed rival lease reservations (no instant free eviction)
+  return Math.max(0, totalPhys - reservedRivalFilmingSlots(s));
+}
+
+export function inHouseFilmingCapacity(s) {
   const f = initFacilities(s);
-  const vs = virtualStageInfo(s);
-  const re = realEstateBonuses(s);
-  return Math.min(f.soundstages + (vs.bonusStages || 0), f.crews) + (re.filmingSlots || 0);
+  return Math.min(availablePhysicalFilmingSlots(s), f.crews);
+}
+
+export function contractedCrewSlots(s) {
+  const f = initFacilities(s);
+  return Math.max(0, filmingCapacity(s) - f.crews);
 }
 
 export function usesRentalFilming(s) {
-  return ownedFilmingCapacity(s) <= 0;
+  return totalPhysicalFilmingSlots(s) <= 0;
+}
+
+export function usesContractedCrew(s) {
+  const f = initFacilities(s);
+  return activeFilming(s) >= f.crews;
 }
 
 export function ownedPostCapacity(s) {
-  return initFacilities(s).postFacilities + (realEstateBonuses(s).postSlots || 0);
+  return availablePhysicalPostSlots(s);
 }
 
 export function usesRentalPost(s) {
-  return ownedPostCapacity(s) <= 0;
+  return totalPhysicalPostSlots(s) <= 0;
 }
 
-// Modest per-film fees for renting stages / freelance crews / outside post houses ($K).
+// Modest per-film fees for renting stages / contracted freelance crews / outside post houses ($K).
 export const RENTAL_FEES = { stage: 140, crew: 90, post: 75 };
-export const filmingRentalFee = (s) =>
-  usesRentalFilming(s) ? RENTAL_FEES.stage + RENTAL_FEES.crew : 0;
+export function filmingRentalFee(s) {
+  const stageFee = usesRentalFilming(s) ? RENTAL_FEES.stage : 0;
+  const crewFee = usesContractedCrew(s) ? RENTAL_FEES.crew : 0;
+  return stageFee + crewFee;
+}
+export function filmingRentalLabel(s) {
+  const stage = usesRentalFilming(s);
+  const crew = usesContractedCrew(s);
+  if (stage && crew) return "Rented stages & contracted crew";
+  if (stage) return "Rented stage / location fee";
+  if (crew) return "Contracted production crew";
+  return "";
+}
 export const postRentalFee = (s) => (usesRentalPost(s) ? RENTAL_FEES.post : 0);
 
-// Owned core facilities add a small craft lift (diminishing, capped).
+// Owned core facilities add a small craft lift (diminishing, capped at +3).
 export function ownedFacilityCraftBonus(s) {
   const f = initFacilities(s);
-  const owned = Math.min(f.soundstages, f.crews) + f.postFacilities;
+  const owned = Math.min(totalPhysicalFilmingSlots(s), f.crews) + totalPhysicalPostSlots(s);
   return Math.min(3, Math.round(Math.sqrt(Math.max(0, owned)) * 10) / 10);
 }
 
 export function facilityCountLabel(s, kind) {
   const f = initFacilities(s);
   const n = f[kind];
+  if (kind === "crews") {
+    const cap = maxProductionCrews(s);
+    const note = n === 0 ? " (contracted crews: $90K/shoot)" : "";
+    return n + " / " + cap + " crews" + note;
+  }
   const rental =
     kind === "postFacilities" ? usesRentalPost(s) : usesRentalFilming(s);
   const note =
@@ -537,10 +785,10 @@ export function facilityCountLabel(s, kind) {
 }
 
 export function postCapacity(s) {
-  const re = realEstateBonuses(s);
-  const owned = initFacilities(s).postFacilities + (re.postSlots || 0);
+  const totalPost = totalPhysicalPostSlots(s);
   // Outside post-house baseline keeps a zero-facility studio able to finish its first film.
-  return owned > 0 ? owned : 1;
+  if (totalPost <= 0) return 1;
+  return Math.max(0, totalPost - reservedRivalPostSlots(s));
 }
 
 export function activeFilming(s) {
@@ -559,56 +807,147 @@ export function facilityUpgradeCost(s, kind) {
     return next ? next.cost : null;
   }
   const current = f[kind];
-  if (current == null || current >= MAX_FACILITY) return null;
-  const base =
-    kind === "soundstages" ? 3500 : kind === "crews" ? 2800 : 2400;
-  const rate =
-    kind === "soundstages" ? 1.45 : kind === "crews" ? 1.4 : 1.38;
-  return Math.round(base * Math.pow(rate, Math.max(0, current - 2)));
+  if (current == null) return null;
+  if (kind === "crews") {
+    const cap = maxProductionCrews(s);
+    if (current >= cap) return null;
+    if (current <= 5) {
+      return Math.round(2800 * Math.pow(1.4, Math.max(0, current - 2)));
+    }
+    return Math.round(2800 * Math.pow(1.4, 3) + (current - 5) * 1800);
+  }
+  const base = kind === "soundstages" ? 3500 : 2400;
+  const rate = kind === "soundstages" ? 1.45 : 1.38;
+  const exp = Math.min(4, Math.max(0, current - 2));
+  const linear = Math.max(0, current - 6) * (kind === "soundstages" ? 2500 : 1800);
+  return Math.round(base * Math.pow(rate, exp) + linear);
 }
 
+// Weekly upkeep for in-house production crews only (all physical facility upkeep
+// is accounted for in realEstateWeeklyUpkeep with zero double-counting).
 export function facilityWeeklyUpkeep(s) {
   const f = initFacilities(s);
-  const stageUpkeep = Math.max(0, f.soundstages - 2) * 45;
   const crewUpkeep = Math.max(0, f.crews - 2) * 35;
-  const postUpkeep = Math.max(0, f.postFacilities - 2) * 30;
-  const virtualUpkeep = virtualStageInfo(s).upkeep || 0;
-  return stageUpkeep + crewUpkeep + postUpkeep + virtualUpkeep;
+  return crewUpkeep;
 }
 
 export function upgradeFacility(s, kind, pay, availableCash) {
   const f = initFacilities(s);
+  const re = initRealEstate(s);
   check(
     ["soundstages", "crews", "postFacilities", "virtualStage"].includes(kind),
     "Choose a valid studio facility",
   );
   const cost = facilityUpgradeCost(s, kind);
-  check(cost != null, "Facility is already at maximum tier");
+  if (kind === "crews") {
+    check(
+      cost != null,
+      "Production crews are at your current facility cap (" +
+        maxProductionCrews(s) +
+        "). Acquire or lease additional filming facilities to hire more crews.",
+    );
+  } else {
+    check(cost != null, "Facility is already at maximum tier");
+  }
   if (!s.rules?.unlimited)
     check(cost <= availableCash, "Insufficient available cash for expansion");
   else if (cost > availableCash)
     pay(s, null, "Sandbox capital", cost - availableCash);
-  if (kind === "virtualStage") {
-    f.virtualStage += 1;
-    const info = virtualStageInfo(s);
-    pay(s, null, "Facility · " + info.name, -cost);
-    f.invested = (f.invested || 0) + cost;
-    news(
-      s,
-      s.studio + " commissions " + info.name + " virtual production stage",
-    );
-  } else {
-    f[kind] += 1;
-    const label =
-      kind === "soundstages"
-        ? "Soundstage #" + f[kind]
-        : kind === "crews"
-          ? "Production Crew #" + f[kind]
-          : "Post-Production Suite #" + f[kind];
+
+  if (kind === "crews") {
+    f.crews += 1;
+    const label = "Production Crew #" + f.crews;
     pay(s, null, "Facility · " + label, -cost);
     f.invested = (f.invested || 0) + cost;
-    news(s, s.studio + " expands studio capacity: " + label);
+    news(s, s.studio + " hired " + label);
+    return f;
   }
+
+  if (kind === "virtualStage") {
+    const nextTier = Math.min(VIRTUAL_STAGES.length - 1, (f.virtualStage || 0) + 1);
+    const info = VIRTUAL_STAGES[nextTier];
+    const existingVp = re.assets.find((a) => a.type === "virtual_production" && a.ownership === "Owned");
+    if (existingVp) {
+      existingVp.tier = Math.max(existingVp.tier || 1, nextTier);
+      existingVp.virtualStageTier = nextTier;
+      existingVp.name = info.name;
+      existingVp.status = "Operational";
+      existingVp.costBasis = (existingVp.costBasis || 0) + cost;
+      existingVp.filmingSlotsOverride = info.bonusStages || 0;
+      existingVp.upkeepOverride = info.upkeep || 0;
+      existingVp.bookValueOverride = Math.round(existingVp.costBasis * 0.65);
+    } else {
+      re.assets.push({
+        id: re.nextId++,
+        type: "virtual_production",
+        name: info.name,
+        ownership: "Owned",
+        status: "Operational",
+        tier: nextTier,
+        virtualStageTier: nextTier,
+        purchasedWeek: s.week || 0,
+        buildTotal: 0,
+        buildLeft: 0,
+        costBasis: cost,
+        filmingSlotsOverride: info.bonusStages || 0,
+        postSlotsOverride: 0,
+        bookValueOverride: Math.round(cost * 0.65),
+        upkeepOverride: info.upkeep || 0,
+      });
+    }
+    pay(s, null, "Facility · " + info.name, -cost);
+    syncUnifiedFacilities(s);
+    news(s, s.studio + " commissions " + info.name + " virtual production stage");
+    return f;
+  }
+
+  if (kind === "soundstages") {
+    const nextNum = f.soundstages + 1;
+    const label = "Soundstage #" + nextNum;
+    re.assets.push({
+      id: re.nextId++,
+      type: "soundstage",
+      name: label,
+      ownership: "Owned",
+      status: "Operational",
+      tier: 1,
+      purchasedWeek: s.week || 0,
+      buildTotal: 0,
+      buildLeft: 0,
+      costBasis: cost,
+      filmingSlotsOverride: 1,
+      postSlotsOverride: 0,
+      bookValueOverride: Math.round(cost * 0.65),
+      upkeepOverride: nextNum > LEGACY_BASELINE ? 45 : 0,
+    });
+    pay(s, null, "Facility · " + label, -cost);
+    syncUnifiedFacilities(s);
+    news(s, s.studio + " expands studio capacity: " + label);
+    return f;
+  }
+
+  // kind === "postFacilities"
+  const nextNum = f.postFacilities + 1;
+  const label = "Post-Production Suite #" + nextNum;
+  re.assets.push({
+    id: re.nextId++,
+    type: "post_facility",
+    name: label,
+    ownership: "Owned",
+    status: "Operational",
+    tier: 1,
+    purchasedWeek: s.week || 0,
+    buildTotal: 0,
+    buildLeft: 0,
+    costBasis: cost,
+    filmingSlotsOverride: 0,
+    postSlotsOverride: 1,
+    bookValueOverride: Math.round(cost * 0.65),
+    upkeepOverride: nextNum > LEGACY_BASELINE ? 30 : 0,
+  });
+  pay(s, null, "Facility · " + label, -cost);
+  syncUnifiedFacilities(s);
+  news(s, s.studio + " expands studio capacity: " + label);
   return f;
 }
 

@@ -166,7 +166,7 @@ export function buildProductionCapacityOverview(s) {
     postCapacity: postCap,
     activePost: postActive,
     postUtilizationPct: postCap > 0 ? Math.min(100, Math.round((100 * postActive) / postCap)) : 0,
-    excessCapacityLeasingEnabled: Boolean(s.realEstate?.leaseExcessCapacity),
+    excessCapacityLeasingEnabled: Boolean(s.realEstate?.leaseExcessEnabled),
     excessCapacityWeeklyIncome: excess.weeklyIncome || 0,
     realEstateBookValue: realEstateBookValue(s),
     realEstateWeeklyUpkeep: realEstateWeeklyUpkeep(s),

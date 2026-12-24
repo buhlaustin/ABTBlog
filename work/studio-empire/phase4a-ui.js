@@ -15,12 +15,19 @@ import {
   REAL_ESTATE_CATALOG,
   REAL_ESTATE_TYPES,
   MAX_ASSET_TIER,
+  FACILITY_MODIFIER_CAPS,
   initRealEstate,
   assetBookValue,
+  assetFilmingSlots,
+  assetPostSlots,
+  assetWeeklyUpkeep,
+  earlyTerminationFee,
   realEstateBookValue,
   realEstateWeeklyUpkeep,
   realEstateBonuses,
   computeExcessCapacity,
+  reservedRivalFilmingSlots,
+  reservedRivalPostSlots,
 } from "./realestate.js";
 import {
   NOVUX_TECHS,
@@ -33,14 +40,18 @@ import {
 } from "./novux.js";
 import {
   initFacilities,
-  virtualStageInfo,
-  VIRTUAL_STAGES,
   facilityUpgradeCost,
   facilityWeeklyUpkeep,
   filmingCapacity,
   activeFilming,
   postCapacity,
   activePost,
+  maxProductionCrews,
+  totalPhysicalFilmingSlots,
+  totalPhysicalPostSlots,
+  inHouseFilmingCapacity,
+  contractedCrewSlots,
+  RENTAL_FEES,
   eraConditions,
 } from "./production.js";
 
@@ -705,15 +716,27 @@ export function industryEventsPanel(s, h) {
 }
 
 export function realEstatePanel(s, h) {
+  const fac = initFacilities(s);
   const re = initRealEstate(s);
   const bonuses = realEstateBonuses(s);
   const excess = computeExcessCapacity(s);
   const bookVal = realEstateBookValue(s);
   const weeklyCost = realEstateWeeklyUpkeep(s);
+  const crewCap = maxProductionCrews(s);
+  const crewCost = facilityUpgradeCost(s, "crews");
+  const totalFilm = totalPhysicalFilmingSlots(s);
+  const totalPost = totalPhysicalPostSlots(s);
+  const rivalFilm = reservedRivalFilmingSlots(s);
+  const rivalPost = reservedRivalPostSlots(s);
+  const era = eraConditions(s);
+  const totalInfraUpkeep = weeklyCost + facilityWeeklyUpkeep(s);
 
   const ownedRows = re.assets.map((a) => {
     const spec = REAL_ESTATE_CATALOG[a.type];
     const val = assetBookValue(a);
+    const fSlots = assetFilmingSlots(a);
+    const pSlots = assetPostSlots(a);
+    const upk = assetWeeklyUpkeep(a);
     const actions =
       (a.ownership === "Owned" && a.status === "Operational" && (a.tier || 1) < MAX_ASSET_TIER
         ? h.btn("Upgrade (Tier " + ((a.tier || 1) + 1) + ")", "upgradeRealEstate", a.id) + " "
@@ -728,18 +751,29 @@ export function realEstatePanel(s, h) {
       h.esc(spec?.name || a.type),
       a.ownership,
       a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Operational",
+      "+" + fSlots + " film / +" + pSlots + " post",
       "Tier " + (a.tier || 1) + "/" + MAX_ASSET_TIER,
       a.ownership === "Owned" ? h.money(val) : "Leased",
+      h.money(upk) + "/wk",
       actions,
     ];
   });
+
+  const scopeLabel = (spec) => {
+    if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";
+    if (Array.isArray(spec.genres) && spec.genres.length) {
+      return "+" + spec.qualityBonus + " qual (" + spec.genres.slice(0, 3).join("/") + (spec.genres.length > 3 ? "+" : "") + ")";
+    }
+    if (spec.category === "post") return "+" + spec.qualityBonus + " post craft";
+    return "+" + spec.qualityBonus + " shoot craft";
+  };
 
   const catalogRows = REAL_ESTATE_TYPES.map((type) => {
     const spec = REAL_ESTATE_CATALOG[type];
     return [
       h.esc(spec.name),
       "+" + spec.filmingSlots + " film / +" + spec.postSlots + " post",
-      "+" + spec.qualityBonus + " qual",
+      h.esc(scopeLabel(spec)),
       h.money(spec.buyCost),
       h.money(spec.buildCost) + " (" + spec.buildWeeks + "w)",
       h.money(spec.leaseWeekly) + "/wk",
@@ -751,56 +785,73 @@ export function realEstatePanel(s, h) {
     ];
   });
 
-  const fac = initFacilities(s);
-  const vs = virtualStageInfo(s);
-  const era = eraConditions(s);
-  const facRows = [
-    ["Soundstages", facilityCountLabel(s, "soundstages"), "soundstages"],
-    ["Production crews", facilityCountLabel(s, "crews"), "crews"],
-    ["Post-production suites", facilityCountLabel(s, "postFacilities"), "postFacilities"],
-    ["Virtual production", vs.name + " (Tier " + vs.tier + "/3)", "virtualStage"],
-  ].map(([label, current, kind]) => {
-    const cost = facilityUpgradeCost(s, kind);
-    const nextLabel =
-      kind === "virtualStage" && VIRTUAL_STAGES[fac.virtualStage + 1]
-        ? "Build " + VIRTUAL_STAGES[fac.virtualStage + 1].name
-        : "Expand " + label.toLowerCase();
-    return [
-      h.esc(label),
-      h.esc(current),
-      cost != null
+  const crewRows = [
+    [
+      "In-House Production Crews",
+      fac.crews + " / " + crewCap + " crews (scales with filming facilities)",
+      inHouseFilmingCapacity(s) + " in-house / " + contractedCrewSlots(s) + " contracted slots",
+      crewCost != null
         ? h.form(
             "upgradeFacility",
-            '<input type="hidden" name="kind" value="' + kind + '">',
-            nextLabel + " · " + h.money(cost),
+            '<input type="hidden" name="kind" value="crews">',
+            "Hire production crew · " + h.money(crewCost),
           )
-        : "Max tier",
+        : "At facility cap (" + crewCap + ") — acquire/lease more filming lots to expand",
+    ],
+  ];
+
+  const leaseRows = re.activeRivalLeases.map((l) => {
+    const buyout = earlyTerminationFee(l);
+    return [
+      h.esc(l.tenant),
+      l.slots + " " + (l.slotType === "post" ? "post" : "filming") + " slot" + (l.slots === 1 ? "" : "s"),
+      h.money(l.weeklyRent) + "/wk",
+      l.weeksRemaining + " wk" + (l.weeksRemaining === 1 ? "" : "s") + " left (exp. W" + l.expiryWeek + ")",
+      h.btn("Buy Out Early (" + h.money(buyout) + ")", "terminateRivalLease", l.id),
     ];
   });
-  const totalInfraUpkeep = weeklyCost + facilityWeeklyUpkeep(s);
+
+  const d = excess.demand;
 
   return h.panel(
     "Studio Infrastructure & Real Estate",
     h.stats([
-      ["Filming Capacity", activeFilming(s) + " / " + filmingCapacity(s)],
-      ["Post Capacity", activePost(s) + " / " + postCapacity(s)],
-      ["Virtual Stage", vs.name],
-      ["Owned / Leased Properties", bonuses.ownedCount + " / " + bonuses.leasedCount],
+      [
+        "Filming Capacity",
+        activeFilming(s) + " / " + filmingCapacity(s) + (rivalFilm > 0 ? " (" + rivalFilm + " leased to rivals)" : ""),
+      ],
+      [
+        "Production Crews",
+        fac.crews + " / " + crewCap + " in-house",
+      ],
+      [
+        "Post Capacity",
+        activePost(s) + " / " + postCapacity(s) + (rivalPost > 0 ? " (" + rivalPost + " leased to rivals)" : ""),
+      ],
+      ["Unified Facilities", bonuses.ownedCount + " owned / " + bonuses.leasedCount + " leased"],
       ["Real Estate Fixed Assets", h.money(bookVal)],
       ["Total Weekly Upkeep & Leases", h.money(totalInfraUpkeep)],
-      ["Excess Rentable Slots", excess.excessSlots + " (" + h.money(excess.potentialWeekly) + "/wk est.)"],
-      ["Total Rival Lease Income", h.money(re.totalRentalIncome)],
+      ["Rival Market Demand", d.marketLabel + " (" + d.demandIndex + "/100)"],
+      ["Rival Lease Revenue", h.money(re.weeklyRentalLast) + "/wk · " + excess.occupancyPct + "% occ (" + h.money(re.totalRentalIncome) + " total)"],
     ]) +
-      "<h4>Core Studio Facilities &amp; Production Tech</h4>" +
-      "<p>" +
-      h.esc(vs.description) +
-      " · " +
+      "<h4>Production Crews &amp; Contracted Services</h4>" +
+      h.table("Staffing|Active / Dynamic Cap|Slot Coverage|Action", crewRows) +
+      "<p><small>Day-1 indie studios with 0 owned facilities can still shoot 1 film at a time on rented locations &amp; contracted crews (" +
+      h.money(RENTAL_FEES.stage + RENTAL_FEES.crew) +
+      "/shoot) and finish via outside post houses (" +
+      h.money(RENTAL_FEES.post) +
+      "/title). Once you own or lease physical filming lots, shoots staffed by in-house crews pay $0 crew rental; shoots beyond your in-house crew count automatically hire contracted crews (" +
+      h.money(RENTAL_FEES.crew) +
+      "/shoot). Crew capacity scales with total filming facilities (" +
+      totalFilm +
+      " filming / " +
+      totalPost +
+      " post slots) with no 10-crew ceiling. " +
       h.esc(era.eraLabel) +
       " (avg ticket $" +
       era.ticketPrice.toFixed(2) +
-      ")</p>" +
-      h.table("Facility|Current|Upgrade", facRows) +
-      "<p><small>New studios start with no owned facilities. Until you own soundstages and crews, your studio can shoot one film at a time on rented stages with freelance crews ($230K per film); with no owned post suites, finishing uses an outside post house ($75K per title). Owning facilities removes those rental fees, enables parallel shoots and adds a small craft lift.</small></p>" +
+      ").</small></p>" +
+      "<h4>Excess Capacity &amp; Demand-Driven Rival Studio Leasing</h4>" +
       "<p>" +
       h.btn(
         re.leaseExcessEnabled
@@ -810,14 +861,38 @@ export function realEstatePanel(s, h) {
         re.leaseExcessEnabled ? "0" : "1",
         re.leaseExcessEnabled ? "" : "gold",
       ) +
-      "</p>" +
-      "<h4>Your Real Estate Portfolio</h4>" +
+      " <small>Active rival demand: <strong>" +
+      h.esc(d.marketLabel) +
+      "</strong> (" +
+      d.rivalFilmingCount +
+      " rival shoots filming, " +
+      d.rivalPostCount +
+      " in post) · Open owned slots: " +
+      excess.excessFilming +
+      " filming / " +
+      excess.excessPost +
+      " post · Occupancy: " +
+      excess.occupancyPct +
+      "%.</small></p>" +
+      (leaseRows.length
+        ? h.table("Tenant Studio|Reserved Capacity|Weekly Rent|Lease Term|Early Exit", leaseRows)
+        : "<p><small>No active rival lease contracts. When excess leasing is enabled, rival studios with active productions sign 4–12 week leases that reserve your capacity until expiry (or early buyout). If rival production demand is dormant, excess space remains vacant.</small></p>") +
+      "<h4>Your Unified Facilities Portfolio</h4>" +
       (ownedRows.length
-        ? h.table("Property|Asset Class|Ownership|Status|Tier|Book Value|Actions", ownedRows)
+        ? h.table("Property|Asset Class|Ownership|Status|Slots|Tier|Book Value|Upkeep|Actions", ownedRows)
         : "<p>No studio real estate acquired yet. Purchase, construct, or lease facilities below.</p>") +
-      "<h4>Available Real Estate & Construction</h4>" +
+      "<h4>Available Real Estate &amp; Construction</h4>" +
+      "<p><small>Facility modifiers apply to matching project genres &amp; phases and are bounded against excessive stacking (caps: +" +
+      FACILITY_MODIFIER_CAPS.qualityBonus +
+      " craft, -" +
+      Math.round(FACILITY_MODIFIER_CAPS.speedBonus * 100) +
+      "% schedule, -" +
+      Math.round(FACILITY_MODIFIER_CAPS.costDiscount * 100) +
+      "% shoot cost, +" +
+      Math.round(FACILITY_MODIFIER_CAPS.intlBoost * 100) +
+      "% international BO).</small></p>" +
       h.table(
-        "Asset Class|Capacity|Craft|Buy Turnkey|Construct|Lease|Actions",
+        "Asset Class|Capacity|Project-Scoped Benefit|Buy Turnkey|Construct|Lease|Actions",
         catalogRows,
       ),
   );
