@@ -93,7 +93,21 @@ import {
   refresh,
   date,
 } from "./world.js";
-import { loans, term, serviceDebt, interest, borrowingLimit } from "./finance.js";
+import {
+  loans,
+  term,
+  serviceDebt,
+  interest,
+  borrowingLimit,
+  initCreditFacilities,
+  computeCreditProfile,
+  drawCorporateCard,
+  payCorporateCard,
+  requestCreditIncrease,
+  releasePersonalGuarantee,
+  creditFacilitiesWeek,
+  recordDebtRepaymentHistory,
+} from "./finance.js";
 import {
   corporateAction,
   corporateWeek,
@@ -170,8 +184,13 @@ import {
 export const reserve = (s) => sum(s.films, (f) => f.remaining || 0);
 export const available = (s) => s.cash - reserve(s);
 
+export { computeCreditProfile };
+const termDebtOf = (s) => {
+  const cardBal = Math.min(s.debt || 0, s.creditProfile?.cardBalance || 0);
+  return Math.max(0, (s.debt || 0) - (s.drawn || 0) - cardBal);
+};
 export const credit = (s) =>
-  Math.max(0, borrowingLimit(s) - (s.debt - (s.drawn || 0)));
+  Math.max(0, borrowingLimit(s) - termDebtOf(s));
 export const lineAvailable = (s) =>
   Math.max(0, borrowingLimit(s) - (s.drawn || 0));
 export const gross = (f) => f.dom + f.int;
@@ -1079,6 +1098,23 @@ function perform(state, action, d = {}) {
       pay(s, null, "Credit payment", -n);
       s.drawn -= n;
       s.debt -= n;
+      recordDebtRepaymentHistory(s, n);
+      break;
+    }
+    case "drawCorporateCard": {
+      drawCorporateCard(s, d.amount, pay);
+      break;
+    }
+    case "payCorporateCard": {
+      payCorporateCard(s, d.amount, pay);
+      break;
+    }
+    case "requestCreditIncrease": {
+      requestCreditIncrease(s);
+      break;
+    }
+    case "releasePersonalGuarantee": {
+      releasePersonalGuarantee(s);
       break;
     }
     case "borrow": {
@@ -1089,7 +1125,7 @@ function perform(state, action, d = {}) {
       break;
     }
     case "repay": {
-      const n = num(d.amount, 1, s.debt - (s.drawn || 0));
+      const n = num(d.amount, 1, termDebtOf(s));
       let remaining = n;
       for (const loan of s.loans) {
         const payment = Math.min(remaining, loan.balance);
@@ -1099,6 +1135,7 @@ function perform(state, action, d = {}) {
       s.loans = s.loans.filter((x) => x.balance);
       pay(s, null, "Repayment", -n);
       s.debt -= n;
+      recordDebtRepaymentHistory(s, n);
       break;
     }
     case "brand":
@@ -2613,6 +2650,7 @@ function advance(s, n) {
     corporateLifeWeek(s);
     ownershipWeek(s, pay);
     startupFinanceWeek(s);
+    creditFacilitiesWeek(s, pay);
     execSuiteWeek(s, pay);
     industryEventsWeek(s);
     executiveWeek(s);

@@ -10,6 +10,7 @@ import {
 import { initExecSuite } from "./executives-p4c.js";
 import { initNovux, isTechUnlocked } from "./novux.js";
 import { initOpex } from "./opex.js";
+import { studioValuation } from "./production.js";
 import { money } from "./currency.js";
 import { publish } from "./editor.js";
 
@@ -298,8 +299,77 @@ export const FINANCING_PATHS = [
     description:
       "$300K angel syndicate round for 8% equity. Early-stage only; responds well to founder pitch & concept readiness.",
   },
+  {
+    id: "friends_and_family",
+    pathGroup: "Angel Investors",
+    name: "Friends & Family Round",
+    amount: 90,
+    equityPct: 4,
+    dilutive: true,
+    financingKind: "equity",
+    category: "Angel",
+    baseOdds: 0.72,
+    cooldownWeeks: 4,
+    repBoost: 1,
+    eligibleStages: ["pre_seed", "early_startup"],
+    oneTimeAcceptance: true,
+    description:
+      "$90K–$160K first-check equity round for 4% ownership (one-time). Low-dilution starter capital available immediately at $0 cash.",
+  },
+  {
+    id: "local_angel",
+    pathGroup: "Angel Investors",
+    name: "Local Angel Check",
+    amount: 175,
+    equityPct: 5,
+    dilutive: true,
+    financingKind: "equity",
+    category: "Angel",
+    baseOdds: 0.62,
+    cooldownWeeks: 6,
+    repBoost: 1,
+    eligibleStages: ["pre_seed", "early_startup"],
+    oneTimeAcceptance: true,
+    description:
+      "$175K–$320K individual angel check for 5% equity (one-time). Faster close and lighter dilution than a full syndicate.",
+  },
+  {
+    id: "indie_film_fund",
+    pathGroup: "Angel Investors",
+    name: "Indie Film Micro-Fund",
+    amount: 450,
+    equityPct: 9,
+    dilutive: true,
+    financingKind: "equity",
+    category: "VC",
+    baseOdds: 0.48,
+    cooldownWeeks: 8,
+    repBoost: 2,
+    eligibleStages: ["pre_seed", "early_startup"],
+    oneTimeAcceptance: true,
+    description:
+      "$450K–$900K specialist indie film fund check for 9% equity (one-time). Rewards strong concept readiness and early scripts.",
+  },
 
   // 3. Distinct Government Grant Programs (Annual Cycles, Milestone Gates, Caps)
+  {
+    id: "arts_micro_grant",
+    pathGroup: "Government Grants",
+    name: "Emerging Filmmaker Arts Grant",
+    amount: 85,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "grant",
+    category: null,
+    baseOdds: 0.68,
+    cooldownWeeks: 8,
+    annualCycle: true,
+    maxAwards: 2,
+    repBoost: 1,
+    eligibleStages: ["pre_seed", "early_startup"],
+    description:
+      "$85K–$140K non-dilutive starter arts grant (0% equity, no repayment, annual cycle, max 2 awards). Open immediately at $0 cash.",
+  },
   {
     id: "grant_indie_dev",
     pathGroup: "Government Grants",
@@ -520,6 +590,142 @@ export const FINANCING_PATHS = [
     description:
       "$900K+ non-dilutive distribution advance against an active production slate or mature concept package.",
   },
+  {
+    id: "tax_credit_advance",
+    pathGroup: "Tax Credits & Advances",
+    name: "State Film Tax-Credit Advance",
+    amount: 200,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "advance",
+    category: null,
+    baseOdds: 0.6,
+    cooldownWeeks: 14,
+    maxAwards: 4,
+    repBoost: 1,
+    eligibleStages: ["pre_seed", "early_startup", "growth_studio"],
+    description:
+      "$200K–$2.5M non-dilutive state filming incentive advance (0% equity, max 4 draws). Starts at $200K at $0 and scales with active slate.",
+  },
+  {
+    id: "micro_bridge_line",
+    pathGroup: "Production & Bridge Debt",
+    name: "Equipment & Micro-Bridge Line",
+    amount: 250,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "debt",
+    category: null,
+    baseOdds: 0.66,
+    cooldownWeeks: 12,
+    maxAwards: 2,
+    termYears: 2,
+    repBoost: 1,
+    eligibleStages: ["pre_seed", "early_startup"],
+    description:
+      "$250K–$600K non-dilutive 2-year equipment & development bridge note (0% equity, repayable debt). Available immediately at $0 cash.",
+  },
+  {
+    id: "foreign_presale_advance",
+    pathGroup: "Tax Credits & Advances",
+    name: "Foreign Territory Presale Advance",
+    amount: 300,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "advance",
+    category: null,
+    baseOdds: 0.54,
+    cooldownWeeks: 16,
+    repBoost: 2,
+    eligibleStages: ["pre_seed", "early_startup", "growth_studio", "mid_major"],
+    description:
+      "$300K–$8M non-dilutive international territory presale advance (0% equity). First indie presale open at $0; scales with slate & hits.",
+  },
+  {
+    id: "gap_completion_financing",
+    pathGroup: "Production & Bridge Debt",
+    name: "Gap & Completion Financing",
+    amount: 1500,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "debt",
+    category: null,
+    baseOdds: 0.58,
+    cooldownWeeks: 14,
+    termYears: 3,
+    repBoost: 2,
+    eligibleStages: ["early_startup", "growth_studio", "mid_major"],
+    description:
+      "$1.5M–$50M non-dilutive 3-year production gap & completion debt backed by active budgets and unsold territories.",
+  },
+  {
+    id: "library_revolving_credit",
+    pathGroup: "Institutional Debt & Credit",
+    name: "Library & IP-Backed Revolving Credit",
+    amount: 2500,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "debt",
+    category: null,
+    baseOdds: 0.64,
+    cooldownWeeks: 14,
+    termYears: 4,
+    repBoost: 3,
+    eligibleStages: ["early_startup", "growth_studio", "mid_major", "conglomerate"],
+    description:
+      "Non-dilutive 4-year catalog facility collateralized by your film library & franchise IP ($1M–$1.5B scaling directly with library/IP value).",
+  },
+  {
+    id: "slate_debt_facility",
+    pathGroup: "Production & Bridge Debt",
+    name: "Multi-Picture Slate Financing Facility",
+    amount: 8000,
+    equityPct: 0,
+    dilutive: false,
+    financingKind: "debt",
+    category: null,
+    baseOdds: 0.6,
+    cooldownWeeks: 18,
+    termYears: 4,
+    repBoost: 3,
+    eligibleStages: ["growth_studio", "mid_major", "conglomerate"],
+    description:
+      "Dedicated multi-film slate debt facility ($8M–$1.5B) financing multiple productions in parallel without diluting studio ownership.",
+  },
+  {
+    id: "slate_equity_co_investor",
+    pathGroup: "Strategic Co-Financing",
+    name: "Slate Equity Co-Investor",
+    amount: 2500,
+    equityPct: 8,
+    dilutive: true,
+    financingKind: "equity",
+    category: "Strategic",
+    baseOdds: 0.5,
+    cooldownWeeks: 18,
+    maxAwards: 3,
+    repBoost: 3,
+    eligibleStages: ["early_startup", "growth_studio", "mid_major"],
+    description:
+      "$2.5M–$150M slate co-investment for 8% equity (max 3 rounds). Unlocks with an active/released film or $5M+ valuation.",
+  },
+  {
+    id: "pe_growth_recap",
+    pathGroup: "Growth Equity & Mezzanine",
+    name: "Private Equity Growth Recap",
+    amount: 30000,
+    equityPct: 14,
+    dilutive: true,
+    financingKind: "equity",
+    category: "PE",
+    baseOdds: 0.46,
+    cooldownWeeks: 24,
+    repBoost: 4,
+    eligibleStages: ["growth_studio", "mid_major"],
+    privateOnly: true,
+    description:
+      "$30M–$400M private equity growth recapitalization for 14% equity. Unlocks at $25M+ valuation with 2+ released films.",
+  },
 
   // 8. Mature Institutional Financing Replacements (Growth Studio -> Conglomerate)
   {
@@ -536,7 +742,7 @@ export const FINANCING_PATHS = [
     repBoost: 2,
     eligibleStages: ["growth_studio", "mid_major", "conglomerate"],
     description:
-      "Multi-bank syndicated debt facility (scales to 15% of valuation, $10M–$250M) with prime institutional terms. Replaces early startup capital.",
+      "Multi-bank syndicated debt facility (scales with valuation & library up to $2.5B) with prime institutional terms. Replaces early startup capital.",
   },
   {
     id: "inst_corporate_bonds",
@@ -552,7 +758,7 @@ export const FINANCING_PATHS = [
     repBoost: 3,
     eligibleStages: ["mid_major", "conglomerate"],
     description:
-      "Fixed-rate institutional corporate notes (20% of valuation, $25M–$400M) issued at investment-grade coupons with 5-year maturity.",
+      "Fixed-rate institutional corporate notes (25% of valuation, $25M–$3B) issued at investment-grade coupons with 5-year maturity.",
   },
   {
     id: "inst_strategic_cofinance",
@@ -636,7 +842,7 @@ function trailingOperatingRevenue(s, lookbackWeeks = 52) {
     if (wk < minW || wk > w || !(amt > 0)) continue;
     const lbl = String(labelRaw || "");
     if (
-      /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Credit draw$|Corporate Bond Issuance|Sandbox capital|Startup Financing)/i.test(
+      /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Credit draw$|Corporate Card draw$|Corporate Bond Issuance|Sandbox capital|Startup Financing)/i.test(
         lbl,
       )
     ) {
@@ -1352,9 +1558,87 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
         status = "locked";
         lockReason = "Requires an active film project or Concept Readiness ≥ 55.";
       }
+    } else if (pathId === "arts_micro_grant") {
+      if (completedCount >= 1 && st.pitchScore < 45 && activeFilms.length === 0) {
+        eligible = false;
+        status = "locked";
+        lockReason = "2nd Arts Grant award requires Pitch Readiness ≥ 45 or an active film project.";
+      }
+    } else if (pathId === "foreign_presale_advance") {
+      if (completedCount >= 1 && activeFilms.length === 0 && releasedFilms.length === 0) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Additional territory presales require an active or released film project.";
+      }
+    } else if (pathId === "micro_bridge_line") {
+      if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
+        const cap = Math.max(1500, val * 1.5);
+        if (activeBondPrincipal(s) >= cap) {
+          eligible = false;
+          status = "locked";
+          lockReason = "Early-stage bridge debt capacity reached (" + money(cap) + " limit).";
+        }
+      }
+    } else if (pathId === "gap_completion_financing") {
+      if (activeFilms.length === 0 && releasedFilms.length === 0) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Requires an active film in development/production or a released film.";
+      } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
+        const cap = Math.max(10000, val * 1.5);
+        if (activeBondPrincipal(s) >= cap) {
+          eligible = false;
+          status = "locked";
+          lockReason = "Production debt capacity reached (1.5x valuation limit).";
+        }
+      }
+    } else if (pathId === "library_revolving_credit") {
+      const sv = studioValuation(s);
+      const libFilms = (s.films || []).filter((f) => f.stage === "Library").length;
+      const libAndIp = (sv.library || 0) + (sv.ip || 0);
+      if (libFilms < 2 && libAndIp < 5000) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Requires 2+ released Library films or $5M+ combined Library & IP value.";
+      } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
+        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const cap = Math.max(10000, effVal * 1.5 + libAndIp * 0.5);
+        if (activeBondPrincipal(s) >= cap) {
+          eligible = false;
+          status = "locked";
+          lockReason = "Library credit capacity reached.";
+        }
+      }
+    } else if (pathId === "slate_debt_facility") {
+      if (releasedFilms.length < 3 && val < 20000) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Requires 3+ released films or $20M+ studio valuation.";
+      } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
+        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const cap = Math.max(25000, effVal * 1.5);
+        if (activeBondPrincipal(s) >= cap) {
+          eligible = false;
+          status = "locked";
+          lockReason = "Slate debt capacity reached (1.5x valuation limit).";
+        }
+      }
+    } else if (pathId === "slate_equity_co_investor") {
+      if (activeFilms.length === 0 && releasedFilms.length === 0 && val < 5000) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Requires an active/released film project or $5M+ studio valuation.";
+      }
+    } else if (pathId === "pe_growth_recap") {
+      if (val < 25000 || releasedFilms.length < 2) {
+        eligible = false;
+        status = "locked";
+        lockReason = "Requires $25M+ studio valuation and at least 2 released films.";
+      }
     } else if (pathId === "inst_revolving_credit" || pathId === "inst_corporate_bonds") {
       if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const cap = Math.max(10000, val * 1.5);
+        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const cap = Math.max(10000, effVal * 1.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
           status = "locked";
@@ -1453,27 +1737,66 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   // NEVER guaranteed (capped at 0.88) unless Sandbox accept is explicitly enabled
   const finalOdds = s.rules?.accept ? 0.99 : clampNum(Math.round(odds * 100) / 100, 0.08, 0.88);
 
-  // Dynamic amount scaling by program & valuation
+  // Dynamic amount scaling by program, valuation, library, IP, reputation, and active slate
+  const sv = studioValuation(s);
+  const effectiveVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+  const libraryVal = Math.max(0, sv.library || 0);
+  const ipVal = Math.max(0, sv.ip || 0);
+  const activeBudgets = sum(
+    (s.films || []).filter((f) => f.stage !== "Cancelled" && f.stage !== "Shelved" && f.stage !== "Library"),
+    (f) => Math.max(0, f.budget || f.cost || 0),
+  );
+  const repMult = 1 + clampNum((s.rep || 0) / 150, 0, 0.5);
+
   let amount = path.amount;
-  if (pathId === "vc_series_a") {
-    amount = clampNum(Math.round(Math.max(12000, val * 0.22)), 12000, 22000);
+  if (pathId === "friends_and_family") {
+    amount = clampNum(Math.round(90 + (st.pitchScore || 0) * 0.6 + (s.rep || 0) * 0.5), 90, 160);
+  } else if (pathId === "local_angel") {
+    amount = clampNum(Math.round(175 + (st.pitchScore || 0) * 1.1 + effectiveVal * 0.04), 175, 320);
+  } else if (pathId === "indie_film_fund") {
+    amount = clampNum(Math.round(450 + (st.conceptReadiness || 0) * 3.5 + effectiveVal * 0.08), 450, 900);
+  } else if (pathId === "arts_micro_grant") {
+    amount = clampNum(Math.round(85 + (st.pitchScore || 0) * 0.4 + (s.rep || 0) * 0.3), 85, 140);
+  } else if (pathId === "tax_credit_advance") {
+    amount = clampNum(Math.round(200 + activeBudgets * 0.12 + effectiveVal * 0.03), 200, 2500);
+  } else if (pathId === "micro_bridge_line") {
+    amount = clampNum(Math.round(250 + (s.rep || 0) * 3 + effectiveVal * 0.08), 250, 600);
+  } else if (pathId === "foreign_presale_advance") {
+    amount = clampNum(
+      Math.round((300 + activeBudgets * 0.18 + releasedFilms * 250 + effectiveVal * 0.05) * repMult),
+      300,
+      8000,
+    );
+  } else if (pathId === "distribution_advance") {
+    amount = clampNum(Math.round(Math.max(900, activeBudgets * 0.25 + effectiveVal * 0.08)), 900, 25000);
+  } else if (pathId === "gap_completion_financing") {
+    amount = clampNum(Math.round(Math.max(1500, activeBudgets * 0.35 + effectiveVal * 0.1)), 1500, 50000);
+  } else if (pathId === "library_revolving_credit") {
+    amount = clampNum(Math.round(Math.max(1000, libraryVal * 0.5 + ipVal * 0.35 + effectiveVal * 0.08)), 1000, 1500000);
+  } else if (pathId === "slate_debt_facility") {
+    amount = clampNum(Math.round(Math.max(8000, effectiveVal * 0.18 + activeBudgets * 0.4 + libraryVal * 0.15)), 8000, 1500000);
+  } else if (pathId === "slate_equity_co_investor") {
+    amount = clampNum(Math.round(Math.max(2500, effectiveVal * 0.1 + activeBudgets * 0.25)), 2500, 150000);
+  } else if (pathId === "pe_growth_recap") {
+    amount = clampNum(Math.round(Math.max(30000, effectiveVal * 0.18)), 30000, 400000);
+  } else if (pathId === "vc_series_a") {
+    amount = clampNum(Math.round(Math.max(12000, effectiveVal * 0.22)), 12000, 25000);
   } else if (pathId === "vc_series_b") {
-    amount = clampNum(Math.round(Math.max(35000, val * 0.2)), 35000, 65000);
+    amount = clampNum(Math.round(Math.max(35000, effectiveVal * 0.2)), 35000, 75000);
   } else if (pathId === "vc_series_c") {
-    amount = clampNum(Math.round(Math.max(80000, val * 0.18)), 80000, 150000);
+    amount = clampNum(Math.round(Math.max(80000, effectiveVal * 0.18)), 80000, 180000);
   } else if (pathId === "tech_prelicense") {
     amount = Math.round(path.amount * (1 + Math.max(0, unlockedTechCount - 1) * 0.35));
   } else if (pathId === "inst_revolving_credit") {
-    amount = clampNum(Math.round(val * 0.15), 10000, 250000);
+    amount = clampNum(Math.round(effectiveVal * 0.22 + libraryVal * 0.35), 10000, 2500000);
   } else if (pathId === "inst_corporate_bonds") {
-    amount = clampNum(Math.round(val * 0.2), 25000, 400000);
+    amount = clampNum(Math.round(effectiveVal * 0.25), 25000, 3000000);
   } else if (pathId === "inst_strategic_cofinance") {
-    amount = clampNum(Math.round(val * 0.12), 15000, 200000);
+    amount = clampNum(Math.round(effectiveVal * 0.12), 15000, 1500000);
   } else if (pathId === "inst_growth_mezzanine") {
-    amount = clampNum(Math.round(val * 0.14), 25000, 150000);
+    amount = clampNum(Math.round(effectiveVal * 0.14), 25000, 1000000);
   } else if (pathId === "inst_public_follow_on") {
-    const cap = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
-    const gross = clampNum(Math.round((cap * path.equityPct) / (100 - path.equityPct)), 15000, 500000);
+    const gross = clampNum(Math.round((effectiveVal * path.equityPct) / (100 - path.equityPct)), 15000, 3000000);
     amount = Math.round(gross * 0.97); // net of 3% underwriting fee
   }
 
@@ -1608,12 +1931,23 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
 
   if (path.financingKind === "debt") {
     const o = initOwnership(s);
-    const val = currentEquityValuation(s);
+    const val = Math.max(currentEquityValuation(s), s.ownership?.publicCompany?.marketCap || 0);
     const leverage = (activeBondPrincipal(s) + amount + (s.debt || 0)) / Math.max(10000, val);
-    const couponRate =
-      pathId === "inst_corporate_bonds"
-        ? Math.round(clampNum(4.6 + leverage * 1.8 - (s.rep || 0) * 0.012, 4.2, 7.8) * 10) / 1000
-        : Math.round(clampNum(5.0 + leverage * 2.0 - (s.rep || 0) * 0.012, 4.5, 8.8) * 10) / 1000;
+    const termYears = path.termYears || 5;
+    let couponRate;
+    if (pathId === "inst_corporate_bonds") {
+      couponRate = Math.round(clampNum(4.6 + leverage * 1.8 - (s.rep || 0) * 0.012, 4.2, 7.8) * 10) / 1000;
+    } else if (pathId === "micro_bridge_line") {
+      couponRate = Math.round(clampNum(8.2 + leverage * 1.2 - (s.rep || 0) * 0.015, 6.8, 10.5) * 10) / 1000;
+    } else if (pathId === "gap_completion_financing") {
+      couponRate = Math.round(clampNum(7.0 + leverage * 1.6 - (s.rep || 0) * 0.012, 5.8, 9.5) * 10) / 1000;
+    } else if (pathId === "library_revolving_credit") {
+      couponRate = Math.round(clampNum(5.2 + leverage * 1.4 - (s.rep || 0) * 0.012, 4.4, 8.0) * 10) / 1000;
+    } else if (pathId === "slate_debt_facility") {
+      couponRate = Math.round(clampNum(5.6 + leverage * 1.6 - (s.rep || 0) * 0.012, 4.8, 8.4) * 10) / 1000;
+    } else {
+      couponRate = Math.round(clampNum(5.0 + leverage * 2.0 - (s.rep || 0) * 0.012, 4.5, 8.8) * 10) / 1000;
+    }
     const bond = {
       id: ++o.seq,
       label: investorLabel,
@@ -1621,7 +1955,7 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
       remainingPrincipal: amount,
       couponRate,
       issuedWeek: s.week || 0,
-      maturityWeek: (s.week || 0) + 5 * 52,
+      maturityWeek: (s.week || 0) + termYears * 52,
       couponPaidTotal: 0,
       status: "Active",
     };
@@ -1654,7 +1988,7 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
       investedAmount: amount,
       round: path.name,
     });
-    const isMatureEquity = pathId === "inst_strategic_cofinance" || pathId === "inst_growth_mezzanine";
+    const isMatureEquity = pathId === "inst_strategic_cofinance" || pathId === "inst_growth_mezzanine" || pathId === "pe_growth_recap" || pathId === "slate_equity_co_investor";
     const ledgerLabel = isMatureEquity
       ? "Funding Round (" + path.name + ") · " + investorLabel
       : "Startup Financing · " + investorLabel;

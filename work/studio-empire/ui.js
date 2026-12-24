@@ -2025,7 +2025,7 @@ function box() {
     studioDirectoryPanel(s, { panel, table, stats, btn, esc, money }, p3bState)
   );
 }
-import { loans, installment, due, interest, outlook } from "./finance.js";
+import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
 import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT } from "./executives-p4c.js";
 function finance() {
@@ -2113,11 +2113,40 @@ function finance() {
             )
           : ""),
     ) +
+    (() => {
+      const cp = computeCreditProfile(s);
+      return panel(
+        "Corporate Credit Card · " + money(cp.cardBalance) + " / " + money(cp.cardLimit) + " (" + esc(cp.tier.label) + " tier)",
+        "<p>Non-dilutive revolving card (" +
+          (cp.cardApr * 100).toFixed(1) +
+          "% APR · " +
+          money(cp.cardAvailable) +
+          " available). Credit is not cash until drawn and auto-replenishes as repaid." +
+          (cp.personalGuarantee.active ? " Personal Guarantee active." : " Standalone corporate credit.") +
+          "</p>" +
+          (cp.cardAvailable > 0
+            ? form(
+                "drawCorporateCard",
+                field("Draw card ($K, thousands)", "amount", Math.min(cp.cardAvailable, Math.max(5, Math.round(cp.cardAvailable / 2))), 1, cp.cardAvailable),
+                "Draw card",
+              )
+            : "") +
+          (cp.cardBalance > 0
+            ? form(
+                "payCorporateCard",
+                field("Pay card ($K, thousands)", "amount", cp.cardBalance, 1, cp.cardBalance),
+                "Pay card",
+              )
+            : ""),
+      );
+    })() +
     panel(
-      "Revolving line · " + money(s.drawn || 0) + " drawn",
+      "Revolving line · " + money(s.drawn || 0) + " drawn (" + esc(computeCreditProfile(s).tier.label) + " tier)",
       "<p>Draw, repay and reuse up to " +
         money(lineAvailable(s)) +
-        " available now. No scheduled principal. Drawn funds cost " +
+        " available now (limit " +
+        money(computeCreditProfile(s).revolverLimit) +
+        "). No scheduled principal. Drawn funds cost " +
         [0.3, 0.4, 0.5][s.level] +
         "% weekly.</p>" +
         (lineAvailable(s)

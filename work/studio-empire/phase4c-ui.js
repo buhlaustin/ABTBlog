@@ -30,6 +30,7 @@ import {
   consolidatedFinancialStatements,
 } from "./opex.js";
 import { initCorporate } from "./corporate.js";
+import { computeCreditProfile } from "./finance.js";
 
 function cardForm(action, html, label, btnClass = "", id = "") {
   return (
@@ -206,14 +207,18 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       : "") +
     "</div>";
 
-  const formatTerms = (ev) =>
-    ev.path.financingKind === "debt"
-      ? "Institutional debt"
-      : ev.dilutive
-        ? ev.equityPct + "% equity"
-        : "Non-dilutive";
+  const formatTerms = (ev) => {
+    if (ev.path.financingKind === "debt") {
+      return "Debt · " + (ev.path.termYears || 5) + "y · 0% equity";
+    }
+    if (ev.dilutive) return ev.equityPct + "% equity";
+    if (ev.path.financingKind === "grant") return "Grant · 0% equity";
+    if (ev.path.financingKind === "crowdfunding") return "Crowdfunding · 0% equity";
+    if (ev.path.financingKind === "advance" || ev.path.financingKind === "prelicense") return "Advance · 0% equity";
+    return "Non-dilutive";
+  };
 
-  const availableRows = fin.available.map((ev) => {
+  const toAvailableRow = (ev) => {
     const p = ev.path;
     let actionCell;
     if (ev.status === "cooldown" && !ev.sandboxOverride) {
@@ -241,9 +246,13 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       Math.round(ev.odds * 100) + "%",
       actionCell,
     ];
-  });
+  };
+
+  const dilutiveAvailableRows = fin.available.filter((ev) => ev.dilutive).map(toAvailableRow);
+  const nonDilutiveAvailableRows = fin.available.filter((ev) => !ev.dilutive).map(toAvailableRow);
 
   const upcomingRows = fin.upcoming.map((ev) => [
+    ev.dilutive ? '<span class="badge-warn">Dilutive</span>' : '<span class="badge-ok">Non-Dilutive</span>',
     esc(ev.path.pathGroup),
     "<strong>" + esc(ev.path.name) + "</strong>",
     money(ev.amount),
@@ -251,6 +260,116 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     esc(ev.lockReason),
   ]);
 
+  const cp = computeCreditProfile(s);
+  const creditSummary = stats([
+    ["Cash on Hand", money(s.cash || 0)],
+    ["Corporate Card", money(cp.cardAvailable) + " / " + money(cp.cardLimit)],
+    ["Revolving Facility", money(cp.revolverAvailable) + " / " + money(cp.revolverLimit)],
+    ["Credit Tier · Score", esc(cp.tier.label) + " · " + cp.creditScore + "/100"],
+    ["Personal Guarantee", cp.personalGuarantee.active ? "Active (Founder)" : "Released"],
+    ["Utilization · Next Review", cp.utilizationPct + "% · W" + cp.nextAutoReviewWeek],
+  ]);
+
+  const creditStackGrid =
+    '<div class="action-grid">' +
+    '<div class="action-card">' +
+    '<h4>Corporate Credit Card <span class="badge-ok">Non-Dilutive</span></h4>' +
+    '<p class="action-card-desc">Revolving starter &amp; purchasing card (' +
+    (cp.cardApr * 100).toFixed(1) +
+    '% APR · ' +
+    esc(cp.tier.label) +
+    ' tier). Drawn: <strong>' +
+    money(cp.cardBalance) +
+    '</strong> / ' +
+    money(cp.cardLimit) +
+    '. Available credit is not cash until drawn and replenishes as you repay.</p>' +
+    (cp.cardAvailable > 0
+      ? cardForm(
+          "drawCorporateCard",
+          field("Draw to Cash ($K)", "amount", Math.min(cp.cardAvailable, Math.max(5, Math.round(cp.cardAvailable / 2))), 1, cp.cardAvailable),
+          "Draw Corporate Card",
+        )
+      : '<p class="panel-hint">Card limit fully drawn — repay balance to replenish.</p>') +
+    (cp.cardBalance > 0
+      ? cardForm(
+          "payCorporateCard",
+          field("Repay Card ($K)", "amount", cp.cardBalance, 1, cp.cardBalance),
+          "Pay Corporate Card",
+          "gold",
+        )
+      : "") +
+    "</div>" +
+    '<div class="action-card">' +
+    '<h4>Revolving Credit Facility <span class="badge-ok">Non-Dilutive</span></h4>' +
+    '<p class="action-card-desc">Valuation-tiered revolving bank facility (' +
+    (cp.revolverApr * 100).toFixed(1) +
+    '% est. APR · ' +
+    esc(cp.tier.label) +
+    ' tier). Drawn: <strong>' +
+    money(cp.revolverDrawn) +
+    '</strong> / ' +
+    money(cp.revolverLimit) +
+    '. Auto-replenishes as repaid; creates liability only when drawn.</p>' +
+    (cp.revolverAvailable > 0
+      ? cardForm(
+          "drawCredit",
+          field("Draw Revolver ($K)", "amount", Math.min(cp.revolverAvailable, Math.max(25, Math.round(cp.revolverAvailable / 4))), 1, cp.revolverAvailable),
+          "Draw Revolving Line",
+        )
+      : '<p class="panel-hint">Revolving credit line fully drawn — repay to restore capacity.</p>') +
+    (cp.revolverDrawn > 0
+      ? cardForm(
+          "payCredit",
+          field("Repay Revolver ($K)", "amount", cp.revolverDrawn, 1, cp.revolverDrawn),
+          "Pay Revolving Line",
+          "gold",
+        )
+      : "") +
+    "</div>" +
+    '<div class="action-card">' +
+    "<h4>Credit Reviews &amp; Personal Guarantees</h4>" +
+    '<p class="action-card-desc">Underwriting: Valuation ' +
+    money(cp.factors.valuation) +
+    ", Library &amp; IP " +
+    money(cp.factors.libraryAndIpValue) +
+    ", 52w Op. Cash Flow " +
+    money(cp.factors.operatingCashFlow) +
+    ", On-Time Repayments: " +
+    cp.factors.onTimeRepayments +
+    ".</p>" +
+    '<div class="action-bar">' +
+    (cp.creditIncrease.eligible
+      ? '<button type="button" class="gold" data-action="requestCreditIncrease">Request Credit Increase</button>'
+      : '<span class="badge-muted">' + esc(cp.creditIncrease.reason) + "</span>") +
+    (cp.personalGuarantee.active
+      ? cp.personalGuarantee.eligibleForRelease
+        ? ' <button type="button" class="gold" data-action="releasePersonalGuarantee">Release Personal Guarantee</button>'
+        : ' <span class="badge-muted">PG Release: ' + esc(cp.personalGuarantee.reason) + "</span>"
+      : ' <span class="badge-ok">Personal Guarantee Released</span>') +
+    "</div>" +
+    "</div>" +
+    "</div>" +
+    (cp.reviewHistory.length
+      ? '<details class="sub-details"><summary>Credit Review History (' +
+        cp.reviewHistory.length +
+        ")</summary>" +
+        table(
+          "Week|Trigger|Tier|Card Limit|Revolver Limit|Notes",
+          cp.reviewHistory
+            .slice()
+            .reverse()
+            .slice(0, 8)
+            .map((r) => [
+              "W" + r.week,
+              esc(r.trigger),
+              esc(r.tierLabel),
+              money(r.newCardLimit),
+              money(r.newRevolverLimit),
+              esc(r.note),
+            ]),
+        ) +
+        "</details>"
+      : "");
   const retiredCompletedRows = [...fin.completed, ...fin.retired].map((ev) => [
     esc(ev.path.pathGroup),
     esc(ev.path.name),
@@ -358,17 +477,27 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         lifecycleStats +
         startupHeader +
         freePrepBtns +
-        '<h4 class="sub-heading">Available Financing Programs (' +
+        '<h4 class="sub-heading">Dilutive Capital — Equity &amp; Venture (' +
+        dilutiveAvailableRows.length +
+        ' open · ' +
         esc(lc.stageLabel) +
         ")</h4>" +
-        (availableRows.length
-          ? table("Path|Program / Investor|Est. Amount|Terms|Est. Odds|Action", availableRows)
-          : '<p class="panel-empty">No financing programs are currently open — check Upcoming Requirements below or raise direct capital in Capital Structure.</p>') +
+        (dilutiveAvailableRows.length
+          ? table("Path|Program / Investor|Est. Amount|Dilution|Est. Odds|Action", dilutiveAvailableRows)
+          : '<p class="panel-empty">No dilutive programs currently open in this stage — see Upcoming Opportunities or Capital Structure below.</p>') +
+        '<h4 class="sub-heading">Non-Dilutive Capital — Grants, Advances &amp; Production/Slate Debt (' +
+        nonDilutiveAvailableRows.length +
+        ' open · ' +
+        esc(lc.stageLabel) +
+        ")</h4>" +
+        (nonDilutiveAvailableRows.length
+          ? table("Path|Program / Facility|Est. Amount|Terms|Est. Odds|Action", nonDilutiveAvailableRows)
+          : '<p class="panel-empty">No non-dilutive programs currently open in this stage — use Corporate Cards / Revolving Credit below or check Upcoming Opportunities.</p>') +
         (upcomingRows.length
           ? '<details class="sub-details"><summary>Upcoming &amp; Stage-Locked Opportunities (' +
             upcomingRows.length +
             ")</summary>" +
-            table("Path|Program|Est. Amount|Terms|Eligibility Requirement", upcomingRows) +
+            table("Type|Path|Program|Est. Amount|Terms|Eligibility Requirement", upcomingRows) +
             "</details>"
           : "") +
         (retiredCompletedRows.length
@@ -391,6 +520,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
             table("Week|Program|Outcome|Odds|Notes", appHistoryRows)
           : ""),
     ) +
+    panel("Studio Credit & Revolving Liquidity Stack", creditSummary + creditStackGrid) +
     panel("Capital Structure", capitalGrid) +
     panel("Public Company & IPO", ipoHtml)
   );
