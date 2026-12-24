@@ -2225,3 +2225,98 @@ aside .logo {
     font-size: 18px;
   }
 }
+
+
+/* ===== IP & Acquisitions Sub-Views & M&A Due Diligence Profile ===== */
+.ma-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ma-diligence-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ma-dd-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ma-dd-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ma-dd-hero h3 {
+  margin: 0 0 6px;
+  font-size: 1.35rem;
+}
+.ma-fin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.ma-fin-card {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ma-fin-card.is-feasible {
+  border-color: rgba(212, 168, 79, 0.45);
+}
+.ma-fin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ma-fin-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  font-size: 0.84rem;
+}
+.ma-fin-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ma-fin-metrics span {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.ma-fin-action {
+  margin-top: auto;
+  padding-top: 6px;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--gold);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link-btn:hover {
+  opacity: 0.85;
+}
+@media (max-width: 900px) {
+  .ma-fin-grid {
+    grid-template-columns: 1fr;
+  }
+}
