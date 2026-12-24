@@ -144,6 +144,7 @@ import {
   slotIdForIndex,
   computeChecksumHex,
 } from "./cloud-saves.js";
+import { createAutoSyncScheduler } from "./cloud-autosync.js";
 import {
   renderExportImportBar,
   renderCloudSavesPanel,
@@ -305,6 +306,7 @@ async function refreshSlots() {
 async function persist(i, state, expected) {
   const version = await save(i, state, expected);
   remember(i, state);
+  if (s && i === auto() && state === s) noteCloudAutosave(i);
   return version;
 }
 const cloudState = {
@@ -316,7 +318,88 @@ const cloudState = {
   loaded: false,
   conflict: null,
   autoSync: cloudClient.getAutoSync(),
+  autoSyncState: null,
 };
+
+// Background cloud auto-sync of the active game's Autosave slot. Only ever runs
+// after the local autosave has been written, and is never awaited by gameplay.
+let cloudAutoSyncRenders = false;
+const cloudAutoSync = createAutoSyncScheduler({
+  isEnabled: () => cloudClient.isSignedIn() && cloudState.autoSync,
+  upload: ({ slotIndex }) => backgroundUploadAutosave(slotIndex),
+  onChange: (st) => {
+    cloudState.autoSyncState = st;
+    // Re-render only when the Cloud Saves panel is on screen, and never while a
+    // form field has focus (so typing is not interrupted).
+    if (!cloudAutoSyncRenders) return;
+    if (!app.querySelector("[data-cloud-sync-status]")) return;
+    const el = document.activeElement;
+    if (el && app.contains(el) && ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)) return;
+    render();
+  },
+  onConflict: ({ error }) => {
+    cloudState.error = "";
+    notify("Cloud Autosave conflict detected — background sync paused until you choose Keep Local or Load Cloud.");
+    void error;
+  },
+  onAuthError: () => {
+    notify("Cloud Saves session expired — sign in again to resume background sync.");
+  },
+  onError: ({ error }) => {
+    cloudState.error = error?.message || "Background cloud sync failed.";
+  },
+});
+cloudAutoSyncRenders = true;
+
+async function backgroundUploadAutosave(slotIndex) {
+  const slotId = slotIdForIndex(slotIndex);
+  if (!slotId) throw Object.assign(Error("Invalid save slot."), { status: 400 });
+  const snap = await snapshot(slotIndex);
+  if (!snap?.state || !snap?.version) throw Object.assign(Error("No local autosave found."), { status: 400 });
+  const targetState = snap.state;
+  let res;
+  try {
+    res = await cloudClient.uploadSave({
+      slotId,
+      payload: snap.version,
+      studioName: targetState.studio,
+      mode: targetState.mode,
+      year: targetState.year,
+      week: targetState.week,
+      schemaVersion: 1,
+      force: false,
+    });
+  } catch (err) {
+    if (err instanceof CloudConflictError) {
+      // Never overwrite a newer cloud save from the background.
+      cloudState.conflict = {
+        direction: "upload",
+        slotIndex,
+        slotId,
+        background: true,
+        local: { studio: targetState.studio, year: targetState.year, week: targetState.week },
+        cloud: err.cloud,
+      };
+    }
+    throw err;
+  }
+  if (res?.slot) {
+    cloudState.slots = [res.slot, ...cloudState.slots.filter((x) => x.slot !== res.slot.slot)];
+  }
+  if (cloudState.conflict?.slotId === slotId) cloudState.conflict = null;
+  return res;
+}
+
+/** Called after a local autosave of the active game's Autosave slot succeeded. */
+function noteCloudAutosave(slotIndex) {
+  try {
+    if (!s || slotIndex !== auto()) return;
+    if (!cloudClient.isSignedIn() || !cloudState.autoSync) return;
+    cloudAutoSync.noteLocalAutosave({ slotIndex, week: s.week });
+  } catch {
+    /* Cloud sync must never affect local play */
+  }
+}
 
 async function refreshCloudSaves({ silent = false } = {}) {
   if (!cloudClient.isSignedIn()) {
@@ -368,6 +451,7 @@ async function uploadLocalSlotToCloud(slotIndex, { force = false, silent = false
       force,
     });
     cloudState.conflict = null;
+    cloudAutoSync.noteExternalSync(slotIndex, targetState.week);
     if (res?.slot) {
       cloudState.slots = [
         res.slot,
@@ -444,6 +528,7 @@ async function downloadCloudSlotToLocal(slotIndex, { force = false } = {}) {
     cloudState.conflict = null;
     s = imported;
     lastAutosave = slotIndex === auto() ? version : undefined;
+    cloudAutoSync.reset();
     cloudState.status = `Loaded ${imported.studio} from Cloud Saves.`;
     notify(cloudState.status);
     navigate(0);
@@ -3771,8 +3856,10 @@ async function handle(a, d) {
         )
           return;
         const copy = convert(await load(id));
+        cloudAutoSync.reset({ keepLastSuccess: true });
         lastAutosave = await persist(4, copy);
         s = copy;
+        noteCloudAutosave(4);
         navigate(0);
         break;
       }
@@ -3906,7 +3993,7 @@ async function handle(a, d) {
           await persist(id, s);
           notify("Game saved");
           if (cloudClient.isSignedIn() && cloudState.autoSync) {
-            uploadLocalSlotToCloud(id, { silent: true });
+            void uploadLocalSlotToCloud(id, { silent: true });
           }
         }
         break;
@@ -3957,6 +4044,7 @@ async function handle(a, d) {
         break;
       }
       case "cloudLogout":
+        cloudAutoSync.reset();
         await cloudClient.logout();
         cloudState.authTab = "login";
         cloudState.slots = [];
@@ -3972,7 +4060,9 @@ async function handle(a, d) {
       case "cloudToggleAutoSync":
         cloudState.autoSync = !cloudState.autoSync;
         cloudClient.setAutoSync(cloudState.autoSync);
-        notify(cloudState.autoSync ? "Cloud auto-sync enabled for manual saves" : "Cloud auto-sync turned off");
+        notify(cloudState.autoSync ? "Cloud auto-sync enabled (manual saves + background autosaves)" : "Cloud auto-sync turned off");
+        if (!cloudState.autoSync) cloudAutoSync.reset({ keepLastSuccess: true });
+        else if (s && cloudClient.isSignedIn()) cloudAutoSync.noteLocalAutosave({ slotIndex: auto(), week: s.week });
         break;
       case "cloudUploadSlot":
         await uploadLocalSlotToCloud(id);
@@ -4004,10 +4094,13 @@ async function handle(a, d) {
         if (!c) return;
         if (d.id === "cancel") {
           cloudState.conflict = null;
+          // Leave background autosync paused for this slot: retrying would only
+          // hit the same 409. A manual Upload / Sync resumes it.
           break;
         }
         if (d.id === "keepLocal") {
           await uploadLocalSlotToCloud(c.slotIndex, { force: true });
+          if (!cloudState.conflict) cloudAutoSync.resume();
           return;
         }
         if (d.id === "loadCloud") {
@@ -4018,6 +4111,7 @@ async function handle(a, d) {
             cloudState.conflict = null;
             s = imported;
             lastAutosave = c.slotIndex === auto() ? version : undefined;
+            cloudAutoSync.reset();
             notify(`Loaded ${imported.studio} from Cloud Saves.`);
             navigate(0);
             return;
@@ -4042,7 +4136,8 @@ async function handle(a, d) {
           cloudState.slots = [];
           cloudState.loaded = false;
           cloudState.conflict = null;
-          cloudState.status = "Cloud account and all cloud saves deleted.";
+          cloudAutoSync.reset();
+        cloudState.status = "Cloud account and all cloud saves deleted.";
           notify("Cloud account deleted");
         } catch (err) {
           cloudState.error = err?.message || "Failed to delete cloud account.";
@@ -4061,6 +4156,7 @@ async function handle(a, d) {
           if (!loaded) throw Error("Save no longer available");
           s = loaded;
           lastAutosave = id === auto() ? version : undefined;
+          cloudAutoSync.reset({ keepLastSuccess: true });
           navigate(0);
         } else if (a === "new") {
           if (
@@ -4073,6 +4169,7 @@ async function handle(a, d) {
               app.querySelector("[name=scenario]").selectedOptions[0].text;
           s = create(d);
           lastAutosave = undefined;
+          cloudAutoSync.reset({ keepLastSuccess: true });
           scheduleRivals(s);
           navigate(0);
         } else {
@@ -4494,6 +4591,7 @@ app.addEventListener("change", async (e) => {
       remember(targetSlot, imported);
       s = imported;
       lastAutosave = targetSlot === auto() ? version : undefined;
+      cloudAutoSync.reset({ keepLastSuccess: true });
       notify(`Imported ${imported.studio} (.se-save)`);
       navigate(0);
     } catch (err) {
@@ -4788,4 +4886,12 @@ window.addEventListener("keydown", (e) => {
       render();
     }
   }
+});
+
+// Best-effort background flush when the tab is hidden (no keepalive: save blobs exceed 64 KB).
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void cloudAutoSync.onHidden();
+});
+window.addEventListener("online", () => {
+  void cloudAutoSync.onOnline();
 });

@@ -2532,3 +2532,31 @@ aside .logo {
   font-size: 0.78rem;
   opacity: 0.75;
 }
+
+.cloud-sync-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+.cloud-sync-indicator {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  font-size: 0.76rem;
+}
+.cloud-sync-busy {
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #bfdbfe;
+}
+.cloud-sync-warn {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+.cloud-sync-hint {
+  flex-basis: 100%;
+  color: #94a3b8;
+}

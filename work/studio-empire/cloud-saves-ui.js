@@ -22,6 +22,76 @@ function formatSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(2) + " MB";
 }
 
+function formatClockTime(ms) {
+  if (!ms) return "";
+  try {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+/** Compact background auto-sync status: last successful sync + pending/syncing/retrying. */
+export function renderAutoSyncStatus({ esc, cloudState, autoIndex, cloudBySlot = {} }) {
+  const sync = cloudState.autoSyncState || null;
+  const slotId = SLOT_ID_BY_INDEX[autoIndex];
+  let lastMs = null;
+  if (sync?.lastSuccessAt && (sync.lastSuccessSlot == null || sync.lastSuccessSlot === autoIndex)) {
+    lastMs = sync.lastSuccessAt;
+  } else {
+    const remote = cloudBySlot[slotId];
+    const parsed = remote?.updatedAt ? Date.parse(remote.updatedAt) : NaN;
+    if (Number.isFinite(parsed)) lastMs = parsed;
+  }
+  const lastText = lastMs ? "Last synced: " + formatClockTime(lastMs) : "Last synced: never";
+
+  let indicator = "";
+  let tone = "";
+  if (!cloudState.autoSync) {
+    indicator = "Auto-sync off";
+  } else if (sync) {
+    switch (sync.status) {
+      case "syncing":
+        indicator = "Syncing…";
+        tone = "busy";
+        break;
+      case "retrying":
+        indicator = "Sync retry scheduled";
+        tone = "warn";
+        break;
+      case "pending":
+        indicator = "Pending cloud sync…";
+        tone = "busy";
+        break;
+      case "conflict":
+        indicator = "Background sync paused — resolve the save conflict";
+        tone = "warn";
+        break;
+      case "auth":
+        indicator = "Background sync paused — sign in again";
+        tone = "warn";
+        break;
+      case "error":
+        indicator = "Background sync paused — " + (sync.lastError || "upload failed");
+        tone = "warn";
+        break;
+      default:
+        indicator = sync.status === "synced" ? "Up to date" : "";
+    }
+  }
+  return (
+    '<div class="cloud-sync-status" data-cloud-sync-status role="status">' +
+    '<span class="cloud-sync-last">' + esc(lastText) + "</span>" +
+    (indicator
+      ? '<span class="cloud-sync-indicator' + (tone ? " cloud-sync-" + tone : "") + '">' + esc(indicator) + "</span>"
+      : "") +
+    '<small class="cloud-sync-hint">Auto-sync backs up manual saves and periodically backs up your Autosave.</small>' +
+    "</div>"
+  );
+}
+
 export function renderExportImportBar({ btn, esc, hasActiveGame, autoIndex }) {
   return (
     '<div class="save-backup-bar">' +
@@ -169,6 +239,8 @@ export function renderCloudSavesPanel({
     btn("Sign Out", "cloudLogout", 0) +
     "</div></div>";
 
+  const syncHtml = renderAutoSyncStatus({ esc, cloudState, autoIndex, cloudBySlot });
+
   const rowsHtml = SLOT_ID_BY_INDEX.map((slotId, idx) => {
     const local = readLocal(idx);
     const remote = cloudBySlot[slotId];
@@ -220,6 +292,6 @@ export function renderCloudSavesPanel({
 
   return panel(
     compact ? "Cloud Saves" : "Cloud Saves (AWS)",
-    headerHtml + errHtml + statusHtml + conflictHtml + rowsHtml + emptyNote + dangerHtml,
+    headerHtml + syncHtml + errHtml + statusHtml + conflictHtml + rowsHtml + emptyNote + dangerHtml,
   );
 }
