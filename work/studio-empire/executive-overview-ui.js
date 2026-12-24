@@ -1,0 +1,518 @@
+// Executive Overview UI — 6 Focused Sub-Views, Pure Inline SVG Charts, Period & Scope Selectors
+import {
+  EXECUTIVE_SUBVIEWS,
+  buildExecutiveOverviewData,
+  buildUnifiedReleaseCalendar,
+  queryProductionsTable,
+} from "./management.js";
+import { DEPARTMENT_SPECS } from "./opex.js";
+import { date } from "./world.js";
+
+function fmtDelta(val, money, pct = null) {
+  if (val == null) return "";
+  const sign = val >= 0 ? "+" : "";
+  const cls = val >= 0 ? "delta-pos" : "delta-neg";
+  const pctStr = pct != null ? " (" + (pct >= 0 ? "+" : "") + pct + "%)" : "";
+  return '<span class="exec-delta ' + cls + '">' + sign + money(val) + pctStr + " vs prior</span>";
+}
+
+function renderRevNetSvg(buckets, money) {
+  if (!buckets.length) return '<p class="panel-hint">No ledger activity in this period yet.</p>';
+  const w = 540;
+  const h = 190;
+  const padL = 56;
+  const padR = 16;
+  const padT = 18;
+  const padB = 30;
+  const innerW = w - padL - padR;
+  const innerH = h - padT - padB;
+  const maxVal = Math.max(
+    100,
+    ...buckets.map((b) => Math.max(b.revenue, Math.abs(b.netIncome), b.expenses)),
+  );
+  const minVal = Math.min(0, ...buckets.map((b) => b.netIncome));
+  const range = Math.max(1, maxVal - minVal);
+  const yOf = (v) => padT + innerH - ((v - minVal) / range) * innerH;
+  const zeroY = yOf(0);
+  const step = innerW / buckets.length;
+  const barW = Math.max(10, Math.min(34, step * 0.48));
+
+  const bars = buckets
+    .map((b, i) => {
+      const cx = padL + i * step + step / 2;
+      const revY = yOf(b.revenue);
+      const revH = Math.max(1, zeroY - revY);
+      return (
+        '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + revY.toFixed(1) +
+        '" width="' + barW.toFixed(1) + '" height="' + revH.toFixed(1) +
+        '" rx="3" fill="#c9a84c" opacity="0.85"><title>' + b.label + " Rev: " + money(b.revenue) + "</title></rect>" +
+        '<text x="' + cx.toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" fill="#9ca3af" font-size="10">' + b.label + "</text>"
+      );
+    })
+    .join("");
+
+  const pts = buckets
+    .map((b, i) => {
+      const cx = padL + i * step + step / 2;
+      return cx.toFixed(1) + "," + yOf(b.netIncome).toFixed(1);
+    })
+    .join(" ");
+
+  const dots = buckets
+    .map((b, i) => {
+      const cx = padL + i * step + step / 2;
+      const cy = yOf(b.netIncome);
+      const col = b.netIncome >= 0 ? "#52b788" : "#e07a5f";
+      return '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="3.5" fill="' + col + '"><title>' + b.label + " Net: " + money(b.netIncome) + "</title></circle>";
+    })
+    .join("");
+
+  return (
+    '<svg class="exec-chart-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Operating Revenue and Net Operating Income Trend">' +
+    '<line x1="' + padL + '" y1="' + zeroY.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + zeroY.toFixed(1) + '" stroke="#4b5563" stroke-dasharray="3 3" />' +
+    '<text x="4" y="' + (padT + 8) + '" fill="#9ca3af" font-size="10">' + money(maxVal) + "</text>" +
+    '<text x="4" y="' + (zeroY + 4).toFixed(1) + '" fill="#9ca3af" font-size="10">$0</text>' +
+    bars +
+    '<polyline fill="none" stroke="#52b788" stroke-width="2.2" points="' + pts + '" />' +
+    dots +
+    "</svg>"
+  );
+}
+
+function renderCashValSvg(buckets, money) {
+  if (!buckets.length) return '<p class="panel-hint">No cash or valuation history yet.</p>';
+  const w = 540;
+  const h = 190;
+  const padL = 56;
+  const padR = 16;
+  const padT = 18;
+  const padB = 30;
+  const innerW = w - padL - padR;
+  const innerH = h - padT - padB;
+  const maxVal = Math.max(100, ...buckets.map((b) => Math.max(b.cashEnd, b.valuationEst)));
+  const minVal = Math.min(0, ...buckets.map((b) => b.cashEnd));
+  const range = Math.max(1, maxVal - minVal);
+  const yOf = (v) => padT + innerH - ((v - minVal) / range) * innerH;
+  const step = innerW / Math.max(1, buckets.length - 1);
+
+  const xOf = (i) => (buckets.length === 1 ? padL + innerW / 2 : padL + i * step);
+  const cashPts = buckets.map((b, i) => xOf(i).toFixed(1) + "," + yOf(b.cashEnd).toFixed(1)).join(" ");
+  const valPts = buckets.map((b, i) => xOf(i).toFixed(1) + "," + yOf(b.valuationEst).toFixed(1)).join(" ");
+  const labels = buckets
+    .map((b, i) => '<text x="' + xOf(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle" fill="#9ca3af" font-size="10">' + b.label + "</text>")
+    .join("");
+
+  return (
+    '<svg class="exec-chart-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Cash and Valuation Trajectory">' +
+    '<text x="4" y="' + (padT + 8) + '" fill="#9ca3af" font-size="10">' + money(maxVal) + "</text>" +
+    '<text x="4" y="' + (yOf(0) + 4).toFixed(1) + '" fill="#9ca3af" font-size="10">$0</text>' +
+    '<polyline fill="none" stroke="#5b8fd9" stroke-width="2.4" points="' + valPts + '" />' +
+    '<polyline fill="none" stroke="#c9a84c" stroke-width="2.4" points="' + cashPts + '" />' +
+    labels +
+    "</svg>"
+  );
+}
+
+function renderOpexMixSvg(opexMix, money) {
+  const total = opexMix.reduce((a, x) => a + x.value, 0);
+  if (!total) return '<p class="panel-hint">No operating expenses recorded in this period.</p>';
+  const w = 540;
+  const h = 44;
+  let x = 0;
+  const rects = opexMix
+    .map((seg) => {
+      const segW = Math.max(2, (seg.value / total) * w);
+      const out =
+        '<rect x="' + x.toFixed(1) + '" y="8" width="' + segW.toFixed(1) +
+        '" height="24" fill="' + seg.color + '"><title>' + seg.label + ": " + money(seg.value) + "</title></rect>";
+      x += segW;
+      return out;
+    })
+    .join("");
+  const legend =
+    '<div class="exec-chart-legend">' +
+    opexMix
+      .map(
+        (seg) =>
+          '<span><i style="background:' + seg.color + '"></i>' +
+          seg.label + ": <strong>" + money(seg.value) + "</strong> (" + Math.round((seg.value / total) * 100) + "%)</span>",
+      )
+      .join("") +
+    "</div>";
+  return (
+    '<svg class="exec-chart-svg exec-opex-svg" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Operating Expense Mix">' +
+    rects +
+    "</svg>" +
+    legend
+  );
+}
+
+export function executiveOverviewPanel(s, state, h) {
+  const { panel, stats, table, select, btn, esc, money } = h;
+  const subView = state.execSubView || "overview";
+  const period = state.execPeriod || "trailing_52w";
+  const scope = state.execScope || "consolidated";
+  const data = buildExecutiveOverviewData(s, { period, scope });
+  const hdr = data.header;
+  const inc = data.financials.incomeStatement;
+  const cf = data.financials.cashFlow;
+  const bs = data.financials.balanceSheet;
+  const wf = data.workforce.summary;
+
+  // 1. Executive Summary Header Banner + Period & Scope Selectors + Export Actions
+  const periodSelect =
+    '<label class="exec-ctrl">Period<select name="execPeriod">' +
+    hdr.periods
+      .map((p) => '<option value="' + esc(p.id) + '"' + (p.id === hdr.period ? " selected" : "") + ">" + esc(p.label) + "</option>")
+      .join("") +
+    "</select></label>";
+
+  const scopeSelect =
+    hdr.scopeOptions.length > 1
+      ? '<label class="exec-ctrl">Scope<select name="execScope">' +
+        hdr.scopeOptions
+          .map((o) => '<option value="' + esc(o.id) + '"' + (o.id === hdr.scope ? " selected" : "") + ">" + esc(o.label) + "</option>")
+          .join("") +
+        "</select></label>"
+      : '<span class="exec-scope-pill">Scope: Standalone Parent</span>';
+
+  const headerHtml =
+    '<section class="exec-header-banner">' +
+    '<div class="exec-header-top">' +
+    "<div>" +
+    '<div class="exec-eyebrow">EXECUTIVE OVERVIEW · ' + esc(hdr.lifecycleStage.toUpperCase()) + " · " + esc(hdr.publicStatus.toUpperCase()) + (hdr.ticker ? " ($" + esc(hdr.ticker) + ")" : "") + "</div>" +
+    "<h3>" + esc(hdr.studio) + "</h3>" +
+    '<p class="exec-meta">President: <strong>' + esc(hdr.president) + "</strong> · Founded " + esc(hdr.foundingDate) + " (" + esc(hdr.operatingHistory) + ") · Subsidiaries: <strong>" + hdr.subsidiaryCount + "</strong></p>" +
+    "</div>" +
+    '<div class="exec-header-actions">' +
+    periodSelect +
+    scopeSelect +
+    btn(state.execCopied ? "Summary Copied ✓" : "Copy Executive Summary", "copyExecSummary", "", "gold") +
+    btn("Print / Export", "printExecSummary", "") +
+    "</div></div>" +
+    '<div class="exec-header-kpis">' +
+    '<div class="exec-kpi"><small>Market Valuation</small><strong>' + money(hdr.marketValuation) + "</strong></div>" +
+    '<div class="exec-kpi"><small>Founder Ownership</small><strong>' + Number(hdr.founderOwnershipPct || 0).toFixed(2) + "%</strong></div>" +
+    '<div class="exec-kpi"><small>Operating Revenue (' + esc(hdr.periodLabel) + ')</small><strong>' + money(inc.totalRevenue) + "</strong>" + fmtDelta(hdr.deltas.revenueDelta, money, hdr.deltas.revenueDeltaPct) + "</div>" +
+    '<div class="exec-kpi"><small>Net Operating Income</small><strong>' + money(inc.netOperatingIncome) + "</strong>" + fmtDelta(hdr.deltas.netIncomeDelta, money) + "</div>" +
+    '<div class="exec-kpi"><small>Cash on Hand</small><strong>' + money(cf.endingCash) + "</strong></div>" +
+    (hdr.isPublic ? '<div class="exec-kpi"><small>Share Price ($' + esc(hdr.ticker) + ")</small><strong>" + money(hdr.sharePrice) + "</strong></div>" : "") +
+    "</div></section>";
+
+  // 2. Six Focused Sub-View Tabs
+  const subTabsHtml =
+    '<div class="sub-tabs exec-sub-tabs">' +
+    EXECUTIVE_SUBVIEWS.map((t) => btn(t.label, "execSubView", t.id, t.id === subView ? "selected" : "")).join("") +
+    "</div>";
+
+  // 3. Render Active Sub-View Only (No Giant Stacked Scroll)
+  let bodyHtml = "";
+
+  if (subView === "overview") {
+    const alertsHtml = data.alerts.length
+      ? '<div class="exec-alerts-list">' +
+        data.alerts
+          .map(
+            (al) =>
+              '<div class="exec-alert exec-alert-' + esc(al.severity) + '">' +
+              "<div><span class=\"exec-badge\">" + esc(al.category) + "</span> <strong>" + esc(al.title) + "</strong><p>" + esc(al.detail) + "</p></div>" +
+              btn(al.actionLabel, "page", al.targetPage) +
+              "</div>",
+          )
+          .join("") +
+        "</div>"
+      : '<p class="panel-hint">All executive indicators are within healthy operating ranges.</p>';
+
+    const structureHtml = data.tree.children.length
+      ? table(
+          "Entity|Type|Ownership|Operating Revenue|Operating Expenses|Net",
+          data.financials.entityBreakdown.subsidiaries.map((sub) => [
+            esc(sub.name),
+            esc(sub.kind),
+            "100%",
+            money(sub.revenue),
+            money(sub.expenses),
+            money(sub.netIncome),
+          ]),
+        )
+      : '<p class="panel-hint">Operating as a standalone parent studio. Acquired studios and formed subsidiaries appear here with full Consolidated / Parent / Subsidiary scope switching.</p>';
+
+    bodyHtml =
+      panel(
+        "Executive Scorecard · " + esc(hdr.periodLabel) + " (" + esc(hdr.scopeLabel) + ")",
+        stats([
+          ["Operating Revenue", money(inc.totalRevenue)],
+          ["Operating Expenses", money(inc.totalExpenses)],
+          ["Net Operating Income", money(inc.netOperatingIncome)],
+          ["Operating Margin", inc.operatingMarginPct + "%"],
+          ["Financing Cash Flow (Separate)", money(cf.financingCashFlow)],
+          ["Total Employees", String(wf.totalEmployees)],
+          ["Active Pipeline", data.operations.activePipeline.length + " films · " + data.operations.tvShows.length + " TV"],
+          ["Industry Rank", "#" + data.market.playerRank + " (" + data.market.annualMarketShare + "% share)"],
+        ]),
+      ) +
+      panel("Strategic Briefing & Prioritized Alerts (" + data.alerts.length + ")", alertsHtml) +
+      panel("Corporate Structure & Entity Scope", structureHtml);
+  } else if (subView === "financials") {
+    bodyHtml =
+      panel(
+        "Authoritative Income Statement & Cash Flow · " + esc(hdr.periodLabel) + " (" + esc(hdr.scopeLabel) + ")",
+        '<p class="panel-hint">Single authoritative financial ledger shared with Finances, Annual Reports, and Studio Archives. Debt draws, credit lines, bonds, equity raises, and IPO proceeds are strictly reported under Financing Cash Flows — never Operating Revenue.</p>' +
+        stats([
+          ["Operating Revenue", money(inc.totalRevenue)],
+          ["Operating Expenses", money(inc.totalExpenses)],
+          ["Net Operating Income", money(inc.netOperatingIncome)],
+          ["Operating Cash Flow", money(cf.operatingCashFlow)],
+          ["Investing Cash Flow", money(cf.investingCashFlow)],
+          ["Financing Cash Flow", money(cf.financingCashFlow)],
+          ["Debt Draws (Non-Operating)", money(cf.debtInflows)],
+          ["Equity Raises (Non-Operating)", money(cf.equityInflows)],
+        ]) +
+        '<div class="grid"><div><h4>Operating Revenue Segments</h4>' +
+        table("Revenue Stream|Amount", [
+          ["Theatrical & Re-Release Rentals", money(inc.theatricalRevenue)],
+          ["Streaming, TV & Licensing", money(inc.streamingLicensingRevenue)],
+          ["Subsidiary Catalog Revenue", money(inc.catalogSubsidiaryRevenue)],
+          ["Facility Rival Lease Income", money(inc.facilityLeasingRevenue)],
+          ["Grants, Advances & Other Operating", money(inc.otherOperatingRevenue)],
+          ["<strong>Total Operating Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
+        ]) +
+        "</div><div><h4>Balance Sheet Snapshot</h4>" +
+        table("Account|Value", [
+          ["Cash & Equivalents", money(bs.assets.cash)],
+          ["Total Assets", money(bs.assets.total)],
+          ["Total Liabilities", money(bs.liabilities.total)],
+          ["Net Worth (Book Equity)", money(bs.equity.netWorth)],
+          ["Market Valuation", money(bs.marketValuation)],
+          ["Reconciliation Status", bs.reconciles ? "Balanced ✓" : "Check"],
+        ]) +
+        "</div></div>",
+      ) +
+      panel(
+        "Financial Trend Charts",
+        '<div class="exec-charts-grid">' +
+        '<div><h4>Operating Revenue (Bars) &amp; Net Operating Income (Line)</h4>' +
+        renderRevNetSvg(data.trends.buckets, money) +
+        "</div><div><h4>Cash Balance (Gold) &amp; Valuation Trajectory (Blue)</h4>" +
+        renderCashValSvg(data.trends.buckets, money) +
+        "</div></div>" +
+        "<h4>Operating Expense Mix</h4>" +
+        renderOpexMixSvg(data.trends.opexMix, money),
+      );
+  } else if (subView === "workforce") {
+    const cl = data.workforce.corporateLife;
+    const org = data.workforce.org;
+    const deptIds = DEPARTMENT_SPECS.map((d) => d.id).join(",");
+    bodyHtml =
+      panel(
+        "Authoritative Workforce Reconciliation",
+        stats([
+          ["Total Employees", String(wf.totalEmployees)],
+          ["Department Staff", String(wf.departmentStaff)],
+          ["Automatic Department Heads (VPs)", String(wf.departmentHeads)],
+          ["C-Suite Executives", String(wf.executives)],
+          ["President", String(wf.president)],
+          ["Outsourced Contractors (Separate)", String(wf.outsourcedContractors)],
+          ["Weekly Structural OpEx", money(data.workforce.burn.weeklyOpex || 0)],
+          ["Annualized Structural OpEx", money(data.workforce.burn.annualizedOpex || 0)],
+        ]),
+      ) +
+      panel(
+        "Corporate Culture, Morale & Retention",
+        stats([
+          ["Company Morale", cl.morale + "/100"],
+          ["Employer Reputation", cl.employerReputation + "/100"],
+          ["Leadership Confidence", cl.leadershipConfidence + "/100"],
+          ["Culture Profile", esc(cl.cultureProfile || "Balanced")],
+          ["Retention Risk", esc(cl.retentionRisk || "Low")],
+          ["Weekly Benefits Spend", money(cl.benefitsSummary?.weeklyCost || 0)],
+        ]) +
+        '<div class="report-toolbar">' + btn("Manage Corporate Life", "page", 37) + btn("Manage OpEx & Staffing", "page", 31) + "</div>",
+      ) +
+      panel(
+        "Executive Org Chart & Department Payroll",
+        table(
+          "Seat|Department|Executive|Skill|Base Salary/yr|Equity|Satisfaction|Source",
+          org.cSuite.map((e) => [
+            esc(e.role),
+            esc(e.department || "—"),
+            esc(e.holder) + (e.isPlayer ? " (Founder)" : ""),
+            e.skill,
+            money(e.baseSalary),
+            Number(e.equityPct || 0).toFixed(2) + "%",
+            e.satisfaction == null ? "—" : e.satisfaction + "/100",
+            esc(e.source || "—"),
+          ]),
+        ) +
+        "<h4>Department Leadership &amp; Headcount (" + wf.departmentHeads + " Active Auto VPs)</h4>" +
+        table(
+          "Department|Leadership|Reports To|Staff (In-House / Contractors)|Model|Arrangement",
+          org.departmentHeads.map((d) => [
+            esc(d.name),
+            esc(d.headTitle),
+            esc(d.reportsTo),
+            d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : ""),
+            esc(d.mode),
+            esc(d.workArrangement),
+          ]),
+        ) +
+        '<div class="report-toolbar">' +
+        '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="hybrid">Set All Departments Hybrid</button>' +
+        '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="inhouse">Set All Departments In-House</button>' +
+        "</div>",
+      );
+  } else if (subView === "operations") {
+    const ops = data.operations;
+    const cal = buildUnifiedReleaseCalendar(s, {
+      query: state.calQuery || "",
+      type: state.calType || "All",
+      sortBy: state.calSort || "week",
+      sortDir: state.calDir || "asc",
+      page: state.calPage || 1,
+      pageSize: 15,
+    });
+    const prods = queryProductionsTable(s, {
+      query: state.prodQuery || "",
+      kind: state.prodKind || "All",
+      status: state.prodStatus || "All",
+      sortBy: state.prodSort || "title",
+      sortDir: state.prodDir || "asc",
+      page: state.prodPage || 1,
+      pageSize: 15,
+    });
+    const activeFilmIds = prods.items.filter((x) => x.kind === "Film" && !["Library", "Cancelled"].includes(x.status)).map((x) => x.id).join(",");
+
+    bodyHtml =
+      panel(
+        "Operations & Slate Performance (" + esc(hdr.scopeLabel) + ")",
+        '<p class="panel-hint">Worldwide Box Office Gross reflects total ticket sales at theaters; Studio Net Receipts reflects your studio\'s actual revenue share.</p>' +
+        stats([
+          ["Active Films in Pipeline", String(ops.activePipeline.length)],
+          ["Released Films", String(ops.releasedFilms.length)],
+          ["TV Series", String(ops.tvShows.length)],
+          ["Worldwide Box Office Gross", money(ops.totalWwGross)],
+          ["Studio Net Film Receipts", money(ops.totalStudioReceipts)],
+          ["Film Slate ROI", ops.roiPct + "%"],
+          ["Avg Critics / Audience", ops.avgCritics + "% / " + ops.avgAudience + "%"],
+          ["Avg Community Rating", ops.avgCommunity > 0 ? ops.avgCommunity + " / 10" : "—"],
+          ["Major Awards Won", String(ops.awardsWon)],
+        ]) +
+        (ops.topFilms.length
+          ? "<h4>Top Released Films</h4>" +
+            table(
+              "Title|Genre|Worldwide Gross|Studio Receipts|Cost|Net|Critics / Audience",
+              ops.topFilms.map((f) => [
+                btn(esc(f.title), "openFilmDb", f.dbId, "link"),
+                esc(f.genre),
+                money(f.wwGross),
+                money(f.studioRevenue),
+                money(f.cost),
+                money(f.net),
+                f.critics + "% / " + f.audience + "%",
+              ]),
+            )
+          : '<p class="panel-hint">No released films in this scope yet.</p>'),
+      ) +
+      panel(
+        "Studio-Wide Unified Release Calendar (" + cal.total + " items)",
+        '<div class="archive-controls">' +
+        '<label>Search<input type="search" name="calQuery" value="' + esc(state.calQuery || "") + '" placeholder="Title or studio..."></label>' +
+        select("Type", "calType", ["All", "Film", "TV", "Re-Release", "Streaming"], state.calType || "All") +
+        "</div>" +
+        table(
+          "Type|Title|Studio|Release|Status|Est. / Gross",
+          cal.items.map((x) => [esc(x.type), esc(x.title), esc(x.studio), esc(x.dateLabel), esc(x.status), money(x.gross || 0)]),
+        ),
+      ) +
+      panel(
+        "Active Slate & Bulk Operations (" + prods.total + " titles)",
+        '<div class="report-toolbar">' +
+        (activeFilmIds
+          ? '<button type="button" class="gold" data-action="mgmtBulk" data-op="bulkMarketingBoost" data-film-ids="' + esc(activeFilmIds) + '">Boost Marketing (Active Page)</button>' +
+            '<button type="button" data-action="mgmtBulk" data-op="bulkShelve" data-film-ids="' + esc(activeFilmIds) + '">Shelve Active Films</button>'
+          : "") +
+        "</div>" +
+        table(
+          "Kind|Title|Genre|Stage|Release|Budget|Gross",
+          prods.items.map((x) => [esc(x.kind), esc(x.title), esc(x.genre), esc(x.status), esc(x.releaseLabel), money(x.budget || 0), money(x.gross || 0)]),
+        ),
+      );
+  } else if (subView === "market") {
+    const mkt = data.market;
+    bodyHtml = panel(
+      "Market Position & Era-Accurate Competitor Comparison",
+      '<p class="panel-hint">Studio names reflect the current simulation era. Worldwide Box Office Gross and Studio Operating Revenue are strictly separated.</p>' +
+      stats([
+        ["Studio Industry Rank", "#" + mkt.playerRank + " of " + mkt.totalStudios],
+        ["Annual Box Office Share", mkt.annualMarketShare + "%"],
+        ["Rolling 52W Share", mkt.rollingShare + "%"],
+        ["Your Worldwide Gross", money(mkt.playerWwGross)],
+        ["Your Operating Revenue (" + esc(hdr.periodLabel) + ")", money(mkt.playerStudioRevenue)],
+      ]) +
+      table(
+        "Rank|Studio|Annual WW Gross|Rolling 52W Gross|Annual Share|Lifetime WW Gross",
+        mkt.competitors.map((c) => [
+          "#" + c.rank,
+          c.isPlayer ? "<strong>" + esc(c.studio) + " (You)</strong>" : esc(c.studio),
+          money(c.annualGross),
+          money(c.rolling52WeekGross),
+          c.annualMarketShare + "%",
+          money(c.lifetimeBoxOffice),
+        ]),
+      ),
+    );
+  } else if (subView === "assets") {
+    const a = data.assets;
+    const ex = a.excessCapacity;
+    const own = a.ownership;
+    bodyHtml =
+      panel(
+        "Unified Facilities, Occupancy & Rival Leasing",
+        stats([
+          ["Owned Facilities", String(a.ownedFacilities)],
+          ["Leased Facilities", String(a.leasedFacilities)],
+          ["Facilities Book Value", money(a.facilitiesBookValue)],
+          ["Weekly Upkeep & Leases", money(a.facilitiesWeeklyUpkeep)],
+          ["Filming Capacity", a.activeFilming + " / " + a.filmingCapacity + " slots"],
+          ["Post-Production Capacity", a.activePost + " / " + a.postCapacity + " slots"],
+          ["Rival Lease Occupancy", Math.round((ex.occupancyRate || 0) * 100) + "% (" + (ex.activeLeases?.length || 0) + " active)"],
+          ["Weekly Rival Lease Income", money(ex.weeklyRentalIncome || 0)],
+        ]) +
+        '<div class="report-toolbar">' + btn("Manage Real Estate", "page", 26) + btn("Manage R&D", "page", 34) + "</div>",
+      ) +
+      panel(
+        "R&D, IP Portfolio & Capital Structure",
+        stats([
+          ["R&D Breakthroughs Unlocked", String(a.novuxUnlocked)],
+          ["Active Franchises", String(a.activeFranchises)],
+          ["Licensed / Owned IPs", String(a.ownedIps)],
+          ["Founder Ownership", Number(own.founderPct || 0).toFixed(2) + "%"],
+          ["External Investors", Number(own.investorPct || 0).toFixed(2) + "%"],
+          ["Total Debt & Bonds", money(a.debtTotal)],
+          ["Borrowing Limit", money(a.creditLimit)],
+          ["Credit Headroom", money(a.creditHeadroom)],
+          ["Dividends Paid (" + esc(hdr.periodLabel) + ")", money(a.dividendsPaid)],
+          ["Share Buybacks (" + esc(hdr.periodLabel) + ")", money(a.shareBuybacks)],
+          ...(own.isPublic
+            ? [
+                ["Public Ticker", "$" + esc(own.ticker || "STUD")],
+                ["Share Price", money(own.sharePrice || 0)],
+                ["Market Cap", money(own.valuation || 0)],
+              ]
+            : []),
+        ]) +
+        table(
+          "Shareholder|Category|Shares|Ownership %|Invested",
+          (own.shareholders || []).map((sh) => [
+            esc(sh.name),
+            esc(sh.category),
+            String(sh.shares || 0),
+            Number(sh.pct || 0).toFixed(2) + "%",
+            money(sh.investedAmount || 0),
+          ]),
+        ),
+      );
+  }
+
+  return '<div class="exec-overview-root">' + headerHtml + subTabsHtml + bodyHtml + "</div>";
+}

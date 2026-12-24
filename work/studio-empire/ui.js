@@ -15,6 +15,7 @@ import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.j
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
 import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
 import { managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
+import { formatExecutiveSummaryText } from "./management.js";
 import { industryArchivesHubPanel } from "./film-database-ui.js";
 import { filmDbIdForSim, filmDbIdForHistorical } from "./film-database.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
@@ -145,7 +146,7 @@ import { corporateLifePanel } from "./corporate-life-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
-let p4dState = { acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
   "Productions",
@@ -180,7 +181,7 @@ const pages = [
   "C-Suite Executives",
   "OpEx & Restructuring",
   "Studio Archives",
-  "Management Hub",
+  "Executive Overview",
   "Research & Development",
   "IP & Acquisitions",
   "Compensation & Talents",
@@ -2830,7 +2831,7 @@ function render() {
     "</div>";
   const navActive = (i) =>
     i === page ||
-    (i === 21 && ([22, 23, 24, 33, 37].includes(page))) ||
+    (i === 33 && ([23, 24, 37].includes(page))) ||
     (i === 8 && [29, 31, 35].includes(page)) ||
     (i === 32 && page === 19);
   const navItem = (i, label = pages[i]) =>
@@ -2842,13 +2843,13 @@ function render() {
     navItem(1) + navItem(2) + navItem(3) + navItem(20),
   )}${navGroup(
     "Entertainment",
-    navItem(4) + navItem(28) + navItem(27) + navItem(7),
+    navItem(4) + navItem(28) + navItem(27) + navItem(21) + navItem(7),
   )}${navGroup(
     "Distribution",
-    navItem(5) + navItem(6),
+    navItem(5) + navItem(6) + navItem(22),
   )}${navGroup(
     "Corporate",
-    navItem(21, "Company") + navItem(8) + navItem(26) + navItem(34),
+    navItem(33, "Company") + navItem(8) + navItem(26) + navItem(34),
   )}${navGroup(
     "Industry",
     navItem(9) + navItem(11) + navItem(32, "Film Database & Archives"),
@@ -2857,7 +2858,7 @@ function render() {
     navItem(10) + (s.rules ? navItem(18) : ""),
   )}</nav><p>${esc(s.producer)}<br>President</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
- <h2>${pages[page]}</h2>${(page >= 21 && page <= 24) || page === 33 || page === 37 ? suite.menu() : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
+ <h2>${pages[page]}</h2>${[33, 23, 37, 24].includes(page) ? suite.menu(page) : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
  ${slate()
    .filter((x) => x.event)
@@ -3795,6 +3796,28 @@ async function handle(a, d) {
             const [fid, en] = d.id.split(":");
             d = { ...d, id: +fid, enabled: en === "1" || en === "true" };
           }
+          if (a === "execSubView") {
+            p4dState.execSubView = d.id || "overview";
+            p4dState.execCopied = false;
+            render();
+            return;
+          }
+          if (a === "copyExecSummary") {
+            const txt = formatExecutiveSummaryText(s, { period: p4dState.execPeriod, scope: p4dState.execScope });
+            if (navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(txt).catch(() => {});
+            }
+            p4dState.execCopied = true;
+            notify("Executive summary copied to clipboard");
+            render();
+            return;
+          }
+          if (a === "printExecSummary") {
+            if (typeof window !== "undefined" && typeof window.print === "function") {
+              window.print();
+            }
+            return;
+          }
           if (a === "corpLifeTab") {
             p4dState.corpLifeTab = d.id || "culture";
             render();
@@ -4257,6 +4280,8 @@ app.oninput = (e) => {
       return;
     }
   }
+  if (name === "execPeriod") { p4dState.execPeriod = value; p4dState.execCopied = false; render(); return; }
+  if (name === "execScope") { p4dState.execScope = value; p4dState.execCopied = false; render(); return; }
   if (name === "archiveYear") { p4dState.archiveYear = +value; render(); return; }
   if (name === "archiveCompareA") { p4dState.compareA = value; render(); return; }
   if (name === "archiveCompareB") { p4dState.compareB = value; render(); return; }

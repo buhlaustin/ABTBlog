@@ -76,15 +76,19 @@ try {
   assert.match(body, /The Backlot · Expanded Industry News Archive/i);
   assert.match(body, /Golden Meridian/i, "Custom fictional history entry should appear in Backlot archive");
 
-  // 4. Navigate to Management Hub: verify corporate tree, org chart, unified calendar & bulk actions
+  // 4. Navigate to Company -> Executive Overview (default landing): verify scorecard, org chart, unified calendar & bulk actions
   await click("Company");
-  await click("Management Hub");
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Executive Management Hub · Corporate Structure/i);
+  assert.match(body, /Executive Overview/i);
+  assert.match(body, /Corporate Structure & Entity Scope/i);
+  await click("Workforce");
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Executive Org Chart/i);
+  await p.locator('button[data-action="mgmtBulk"][data-op="bulkDepartmentMode"]').first().click();
+  await click("Operations");
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio-Wide Unified Release Calendar/i);
   assert.match(body, /Active Slate & Bulk Operations/i);
-  await p.locator('button[data-action="mgmtBulk"][data-op="bulkDepartmentMode"]').click();
 
   // 5. Save & Load round-trip
   await click("Saved games");

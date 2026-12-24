@@ -14,6 +14,8 @@ import {
 } from "./world.js";
 import { publish } from "./editor.js";
 import { networkWeek, networkAction, summary } from "./network.js";
+import { computeAuthoritativeFinancials } from "./corporate.js";
+import { workforceSummary } from "./staffing.js";
 
 export const roles = {
   Finance: "Lower overhead and tighter forecasts",
@@ -687,30 +689,19 @@ export function meeting(s, commitment) {
   const e = s.empire,
     p = e.service,
     start = s.week - 52;
-  const entries = s.ledger
-    .slice(e.cursor)
-    .filter(
-      ([, type]) =>
-        ![
-          "Loan",
-          "Repayment",
-          "Credit draw",
-          "Credit payment",
-          "Sandbox capital",
-          "Sandbox adjustment",
-          "Capital",
-        ].includes(type),
-    );
+  const entries = s.ledger.slice(e.cursor);
   e.cursor = s.ledger.length;
   if (e.start > start) return;
+  const auth = computeAuthoritativeFinancials(s, { afterWeek: start, endWeek: s.week, scope: "consolidated" });
+  const wf = workforceSummary(s);
   const released = s.films.filter(
       (f) =>
         f.release > start && f.release <= s.week && f.stage !== "Cancelled",
     ),
     staff = e.staff.filter((x) => x.hired),
     previous = e.reports.at(-1);
-  const revenue = sum(entries, (r) => Math.max(0, r[2])),
-    expenses = sum(entries, (r) => Math.max(0, -r[2]));
+  const revenue = auth.incomeStatement.totalRevenue,
+    expenses = auth.incomeStatement.totalExpenses;
   const gross = (f) => f.dom + f.int;
   const leaders = [
     { label: s.studio, total: sum(s.films, gross) },
@@ -725,7 +716,10 @@ export function meeting(s, commitment) {
     Revenue: revenue,
     Expenses: expenses,
     Profit: revenue - expenses,
+    "Financing cash flow": auth.cashFlow.financingCashFlow,
+    "Investing cash flow": auth.cashFlow.investingCashFlow,
     Cash: s.cash,
+    Employees: wf.totalEmployees,
     Commitments:
       s.debt +
       sum(s.films, (f) => f.remaining || 0) +
