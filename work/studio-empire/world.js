@@ -158,7 +158,7 @@ export function create(o, seed = Date.now() >>> 0) {
   s.mode = "Career";
   if (presetSpec) s.startPreset = presetSpec.id;
   // New studios begin with zero owned facilities and rely on rented stages / freelance crews.
-  s.facilities = { soundstages: 0, crews: 0, postFacilities: 0, virtualStage: 0, invested: 0, modelVersion: 2 };
+  s.facilities = { soundstages: 0, crews: 0, postFacilities: 0, virtualStage: 0, invested: 0, modelVersion: 3, unifiedMigrated: true, _syncedSoundstages: 0, _syncedPostFacilities: 0, _syncedVirtualStage: 0 };
   migrate(s);
   if (presetSpec) applyStartPreset(s, presetSpec.id);
   return o.mode === "Sandbox" ? configure(s, o) : s;

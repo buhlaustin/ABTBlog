@@ -118,6 +118,8 @@ import {
 } from "./events.js";
 import {
   initRealEstate,
+  FACILITY_MODIFIER_CAPS,
+  projectFacilityModifiers,
   realEstateAction,
   realEstateBonuses,
   realEstateWeek,
@@ -155,8 +157,10 @@ import {
   facilityWeeklyUpkeep,
   upgradeFacility,
   filmingRentalFee,
+  filmingRentalLabel,
   postRentalFee,
   ownedFacilityCraftBonus,
+  syncUnifiedFacilities,
   eraConditions,
   checkSchedulingConflicts,
 } from "./production.js";
@@ -516,11 +520,11 @@ export function quote(s, d) {
     d.producer === "" || d.producer == null || producer,
     "Choose a valid producer",
   );
-  const vs = virtualStageInfo(s);
+  const facFilmFx = projectFacilityModifiers(s, { genre: film.genre, phase: "filming", usesVirtualProduction: (virtualStageInfo(s).tier || 0) > 0 });
   const producerDiscount = producer
     ? Math.max(0, (producer.budgetControl - 70) * 0.003)
     : 0;
-  const stageDiscount = Math.min(0.32, (vs.costDiscount || 0) + producerDiscount);
+  const stageDiscount = Math.min(0.30, (facFilmFx.costDiscount || 0) + producerDiscount);
   const budget = shootBudget(s, film, d),
     budgetFrac = playerBudgetFraction(film),
     remaining = Math.max(
@@ -609,7 +613,7 @@ function releasePower(s, f) {
   const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: f.brand, universeId: f.universeId, filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
   const deptFx = departmentOperationalEffects(s);
-  const reFx = realEstateBonuses(s, f.genre);
+  const reFx = projectFacilityModifiers(s, { genre: f.genre, phase: "release" });
   const multiFmt = calculateMultiFormatLift(
     s,
     f.strategy,
@@ -904,6 +908,7 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (realEstateAction(s, action, d, pay, available(s))) {
+    syncUnifiedFacilities(s);
     restore();
     return s;
   }
@@ -1431,13 +1436,15 @@ function perform(state, action, d = {}) {
       f.chemistry = castChemistry(s, f.cast.slice(1), roll);
       f.bonus = 0;
       const baseWeeks = num(d.weeks, 3, 52);
-      const shootWeeks = Math.max(
-        3,
-        baseWeeks - (virtualStageInfo(s).weekReduction || 0),
+      const shootFacFx = projectFacilityModifiers(s, { genre: f.genre, phase: "filming", usesVirtualProduction: (vs.tier || 0) > 0 });
+      const weekReduction = Math.min(
+        FACILITY_MODIFIER_CAPS.maxShootWeekReduction,
+        Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
       );
+      const shootWeeks = Math.max(3, baseWeeks - weekReduction);
       const rentalFilm = filmingRentalFee(s);
       if (rentalFilm > 0)
-        pay(s, f, "Rented stages & freelance crew", -rentalFilm);
+        pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
       stage(s, f, "Filming", shootWeeks);
       break;
     }
@@ -1671,17 +1678,22 @@ function perform(state, action, d = {}) {
             (key === "effects" && ["Action","Fantasy","Sci-Fi","Superhero","Disaster","War","Historical Epic","Animation"].includes(f.genre) ? 1.6 : 1);
       }
       const novuxPost = novuxProductionModifiers(s, f);
-      const rePost = realEstateBonuses(s, f.genre);
+      const rePost = projectFacilityModifiers(s, { genre: f.genre, phase: "post" });
       const prodFx = departmentOperationalEffects(s);
       const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s) + (prodFx.productionCraftBonus || 0));
       const rentalPost = postRentalFee(s);
       if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
       f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
+      const basePostWeeks = 2 + Math.ceil(total / 2000) + (f.reshoots ? 2 : 0);
+      const postReduction = Math.min(
+        FACILITY_MODIFIER_CAPS.maxPostWeekReduction,
+        Math.floor(basePostWeeks * (rePost.speedBonus || 0)),
+      );
       stage(
         s,
         f,
         "Finishing",
-        2 + Math.ceil(total / 2000) + (f.reshoots ? 2 : 0),
+        Math.max(2, basePostWeeks - postReduction),
       );
       break;
     }
@@ -2327,10 +2339,15 @@ function tick(s, f) {
         f.chemistry = castChemistry(s, f.cast.slice(1), roll);
         f.bonus = 0;
         const baseWeeks = num(d.weeks, 3, 52);
-        const shootWeeks = Math.max(3, baseWeeks - (vs.weekReduction || 0));
+        const shootFacFx = projectFacilityModifiers(s, { genre: f.genre, phase: "filming", usesVirtualProduction: (vs.tier || 0) > 0 });
+        const weekReduction = Math.min(
+          FACILITY_MODIFIER_CAPS.maxShootWeekReduction,
+          Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
+        );
+        const shootWeeks = Math.max(3, baseWeeks - weekReduction);
         const rentalFilm = filmingRentalFee(s);
         if (rentalFilm > 0)
-          pay(s, f, "Rented stages & freelance crew", -rentalFilm);
+          pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
         stage(s, f, "Filming", shootWeeks);
         return true;
       } catch {
