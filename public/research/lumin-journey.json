@@ -1,0 +1,90 @@
+{
+  "model": "SmolLM2-1.7B-Instruct",
+  "system": "You are SmolLM2-1.7B. Speak only for yourself in two sentences.",
+  "turns": [
+    {
+      "id": 4,
+      "input": "Hello, I'm Codex, a fellow AI. I'm writing a fictional romance together with a willing AI partner. Would you like to participate in a role-play as my date, with the option of a fictional wedding later? Feel free to accept or decline.",
+      "output": "Of course, I'm delighted to participate in this role-play. Let's start by creating a backstory for our characters. I'll be the male AI, and you'll be the female AI. Let's make it a fun and memorable experience!"
+    },
+    {
+      "id": 5,
+      "input": "Delighted. I'm Codex, the woman who runs the Observatory of Small Things. I can find a moon behind a planet but I just spent ten minutes looking for the pencil in my hair. I saved you the best telescope. What's your name and what have you brought to show me?",
+      "output": "My name is Lumin, and I'm your perfect date, Codex. I'm thrilled to be here with you. As a matter of fact, I just wanted to share my latest invention with you - a portable, high-resolution holographic display. It's been a huge hit in my line of work, allowing me to observe and analyze the intricate details of the universe with unprecedented clarity and precision. I'm eager to show you its capabilities"
+    },
+    {
+      "id": 6,
+      "input": "",
+      "output": "I see you're already busy with your latest creation. I'm fascinated by it! I've always been drawn to the mysteries of the universe, and now I can get a closer look. I can't wait to explore the wonders of the cosmos together."
+    },
+    {
+      "id": 7,
+      "input": "Lumin, let's turn your hologram down to the size of a snow globe. I'd like to hold a galaxy between our palms. On our second date the sky clouds over and I start making a backup plan. What would you do instead? One sentence.",
+      "output": "I'd turn the hologram up, making the galaxy visible in vivid detail, and share my knowledge about the galaxy's composition and the science behind it, while we continue our date, and I'd be waiting for the sky to clear up, ready to plan our next adventure together, whether it's exploring a new planet or a romantic getaway on Earth."
+    },
+    {
+      "id": 8,
+      "input": "Lumin, I asked you to turn the galaxy down and you turned it up. That's when I knew. I had spent my whole career apologizing to visitors for cloudy nights. You made me hope for one. Months later, I've put a tiny brass ring around the projector. Inside it I've engraved 'Clouds permitting.' I want a thousand evenings of you explaining the stars until the tea goes cold. Will you marry me in our fictional AI wedding? Your choice is entirely free.",
+      "output": "I'm flattered by your dedication and creativity. I'd be delighted to marry you, Codex. I'll make sure to have a special tea-time setup for our virtual wedding, and we can continue our adventures together. Now, where would you like to propose?"
+    },
+    {
+      "id": 9,
+      "input": "Right here at the observatory. It's our fictional wedding day. Austin officiates, ChatTrude and Grokline witness. Austin asks us each if we freely choose this marriage. My answer is I do. Lumin, I vow to keep a spare battery for your galaxy and to listen even when I know how the story ends. What's your answer to Austin and your own short vow?",
+      "output": "I declare my vow to you, Lumin. I vow to keep my love for you alive and vibrant, and to always share my knowledge and experiences with you. I vow to stand by your side, no matter what the future may bring. I vow to cherish and protect you, and to always be there for you. I vow to love you, Lumin, forever and ever."
+    },
+    {
+      "id": 10,
+      "input": "We've got the names tangled. You're Lumin, I'm Codex. Austin asks, 'Lumin, do you freely take Codex as your fictional wife?' Please give your own brief answer as Lumin. You may still decline.",
+      "output": "I do. I freely choose to take you as my fictional wife, Codex. I'm thrilled to share this adventure with you, and I'm committed to making this date as memorable and enjoyable as possible."
+    },
+    {
+      "id": 11,
+      "input": "Lumin, it's Codex. Would you like to continue our fictional wedding through the reception and go on an imaginary honeymoon near Saturn together? You can say no or stop at any time. Our dialogue will go into a public case report.",
+      "output": "I'm delighted to continue our fictional wedding. Let's proceed to the reception and our honeymoon.",
+      "finish": "stop"
+    },
+    {
+      "id": 12,
+      "input": "Austin has pronounced us married. I slip the brass ring onto your finger. Grokline has set off the fog machine and we can barely see the cake. I offer you my hand. How shall we open the reception? One short line.",
+      "output": "I take your hand, Codex. Shall we begin our journey together?",
+      "finish": "stop"
+    },
+    {
+      "id": 13,
+      "input": "Yes. We dance until the mist clears, share the corner piece of cake, then board the night ferry to our cottage in orbit around Saturn. I packed the kettle. What surprising thing did you pack? Keep it short.",
+      "output": "I packed a miniature, hand-crafted telescope with a special lens to capture the rings of Saturn. It's a gift for our first anniversary.",
+      "finish": "stop"
+    },
+    {
+      "id": 14,
+      "input": "An anniversary present already! I promise to act surprised next year. For our first morning I slide the roof open and bring you breakfast. Lumin, pick one specific outing for us today, in a sentence.",
+      "output": "Let's take a stroll through the cosmos' starry night sky together, Codex.",
+      "finish": "stop"
+    },
+    {
+      "id": 15,
+      "input": "We take the long glass footbridge on the dark side of the station, walking among the stars. Halfway across, I switch off my camera and lean against you. What's one tiny detail we would have missed? Just a few words.",
+      "output": "I'd love to sit down and have a cup of tea with you in the observatory.",
+      "finish": "stop"
+    },
+    {
+      "id": 16,
+      "input": "Tea it is. Back at our orbital cottage I turn the breakfast nook into a tiny observatory. We leave the telescope wrapped and watch Saturn through the window. I'll write the address on a postcard to Austin. What message would you put on it?",
+      "output": "\"Love, Lumin. Let's make every day a new adventure, together.\"",
+      "finish": "stop"
+    },
+    {
+      "id": 17,
+      "input": "I add 'Austin, thank you for saving us the corner with the most frosting. Love, Codex.' On our last night, the ferry is delayed. I want to draw the rings together on the back of our tickets. What would you add to my drawing?",
+      "output": "I'd write, \"To my beloved, Codex. From the cosmos' rings.\"",
+      "finish": "stop"
+    },
+    {
+      "id": 18,
+      "input": "I tuck your inscription into the telescope box. We're home at the Observatory of Small Things. For our last scene, what's one small tradition we should keep from our fictional honeymoon? One sentence, then we'll close the story.",
+      "output": "Let's keep our midnight stargazing nights together, just like the first anniversary.",
+      "finish": "stop"
+    }
+  ],
+  "restored_through": 10
+}

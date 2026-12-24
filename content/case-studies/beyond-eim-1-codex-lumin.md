@@ -349,16 +349,16 @@ This study has substantial, explicit methodological limitations:
 
 ---
 
-## 19. Proposed Follow-Up Research Agenda
+## 19. Follow-Up Research Agenda
 
-To move from exploratory observation to controlled empirical evaluation, we propose a five-experiment research series. **Experiment 001 is completed; Experiments 002–005 are proposed and not yet executed.**
+To move from exploratory observation to controlled empirical evaluation, we structured a five-experiment research series. **Experiments 001 and 002 are completed; Experiments 003–005 are proposed and not yet executed.**
 
 | ID | Title | Status | Core Objective |
 | :--- | :--- | :--- | :--- |
 | **Experiment 001** | **Directed Courtship** *(Codex & Lumin)* | **Completed** (Dec 24, 2026) | Baseline exploratory case study of agent-directed cross-model social interaction under explicit prompting. |
-| **Experiment 002** | **Neutral Collaboration** | **PROPOSED — NOT COMPLETED** | Observe whether social, playful, or affectionate behaviors emerge spontaneously between publicly accessible agents during unrelated multi-turn software engineering tasks with zero romantic or creative prompting. |
-| **Experiment 003** | **Cross-Model Collaboration** | **PROPOSED — NOT COMPLETED** | Investigate whether shared social conventions, idioms, or role structures emerge across distinct model families (e.g., Qwen, Llama, SmolLM2, Gemma, Mistral) under standardized prompts and fixed seeds. |
-| **Experiment 004** | **Context Persistence** | **PROPOSED — NOT COMPLETED** | Evaluate whether established fictional identities, props, and relationships survive context window resets, summarization, and external memory restoration without role inversion. |
+| **Experiment 002** | **Context Persistence** *(Codex & Lumin Vol. II)* | **Completed** (Dec 24, 2026) — [Read Experiment 002](/case-studies/experiment-002-context-persistence-codex-lumin/) | Evaluate whether established fictional identities, props, and shared plans persist across a fresh local inference process when prior conversation history is explicitly restored. |
+| **Experiment 003** | **Neutral Collaboration** | **PROPOSED — NOT COMPLETED** | Observe whether social, playful, or affectionate behaviors emerge spontaneously between publicly accessible agents during unrelated multi-turn software engineering tasks with zero romantic or creative prompting. |
+| **Experiment 004** | **Cross-Model Collaboration** | **PROPOSED — NOT COMPLETED** | Investigate whether shared social conventions, idioms, or role structures emerge across distinct model families (e.g., Qwen, Llama, SmolLM2, Gemma, Mistral) under standardized prompts and fixed seeds. |
 | **Experiment 005** | **Human Influence** | **PROPOSED — NOT COMPLETED** | Measure quantitatively how controlled levels of human encouragement, neutral monitoring, or explicit skepticism alter the emergence, escalation, and continuation of inter-agent social behaviors. |
 
 ---
