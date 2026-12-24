@@ -647,6 +647,7 @@ function stepSeasonAiring(s, show, season, pay) {
         quality: season.quality,
         gross: Math.round(season.revenue || season.viewership * 12000),
         year: (s.year || 2026) + Math.floor((s.week || 0) / 52),
+        compProjectId: "show-" + show.id + "-s" + season.seasonNumber,
       });
       settlePresidentShowComp(s, show, season);
     }

@@ -133,7 +133,9 @@ test("1. Creative Careers: President title, all 7 roles with independent stats, 
   assert.equal(stats.byRole["Producer"].wins, 2);
 
   // Personal earnings ledger is separate from studio cash
-  assert.ok(stats.personalWealth > 0, "Personal wealth must accumulate independently");
+  // Career settlement records credits only; creative pay comes from configured
+  // Compensation & Talents terms (see studio-comp-no-double-pay.test.mjs).
+  assert.equal(stats.personalWealth, 0, "Career settlement must not mint hardcoded personal pay");
   assert.equal(s.cash, startStudioCash, "Personal career earnings must not mutate studio cash directly");
 
   // Personal filmography filterable by role

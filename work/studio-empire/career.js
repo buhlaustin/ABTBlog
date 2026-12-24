@@ -255,17 +255,12 @@ export function recordShowCredit(s, showData) {
     roles,
     gross: Math.max(0, Math.round(showData.gross || 0)),
     quality: clamp(showData.quality ?? 75),
-    earnings: Math.max(0, Math.round(showData.earnings || 0)),
+    earnings: 0,
   };
   c.showCredits.push(entry);
-  if (entry.earnings > 0) {
-    recordPersonalEarning(s, {
-      amount: entry.earnings,
-      role: roles[0],
-      source: entry.title + " (" + roles.join(", ") + ")",
-      filmId: entry.id,
-    });
-  }
+  // Configured creative pay for TV seasons is paid (and charged to the studio)
+  // by settlePresidentShowComp; a manually logged credit never mints personal cash.
+  if (showData?.compProjectId) entry.compProjectId = String(showData.compProjectId);
   updatePersonalReputation(s, entry.quality, entry.gross, roles.length);
   checkCareerMilestones(s);
   return entry;
@@ -305,26 +300,10 @@ export function settleFounderFilmCareer(s, f) {
   c.creditedFilms[f.id] = s.week;
 
   const wwGross = (f.dom || 0) + (f.int || 0);
-  const netProfit = Math.max(0, (f.revenue || 0) - (f.cost || 0));
-  const roleRates = {
-    Producer: { base: 250, profitPct: 0.025 },
-    "Executive Producer": { base: 180, profitPct: 0.015 },
-    Director: { base: 300, profitPct: 0.02 },
-    Writer: { base: 160, profitPct: 0.01 },
-    Actor: { base: 220, profitPct: 0.015 },
-    Cameo: { base: 35, profitPct: 0.002 },
-    Showrunner: { base: 240, profitPct: 0.02 },
-  };
-  for (const role of roles) {
-    const rate = roleRates[role] || roleRates.Producer;
-    const earned = Math.round(rate.base + netProfit * rate.profitPct);
-    recordPersonalEarning(s, {
-      amount: earned,
-      role,
-      source: f.title + " · " + role,
-      filmId: f.id,
-    });
-  }
+  // Career credit only. Creative pay comes solely from the President's configured
+  // Compensation & Talents terms via settlePresidentFilmComp (charged to the studio).
+  // The legacy hardcoded per-role payout that used to live here minted uncharged
+  // personal cash on top of those terms and has been removed.
   updatePersonalReputation(s, f.quality ?? 65, wwGross, roles.length);
   checkCareerMilestones(s);
 }
@@ -478,7 +457,7 @@ export function founderFilmography(s, filterOrOpts = "All") {
     audience: sh.quality,
     wins: c.awards.filter((a) => a.filmId === sh.id && a.won).length,
     nominations: c.awards.filter((a) => a.filmId === sh.id).length,
-    earnings: sh.earnings,
+    earnings: (sh.earnings || 0) + showLedgerEarnings(c, sh),
   }));
 
   let all = [...films, ...shows];
@@ -607,6 +586,38 @@ export function syncCareerTimeline(s) {
   return c.timeline;
 }
 
+// Backend participation is logged once with every credited role joined
+// ("Producer, Writer, Director"). Split it evenly across those roles, giving the
+// rounding remainder to the earliest roles so the parts sum to the exact total.
+function attributedRoleAmount(e, role) {
+  const roles = String(e?.role || "")
+    .split(",")
+    .map((r) => r.trim())
+    .filter(Boolean);
+  const idx = roles.indexOf(role);
+  if (idx < 0) return 0;
+  const amount = Math.round(e.amount || 0);
+  if (roles.length === 1) return amount;
+  const base = Math.floor(amount / roles.length);
+  const rem = amount - base * roles.length;
+  return base + (idx < rem ? 1 : 0);
+}
+
+// Configured TV-season creative pay lives in the compensation ledger under
+// "show-<seriesId>-s<season>". Match by stored id, falling back to the season title
+// ("Title (Season N)" vs the credit's "Title (SN)") for credits logged earlier.
+function showLedgerEarnings(c, sh) {
+  const norm = (t) => String(t || "").replace(/\(Season (\d+)\)/, "(S$1)").trim().toLowerCase();
+  return sum(
+    (c.comp?.ledger || []).filter((e) => {
+      if (!String(e.projectId || "").startsWith("show-")) return false;
+      if (sh.compProjectId) return e.projectId === sh.compProjectId;
+      return norm(e.projectTitle) === norm(sh.title);
+    }),
+    (e) => e.amount,
+  );
+}
+
 export function computeCareerStats(s) {
   const c = initCareer(s);
   const allEntries = founderFilmography(s, "All");
@@ -627,8 +638,8 @@ export function computeCareerStats(s) {
       (e) => e.amount,
     );
     const ledgerRoleEarn = sum(
-      (c.comp?.ledger || []).filter((e) => e.role === role),
-      (e) => e.amount,
+      c.comp?.ledger || [],
+      (e) => attributedRoleAmount(e, role),
     );
     const roleAwards = c.awards.filter((a) => a.role === role);
     byRole[role] = {
