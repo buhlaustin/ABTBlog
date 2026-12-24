@@ -61,6 +61,8 @@ export interface BlogPost {
   /** Slug of a case study under content/case-studies/ to link from the post (`relatedCaseStudy`). */
   relatedCaseStudy?: string;
   author: string;
+  ogImage?: string;
+  ogImageAlt?: string;
   content: string;
   playable?: BlogPlayable;
 }
@@ -128,6 +130,14 @@ export function getAllPosts(): BlogPost[] {
             ? data.relatedCaseStudy.trim()
             : undefined,
         author: String(data.author ?? defaultBlogAuthor),
+        ogImage:
+          typeof data.ogImage === "string" && data.ogImage.trim()
+            ? data.ogImage.trim()
+            : undefined,
+        ogImageAlt:
+          typeof data.ogImageAlt === "string" && data.ogImageAlt.trim()
+            ? data.ogImageAlt.trim()
+            : undefined,
         content,
         playable,
       };

@@ -1,13 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
+import { blogDateToIso } from "@/lib/blog";
 
 const caseStudiesDirectory = path.join(process.cwd(), "content", "case-studies");
 
 export interface CaseStudy {
   slug: string;
   title: string;
+  seoTitle?: string;
   date: string;
+  format: "client" | "research";
   client: string;
   clientType: string;
   role: string;
@@ -21,6 +24,12 @@ export interface CaseStudy {
   quote: string;
   quoteAuthor: string;
   featured: boolean;
+  pdfUrl?: string;
+  pdfLabel?: string;
+  relatedBlogSlug?: string;
+  relatedBlogTitle?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
   content: string;
 }
 
@@ -47,7 +56,14 @@ export function getAllCaseStudies(): CaseStudy[] {
       return {
         slug,
         title: String(data.title ?? slug),
-        date: String(data.date ?? ""),
+        seoTitle:
+          typeof data.seoTitle === "string" && data.seoTitle.trim()
+            ? data.seoTitle.trim()
+            : undefined,
+        date: blogDateToIso(data.date) || String(data.date ?? ""),
+        format: (data.format === "research" ? "research" : "client") as
+          | "client"
+          | "research",
         client: String(data.client ?? ""),
         clientType: String(data.clientType ?? ""),
         role: String(data.role ?? ""),
@@ -63,6 +79,30 @@ export function getAllCaseStudies(): CaseStudy[] {
         quote: String(data.quote ?? ""),
         quoteAuthor: String(data.quoteAuthor ?? ""),
         featured: Boolean(data.featured),
+        pdfUrl:
+          typeof data.pdfUrl === "string" && data.pdfUrl.trim()
+            ? data.pdfUrl.trim()
+            : undefined,
+        pdfLabel:
+          typeof data.pdfLabel === "string" && data.pdfLabel.trim()
+            ? data.pdfLabel.trim()
+            : undefined,
+        relatedBlogSlug:
+          typeof data.relatedBlogSlug === "string" && data.relatedBlogSlug.trim()
+            ? data.relatedBlogSlug.trim()
+            : undefined,
+        relatedBlogTitle:
+          typeof data.relatedBlogTitle === "string" && data.relatedBlogTitle.trim()
+            ? data.relatedBlogTitle.trim()
+            : undefined,
+        ogImage:
+          typeof data.ogImage === "string" && data.ogImage.trim()
+            ? data.ogImage.trim()
+            : undefined,
+        ogImageAlt:
+          typeof data.ogImageAlt === "string" && data.ogImageAlt.trim()
+            ? data.ogImageAlt.trim()
+            : undefined,
         content,
       };
     })

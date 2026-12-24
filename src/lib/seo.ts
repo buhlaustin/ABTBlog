@@ -28,11 +28,20 @@ type PageMetadataInput = {
   modifiedTime?: string;
   authors?: string[];
   tags?: string[];
+  image?: string;
+  imageAlt?: string;
 };
 
 /** Per-page metadata with canonical URL, Open Graph, and Twitter cards. */
 export function pageMetadata(input: PageMetadataInput): Metadata {
   const canonical = absoluteUrl(input.path);
+  const pageOgImage = input.image
+    ? {
+        url: absoluteUrl(input.image),
+        alt: input.imageAlt ?? input.title,
+      }
+    : ogImage;
+  const twitterImage = input.image ? absoluteUrl(input.image) : siteConfig.ogImage;
   const socialTitle = input.absoluteTitle
     ? input.title
     : `${input.title} · ${siteConfig.name}`;
@@ -46,7 +55,7 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
           siteName: siteConfig.name,
           locale: siteConfig.locale,
           type: "article",
-          images: [ogImage],
+          images: [pageOgImage],
           publishedTime: input.publishedTime,
           modifiedTime: input.modifiedTime,
           authors: input.authors,
@@ -59,7 +68,7 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
           siteName: siteConfig.name,
           locale: siteConfig.locale,
           type: "website",
-          images: [ogImage],
+          images: [pageOgImage],
         };
 
   return {
@@ -71,7 +80,7 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       card: "summary_large_image",
       title: socialTitle,
       description: input.description,
-      images: [siteConfig.ogImage],
+      images: [twitterImage],
     },
     robots: input.noIndex ? { index: false, follow: false } : undefined,
   };

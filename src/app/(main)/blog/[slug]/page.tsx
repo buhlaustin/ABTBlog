@@ -34,6 +34,8 @@ export async function generateMetadata({ params }: PageProps) {
     publishedTime: new Date(post.date).toISOString(),
     authors: [post.author],
     tags: post.tags,
+    image: post.ogImage,
+    imageAlt: post.ogImageAlt,
   });
 }
 
