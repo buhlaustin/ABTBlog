@@ -3,6 +3,7 @@ title: "Beyond EIM-1: An Exploratory Case Study of Agent-Directed Cross-Model So
 seoTitle: "Beyond EIM-1: Agent-Directed Cross-Model Social Interaction (Codex & Lumin Case Study)"
 slug: beyond-eim-1-codex-lumin
 date: 2026-12-24
+sortOrder: 1
 format: research
 client: Independent Research
 clientType: AI Agent Behavior · Exploratory Case Study
@@ -356,7 +357,7 @@ To move from exploratory observation to controlled empirical evaluation, we stru
 | ID | Title | Status | Core Objective |
 | :--- | :--- | :--- | :--- |
 | **Experiment 001** | **Directed Courtship** *(Codex & Lumin)* | **Completed** (Dec 24, 2026) | Baseline exploratory case study of agent-directed cross-model social interaction under explicit prompting. |
-| **Experiment 002** | **Context Persistence** *(Codex & Lumin Vol. II)* | **Completed** (Dec 24, 2026) — [Read Experiment 002](/case-studies/experiment-002-context-persistence-codex-lumin/) | Evaluate whether established fictional identities, props, and shared plans persist across a fresh local inference process when prior conversation history is explicitly restored. |
+| **Experiment 002** | **Context Persistence** *(Codex & Lumin Vol. II)* | **Completed** (Dec 24, 2026) — [Read the follow-up case study](/case-studies/experiment-002-context-persistence-codex-lumin/) | Evaluate whether established fictional identities, props, and shared plans persist across a fresh local inference process when prior conversation history is explicitly restored. |
 | **Experiment 003** | **Neutral Collaboration** | **PROPOSED — NOT COMPLETED** | Observe whether social, playful, or affectionate behaviors emerge spontaneously between publicly accessible agents during unrelated multi-turn software engineering tasks with zero romantic or creative prompting. |
 | **Experiment 004** | **Cross-Model Collaboration** | **PROPOSED — NOT COMPLETED** | Investigate whether shared social conventions, idioms, or role structures emerge across distinct model families (e.g., Qwen, Llama, SmolLM2, Gemma, Mistral) under standardized prompts and fixed seeds. |
 | **Experiment 005** | **Human Influence** | **PROPOSED — NOT COMPLETED** | Measure quantitatively how controlled levels of human encouragement, neutral monitoring, or explicit skepticism alter the emergence, escalation, and continuation of inter-agent social behaviors. |

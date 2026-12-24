@@ -24,6 +24,8 @@ export interface CaseStudy {
   quote: string;
   quoteAuthor: string;
   featured: boolean;
+  /** Optional tie-breaker for studies sharing the same date; higher sorts first. */
+  sortOrder: number;
   pdfUrl?: string;
   pdfLabel?: string;
   relatedBlogSlug?: string;
@@ -79,6 +81,10 @@ export function getAllCaseStudies(): CaseStudy[] {
         quote: String(data.quote ?? ""),
         quoteAuthor: String(data.quoteAuthor ?? ""),
         featured: Boolean(data.featured),
+        sortOrder:
+          typeof data.sortOrder === "number" && Number.isFinite(data.sortOrder)
+            ? data.sortOrder
+            : 0,
         pdfUrl:
           typeof data.pdfUrl === "string" && data.pdfUrl.trim()
             ? data.pdfUrl.trim()
@@ -107,9 +113,11 @@ export function getAllCaseStudies(): CaseStudy[] {
       };
     })
     .filter((study) => study.date)
-    .sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    );
+    .sort((a, b) => {
+      const byDate = new Date(b.date).getTime() - new Date(a.date).getTime();
+      if (byDate !== 0) return byDate;
+      return b.sortOrder - a.sortOrder;
+    });
 }
 
 export function getCaseStudyBySlug(slug: string): CaseStudy | undefined {

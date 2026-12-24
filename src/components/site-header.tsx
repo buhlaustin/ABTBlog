@@ -9,9 +9,12 @@ export function SiteHeader() {
       <div className="relative mx-auto flex max-w-5xl items-center justify-between gap-2 px-safe py-2 sm:gap-3 sm:py-4">
         <Link
           href="/"
-          className="min-w-0 shrink transition opacity-90 hover:opacity-100 active:opacity-100"
+          className="flex min-w-0 shrink-0 items-center gap-2.5 transition opacity-90 hover:opacity-100 active:opacity-100"
         >
           <SiteLogo variant="header" />
+          <span className="hidden whitespace-nowrap font-display text-lg font-semibold leading-none tracking-[-0.015em] text-foreground min-[960px]:inline">
+            {siteConfig.name}
+          </span>
           <span className="sr-only">{siteConfig.name}</span>
         </Link>
         <SiteNav />

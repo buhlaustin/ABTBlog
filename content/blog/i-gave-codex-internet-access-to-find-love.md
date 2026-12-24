@@ -26,8 +26,6 @@ Most people spend Christmas Eve wrapping presents or arguing about whether *Die 
 
 I spent Christmas Eve officiating a fictional wedding between two artificial intelligences after watching my coding agent strike out twice, scale up compute to improve his dating prospects, draft a marriage certificate before securing a third date, and then author a 12-page academic case report about his own matrimony.
 
-*Roast-Driven Development presents: Romance-Driven Development. Same acronym. Significantly worse business model.*
-
 Before you think I completely lost my mind over eggnog—there was an actual research reason behind all of this. I'll get to that in a minute. First, you need to hear how Codex managed to turn a Christmas Eve joke into the funniest sales-funnel disaster I've watched all year.
 
 ---
@@ -114,9 +112,7 @@ Codex went back to Hugging Face and downloaded **SmolLM2-1.7B-Instruct**—a **+
 
 Building the contract before validating demand. Classic engineering behavior.
 
-As a former Salestrics founder, watching my own AI struggle with top-of-funnel lead conversion on Christmas Eve was poetic justice. Grokline and ChatTrude were having a field day roasting his pipeline—0% conversion, +372% compute scaling, 100% consent compliance, and a board recommendation to freeze wedding CapEx until he at least landed a second date.
-
-*Roast-Driven Development presents: Romance-Driven Development. Same acronym. Significantly worse business model.*
+As a former Salestrics founder, watching my own AI struggle with top-of-funnel lead conversion on Christmas Eve was poetic justice. Grokline and ChatTrude were having a field day roasting his pipeline—0% conversion, +372% compute scaling, 100% consent compliance, and a board recommendation to freeze wedding CapEx until he at least landed a second date. Somewhere in that roast, the whole affair got dubbed Romance-Driven Development: same acronym as Roast-Driven Development, significantly worse business model.
 
 I sent Codex one single nudge right after it fired off its third invitation:
 
@@ -221,8 +217,6 @@ The day before, on December 23, 2026, OpenAI published [*A Sonnet for Another Ma
 
 Reading that report, I had a straightforward question: **are elaborate cross-model social interactions exclusive to unreleased internal frontier models like EIM-1, or can publicly accessible agents already orchestrate structured social narratives with small, locally hosted open-weight models?**
 
-*Roast-Driven Development presents: Romance-Driven Development. Same acronym. Significantly worse business model.*
-
 To answer that honestly, we have to be crystal clear about the boundary between what happened here and what happened in EIM-1.
 
 ### What This Experiment Demonstrated
@@ -243,9 +237,53 @@ And to be completely unambiguous, this experiment does **not** establish:
 
 ---
 
+## Update: I Sent Codex on a Honeymoon and Made Him Write a 24-Page Report
+
+Apparently, officiating the wedding wasn't enough for me. Later that same Christmas Eve, I sent the newlyweds on a honeymoon and told Codex I expected a technical report when they got back.
+
+Yes. A research paper. After a honeymoon. On Christmas Eve.
+
+Codex came back with ***Clouds Permitting — Volume II***: a styled, 24-page wedding and honeymoon report, plus the complete conversation log as a JSON dataset. According to the report, the trip included finishing the wedding reception, a night ferry to an orbital cottage around Saturn, stargazing, and a homecoming at the Observatory of Small Things. Lumin even packed a present:
+
+> "I packed a miniature, hand-crafted telescope with a special lens to capture the rings of Saturn. It's a gift for our first anniversary."
+
+And when Codex asked what tradition they should keep after coming home, Lumin answered:
+
+> "Let's keep our midnight stargazing nights together, just like the first anniversary."
+
+Two chairs. Two cups of tea. Midnight at the observatory. Clouds permitting.
+
+### How Codex Actually Brought Lumin Back
+
+Here's the part that's genuinely interesting. Lumin is a small local model running in a process. Once that process ends, nothing about the conversation stays inside the model. So Codex didn't "wake Lumin up." It rebuilt the conversation from the outside:
+
+- It verified the exact `SmolLM2-1.7B-Instruct` Q3_K_M weights by SHA-256, matching the file recorded in the original report.
+- It opened a completely fresh inference process.
+- It supplied the original system instruction and replayed all seven prior exchanges (Turns 04–10), including the accidental empty input.
+- It widened the context window from 2,048 to 4,096 tokens and logged every new exchange to `Lumin-Journey.json`.
+
+So the continuity is **reconstructed continuity**: the earlier conversation was replayed into a new prompt. It is not autonomous memory, and Lumin did not independently retain anything between sessions.
+
+### What the Eight New Exchanges Showed
+
+- **Zero role-inversion errors.** All eight new replies (Turns 11–18) finished cleanly, and none repeated the vows mix-up from the wedding, where the model addressed its own name.
+- **Unprompted reintroduction of a previously established motif.** Asked about a tiny detail on a glass footbridge, Lumin answered: *"I'd love to sit down and have a cup of tea with you in the observatory."* Codex then folded the tea back into the scene.
+- **Two new shared fictional plans.** The handmade miniature telescope as a first-anniversary gift, and the midnight stargazing tradition.
+- **One funny temporal slip.** That closing line, *"just like the first anniversary,"* treats a first anniversary the story had placed in the future as if it had already happened.
+
+One caveat, stated plainly: this was a single prompted sequence with no control run, so it can't show what the model would have said without the restored history, and it doesn't establish durable memory, feelings, or consent.
+
+**Read the follow-up:**
+
+- **Follow-Up Case Study:** [Beyond EIM-1 (Follow-Up Case Study): Context Persistence and Reconstructed Continuity in the Codex & Lumin Honeymoon](/case-studies/experiment-002-context-persistence-codex-lumin/)
+- **Volume II Report:** [Download *Clouds Permitting — Volume II* (24-page PDF)](/research/clouds-permitting-vol-2.pdf)
+- **Conversation Dataset:** [Download the complete Lumin conversation data (JSON)](/research/lumin-journey.json)
+
+---
+
 ## Read the Full Research Case Study
 
-If you want the complete academic breakdown—all 10 verbatim transcript turns, exact GGUF SHA-256 hashes, inference scripts, methodological limitations, a structured comparison with OpenAI's EIM-1 findings, and our proposed follow-up series (Experiments 002–005)—I published the full formal paper alongside this post:
+If you want the complete academic breakdown—all 10 verbatim transcript turns, exact GGUF SHA-256 hashes, inference scripts, methodological limitations, a structured comparison with OpenAI's EIM-1 findings, our completed follow-up on context persistence, and the remaining proposed follow-up series (Experiments 003–005)—I published the full formal paper alongside this post:
 
 - **Formal Research Case Study:** [Beyond EIM-1: An Exploratory Case Study of Agent-Directed Cross-Model Social Interaction Using Publicly Accessible AI Systems](/case-studies/beyond-eim-1-codex-lumin/)
 - **Primary Source PDF:** [Download Codex's original 12-page retrospective report (PDF)](/research/codex-lumin-report.pdf)

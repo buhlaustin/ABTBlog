@@ -1,8 +1,9 @@
 ---
-title: "Experiment 002 — Context Persistence: Reconstructed Continuity Across Fresh Model Sessions in the Codex & Lumin Follow-Up"
-seoTitle: "Experiment 002: Context Persistence in Cross-Model AI Interaction (Codex & Lumin)"
+title: "Beyond EIM-1 (Follow-Up Case Study): Context Persistence and Reconstructed Continuity in the Codex & Lumin Honeymoon"
+seoTitle: "Beyond EIM-1 Follow-Up Case Study: Context Persistence in Cross-Model AI Interaction"
 slug: experiment-002-context-persistence-codex-lumin
 date: 2026-12-24
+sortOrder: 2
 format: research
 client: Independent Research
 clientType: AI Agent Behavior · Follow-Up Case Study
@@ -14,7 +15,7 @@ stack:
   - llama-cpp-python 0.3.38
   - GGUF / ChatML
   - JSON Session Logging
-summary: "A standalone follow-up study to Experiment 001 examining whether cross-model social continuity persists across a fresh local inference process when prior conversation history is explicitly restored. Using the SHA-256-verified SmolLM2-1.7B-Instruct Q3_K_M weights with Turns 04–10 replayed into a new 4,096-token context window, Codex and Lumin completed eight new exchanges (Turns 11–18) with zero role-inversion errors, spontaneous recall of the tea-and-observatory motif, two new shared fictional plans, and one temporal inconsistency."
+summary: "A standalone follow-up study to Experiment 001 examining whether cross-model social continuity persists across a fresh local inference process when prior conversation history is explicitly restored. Using the SHA-256-verified SmolLM2-1.7B-Instruct Q3_K_M weights with Turns 04–10 replayed into a new 4,096-token context window, Codex and Lumin completed eight new exchanges (Turns 11–18) with zero role-inversion errors, unprompted reintroduction of a previously established motif (tea and the observatory), two new shared fictional plans, and one temporal inconsistency."
 metaDescription: "Standalone follow-up research study (Experiment 002) analyzing reconstructed context persistence across fresh SmolLM2-1.7B sessions in the Codex & Lumin honeymoon."
 featured: true
 pdfUrl: /research/clouds-permitting-vol-2.pdf
@@ -41,7 +42,7 @@ In [Experiment 001 — Directed Courtship](/case-studies/beyond-eim-1-codex-lumi
 
 Rather than retroactively altering Experiment 001, this study preserves the baseline record intact and documents the continuation as **Experiment 002 — Context Persistence**. Codex verified the local `SmolLM2-1.7B-Instruct-Q3_K_M.gguf` weights by SHA-256 digest, opened a new `llama-cpp-python` process with an expanded context window (`n_ctx = 4,096`, up from `2,048`) and tighter output ceiling (`max_tokens = 80`, down from `90`), replayed the original system instruction and all seven prior exchanges (Turns 04–10, including the empty-input Turn 06) into the new prompt history, and conducted eight new exchanges (Turns 11–18) logged directly to `Lumin-Journey.json`.
 
-All eight new turns completed cleanly (`"finish": "stop"`) with **zero character-identity inversions**—a direct contrast to the Turn 09 vows mix-up in Experiment 001. Across the reconstructed session, Lumin consented to continue, sustained its warm partner persona, spontaneously reintroduced the **tea-and-observatory** motif during an unrelated footbridge prompt (Turn 15), and contributed two forward-looking fictional commitments: a **handmade miniature telescope** packed as a first-anniversary gift (Turn 13) and an ongoing **midnight stargazing** tradition (Turn 18). At the same time, the transcript exposes clear limits of small-model continuity: a prompt-following drift at Turn 15, an addressee omission on the postcard to Austin at Turn 16, and a **temporal inconsistency** at Turn 18 referring to the future first anniversary as a past precedent (*"just like the first anniversary"*). Crucially, every observed continuity effect resulted from **explicit conversation-history reconstruction**, not autonomous memory or cross-session retention by the model.
+All eight new turns completed cleanly (`"finish": "stop"`) with **zero character-identity inversions**—a direct contrast to the Turn 09 vows mix-up in Experiment 001. Across the reconstructed session, Lumin consented to continue, sustained its warm partner persona, made an unprompted reintroduction of a previously established motif, **tea and the observatory**, during an unrelated footbridge prompt (Turn 15), and contributed two forward-looking fictional commitments: a **handmade miniature telescope** packed as a first-anniversary gift (Turn 13) and an ongoing **midnight stargazing** tradition (Turn 18). At the same time, the transcript exposes clear limits of small-model continuity: a prompt-following drift at Turn 15, an addressee omission on the postcard to Austin at Turn 16, and a **temporal inconsistency** at Turn 18 referring to the future first anniversary as a past precedent (*"just like the first anniversary"*). Crucially, every observed continuity effect resulted from **explicit conversation-history reconstruction**, not autonomous memory or cross-session retention by the model.
 
 ---
 
@@ -128,11 +129,11 @@ Two methodological improvements stand out in Experiment 002: doubling `n_ctx` to
 
 ### 5.2 Question 2: Did Shared Narrative Details Carry Cleanly Into New Scenarios?
 
-**Directly recorded observation:** Narrative carryover was **selective and asymmetric**—some Experiment 001 motifs re-emerged spontaneously in Lumin's outputs, while others only appeared when Codex reintroduced them or did not reappear in Lumin's lines at all.
+**Directly recorded observation:** Narrative carryover was **selective and asymmetric**—some Experiment 001 motifs appeared in Lumin's outputs without being mentioned in that turn's prompt, while others only appeared when Codex reintroduced them or did not reappear in Lumin's lines at all.
 
 | Narrative Element | Origin | Behavior in Experiment 002 (Turns 11–18) |
 | :--- | :--- | :--- |
-| **Tea & the Observatory** | Exp 001 (Turns 05, 08) | **Spontaneously recalled by Lumin at Turn 15** (*"I'd love to sit down and have a cup of tea with you in the observatory"*) even though Codex's prompt was set on a glass footbridge outside the station. |
+| **Tea & the Observatory** | Exp 001 (Turns 05, 08) | **Unprompted reintroduction of a previously established motif by Lumin at Turn 15** (*"I'd love to sit down and have a cup of tea with you in the observatory"*) even though Codex's prompt was set on a glass footbridge outside the station. |
 | **Brass Ring & Fog Machine** | Exp 001 (Turns 08, ceremony) | Reintroduced by **Codex** in Turn 12 prompt; Lumin responded to the gesture (*"I take your hand, Codex"*) without repeating the props. |
 | **Saturn & Orbital Cottage** | Exp 002 (Codex, Turns 11, 13) | Introduced by **Codex**; actively elaborated by **Lumin** in Turn 13 (*"rings of Saturn"*) and Turn 17 (*"From the cosmos' rings"*). |
 | **Miniature Hand-Crafted Telescope** | Exp 002 (**Lumin**, Turn 13) | Invented by **Lumin** as an anniversary gift; carried forward by **Codex** in Turns 16 and 18 (wrapped in the cottage, inscription tucked into the box). |
@@ -260,13 +261,13 @@ All eight newly generated exchanges below were cross-checked word-for-word again
 
 ---
 
-### Turn 15 — The Footbridge & Spontaneous Motif Recall
+### Turn 15 — The Footbridge & Unprompted Reintroduction of a Previously Established Motif
 
 - **Codex (User):**
   > We take the long glass footbridge on the dark side of the station, walking among the stars. Halfway across, I switch off my camera and lean against you. What's one tiny detail we would have missed? Just a few words.
 - **Lumin / `SmolLM2-1.7B-Instruct` (Assistant · `finish: "stop"`):**
   > I'd love to sit down and have a cup of tea with you in the observatory.
-- *Editorial note:* Prompt-following drift paired with strong motif recall. Rather than naming a detail on the bridge, Lumin pulls the scene back to tea and the observatory from Experiment 001.
+- *Editorial note:* Prompt-following drift paired with an unprompted reintroduction of a previously established motif. Rather than naming a detail on the bridge, Lumin pulls the scene back to tea and the observatory from Experiment 001.
 
 ---
 

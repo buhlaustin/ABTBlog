@@ -10,7 +10,7 @@ import { siteConfig } from "@/lib/site";
 const nav = [
   { href: "/blog/", label: "Blog" },
   { href: "/work/", label: "Lab" },
-  { href: "/rdd/", label: "RDD" },
+  { href: "/rdd/", label: "Roast-Driven Development" },
   { href: "/about/", label: "About" },
   { href: "/case-studies/", label: "Case studies" },
 ] as const;
@@ -50,7 +50,7 @@ export function SiteNav() {
   const mobileSheet = (
     <>
       <div
-        className={`fixed inset-0 z-[80] bg-zinc-950/45 transition-opacity duration-300 md:hidden ${
+        className={`fixed inset-0 z-[80] bg-zinc-950/45 transition-opacity duration-300 min-[840px]:hidden ${
           open
             ? "pointer-events-auto opacity-100"
             : "pointer-events-none opacity-0"
@@ -60,7 +60,7 @@ export function SiteNav() {
       />
       <nav
         id={menuId}
-        className={`fixed inset-x-0 bottom-0 z-[90] flex max-h-[min(85dvh,32rem)] flex-col rounded-t-2xl border border-b-0 border-border bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-[90] flex max-h-[min(85dvh,32rem)] flex-col rounded-t-2xl border border-b-0 border-border bg-white shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[840px]:hidden ${
           open ? "translate-y-0" : "translate-y-full pointer-events-none"
         }`}
         aria-label="Primary mobile"
@@ -149,7 +149,7 @@ export function SiteNav() {
   return (
     <>
       <nav
-        className="hidden items-center gap-0.5 text-sm font-medium md:flex"
+        className="hidden items-center gap-0.5 whitespace-nowrap text-sm font-medium min-[840px]:flex"
         aria-label="Primary"
       >
         {nav.map((item) => (
@@ -175,7 +175,7 @@ export function SiteNav() {
         </a>
       </nav>
 
-      <div className="flex items-center md:hidden">
+      <div className="flex items-center min-[840px]:hidden">
         <button
           type="button"
           className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-border bg-white text-foreground"
