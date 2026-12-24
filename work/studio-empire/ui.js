@@ -188,7 +188,7 @@ const pages = [
   "Film Festivals",
   "Records & Statistics",
   "Roadmaps",
-  "Licensing",
+  "Film Licensing",
   "Sandbox Controls",
   "Studio Legacy",
   "Contracts",

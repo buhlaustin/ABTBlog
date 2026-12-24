@@ -211,7 +211,7 @@ export function screens(s, h) {
     const { view = "Offers", query = "", offset = 0 } = h.licenses || {};
     const { groups, items, start } = licenseBook(s, view, query, offset);
     return panel(
-      "Licensing",
+      "Film Licensing",
       stats(Object.entries(groups).map(([key, rows]) => [key, rows.length])) +
         form(
           "licenseSearch",

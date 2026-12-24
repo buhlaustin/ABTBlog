@@ -22,6 +22,7 @@ const format = (f) =>
           : "Theatrical";
 const sorts = {
   "Newest first": (a, b) => released(b) - released(a),
+  "Oldest first": (a, b) => released(a) - released(b),
   "Title A–Z": (a, b) => a.title.localeCompare(b.title),
   "Worldwide gross": (a, b) => gross(b) - gross(a),
   "Direct net": (a, b) => net(b) - net(a),
@@ -88,7 +89,7 @@ export function catalogPage(
         ).includes(q)
       );
     })
-    .sort(sorts[libSort]);
+    .sort(sorts[libSort] || sorts["Newest first"]);
   const start = Math.max(
     0,
     Math.min(offset, 8 * Math.floor((rows.length - 1) / 8)),

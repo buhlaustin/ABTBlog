@@ -1,5 +1,6 @@
 import { check, clamp, news, sum } from "./world.js";
 import { departmentOperationalEffects } from "./staffing.js";
+import { settlePresidentReReleaseBackend } from "./president-comp.js";
 
 function novuxRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 7, 2246822519) ^ Math.imul(salt + 3, 2654435761)) >>> 0;
@@ -739,6 +740,7 @@ function closeReRelease(s, f, rr) {
   delete rr.plan;
   f.activeReRelease = null;
   f.stage = "Library";
+  settlePresidentReReleaseBackend(s, f, rr);
   f.history?.push?.(
     "Re-release closed · " + rr.editionLabel + " · " + rr.weeks + " weeks · $" + (rr.total / 1000).toFixed(1) + "M worldwide",
   );

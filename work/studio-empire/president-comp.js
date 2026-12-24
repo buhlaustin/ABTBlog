@@ -177,6 +177,36 @@ export function settlePresidentFilmComp(s, f) {
   return payCreative(s, f.series ? null : f, roles, { projectId: "film-" + f.id, projectTitle: f.title, projectKind: f.series ? "TV" : "Film", profit });
 }
 
+// A theatrical re-release closes: pay only incremental backend on that
+// re-release's own net profit. Fixed creative fees are never re-paid and no
+// career credits are added. Recorded on the re-release so it never double-pays.
+export function settlePresidentReReleaseBackend(s, f, rr) {
+  if (!f || !rr || f.company != null) return 0;
+  if (typeof rr.presidentBackend === "number") return rr.presidentBackend;
+  rr.presidentBackend = 0;
+  const k = initPresidentComp(s);
+  const roles = filmFounderRoles(f).filter((r) => CREATIVE_FEE_ROLES.includes(r));
+  const pct = k.backendPct || 0;
+  if (!roles.length || !(pct > 0)) return 0;
+  const rrNet = (rr.rental || 0) - (rr.masteringCost || 0) - (rr.marketing || 0);
+  if (!(rrNet > 0)) return 0;
+  const backend = Math.round((rrNet * pct) / 100);
+  if (backend <= 0) return 0;
+  const projectTitle = f.title;
+  chargeStudio(s, f, "President backend (re-release) · " + projectTitle, backend);
+  record(s, {
+    bucket: "backend",
+    role: roles.join(", "),
+    source: projectTitle + " · " + (rr.editionLabel || "Re-release") + " re-release · " + pct + "% backend",
+    amount: backend,
+    projectId: "film-" + f.id,
+    projectTitle,
+    projectKind: f.series ? "TV" : "Film",
+  });
+  rr.presidentBackend = backend;
+  return backend;
+}
+
 // TV season completes: pay the President's credited roles on that season once.
 export function settlePresidentShowComp(s, show, season) {
   if (!season || season.presidentCompSettled) return null;
