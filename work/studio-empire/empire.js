@@ -1,4 +1,5 @@
 import { syncStreamingPlatforms } from "./streamers.js";
+import { syncRealAdaptationRights } from "./ip-market.js";
 import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead } from "./executives-p4c.js";
 import {
   check,
@@ -37,6 +38,8 @@ export const types = [
   "Character",
   "Comic universe",
   "Original property",
+  "Stage play",
+  "Biography",
 ];
 export const rightsScopes = [
   "Standalone",
@@ -130,7 +133,7 @@ function property(s, i) {
   return {
     id: i,
     title: title(e),
-    type: types[i % types.length],
+    type: types[i % 9], // original nine types keep procedural generation stable
     hero,
     description:
       hero +
@@ -156,6 +159,7 @@ function property(s, i) {
 export function initEmpire(s) {
   if (s.empire) {
     expandStaff(s);
+    syncRealAdaptationRights(s);
     return;
   }
   // A separate seed keeps the film simulation reproducible after migration.
@@ -173,6 +177,7 @@ export function initEmpire(s) {
   for (const role of Object.keys(roles))
     for (let i = 0; i < 2; i++) e.staff.push(recruit(s, role));
   for (let i = 0; i < 16; i++) e.ips.push(property(s, i));
+  syncRealAdaptationRights(s);
   syncNetworks(s);
   expandStaff(s);
 }
@@ -682,6 +687,8 @@ export function empireWeek(s, pay) {
     if (e.ips.filter((x) => !x.deal).length < 10)
       e.ips.push(property(s, e.ips.length));
   }
+  // Newly published real-world properties enter the market as the years pass.
+  syncRealAdaptationRights(s);
   networkWeek(s, pay);
 }
 

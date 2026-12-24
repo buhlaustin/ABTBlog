@@ -4644,6 +4644,22 @@ app.onclick = (e) => {
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
+const applyIpMarketFilters = () => {
+  const q = (app.querySelector("[data-ip-market-search]")?.value || "").trim().toLowerCase();
+  const cat = app.querySelector("[data-ip-market-category]")?.value || "";
+  const price = app.querySelector("[data-ip-market-price]")?.value || "";
+  let shown = 0;
+  for (const item of app.querySelectorAll("[data-ip-market-item]")) {
+    const ok =
+      (!q || (item.dataset.search || "").includes(q)) &&
+      (!cat || item.dataset.category === cat) &&
+      (!price || item.dataset.price === price);
+    item.hidden = !ok;
+    if (ok) shown++;
+  }
+  const empty = app.querySelector("[data-ip-market-empty]");
+  if (empty) empty.hidden = shown > 0;
+};
 app.addEventListener("change", async (e) => {
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
     const file = e.target.files?.[0];
@@ -4673,6 +4689,10 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
+  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ip-market-price"))) {
+    applyIpMarketFilters();
+    return;
+  }
   if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-dept-model") || e.target.hasAttribute("data-dept-arrangement"))) {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
     return;
@@ -4699,6 +4719,10 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target instanceof HTMLElement && e.target.hasAttribute("data-ip-market-search")) {
+    applyIpMarketFilters();
+    return;
+  }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-dept-headcount")) {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
     return;

@@ -1,4 +1,5 @@
 import { date, genres } from "./world.js";
+import { marketCategories } from "./ip-market.js";
 import { presidentTalents, PRESIDENT_TALENTS } from "./career.js";
 import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
 import { generateFinancialReport, computeBalanceSheet } from "./corporate.js";
@@ -130,13 +131,42 @@ export function office(
       panel(
         "Adaptation rights",
         "<p>Purchase permanently or license for the listed term. An option requires filming within a year. Sharing covers only the named character in a roadmap crossover. Existing shoots keep their rights.</p>" +
+          (s.timeline === "fictional"
+            ? ""
+            : "<p><small>Real-world adaptation rights are listed once the property has been published in the current year. Public-domain and indie literary rights start around $150K–$500K; blockbuster book series, comic universes and AAA video game rights run $5M–$25M+.</small></p>") +
+          '<div class="ip-market-tools" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.4rem 0 .8rem">' +
+          '<label>Search<input type="search" data-ip-market-search placeholder="Title, character, rights holder" aria-label="Search adaptation rights"></label>' +
+          '<label>Category<select data-ip-market-category aria-label="Filter adaptation rights by category"><option value="">All categories</option>' +
+          marketCategories.map((c) => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") +
+          '<option value="Simulated">Simulated properties</option></select></label>' +
+          '<label>Price<select data-ip-market-price aria-label="Filter adaptation rights by price"><option value="">Any price</option><option value="low">Under $500K</option><option value="mid">$500K–$5M</option><option value="high">$5M and up</option></select></label>' +
+          "</div>" +
+          '<p data-ip-market-empty hidden>No adaptation rights match these filters.</p>' +
           editIP() +
           e.ips
             .slice()
-            .sort((a, b) => Number(!!b.deal) - Number(!!a.deal))
+            .sort(
+              (a, b) =>
+                Number(!!b.deal) - Number(!!a.deal) ||
+                Number(!!b.realWorld) - Number(!!a.realWorld),
+            )
             .map((x) => {
               const owner = x.deal === "Purchase" ? s.studio : x.holder;
-              return details(
+              const category = x.realWorld ? x.category || "Novels & series" : "Simulated";
+              const band = x.price < 500 ? "low" : x.price < 5000 ? "mid" : "high";
+              const search = [x.title, x.hero, x.holder, x.type, x.genre, category]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+              return (
+                '<div class="ip-market-item" data-ip-market-item data-category="' +
+                esc(category) +
+                '" data-price="' +
+                band +
+                '" data-search="' +
+                esc(search) +
+                '">' +
+                details(
                 esc(x.title) +
                   directed(x) +
                   " · " +
@@ -148,6 +178,10 @@ export function office(
                     [
                       x.type,
                       x.genre,
+                      x.realWorld ? x.category : "",
+                      x.realWorld && x.published != null
+                        ? "Published " + (x.published < 0 ? Math.abs(x.published) + " BCE" : x.published)
+                        : "",
                       x.description,
                       "Character · " + x.hero,
                       "Owner · " + owner,
@@ -237,6 +271,8 @@ export function office(
                         )
                     : "") +
                   editIP(x),
+                ) +
+                "</div>"
               );
             })
             .join(""),
