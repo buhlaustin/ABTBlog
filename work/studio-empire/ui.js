@@ -126,7 +126,28 @@ import {
   credit,
   lineAvailable,
 } from "./engine.js";
-import { save, snapshot, load, remove, SaveConflict } from "./saves.js";
+import {
+  save,
+  snapshot,
+  load,
+  remove,
+  SaveConflict,
+  encode,
+  serializeSaveFile,
+  parseSaveFile,
+  suggestedSaveFilename,
+  writeRawSlot,
+} from "./saves.js";
+import {
+  cloudClient,
+  CloudConflictError,
+  slotIdForIndex,
+  computeChecksumHex,
+} from "./cloud-saves.js";
+import {
+  renderExportImportBar,
+  renderCloudSavesPanel,
+} from "./cloud-saves-ui.js";
 const app = document.querySelector("#app"),
   toast = document.querySelector("#toast");
 import { conventionSeason, conventionQuote } from "./studio.js";
@@ -286,6 +307,167 @@ async function persist(i, state, expected) {
   remember(i, state);
   return version;
 }
+const cloudState = {
+  authTab: "login",
+  busy: false,
+  error: "",
+  status: "",
+  slots: [],
+  loaded: false,
+  conflict: null,
+  autoSync: cloudClient.getAutoSync(),
+};
+
+async function refreshCloudSaves({ silent = false } = {}) {
+  if (!cloudClient.isSignedIn()) {
+    cloudState.slots = [];
+    cloudState.loaded = false;
+    return;
+  }
+  cloudState.busy = true;
+  if (!silent) {
+    cloudState.error = "";
+    render();
+  }
+  try {
+    const res = await cloudClient.listCloudSaves();
+    cloudState.slots = res?.slots || [];
+    cloudState.loaded = true;
+    if (!silent) cloudState.error = "";
+  } catch (err) {
+    if (!silent) cloudState.error = err?.message || "Failed to refresh cloud saves.";
+  } finally {
+    cloudState.busy = false;
+    render();
+  }
+}
+
+async function uploadLocalSlotToCloud(slotIndex, { force = false, silent = false } = {}) {
+  const slotId = slotIdForIndex(slotIndex);
+  if (!slotId) throw Error("Invalid save slot.");
+  const snap = await snapshot(slotIndex);
+  const targetState = snap?.state || (slotIndex === auto() ? s : null);
+  if (!targetState) throw Error("No local save found in that slot.");
+  const payload = snap?.version || encode(targetState);
+
+  cloudState.busy = true;
+  if (!silent) {
+    cloudState.error = "";
+    cloudState.status = "";
+    render();
+  }
+  try {
+    const res = await cloudClient.uploadSave({
+      slotId,
+      payload,
+      studioName: targetState.studio,
+      mode: targetState.mode,
+      year: targetState.year,
+      week: targetState.week,
+      schemaVersion: 1,
+      force,
+    });
+    cloudState.conflict = null;
+    if (res?.slot) {
+      cloudState.slots = [
+        res.slot,
+        ...cloudState.slots.filter((x) => x.slot !== res.slot.slot),
+      ];
+    }
+    cloudState.status = res?.unchanged
+      ? "Cloud save is already up to date."
+      : `Uploaded ${targetState.studio} to Cloud Saves.`;
+    if (!silent) notify(cloudState.status);
+  } catch (err) {
+    if (err instanceof CloudConflictError) {
+      cloudState.conflict = {
+        direction: "upload",
+        slotIndex,
+        slotId,
+        local: {
+          studio: targetState.studio,
+          year: targetState.year,
+          week: targetState.week,
+        },
+        cloud: err.cloud,
+      };
+      cloudState.error = "";
+      notify("Cloud save conflict detected — choose Keep Local or Load Cloud.");
+    } else {
+      cloudState.error = err?.message || "Cloud upload failed.";
+      if (!silent) notify(cloudState.error);
+    }
+  } finally {
+    cloudState.busy = false;
+    render();
+  }
+}
+
+async function downloadCloudSlotToLocal(slotIndex, { force = false } = {}) {
+  const slotId = slotIdForIndex(slotIndex);
+  if (!slotId) throw Error("Invalid save slot.");
+  cloudState.busy = true;
+  cloudState.error = "";
+  cloudState.status = "";
+  render();
+  try {
+    const res = await cloudClient.downloadSave(slotId);
+    const localSnap = await snapshot(slotIndex).catch(() => null);
+    const localSummary = read(slotIndex);
+    if (!force && localSummary && !localSummary.invalid && localSnap?.version) {
+      const localChecksum = await computeChecksumHex(localSnap.version);
+      if (
+        cloudClient.hasLocalPullConflict({
+          slotId,
+          localSummary,
+          localChecksum,
+          cloudMeta: res.slot,
+        })
+      ) {
+        cloudState.conflict = {
+          direction: "download",
+          slotIndex,
+          slotId,
+          local: localSummary,
+          cloud: res.slot,
+          downloadedPayload: res.payload,
+        };
+        cloudState.busy = false;
+        notify("Local save differs from Cloud — choose Keep Local or Load Cloud.");
+        render();
+        return;
+      }
+    }
+    const { state: imported, version } = await writeRawSlot(slotIndex, res.payload);
+    remember(slotIndex, imported);
+    if (res.slot) cloudClient.setSyncRecord(slotId, res.slot);
+    cloudState.conflict = null;
+    s = imported;
+    lastAutosave = slotIndex === auto() ? version : undefined;
+    cloudState.status = `Loaded ${imported.studio} from Cloud Saves.`;
+    notify(cloudState.status);
+    navigate(0);
+  } catch (err) {
+    cloudState.error = err?.message || "Failed to load Cloud save.";
+    notify(cloudState.error);
+  } finally {
+    cloudState.busy = false;
+    render();
+  }
+}
+
+function triggerDownloadFile(filename, text) {
+  const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function slots() {
   return [0, 1, 2, 3, 4, 5, 6, 7]
     .map((i) => {
@@ -308,7 +490,7 @@ function slots() {
         "</strong> " +
         (x ? esc(x.studio) + " · " + date(x) : "Empty") +
         "<span>" +
-        (x ? btn("Load", "load", i) + btn("Delete", "delete", i) : "") +
+        (x ? btn("Load", "load", i) + btn("Export", "exportSave", i) + btn("Delete", "delete", i) : "") +
         (x && i < 4 ? btn("Copy to Sandbox", "convert", i) : "") +
         (i % 4 && s && i >= auto() && i < auto() + 4
           ? btn("Save", "save", i)
@@ -348,7 +530,7 @@ function setup() {
             ),
           "Open studio →",
         )
-  }<p>Money inputs are entered in $K (thousands of dollars): 1500 = $1.5M, 50000 = $50M. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}</article></main>`;
+  }<p>Money inputs are entered in $K (thousands of dollars): 1500 = $1.5M, 50000 = $50M. Progress saves automatically on this device.</p>${s ? btn("Back to studio", "page", 0) : ""}${[0, 1, 2, 3, 4, 5, 6, 7].some((i) => read(i)) ? slots() : ""}${renderExportImportBar({ btn, esc, hasActiveGame: !!s, autoIndex: s ? auto() : 0 })}${renderCloudSavesPanel({ panel, btn, esc, session: cloudClient.getSession(), cloudState, readLocal: read, hasActiveGame: !!s, autoIndex: s ? auto() : 0, compact: true })}</article></main>`;
 }
 const person = (id) =>
   id === "PLAYER"
@@ -2791,7 +2973,23 @@ function render() {
     () => libraryScreen().view() + autoLicensingPanel(s, { panel, table, btn, esc, money }),
     () => finance(),
     publication,
-    () => panel("Local saves", slots() + btn("New game", "newGame")),
+    () =>
+      panel(
+        "Local saves & .se-save backups",
+        slots() +
+          renderExportImportBar({ btn, esc, hasActiveGame: !!s, autoIndex: auto() }) +
+          btn("New game", "newGame"),
+      ) +
+      renderCloudSavesPanel({
+        panel,
+        btn,
+        esc,
+        session: cloudClient.getSession(),
+        cloudState,
+        readLocal: read,
+        hasActiveGame: !!s,
+        autoIndex: auto(),
+      }),
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
     ...industry.views.slice(1),
     () => sandboxExpansionPanel(s, { panel, table, form, field, select, esc }) + boxUI().controls(),
@@ -3566,7 +3764,10 @@ async function handle(a, d) {
         navigate(-1);
         break;
       case "page":
-        if (id === 10) await refreshSlots();
+        if (id === 10) {
+          await refreshSlots();
+          if (cloudClient.isSignedIn() && !cloudState.loaded) refreshCloudSaves({ silent: true });
+        }
         navigate(id);
         break;
       case "negotiate":
@@ -3676,6 +3877,149 @@ async function handle(a, d) {
         if (!read(id) || confirm("Replace this save?")) {
           await persist(id, s);
           notify("Game saved");
+          if (cloudClient.isSignedIn() && cloudState.autoSync) {
+            uploadLocalSlotToCloud(id, { silent: true });
+          }
+        }
+        break;
+      case "exportSave": {
+        const target = await load(id);
+        if (!target) throw Error("No save in that slot to export.");
+        const fileText = serializeSaveFile(target, id);
+        triggerDownloadFile(suggestedSaveFilename(target), fileText);
+        notify("Exported " + suggestedSaveFilename(target));
+        return;
+      }
+      case "triggerImportSave": {
+        const input = app.querySelector("[data-import-file]");
+        if (input) {
+          input.value = "";
+          input.click();
+        }
+        return;
+      }
+      case "cloudAuthTab":
+        cloudState.authTab = d.id === "register" ? "register" : "login";
+        cloudState.error = "";
+        cloudState.status = "";
+        break;
+      case "cloudRegister":
+      case "cloudLogin": {
+        cloudState.busy = true;
+        cloudState.error = "";
+        cloudState.status = "";
+        render();
+        try {
+          if (a === "cloudRegister") {
+            await cloudClient.register(d.username, d.password);
+            cloudState.status = "Account created and signed in.";
+          } else {
+            await cloudClient.login(d.username, d.password);
+            cloudState.status = "Signed in to Cloud Saves.";
+          }
+          notify(cloudState.status);
+          const list = await cloudClient.listCloudSaves();
+          cloudState.slots = list?.slots || [];
+          cloudState.loaded = true;
+        } catch (err) {
+          cloudState.error = err?.message || "Authentication failed.";
+        } finally {
+          cloudState.busy = false;
+        }
+        break;
+      }
+      case "cloudLogout":
+        await cloudClient.logout();
+        cloudState.authTab = "login";
+        cloudState.slots = [];
+        cloudState.loaded = false;
+        cloudState.conflict = null;
+        cloudState.error = "";
+        cloudState.status = "Signed out. Local saves remain on this device.";
+        notify("Signed out of Cloud Saves");
+        break;
+      case "cloudRefresh":
+        await refreshCloudSaves();
+        return;
+      case "cloudToggleAutoSync":
+        cloudState.autoSync = !cloudState.autoSync;
+        cloudClient.setAutoSync(cloudState.autoSync);
+        notify(cloudState.autoSync ? "Cloud auto-sync enabled for manual saves" : "Cloud auto-sync turned off");
+        break;
+      case "cloudUploadSlot":
+        await uploadLocalSlotToCloud(id);
+        return;
+      case "cloudDownloadSlot":
+        await downloadCloudSlotToLocal(id);
+        return;
+      case "cloudDeleteSlot": {
+        const slotId = slotIdForIndex(id);
+        if (!slotId) return;
+        if (!confirm("Delete this Cloud Save permanently? Your local save will stay intact.")) return;
+        cloudState.busy = true;
+        cloudState.error = "";
+        render();
+        try {
+          await cloudClient.deleteCloudSave(slotId);
+          cloudState.slots = cloudState.slots.filter((x) => x.slot !== slotId);
+          cloudState.status = "Deleted Cloud Save.";
+          notify("Cloud Save deleted");
+        } catch (err) {
+          cloudState.error = err?.message || "Failed to delete Cloud Save.";
+        } finally {
+          cloudState.busy = false;
+        }
+        break;
+      }
+      case "cloudResolveConflict": {
+        const c = cloudState.conflict;
+        if (!c) return;
+        if (d.id === "cancel") {
+          cloudState.conflict = null;
+          break;
+        }
+        if (d.id === "keepLocal") {
+          await uploadLocalSlotToCloud(c.slotIndex, { force: true });
+          return;
+        }
+        if (d.id === "loadCloud") {
+          if (c.downloadedPayload) {
+            const { state: imported, version } = await writeRawSlot(c.slotIndex, c.downloadedPayload);
+            remember(c.slotIndex, imported);
+            if (c.cloud) cloudClient.setSyncRecord(c.slotId, c.cloud);
+            cloudState.conflict = null;
+            s = imported;
+            lastAutosave = c.slotIndex === auto() ? version : undefined;
+            notify(`Loaded ${imported.studio} from Cloud Saves.`);
+            navigate(0);
+            return;
+          }
+          await downloadCloudSlotToLocal(c.slotIndex, { force: true });
+          return;
+        }
+        break;
+      }
+      case "cloudDeleteAccount":
+        if (
+          !confirm(
+            "Permanently delete your Cloud Saves account and ALL cloud save files? This cannot be undone. Local browser saves on this device will NOT be deleted.",
+          )
+        )
+          return;
+        cloudState.busy = true;
+        cloudState.error = "";
+        render();
+        try {
+          await cloudClient.deleteAccount();
+          cloudState.slots = [];
+          cloudState.loaded = false;
+          cloudState.conflict = null;
+          cloudState.status = "Cloud account and all cloud saves deleted.";
+          notify("Cloud account deleted");
+        } catch (err) {
+          cloudState.error = err?.message || "Failed to delete cloud account.";
+        } finally {
+          cloudState.busy = false;
         }
         break;
       default:
@@ -4103,7 +4447,34 @@ app.onclick = (e) => {
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
-app.addEventListener("change", (e) => {
+app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const targetSel = app.querySelector("[data-import-slot]");
+      const selVal = targetSel?.value || "auto";
+      const requestedSlot = selVal === "auto" ? null : Number(selVal);
+      const parsed = parseSaveFile(text, requestedSlot);
+      const targetSlot = parsed.slotIndex;
+      if (read(targetSlot) && !confirm(`Overwrite existing save in slot with ${parsed.studio} (Year ${parsed.year}, Week ${parsed.week})?`)) {
+        e.target.value = "";
+        return;
+      }
+      const { state: imported, version } = await writeRawSlot(targetSlot, parsed.raw);
+      remember(targetSlot, imported);
+      s = imported;
+      lastAutosave = targetSlot === auto() ? version : undefined;
+      notify(`Imported ${imported.studio} (.se-save)`);
+      navigate(0);
+    } catch (err) {
+      notify(err?.message || "Could not import .se-save file.");
+    } finally {
+      e.target.value = "";
+    }
+    return;
+  }
   if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-dept-model") || e.target.hasAttribute("data-dept-arrangement"))) {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
     return;

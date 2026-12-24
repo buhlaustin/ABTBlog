@@ -314,3 +314,118 @@ export function remove(i) {
   if (globalThis.indexedDB) return transaction(i, "delete");
   localStorage.removeItem(key(i));
 }
+
+export const SE_SAVE_SCHEMA_VERSION = 1;
+
+export function suggestedSaveFilename(s) {
+  const slug = String(s?.studio || "studio-empire")
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || "studio-empire";
+  const year = Number.isFinite(Number(s?.year)) ? Math.trunc(Number(s.year)) : 2026;
+  const week = Number.isFinite(Number(s?.week)) ? (Math.trunc(Number(s.week)) % 52) + 1 : 1;
+  return `${slug}-${year}-W${week}.se-save`;
+}
+
+export function serializeSaveFile(s, slotIndex = 0) {
+  if (!s || typeof s !== "object") throw Error("No studio state to export.");
+  const payload = encode(s);
+  return JSON.stringify({
+    app: "studio-empire",
+    schemaVersion: SE_SAVE_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    mode: s.mode === "Sandbox" ? "Sandbox" : "Career",
+    slotIndex: Number.isInteger(slotIndex) ? slotIndex : 0,
+    studio: String(s.studio || "Untitled Studio"),
+    year: Number(s.year || 0),
+    week: Number(s.week || 0),
+    payload,
+  });
+}
+
+export function parseSaveFile(text, targetSlotIndex = null) {
+  if (typeof text !== "string" || !text.trim()) {
+    throw Error("Save file is empty.");
+  }
+  const trimmed = text.trim();
+  let raw = trimmed;
+  let exportedAt = null;
+  let schemaVersion = SE_SAVE_SCHEMA_VERSION;
+  let declaredMode = null;
+
+  if (trimmed.startsWith("{")) {
+    let envelope;
+    try {
+      envelope = JSON.parse(trimmed);
+    } catch {
+      throw Error("Save file is not valid JSON.");
+    }
+    if (envelope && envelope.app === "studio-empire" && typeof envelope.payload === "string") {
+      if (
+        envelope.schemaVersion != null &&
+        (!Number.isInteger(envelope.schemaVersion) || envelope.schemaVersion > SE_SAVE_SCHEMA_VERSION)
+      ) {
+        throw Error(`Unsupported save file schema version (${envelope.schemaVersion}).`);
+      }
+      raw = envelope.payload;
+      exportedAt = typeof envelope.exportedAt === "string" ? envelope.exportedAt : null;
+      schemaVersion = envelope.schemaVersion || SE_SAVE_SCHEMA_VERSION;
+      declaredMode = envelope.mode === "Sandbox" ? "Sandbox" : envelope.mode === "Career" ? "Career" : null;
+    } else if (envelope && envelope.format === 1 && envelope.data) {
+      raw = trimmed;
+    } else {
+      throw Error("Unrecognized .se-save file format.");
+    }
+  } else if (!trimmed.startsWith("~")) {
+    throw Error("Unrecognized .se-save file format.");
+  }
+
+  let parsedRaw;
+  try {
+    parsedRaw = expand(JSON.parse(unpack(raw)));
+  } catch {
+    throw Error("Save file is corrupted or unreadable.");
+  }
+  const state = migrate(parsedRaw);
+  const mode = state?.mode === "Sandbox" ? "Sandbox" : "Career";
+  if (declaredMode && declaredMode !== mode) {
+    throw Error("Save file mode metadata does not match save contents.");
+  }
+
+  const slotIndex =
+    targetSlotIndex != null
+      ? targetSlotIndex
+      : mode === "Sandbox"
+        ? 4
+        : 0;
+
+  if ((mode === "Sandbox") !== slotIndex >= 4) {
+    throw Error(`Cannot import a ${mode} save into a ${slotIndex >= 4 ? "Sandbox" : "Career"} slot.`);
+  }
+  if (!valid(state, slotIndex)) {
+    throw Error("Save file failed Studio Empire integrity validation.");
+  }
+  for (const row of state.press.items) restoreArticle(state.press, row);
+
+  return {
+    state,
+    mode,
+    slotIndex,
+    studio: state.studio,
+    year: state.year,
+    week: state.week,
+    exportedAt,
+    schemaVersion,
+    raw: encode(state),
+  };
+}
+
+export function writeRawSlot(i, raw) {
+  const { state, raw: normalized } = parseSaveFile(raw, i);
+  if (globalThis.indexedDB) {
+    return transaction(i, "write", normalized).then((version) => ({ state, version }));
+  }
+  localStorage.setItem(key(i), normalized);
+  return { state, version: normalized };
+}
