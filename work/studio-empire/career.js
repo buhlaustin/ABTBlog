@@ -219,6 +219,18 @@ export function setFounderRoles(s, f, rolesInput) {
     };
   } else {
     delete f.founderCastEntry;
+    // If the President was cast in an actor slot, drop that slot with the credit.
+    if (Array.isArray(f.cast) && f.cast.length > 1 && f.cast.slice(1).includes("PLAYER")) {
+      const keep = [];
+      const meta = [];
+      for (let i = 1; i < f.cast.length; i++) {
+        if (f.cast[i] === "PLAYER") continue;
+        keep.push(f.cast[i]);
+        meta.push(f.castMeta?.[i - 1] ?? { role: "Supporting", character: "" });
+      }
+      f.cast = [f.cast[0], ...keep];
+      if (Array.isArray(f.castMeta)) f.castMeta = meta;
+    }
   }
 
   if (f.series) {

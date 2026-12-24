@@ -2,24 +2,94 @@ import { sum } from "./world.js";
 import { presidentPerson, filmFounderRoles } from "./career.js";
 import { roleSkill } from "./talent.js";
 
-function castPerson(s, id) {
+// Resolve any cast id (NPC id or the President "PLAYER") to a person-like object.
+// Returns null for missing / unmatched ids so callers never read properties of undefined.
+export function castPerson(s, id) {
   if (id === "PLAYER") {
     const p = presidentPerson(s);
     return { ...p, skill: p.acting };
   }
-  const p = s.people?.[id] ?? null;
+  const p = id != null ? s.people?.[id] ?? null : null;
   if (!p) return null;
   return { ...p, skill: roleSkill(p, "Actor") };
+}
+
+// Display name for any cast id, safe for the President and for stale/missing ids.
+export function castPersonName(s, id) {
+  if (id === "PLAYER") return (s?.producer || "President") + " (President)";
+  return (id != null && s?.people?.[id]?.name) || "Unknown";
+}
+
+// True when the President is credited as Actor or Cameo on this production.
+export function presidentActsIn(f) {
+  if (!f || f.company != null) return false;
+  const roles = filmFounderRoles(f);
+  return roles.includes("Actor") || roles.includes("Cameo");
+}
+
+// Cast role the President takes when credited on screen.
+export function presidentCastRole(f) {
+  const roles = filmFounderRoles(f);
+  const fc = f?.founderCastEntry;
+  if (roles.includes("Actor")) return fc?.role === "Cameo" ? "Supporting" : fc?.role || "Supporting";
+  return "Cameo";
+}
+
+// Repair saved productions where the President is credited as Actor / Cameo but the
+// founder cast record is missing or malformed (older or partially written saves),
+// so the President is resolved into the cast everywhere.
+export function repairFounderCast(s) {
+  if (!s || !Array.isArray(s.films)) return s;
+  for (const f of s.films) {
+    if (!f || f.company != null) continue;
+    if (!presidentActsIn(f)) continue;
+    const roles = filmFounderRoles(f);
+    const name = s.producer || "President";
+    const fc = f.founderCastEntry;
+    if (!fc || typeof fc !== "object") {
+      f.founderCastEntry = {
+        id: "PLAYER",
+        isPlayer: true,
+        name,
+        role: roles.includes("Actor") ? "Lead" : "Cameo",
+        character: roles.includes("Actor") ? name : name + " (Cameo)",
+      };
+    } else {
+      fc.id = "PLAYER";
+      fc.isPlayer = true;
+      if (!fc.name) fc.name = name;
+      if (!fc.role) fc.role = roles.includes("Actor") ? "Lead" : "Cameo";
+    }
+    // Drop unmatched cast ids (undefined / null holes) saved by older builds.
+    if (Array.isArray(f.cast) && f.cast.length > 1) {
+      const keep = [];
+      const meta = [];
+      for (let i = 1; i < f.cast.length; i++) {
+        const id = f.cast[i];
+        if (id === "PLAYER" || (id != null && s.people?.[id])) {
+          keep.push(id);
+          meta.push(f.castMeta?.[i - 1] ?? null);
+        }
+      }
+      if (keep.length !== f.cast.length - 1) {
+        f.cast = [f.cast[0], ...keep];
+        if (Array.isArray(f.castMeta)) f.castMeta = meta.map((m) => m || { role: "Supporting", character: "" });
+      }
+    }
+  }
+  return s;
 }
 
 // The President acting on screen (credited Actor or Cameo) joins the cast pool.
 function withFounderEntry(f, entries) {
   const fc = f?.founderCastEntry;
-  if (!fc || !fc.isPlayer) return entries;
+  // Accept the founder record when it is flagged as the player or carries the PLAYER id,
+  // and also when the President is credited Actor / Cameo but the record was never saved.
+  const hasRecord = fc && typeof fc === "object" && (fc.isPlayer || fc.id === "PLAYER");
+  if (!hasRecord && !presidentActsIn(f)) return entries;
   if (entries.some((e) => e.id === "PLAYER")) return entries;
-  const roles = filmFounderRoles(f);
-  const role = roles.includes("Actor") ? (fc.role === "Cameo" ? "Supporting" : fc.role || "Supporting") : "Cameo";
-  return [...entries, { slot: 99, id: "PLAYER", role, character: fc.character || "", characterId: null, founder: true }];
+  const role = presidentCastRole(f);
+  return [...entries, { slot: 99, id: "PLAYER", role, character: (hasRecord && fc.character) || "", characterId: null, founder: true }];
 }
 
 export const MAX_CAST = 20;
@@ -107,8 +177,9 @@ export function parseCastInput(d = {}) {
       typeof item === "object" ? (item.actor ?? item.id ?? item.person) : item;
     if (actorVal === "" || actorVal === null || actorVal === undefined)
       continue;
-    const actorId = +actorVal;
-    if (!Number.isInteger(actorId)) continue;
+    // The President can be cast in a slot (value "PLAYER") when credited Actor / Cameo.
+    const actorId = actorVal === "PLAYER" ? "PLAYER" : +actorVal;
+    if (actorId !== "PLAYER" && !Number.isInteger(actorId)) continue;
     const idx = out.length;
     const role = normalizeRole(
       typeof item === "object" ? item.role : undefined,

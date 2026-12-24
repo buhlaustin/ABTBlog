@@ -28,6 +28,7 @@ import {
   castActingScore,
   castChemistry,
   castIncidentFactor,
+  presidentActsIn,
 } from "./casting.js";
 import {
   empireAction,
@@ -448,10 +449,19 @@ export function quote(s, d) {
       entries.length <= MAX_CAST,
     "Choose a director and between 1 and " + MAX_CAST + " actors",
   );
-  const actors = entries.map((e) => s.people[e.actor]);
+  const filmForRoles = s.films.find((x) => x.id === +d.id);
+  const actors = entries.map((e) =>
+    e.actor === "PLAYER" ? { ...presidentPerson(s), id: "PLAYER", isPlayer: true } : s.people[e.actor],
+  );
   check(
-    actors.every((p) => hasRole(p, "Actor", s)),
+    actors.every(
+      (p) => p && (p.isPlayer ? presidentActsIn(filmForRoles) : hasRole(p, "Actor", s)),
+    ),
     "Choose valid actors for every filled casting slot",
+  );
+  check(
+    !entries.some((e) => e.actor === "PLAYER") || presidentActsIn(filmForRoles),
+    "Credit yourself as Actor or Cameo under President Creative Participation to cast yourself",
   );
   check(
     new Set(actors.map((p) => p.id)).size === actors.length,
@@ -2314,6 +2324,7 @@ function tick(s, f) {
         f.cast = cast.map((p) => p.id);
         f.castMeta = castMeta;
         cast.forEach((p, i) => {
+          if (p.isPlayer) return; // The President is not hired or booked like outside talent.
           const meta = i > 0 ? castMeta[i - 1] : null;
           const r = booking(s, f, p, i, {
             commit: true,
@@ -2334,6 +2345,11 @@ function tick(s, f) {
               : d,
           );
         });
+        if (cast[0]?.isPlayer) {
+          f.directorIsPlayer = true;
+          const curRoles = filmFounderRoles(f);
+          if (!curRoles.includes("Director")) f.founderRoles = [...curRoles, "Director"];
+        }
         syncRoles(s, f);
         f.remaining = remaining;
         f.chemistry = castChemistry(s, f.cast.slice(1), roll);

@@ -10,6 +10,7 @@ import { initFacilities, initProducers, calibrateHistoricalRoster } from "./prod
 import { initUniverses } from "./universes.js";
 import { initCorporate } from "./corporate.js";
 import { initCareer } from "./career.js";
+import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
 import { initRealEstate } from "./realestate.js";
 import { initNovux } from "./novux.js";
@@ -149,6 +150,7 @@ export function migrate(s) {
     initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
     initCareer(s);
+    repairFounderCast(s);
     initIndustryEvents(s);
     initRealEstate(s);
     initNovux(s);
@@ -207,6 +209,7 @@ export function migrate(s) {
   initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
   initCareer(s);
+  repairFounderCast(s);
   initIndustryEvents(s);
   initRealEstate(s);
   initNovux(s);

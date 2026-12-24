@@ -22,7 +22,7 @@ import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
 import { renderTalentProfile } from "./talent-profile-ui.js";
 import { hasRole, personRoles, roleSkill } from "./talent.js";
-import { MAX_CAST, CAST_ROLES, castEntries } from "./casting.js";
+import { MAX_CAST, CAST_ROLES, castEntries, castPersonName, presidentActsIn, presidentCastRole } from "./casting.js";
 import {
   UNIVERSE_STATUSES,
   CROSSOVER_TYPES,
@@ -2335,7 +2335,7 @@ function controls(f) {
               .map((p) => ({ slot: p.slot, c, p })),
           )
         : [];
-      const maxSeeded = Math.min(
+      const baseSeeded = Math.min(
         MAX_CAST,
         Math.max(
           2,
@@ -2343,6 +2343,8 @@ function controls(f) {
           ...plannedChars.map((x) => x.slot),
         ),
       );
+      const presidentActsSeed = presidentActsIn(f);
+      const maxSeeded = presidentActsSeed ? Math.min(MAX_CAST, baseSeeded + 1) : baseSeeded;
       const charOptions = [
         ["", "Custom / new"],
         ...s.characters.map((c) => [
@@ -2351,13 +2353,19 @@ function controls(f) {
         ]),
       ];
       const usedDefaults = new Set();
+      const presidentActs = presidentActsIn(f);
+      const presidentOption = presidentActs
+        ? [["PLAYER", (s.producer || "President") + " (President · You · " + (filmFounderRoles(f).includes("Actor") ? "Actor" : "Cameo") + ")"]]
+        : [];
       const renderSlotRow = (slot) => {
-        const actors = pool("Actor", slot);
+        const actors = [...presidentOption, ...pool("Actor", slot)];
         const res = resList.find((r) => r.x.slot === slot);
         const planned = plannedChars.find((x) => x.slot === slot);
         let chosen = res?.a.person ?? planned?.c.preferred;
+        const presidentSlot = presidentActsSeed && slot === maxSeeded && maxSeeded > baseSeeded;
+        if (presidentSlot && chosen == null) chosen = "PLAYER";
         if (chosen == null && slot <= 2) {
-          chosen = actors.find(([id]) => !usedDefaults.has(id))?.[0] ?? "";
+          chosen = actors.find(([id]) => id !== "PLAYER" && !usedDefaults.has(id))?.[0] ?? "";
         }
         if (chosen !== "" && chosen != null) usedDefaults.add(chosen);
         const defaultRole =
@@ -2368,7 +2376,10 @@ function controls(f) {
               : slot === 1
                 ? "Lead"
                 : "Supporting";
-        const defaultCharName = planned?.c.name || "";
+        const slotRole = presidentSlot ? presidentCastRole(f) : defaultRole;
+        const defaultCharName = presidentSlot
+          ? f.founderCastEntry?.character || ""
+          : planned?.c.name || "";
         const defaultCharId = planned?.c.id || "";
         return (
           '<div class="cast-slot" data-slot="' +
@@ -2380,7 +2391,7 @@ function controls(f) {
             [["", "— Empty slot —"], ...actors],
             chosen ?? "",
           ) +
-          select("Role", "role_" + slot, CAST_ROLES, defaultRole) +
+          select("Role", "role_" + slot, CAST_ROLES, slotRole) +
           '<label>Character<input type="text" name="character_' +
           slot +
           '" value="' +
@@ -2446,6 +2457,13 @@ function controls(f) {
             '">' +
             slotRows +
             "</div>" +
+            (presidentActsSeed
+              ? '<p class="president-cast-note"><strong>' +
+                esc(s.producer || "President") +
+                " (President)</strong> is credited as " +
+                esc(filmFounderRoles(f).includes("Actor") ? "Actor" : "Cameo") +
+                " on this production and is pre-cast in the last slot. You can move yourself to any slot or change your cast role.</p>"
+              : "") +
             '<div class="cast-bar"><span class="cast-count">Cast slots: ' +
             maxSeeded +
             " / " +
@@ -2517,8 +2535,16 @@ function controls(f) {
       );
     case "Filming": {
       const entries = castEntries(f);
+      // The President (founder entry, slot 99 / id "PLAYER") is not an NPC slot in f.cast
+      // and cannot be recast; stale ids are skipped so the panel never reads undefined.
       const replaceable = entries.filter(
-        (e) => !f.contracts.some((t) => t.id === e.id && t.control),
+        (e) =>
+          !e.founder &&
+          e.id !== "PLAYER" &&
+          e.slot >= 1 &&
+          e.slot < (f.cast?.length ?? 0) &&
+          s.people?.[e.id] &&
+          !(f.contracts || []).some((t) => t.id === e.id && t.control),
       );
       const replacements = pool("Actor", 1).filter(
         ([id]) => !f.cast.includes(id),
@@ -2533,7 +2559,7 @@ function controls(f) {
             "slot",
             replaceable.map((e) => [
               e.slot,
-              s.people[e.id].name +
+              castPersonName(s, e.id) +
                 " (" +
                 e.role +
                 (e.character ? " · " + e.character : "") +
@@ -3308,7 +3334,7 @@ function syncContractForm(form, f) {
         filled.push({
           slot: actorIdx,
           label: role + " #" + actorIdx,
-          p: s.people[+aEl.value],
+          p: aEl.value === "PLAYER" ? null : s.people[+aEl.value],
           role,
           characterId,
         });

@@ -592,7 +592,7 @@ export function syncRoles(s, f) {
     if (part.actor !== actor && previous && previous.actor !== actor) {
       f.confidence = clamp((f.confidence ?? 50) - c.pop / 4);
       trust(s, r, -Math.ceil(c.pop / 12));
-      news(s, c.name + " recast with " + s.people[actor].name);
+      news(s, c.name + " recast with " + (actor === "PLAYER" ? (s.producer || "President") : s.people[actor]?.name || "a new actor"));
     }
     part.actor = actor;
   }
