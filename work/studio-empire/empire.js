@@ -666,7 +666,7 @@ export function empireWeek(s, pay) {
   }
   if (s.companies.length && s.week % 26 === 0 && !s.rules?.noStudios) {
     const item = e.ips
-      .filter((x) => !x.deal && !x.rival)
+      .filter((x) => !x.deal && !x.rival && !x.realWorld && !x.retired)
       .sort((a, b) => b.pop - a.pop)[0];
     if (item) {
       item.adapted = false;

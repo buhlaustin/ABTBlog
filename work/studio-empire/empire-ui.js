@@ -133,17 +133,18 @@ export function office(
         "<p>Purchase permanently or license for the listed term. An option requires filming within a year. Sharing covers only the named character in a roadmap crossover. Existing shoots keep their rights.</p>" +
           (s.timeline === "fictional"
             ? ""
-            : "<p><small>Real-world adaptation rights are listed once the property has been published in the current year. Public-domain and indie literary rights start around $150K–$500K; blockbuster book series, comic universes and AAA video game rights run $5M–$25M+.</small></p>") +
+            : "<p><small>Real-world adaptation rights are listed once the property has been published in the current year. Public-domain rights cost about $50K–$200K and indie literary rights $250K–$2.5M; bestselling novels and mid-tier games run $3M–$15M, major series and AAA franchises $20M–$75M, and global mega-franchises $100M–$500M. Rival studios do not bid on marketplace rights; they can still acquire films at festivals.</small></p>") +
           '<div class="ip-market-tools" style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.4rem 0 .8rem">' +
           '<label>Search<input type="search" data-ip-market-search placeholder="Title, character, rights holder" aria-label="Search adaptation rights"></label>' +
           '<label>Category<select data-ip-market-category aria-label="Filter adaptation rights by category"><option value="">All categories</option>' +
           marketCategories.map((c) => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("") +
           '<option value="Simulated">Simulated properties</option></select></label>' +
-          '<label>Price<select data-ip-market-price aria-label="Filter adaptation rights by price"><option value="">Any price</option><option value="low">Under $500K</option><option value="mid">$500K–$5M</option><option value="high">$5M and up</option></select></label>' +
+          '<label>Price<select data-ip-market-price aria-label="Filter adaptation rights by price"><option value="">Any price</option><option value="u1">Under $1M</option><option value="1to10">$1M–$10M</option><option value="10to50">$10M–$50M</option><option value="50to150">$50M–$150M</option><option value="150plus">$150M+</option></select></label>' +
           "</div>" +
           '<p data-ip-market-empty hidden>No adaptation rights match these filters.</p>' +
           editIP() +
           e.ips
+            .filter((x) => !x.retired)
             .slice()
             .sort(
               (a, b) =>
@@ -153,7 +154,8 @@ export function office(
             .map((x) => {
               const owner = x.deal === "Purchase" ? s.studio : x.holder;
               const category = x.realWorld ? x.category || "Novels & series" : "Simulated";
-              const band = x.price < 500 ? "low" : x.price < 5000 ? "mid" : "high";
+              const band =
+                x.price < 1000 ? "u1" : x.price < 10000 ? "1to10" : x.price < 50000 ? "10to50" : x.price < 150000 ? "50to150" : "150plus";
               const search = [x.title, x.hero, x.holder, x.type, x.genre, category]
                 .filter(Boolean)
                 .join(" ")
