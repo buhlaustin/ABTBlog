@@ -335,7 +335,93 @@ export const roster = {
     "Eskil Vogt",
     "Efthimis Filippou",
     "Krysty Wilson-Cairns",
-    "Rebecca Lenkiewicz"
+    "Rebecca Lenkiewicz",
+    "William Goldman",
+    "Robert Towne",
+    "Ernest Lehman",
+    "Paddy Chayefsky",
+    "Ben Hecht",
+    "Charles Brackett",
+    "I. A. L. Diamond",
+    "Herman J. Mankiewicz",
+    "Ring Lardner Jr.",
+    "Dalton Trumbo",
+    "Carl Foreman",
+    "Budd Schulberg",
+    "Gore Vidal",
+    "Truman Capote",
+    "Tennessee Williams",
+    "Arthur Miller",
+    "Lillian Hellman",
+    "Robert Riskin",
+    "Frances Goodrich",
+    "Albert Hackett",
+    "Ruth Gordon",
+    "Garson Kanin",
+    "Julius J. Epstein",
+    "Philip G. Epstein",
+    "Howard Koch",
+    "Charles MacArthur",
+    "Leigh Brackett",
+    "William Faulkner",
+    "Dudley Nichols",
+    "Nunnally Johnson",
+    "John Steinbeck",
+    "Horton Foote",
+    "Calder Willingham",
+    "Stirling Silliphant",
+    "Abby Mann",
+    "William Rose",
+    "Alvin Sargent",
+    "Bo Goldman",
+    "Robert Benton",
+    "Waldo Salt",
+    "Jay Presson Allen",
+    "Buck Henry",
+    "Terry Southern",
+    "Larry McMurtry",
+    "Diana Ossana",
+    "Cormac McCarthy",
+    "Ruth Prawer Jhabvala",
+    "Harold Pinter",
+    "Tom Stoppard",
+    "David Hare",
+    "Hanif Kureishi",
+    "Alan Bennett",
+    "Ronald Harwood",
+    "Lee Hall",
+    "Peter Shaffer",
+    "John Osborne",
+    "Dennis Potter",
+    "Lynda La Plante",
+    "Andrew Davies",
+    "Abi Morgan",
+    "Alice Birch",
+    "Nick Hornby",
+    "David Nicholls",
+    "Joe Cornish",
+    "Tarell Alvin McCraney",
+    "John Ridley",
+    "Kurt Sutter",
+    "David Simon",
+    "George Pelecanos",
+    "Dennis Lehane",
+    "Elmore Leonard",
+    "Donald E. Westlake",
+    "Melissa Mathison",
+    "Gloria Katz",
+    "Willard Huyck",
+    "Philip Kaufman",
+    "Frederic Raphael",
+    "Diane Johnson",
+    "James Agee",
+    "Moira Buffini",
+    "Paul Abbott",
+    "Jimmy McGovern",
+    "Samson Raphaelson",
+    "Sidney Buchman",
+    "Donald Ogden Stewart",
+    "Norman Krasna"
   ],
   "Director": [
     "Christopher Nolan",
@@ -777,7 +863,96 @@ export const roster = {
     "Nikyatu Jusu",
     "Juel Taylor",
     "Boots Riley",
-    "Nida Manzoor"
+    "Nida Manzoor",
+    "Alfred Hitchcock",
+    "Stanley Kubrick",
+    "Billy Wilder",
+    "Akira Kurosawa",
+    "Federico Fellini",
+    "Ingmar Bergman",
+    "Orson Welles",
+    "David Lean",
+    "Howard Hawks",
+    "John Ford",
+    "Frank Capra",
+    "William Wyler",
+    "Ernst Lubitsch",
+    "Cecil B. DeMille",
+    "Fritz Lang",
+    "F. W. Murnau",
+    "Jean Renoir",
+    "Vittorio De Sica",
+    "Roberto Rossellini",
+    "Michelangelo Antonioni",
+    "Luchino Visconti",
+    "Bernardo Bertolucci",
+    "Luis Buñuel",
+    "Yasujirō Ozu",
+    "Kenji Mizoguchi",
+    "Andrei Tarkovsky",
+    "Satyajit Ray",
+    "Abbas Kiarostami",
+    "Krzysztof Kieślowski",
+    "Andrzej Wajda",
+    "Roman Polanski",
+    "Miloš Forman",
+    "Michael Powell",
+    "Carol Reed",
+    "Michael Curtiz",
+    "Raoul Walsh",
+    "George Stevens",
+    "Elia Kazan",
+    "Nicholas Ray",
+    "Douglas Sirk",
+    "Vincente Minnelli",
+    "Stanley Donen",
+    "George Cukor",
+    "Joseph L. Mankiewicz",
+    "Preston Sturges",
+    "Blake Edwards",
+    "John Huston",
+    "Otto Preminger",
+    "Sam Peckinpah",
+    "Sergio Leone",
+    "Terence Young",
+    "James Whale",
+    "Roger Corman",
+    "Mario Bava",
+    "Dario Argento",
+    "George A. Romero",
+    "Wes Craven",
+    "Tobe Hooper",
+    "William Friedkin",
+    "Peter Bogdanovich",
+    "Hal Ashby",
+    "Terrence Malick",
+    "Michael Cimino",
+    "Alan Parker",
+    "Alan J. Pakula",
+    "Sydney Pollack",
+    "Arthur Penn",
+    "Mike Nichols",
+    "Norman Jewison",
+    "Robert Altman",
+    "Robert Wise",
+    "John Frankenheimer",
+    "Ken Russell",
+    "Nicolas Roeg",
+    "Tony Scott",
+    "Adrian Lyne",
+    "Richard Attenborough",
+    "Shekhar Kapur",
+    "Yash Chopra",
+    "Vishal Bhardwaj",
+    "Shoojit Sircar",
+    "S. Shankar",
+    "Isao Takahata",
+    "Satoshi Kon",
+    "Mamoru Oshii",
+    "Masaaki Yuasa",
+    "Don Bluth",
+    "John Lasseter",
+    "Kinji Fukasaku"
   ],
   "Actor": [
     [
@@ -5310,6 +5485,714 @@ export const roster = {
     ],
     [
       "Julie Kavner",
+      "Actress"
+    ],
+    [
+      "Humphrey Bogart",
+      "Actor"
+    ],
+    [
+      "James Stewart",
+      "Actor"
+    ],
+    [
+      "Cary Grant",
+      "Actor"
+    ],
+    [
+      "Katharine Hepburn",
+      "Actress"
+    ],
+    [
+      "Bette Davis",
+      "Actress"
+    ],
+    [
+      "Ingrid Bergman",
+      "Actress"
+    ],
+    [
+      "Audrey Hepburn",
+      "Actress"
+    ],
+    [
+      "Clark Gable",
+      "Actor"
+    ],
+    [
+      "Spencer Tracy",
+      "Actor"
+    ],
+    [
+      "James Cagney",
+      "Actor"
+    ],
+    [
+      "Henry Fonda",
+      "Actor"
+    ],
+    [
+      "Gregory Peck",
+      "Actor"
+    ],
+    [
+      "Gary Cooper",
+      "Actor"
+    ],
+    [
+      "Marlon Brando",
+      "Actor"
+    ],
+    [
+      "Marilyn Monroe",
+      "Actress"
+    ],
+    [
+      "Elizabeth Taylor",
+      "Actress"
+    ],
+    [
+      "Grace Kelly",
+      "Actress"
+    ],
+    [
+      "Joan Crawford",
+      "Actress"
+    ],
+    [
+      "Barbara Stanwyck",
+      "Actress"
+    ],
+    [
+      "Lauren Bacall",
+      "Actress"
+    ],
+    [
+      "Rita Hayworth",
+      "Actress"
+    ],
+    [
+      "Ava Gardner",
+      "Actress"
+    ],
+    [
+      "Judy Garland",
+      "Actress"
+    ],
+    [
+      "Fred Astaire",
+      "Actor"
+    ],
+    [
+      "Ginger Rogers",
+      "Actress"
+    ],
+    [
+      "Charlie Chaplin",
+      "Actor"
+    ],
+    [
+      "Buster Keaton",
+      "Actor"
+    ],
+    [
+      "John Wayne",
+      "Actor"
+    ],
+    [
+      "Burt Lancaster",
+      "Actor"
+    ],
+    [
+      "William Holden",
+      "Actor"
+    ],
+    [
+      "Paul Newman",
+      "Actor"
+    ],
+    [
+      "Steve McQueen",
+      "Actor"
+    ],
+    [
+      "Sidney Poitier",
+      "Actor"
+    ],
+    [
+      "Walter Matthau",
+      "Actor"
+    ],
+    [
+      "Peter Sellers",
+      "Actor"
+    ],
+    [
+      "Sophia Loren",
+      "Actress"
+    ],
+    [
+      "Catherine Deneuve",
+      "Actress"
+    ],
+    [
+      "Jean-Paul Belmondo",
+      "Actor"
+    ],
+    [
+      "Alain Delon",
+      "Actor"
+    ],
+    [
+      "Marcello Mastroianni",
+      "Actor"
+    ],
+    [
+      "Toshiro Mifune",
+      "Actor"
+    ],
+    [
+      "Max von Sydow",
+      "Actor"
+    ],
+    [
+      "Liv Ullmann",
+      "Actress"
+    ],
+    [
+      "Richard Burton",
+      "Actor"
+    ],
+    [
+      "Julie Christie",
+      "Actress"
+    ],
+    [
+      "Maggie Smith",
+      "Actress"
+    ],
+    [
+      "Sean Connery",
+      "Actor"
+    ],
+    [
+      "Roger Moore",
+      "Actor"
+    ],
+    [
+      "Patrick Stewart",
+      "Actor"
+    ],
+    [
+      "Christopher Lee",
+      "Actor"
+    ],
+    [
+      "Peter Cushing",
+      "Actor"
+    ],
+    [
+      "Vincent Price",
+      "Actor"
+    ],
+    [
+      "Boris Karloff",
+      "Actor"
+    ],
+    [
+      "Bela Lugosi",
+      "Actor"
+    ],
+    [
+      "Robert Mitchum",
+      "Actor"
+    ],
+    [
+      "Burt Reynolds",
+      "Actor"
+    ],
+    [
+      "Gene Wilder",
+      "Actor"
+    ],
+    [
+      "Richard Pryor",
+      "Actor"
+    ],
+    [
+      "Robin Williams",
+      "Actor"
+    ],
+    [
+      "Dustin Hoffman",
+      "Actor"
+    ],
+    [
+      "Warren Beatty",
+      "Actor"
+    ],
+    [
+      "Faye Dunaway",
+      "Actress"
+    ],
+    [
+      "Goldie Hawn",
+      "Actress"
+    ],
+    [
+      "Sally Field",
+      "Actress"
+    ],
+    [
+      "Sissy Spacek",
+      "Actress"
+    ],
+    [
+      "John Candy",
+      "Actor"
+    ],
+    [
+      "John Cleese",
+      "Actor"
+    ],
+    [
+      "Eric Idle",
+      "Actor"
+    ],
+    [
+      "Michael Palin",
+      "Actor"
+    ],
+    [
+      "Rowan Atkinson",
+      "Actor"
+    ],
+    [
+      "Montgomery Clift",
+      "Actor"
+    ],
+    [
+      "Rock Hudson",
+      "Actor"
+    ],
+    [
+      "Errol Flynn",
+      "Actor"
+    ],
+    [
+      "James Dean",
+      "Actor"
+    ],
+    [
+      "Gene Kelly",
+      "Actor"
+    ],
+    [
+      "Bing Crosby",
+      "Actor"
+    ],
+    [
+      "Groucho Marx",
+      "Actor"
+    ],
+    [
+      "Edward G. Robinson",
+      "Actor"
+    ],
+    [
+      "Peter Lorre",
+      "Actor"
+    ],
+    [
+      "Claude Rains",
+      "Actor"
+    ],
+    [
+      "Charles Laughton",
+      "Actor"
+    ],
+    [
+      "Laurence Olivier",
+      "Actor"
+    ],
+    [
+      "Alec Guinness",
+      "Actor"
+    ],
+    [
+      "David Niven",
+      "Actor"
+    ],
+    [
+      "Deborah Kerr",
+      "Actress"
+    ],
+    [
+      "Vivien Leigh",
+      "Actress"
+    ],
+    [
+      "Myrna Loy",
+      "Actress"
+    ],
+    [
+      "Claudette Colbert",
+      "Actress"
+    ],
+    [
+      "Doris Day",
+      "Actress"
+    ],
+    [
+      "Lana Turner",
+      "Actress"
+    ],
+    [
+      "Kim Novak",
+      "Actress"
+    ],
+    [
+      "Natalie Wood",
+      "Actress"
+    ],
+    [
+      "Janet Leigh",
+      "Actress"
+    ],
+    [
+      "Eva Marie Saint",
+      "Actress"
+    ],
+    [
+      "Joanne Woodward",
+      "Actress"
+    ],
+    [
+      "Anne Bancroft",
+      "Actress"
+    ],
+    [
+      "Shirley MacLaine",
+      "Actress"
+    ],
+    [
+      "Dorothy Dandridge",
+      "Actress"
+    ],
+    [
+      "Hattie McDaniel",
+      "Actress"
+    ],
+    [
+      "Anthony Perkins",
+      "Actor"
+    ],
+    [
+      "Rod Steiger",
+      "Actor"
+    ],
+    [
+      "Lee Marvin",
+      "Actor"
+    ],
+    [
+      "Charles Bronson",
+      "Actor"
+    ],
+    [
+      "James Coburn",
+      "Actor"
+    ],
+    [
+      "Eli Wallach",
+      "Actor"
+    ],
+    [
+      "Robert Redford",
+      "Actor"
+    ],
+    [
+      "Karl Malden",
+      "Actor"
+    ],
+    [
+      "Jason Robards",
+      "Actor"
+    ],
+    [
+      "Harry Dean Stanton",
+      "Actor"
+    ],
+    [
+      "Donald Sutherland",
+      "Actor"
+    ],
+    [
+      "Roy Scheider",
+      "Actor"
+    ],
+    [
+      "Richard Dreyfuss",
+      "Actor"
+    ],
+    [
+      "Robert Shaw",
+      "Actor"
+    ],
+    [
+      "Gena Rowlands",
+      "Actress"
+    ],
+    [
+      "Shelley Duvall",
+      "Actress"
+    ],
+    [
+      "Madeline Kahn",
+      "Actress"
+    ],
+    [
+      "Meg Ryan",
+      "Actress"
+    ],
+    [
+      "Kim Basinger",
+      "Actress"
+    ],
+    [
+      "Kathleen Turner",
+      "Actress"
+    ],
+    [
+      "Bette Midler",
+      "Actress"
+    ],
+    [
+      "Cher",
+      "Actress"
+    ],
+    [
+      "Patrick Swayze",
+      "Actor"
+    ],
+    [
+      "Matthew Broderick",
+      "Actor"
+    ],
+    [
+      "Molly Ringwald",
+      "Actress"
+    ],
+    [
+      "River Phoenix",
+      "Actor"
+    ],
+    [
+      "Christian Slater",
+      "Actor"
+    ],
+    [
+      "Kirsten Dunst",
+      "Actress"
+    ],
+    [
+      "Claire Danes",
+      "Actress"
+    ],
+    [
+      "Christina Ricci",
+      "Actress"
+    ],
+    [
+      "Paul Walker",
+      "Actor"
+    ],
+    [
+      "Donald Glover",
+      "Actor"
+    ],
+    [
+      "Gwyneth Paltrow",
+      "Actress"
+    ],
+    [
+      "Lucy Liu",
+      "Actress"
+    ],
+    [
+      "Hayley Atwell",
+      "Actress"
+    ],
+    [
+      "Clark Gregg",
+      "Actor"
+    ],
+    [
+      "Jacob Batalon",
+      "Actor"
+    ],
+    [
+      "Mads Mikkelsen",
+      "Actor"
+    ],
+    [
+      "Rachel Zegler",
+      "Actress"
+    ],
+    [
+      "Danielle Brooks",
+      "Actress"
+    ],
+    [
+      "Aaron Pierre",
+      "Actor"
+    ],
+    [
+      "Amandla Stenberg",
+      "Actress"
+    ],
+    [
+      "Camila Mendes",
+      "Actress"
+    ],
+    [
+      "Lili Reinhart",
+      "Actress"
+    ],
+    [
+      "Chase Stokes",
+      "Actor"
+    ],
+    [
+      "Maitreyi Ramakrishnan",
+      "Actress"
+    ],
+    [
+      "Walker Scobell",
+      "Actor"
+    ],
+    [
+      "Mason Gooding",
+      "Actor"
+    ],
+    [
+      "Jack Champion",
+      "Actor"
+    ],
+    [
+      "Maria Bakalova",
+      "Actress"
+    ],
+    [
+      "Naomi Scott",
+      "Actress"
+    ],
+    [
+      "Hannah Waddingham",
+      "Actress"
+    ],
+    [
+      "Oprah Winfrey",
+      "Actress"
+    ],
+    [
+      "Fantasia Barrino",
+      "Actress"
+    ],
+    [
+      "Billy Eichner",
+      "Actor"
+    ],
+    [
+      "Keith David",
+      "Actor"
+    ],
+    [
+      "Anika Noni Rose",
+      "Actress"
+    ],
+    [
+      "John Kani",
+      "Actor"
+    ],
+    [
+      "Christian Friedel",
+      "Actor"
+    ],
+    [
+      "Aimee Lou Wood",
+      "Actress"
+    ],
+    [
+      "Daryl McCormack",
+      "Actor"
+    ],
+    [
+      "Lee Byung-hun",
+      "Actor"
+    ],
+    [
+      "Choi Min-sik",
+      "Actor"
+    ],
+    [
+      "Maggie Cheung",
+      "Actress"
+    ],
+    [
+      "Fan Bingbing",
+      "Actress"
+    ],
+    [
+      "Irrfan Khan",
+      "Actor"
+    ],
+    [
+      "Nawazuddin Siddiqui",
+      "Actor"
+    ],
+    [
+      "Tabu",
+      "Actress"
+    ],
+    [
+      "Vidya Balan",
+      "Actress"
+    ],
+    [
+      "Aishwarya Rai Bachchan",
+      "Actress"
+    ],
+    [
+      "Ranveer Singh",
+      "Actor"
+    ],
+    [
+      "Martin Lawrence",
+      "Actor"
+    ],
+    [
+      "Chris Tucker",
+      "Actor"
+    ],
+    [
+      "Kerry Washington",
+      "Actress"
+    ],
+    [
+      "America Ferrera",
+      "Actress"
+    ],
+    [
+      "Timothy Dalton",
+      "Actor"
+    ],
+    [
+      "Naomi Ackie",
+      "Actress"
+    ],
+    [
+      "Lashana Lynch",
       "Actress"
     ]
   ]

@@ -130,7 +130,7 @@ export function sandboxUI(s, h) {
         field("Starting year", "year", 2026, 1900, 2200) +
         select("Film history", "timeline", timelines, "historical") +
         field("Capital ($K, thousands)", "cash", 10000, 0, 100000000) +
-        "<p>Full roster · 880 actors, 440 directors and 330 writers</p>" +
+        "<p>Full roster · 1,310 actors, 529 directors and 416 writers</p>" +
         field("Studios", "rivals", 5, 0, 20) +
         settings(defaults),
       "Start Sandbox",
