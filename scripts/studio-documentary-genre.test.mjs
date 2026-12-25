@@ -33,7 +33,8 @@ function produce(genre, strategy, seed = 448) {
   });
   const id = s.films[0].id;
   const act = (a, d = {}) => (s = command(s, a, { id, ...d }));
-  act("write", { writer: s.people.find((p) => p.role === "Writer" && free(s, p)).id, price: 500, weeks: 7 });
+  // The first available writer is an A-list name whose quote rose with the recalibrated star-fee curve.
+  act("write", { writer: s.people.find((p) => p.role === "Writer" && free(s, p)).id, price: 5000, weeks: 7 });
   s = next(s);
   act("approve");
   act("shoot", cast(s));

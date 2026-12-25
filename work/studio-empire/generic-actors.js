@@ -76,6 +76,13 @@ function build() {
       let secondary = genres[(genreCursor * 7 + 3 + Math.floor(genreCursor / genres.length)) % genres.length];
       if (secondary === genre) secondary = genres[(genres.indexOf(genre) + 1) % genres.length];
       genreCursor++;
+      // Documentary was appended as the 20th genre after this pool was built.
+      // Overlay it on every 20th actor instead of widening the 19-genre cycle,
+      // so every other generic actor keeps the genre it was generated with.
+      let docPrimary = false;
+      if ((genreCursor - 1) % 20 === 0) {
+        docPrimary = true;
+      }
       let age, skill, pop, rep;
       if (cohort === "prospect") {
         age = ri(18, 26);
@@ -93,7 +100,13 @@ function build() {
         pop = ri(20, 50);
         rep = ri(45, 80);
       }
-      out.push([name, female ? "Actress" : "Actor", genre, secondary, pop, skill, rep, age, cohort]);
+      out.push([
+        name,
+        female ? "Actress" : "Actor",
+        docPrimary ? "Documentary" : genre,
+        docPrimary && secondary === "Documentary" ? genre : secondary,
+        pop, skill, rep, age, cohort,
+      ]);
     }
   }
   return out;
