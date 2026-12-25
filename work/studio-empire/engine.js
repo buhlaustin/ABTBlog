@@ -152,7 +152,7 @@ import {
   tickReRelease,
 } from "./novux.js";
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
-import { initTelevision, tvAction, tvWeek } from "./tv.js";
+import { initTelevision, tvAction, tvWeek, tvBoostForFilm } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
 import { settlePresidentFilmComp } from "./president-comp.js";
 import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
@@ -689,6 +689,7 @@ function releasePower(s, f) {
       season *
       reach *
       buzzMult *
+      (1 + tvBoostForFilm(s, f).boost) *
       fit *
       (1.1 - s.level * 0.1),
   );

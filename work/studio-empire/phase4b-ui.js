@@ -15,13 +15,87 @@ import {
   tvPartnerOptions,
   initTelevision,
   tvRoadmapEntries,
+  tvSeriesBrand,
+  tvSeriesUniverse,
+  tvShowCrossMediaStrength,
+  filmBoostForTv,
 } from "./tv.js";
+import { getUniverse, allPhases } from "./universes.js";
 import { genres } from "./world.js";
 
 function optList(pairs, esc) {
   return pairs
     .map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + "</option>")
     .join("");
+}
+
+function phaseOptionPairs(s) {
+  const out = [];
+  for (const u of s.universes || []) {
+    for (const { phase, saga } of allPhases(u)) {
+      out.push([String(phase.id), u.title + " · " + (saga ? saga.title + " · " : "") + phase.title]);
+    }
+  }
+  return out;
+}
+
+function tvLinkBadges(s, show, esc) {
+  const brandId = tvSeriesBrand(s, show);
+  const uid = tvSeriesUniverse(s, show);
+  const b = brandId != null ? s.brands[brandId] : null;
+  const u = uid != null ? getUniverse(s, uid) : null;
+  let phaseLabel = "";
+  if (show.phaseId != null && u) {
+    const found = allPhases(u).find((x) => x.phase.id === +show.phaseId);
+    if (found) phaseLabel = found.phase.title;
+  }
+  const parts = [];
+  if (b) parts.push('<span class="uni-chip tv-badge-franchise">Franchise · ' + esc(b.title) + "</span>");
+  if (u) parts.push('<span class="uni-chip tv-badge-universe">Universe · ' + esc(u.title) + "</span>");
+  if (phaseLabel) parts.push('<span class="uni-chip tv-badge-phase">Phase · ' + esc(phaseLabel) + "</span>");
+  if (!parts.length) parts.push('<span class="badge-muted">Standalone</span>');
+  return parts.join(" ");
+}
+
+function pct(x) {
+  return (x >= 0 ? "+" : "") + (Math.round(x * 1000) / 10) + "%";
+}
+
+function tvBoostLabel(s, show) {
+  const linked = tvSeriesBrand(s, show) != null || tvSeriesUniverse(s, show) != null;
+  if (!linked) return "—";
+  const filmIn = filmBoostForTv(s, show).boost;
+  const strength = tvShowCrossMediaStrength(s, show);
+  const bits = [];
+  if (filmIn > 0) bits.push("Film tie-in " + pct(filmIn) + " viewership");
+  if (strength > 0) bits.push("Boosting films");
+  return bits.length ? bits.join(" · ") : "Linked · no active boost";
+}
+
+function linkSelects(s, esc, show) {
+  const brandId = show ? tvSeriesBrand(s, show) : null;
+  const uid = show ? tvSeriesUniverse(s, show) : null;
+  const phaseId = show?.phaseId != null ? String(show.phaseId) : "";
+  const sel = (v, cur) => (String(v) === String(cur ?? "") ? " selected" : "");
+  const brandOpts =
+    '<option value=""' + sel("", brandId) + ">Standalone (no franchise)</option>" +
+    (s.brands || [])
+      .map((b) => '<option value="' + b.id + '"' + sel(b.id, brandId) + ">" + esc(b.title) + (b.universe != null && getUniverse(s, b.universe) ? " (" + esc(getUniverse(s, b.universe).title) + ")" : "") + "</option>")
+      .join("");
+  const uniOpts =
+    '<option value=""' + sel("", uid) + ">Standalone (no universe)</option>" +
+    (s.universes || [])
+      .map((u) => '<option value="' + u.id + '"' + sel(u.id, uid) + ">" + esc(u.title) + "</option>")
+      .join("");
+  const phases = phaseOptionPairs(s);
+  const phaseOpts =
+    '<option value=""' + sel("", phaseId) + ">No phase</option>" +
+    phases.map(([v, l]) => '<option value="' + esc(v) + '"' + sel(v, phaseId) + ">" + esc(l) + "</option>").join("");
+  return (
+    '<label>Franchise<select name="brandId">' + brandOpts + "</select></label>" +
+    '<label>Shared Universe<select name="universeId">' + uniOpts + "</select></label>" +
+    (phases.length ? '<label>Universe Phase<select name="phaseId">' + phaseOpts + "</select></label>" : "")
+  );
 }
 
 export function ipPortfolioPanel(s, h) {
@@ -216,7 +290,7 @@ export function televisionPanel(s, h) {
       "</select></label>" +
       '<label>Showrunner<select name="showrunnerId">' + optList(showrunnerOptions, esc) + "</select></label>" +
       '<label>Link to IP<select name="ipId">' + optList(ipOptions, esc) + "</select></label>" +
-      '<label>Shared Universe<select name="universeId">' + optList(uniOptions, esc) + "</select></label>",
+      linkSelects(s, esc, null),
     "Greenlight TV Series",
   );
 
@@ -243,7 +317,7 @@ export function televisionPanel(s, h) {
       .join(" ");
 
     return [
-      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small>",
+      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc),
       "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
       esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
       esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),
@@ -251,13 +325,31 @@ export function televisionPanel(s, h) {
       latest?.quality != null ? "Q" + latest.quality : "—",
       latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
       money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
+      esc(tvBoostLabel(s, show)),
       actions || "—",
     ];
   });
 
   const slateHtml = slateRows.length
-    ? table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows)
+    ? table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows)
     : "<p>No television series in production or library yet. Greenlight a series above.</p>";
+
+  const linkForms = tv.series.length
+    ? tv.series
+        .map(
+          (show) =>
+            '<details class="tv-link-edit"><summary>' +
+            esc(show.title) +
+            " · " +
+            tvLinkBadges(s, show, esc) +
+            "</summary>" +
+            '<form class="compact-form" data-action="linkTvSeries" data-id="">' +
+            '<input type="hidden" name="seriesId" value="' + esc(show.id) + '">' +
+            linkSelects(s, esc, show) +
+            '<button type="submit">Save franchise / universe link</button></form></details>',
+        )
+        .join("")
+    : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
 
   const roadmap = tvRoadmapEntries(s);
   const roadmapHtml = roadmap.length
@@ -277,6 +369,7 @@ export function televisionPanel(s, h) {
     panel("Television & Episodic Entertainment (7 Formats)", summaryHtml) +
     panel("Greenlight Television Series", greenlightForm) +
     panel("Television Slate & Season Management", slateHtml) +
+    panel("Link TV Series to Franchises & Shared Universes", linkForms) +
     panel("Episodic Timeline & Universe Roadmap", roadmapHtml) +
     tvAwardsPanel(s, h)
   );

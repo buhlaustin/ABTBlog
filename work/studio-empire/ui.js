@@ -39,7 +39,14 @@ import {
   universeBrands,
   universeStats,
   franchiseStats,
+  franchiseTvSeries,
+  universeTvSeries,
 } from "./universes.js";
+import {
+  tvSeriesBrand,
+  filmBoostForTv,
+  tvShowCrossMediaStrength,
+} from "./tv.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -1667,6 +1674,117 @@ function talent() {
     producersLeaderboardPanel(s, { panel, table, stats, select, btn, esc, money }, p3bState)
   );
 }
+function tvCanonWeek(show, season) {
+  if (season.premiereWeek != null) return season.premiereWeek;
+  const sch = season.schedule || {};
+  return (season.startWeek || 0) + (sch.devWeeks || 0) + (sch.writersWeeks || 0) + (sch.prodWeeks || 0) + (sch.postWeeks || 0);
+}
+
+function tvShowSeasonsLabel(show) {
+  const n = (show.seasons || []).filter((x) => x.stage !== "Cancelled").length;
+  return n + (n === 1 ? " season" : " seasons");
+}
+
+function tvShowNetwork(show) {
+  const latest = (show.seasons || [])[show.seasons.length - 1];
+  return latest?.partner || "—";
+}
+
+function tvShowReception(show) {
+  const done = (show.seasons || []).filter((x) => x.quality != null);
+  if (!done.length) return "TBD";
+  const q = Math.round(done.reduce((a, x) => a + x.quality, 0) / done.length);
+  const v = done.filter((x) => x.viewership).reduce((a, x) => a + x.viewership, 0) / Math.max(1, done.filter((x) => x.viewership).length);
+  return "Q" + q + (v ? " · " + v.toFixed(1) + "M avg" : "");
+}
+
+function tvBoostStatusText(show) {
+  const filmIn = filmBoostForTv(s, show).boost;
+  const strength = tvShowCrossMediaStrength(s, show);
+  const bits = [];
+  if (strength > 0) bits.push("TV → films active");
+  if (filmIn > 0) bits.push("Films → TV +" + (Math.round(filmIn * 1000) / 10) + "%");
+  return bits.length ? bits.join(" · ") : tvSeriesBrand(s, show) != null || tvSeriesUniverse(s, show) != null ? "Idle" : "—";
+}
+
+// Combined canon timeline: films + linked TV seasons with medium badges.
+function crossMediaCanonTable(films, shows) {
+  const rows = [];
+  for (const f of films || []) {
+    if (f.stage === "Cancelled") continue;
+    const week = f.release ?? null;
+    rows.push({
+      week,
+      sort: week ?? 1e9,
+      cells: [
+        '<span class="uni-chip">Film</span>',
+        filmLink(f),
+        esc(f.stage),
+        week != null ? "Week " + week : "TBD",
+        f.audienceScore != null && week != null && week <= s.week ? "Audience " + f.audienceScore : "—",
+        money((f.dom || 0) + (f.int || 0)),
+        "—",
+      ],
+    });
+  }
+  for (const show of shows || []) {
+    for (const season of show.seasons || []) {
+      if (season.stage === "Cancelled") continue;
+      const week = tvCanonWeek(show, season);
+      rows.push({
+        week,
+        sort: week,
+        cells: [
+          '<span class="uni-chip tv-badge-universe">TV Series</span>',
+          esc(show.title) + " · S" + season.seasonNumber + " <small>(" + esc(show.format) + " · " + esc(tvShowSeasonsLabel(show)) + " · " + esc(tvShowNetwork(show)) + ")</small>",
+          esc(season.stage),
+          (season.premiereWeek != null ? "Week " : "Target week ") + week,
+          season.quality != null ? "Q" + season.quality + (season.viewership ? " · " + season.viewership + "M avg" : "") : "TBD",
+          money(season.revenue || 0),
+          esc(tvBoostStatusText(show)),
+        ],
+      });
+    }
+  }
+  if (!rows.length) return '<p class="panel-hint">No films or TV series linked yet.</p>';
+  rows.sort((a, b) => a.sort - b.sort);
+  return table("Medium|Title|Stage|Release|Reception|Revenue|Cross-Media Boost", rows.map((r) => r.cells));
+}
+
+function tvStatsRow(st) {
+  return stats([
+    ["TV series", String(st.tvSeriesCount || 0)],
+    ["TV seasons", String(st.tvSeasons || 0)],
+    ["TV revenue", money(st.tvRevenue || 0)],
+    ["TV avg viewership", st.tvAvgViewership ? st.tvAvgViewership + "M" : "—"],
+    ["TV avg quality", st.tvAvgQuality ?? "—"],
+    ["TV awards / nods", (st.tvAwards || 0) + " / " + (st.tvNominations || 0)],
+    ["TV library value", money(st.tvLibraryValue || 0)],
+  ]);
+}
+
+function tvLinkActions(scope, id, defaultFormat) {
+  const shows = (s.television?.series || []).filter((x) => x && x.status !== "Cancelled");
+  const hidden =
+    scope === "brand"
+      ? '<input type="hidden" name="brandId" value="' + id + '">'
+      : '<input type="hidden" name="universeId" value="' + id + '">';
+  const launch =
+    '<form class="compact-form" data-action="createTvSeries" data-id="">' +
+    hidden +
+    '<input type="hidden" name="format" value="' + defaultFormat + '">' +
+    field("TV spin-off title", "title") +
+    select("Genre", "genre", genres) +
+    '<button type="submit" class="gold">+ Launch TV Spin-Off</button></form>';
+  const link = shows.length
+    ? '<form class="compact-form" data-action="linkTvSeries" data-id="">' +
+      hidden +
+      select("Existing TV series", "seriesId", shows.map((x) => [x.id, x.title + (tvSeriesBrand(s, x) != null ? " · " + (s.brands[tvSeriesBrand(s, x)]?.title || "") : "")])) +
+      '<button type="submit">Link TV series</button></form>'
+    : "";
+  return '<div class="action-grid tv-link-actions">' + launch + link + "</div>";
+}
+
 function brands() {
   const universes = s.universes || [];
   const uniOptions = [
@@ -1861,6 +1979,12 @@ function brands() {
                 }),
               )
             : '<p class="panel-hint">No films linked to this universe yet.</p>') +
+          "<p><strong>Linked TV Series (" +
+          universeTvSeries(s, u.id).length +
+          "):</strong></p>" +
+          tvStatsRow(st) +
+          crossMediaCanonTable(st.films, universeTvSeries(s, u.id)) +
+          tvLinkActions("universe", u.id, "Spin-Off") +
           "</div>" +
           (sagaBlocks || directPhases
             ? '<div class="uni-structure">' + sagaBlocks + directPhases + "</div>"
@@ -2003,6 +2127,14 @@ function brands() {
               ["Licensing", money(fst.licensingRevenue)],
             ]) +
             list(fst.films) +
+            "<p><strong>Canon timeline · Films &amp; TV Series (" +
+            fst.films.length +
+            " films, " +
+            franchiseTvSeries(s, b.id).length +
+            " TV series)</strong></p>" +
+            tvStatsRow(fst) +
+            crossMediaCanonTable(fst.films, franchiseTvSeries(s, b.id)) +
+            tvLinkActions("brand", b.id, "Spin-Off") +
             (fst.crossoverAppearances.length
               ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
                 fst.crossoverAppearances.map(filmLink).join(" ") +
