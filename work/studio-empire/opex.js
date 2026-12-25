@@ -638,6 +638,13 @@ export function divestSubsidiary(s, { subsidiaryId }, pay) {
   const salePrice = Math.max(500, Math.round((sub.purchasePrice || 5000) * 0.85));
   sub.active = false;
   sub.divestedWeek = s.week || 0;
+  // Films and TV series tagged to a divested subsidiary return to the Main Studio label.
+  for (const film of s.films || []) {
+    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === String(sub.id)) delete film.subsidiaryId;
+  }
+  for (const show of s.television?.series || []) {
+    if (show && show.subsidiaryId != null && String(show.subsidiaryId) === String(sub.id)) show.subsidiaryId = null;
+  }
   pay(s, null, "Subsidiary Divestiture · " + sub.name, salePrice);
   const op = initOpex(s);
   op.restructuringLog.push({ week: s.week || 0, type: "Divestiture", detail: "Divested " + sub.name, cost: -salePrice });

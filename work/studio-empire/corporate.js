@@ -1066,11 +1066,94 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
   return sub;
 }
 
+// Subsidiary / label tagging shared by films (film.subsidiaryId) and TV series (show.subsidiaryId).
+// null/undefined = Main Studio (parent). Cash always stays in the main studio balance (s.cash).
+export function subsidiaryChoices(s, { includeInactive = false } = {}) {
+  return (s.corporate?.subsidiaries || []).filter((x) => x && (includeInactive || x.active !== false));
+}
+
+export function subsidiaryFor(s, subsidiaryId) {
+  if (subsidiaryId == null || subsidiaryId === "") return null;
+  return (s.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(subsidiaryId)) || null;
+}
+
+export function subsidiaryNameFor(s, subsidiaryId) {
+  const sub = subsidiaryFor(s, subsidiaryId);
+  if (!sub) return null;
+  return sub.name + (sub.active === false ? " (divested)" : "");
+}
+
+function resolveSubsidiaryTarget(s, raw) {
+  if (raw === "" || raw == null || raw === "null" || raw === "parent") return null;
+  const sub = subsidiaryFor(s, raw);
+  check(sub, "Invalid subsidiary");
+  check(sub.active !== false, "That subsidiary has been divested");
+  return sub.id;
+}
+
+export function assignFilmSubsidiary(s, f, subsidiaryId) {
+  check(f, "Select a film");
+  const id = resolveSubsidiaryTarget(s, subsidiaryId);
+  if (id == null) delete f.subsidiaryId;
+  else f.subsidiaryId = id;
+  return f;
+}
+
+export function assignTvSubsidiary(s, seriesId, subsidiaryId) {
+  const show = (s.television?.series || []).find((x) => String(x.id) === String(seriesId));
+  check(show, "TV series not found");
+  const id = resolveSubsidiaryTarget(s, subsidiaryId);
+  show.subsidiaryId = id;
+  return show;
+}
+
+// Attribute a TV ledger line ("TV Broadcast/License · <title> S2", "TV Greenlight · <title> S1", ...)
+// to the subsidiary the series is tagged to. Longest matching title wins; the title must end at a
+// season marker, a parenthetical, or the end of the line so "Nova" never matches "Nova Nights".
+export function tvSubsidiaryIdForLedgerType(s, type) {
+  const t = String(type || "");
+  if (!/^TV /i.test(t)) return null;
+  let best = null;
+  for (const sh of s.television?.series || []) {
+    if (!sh || sh.subsidiaryId == null || sh.subsidiaryId === "") continue;
+    const title = String(sh.title || "");
+    if (!title) continue;
+    const needle = " · " + title;
+    let idx = t.indexOf(needle);
+    let matched = false;
+    while (idx >= 0) {
+      const rest = t.slice(idx + needle.length);
+      if (rest === "" || /^ S\d/.test(rest) || rest.startsWith(" (")) { matched = true; break; }
+      idx = t.indexOf(needle, idx + 1);
+    }
+    if (matched && (!best || title.length > String(best.title || "").length)) best = sh;
+  }
+  if (!best) return null;
+  return subsidiaryFor(s, best.subsidiaryId) ? best.subsidiaryId : null;
+}
+
+// Save/load hygiene: clear subsidiary tags that point at a subsidiary that no longer exists,
+// and normalize older TV saves where show.subsidiaryId is undefined.
+export function sanitizeSubsidiaryTags(s) {
+  if (!s) return s;
+  const ids = new Set((s.corporate?.subsidiaries || []).filter(Boolean).map((x) => String(x.id)));
+  for (const f of s.films || []) {
+    if (f && f.subsidiaryId != null && !ids.has(String(f.subsidiaryId))) delete f.subsidiaryId;
+  }
+  for (const sh of s.television?.series || []) {
+    if (!sh) continue;
+    if (sh.subsidiaryId == null || sh.subsidiaryId === "" || !ids.has(String(sh.subsidiaryId))) sh.subsidiaryId = null;
+  }
+  return s;
+}
+
 export function subsidiarySummary(s, sub) {
   const catalogFilms = (s.competition || []).filter(
     (x) => x.subsidiaryId === sub.id || (sub.companyIndex != null && x.company === sub.companyIndex),
   );
-  const playerSubFilms = (s.films || []).filter((f) => f.subsidiaryId === sub.id);
+  const playerSubFilms = (s.films || []).filter((f) => f.subsidiaryId != null && String(f.subsidiaryId) === String(sub.id));
+  const playerSubTv = (s.television?.series || []).filter((sh) => sh && sh.subsidiaryId != null && String(sh.subsidiaryId) === String(sub.id));
+  const playerSubTvRevenue = sum(playerSubTv, (sh) => sh.totalRevenue || 0);
   const activeSlate = playerSubFilms.filter(
     (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage),
   );
@@ -1085,7 +1168,8 @@ export function subsidiarySummary(s, sub) {
     Math.round(
       (sub.purchasePrice || 0) * 0.75 +
         (sub.annualCatalogRevenue || 0) * 3.5 +
-        playerSubRevenue * 0.25,
+        playerSubRevenue * 0.25 +
+        playerSubTvRevenue * 0.25,
     ),
   );
   return {
@@ -1095,6 +1179,10 @@ export function subsidiarySummary(s, sub) {
     acquiredWeek: sub.acquiredWeek,
     catalogFilmCount: catalogFilms.length + (sub.historicalFilmCount || 0),
     newFilmCount: playerSubFilms.length,
+    tvSeriesCount: playerSubTv.length,
+    tvRevenue: playerSubTvRevenue,
+    filmTitles: playerSubFilms.map((f) => f.title),
+    tvTitles: playerSubTv.map((sh) => sh.title),
     activeSlateCount: activeSlate.length,
     ipCount: (sub.ipIds || []).length,
     brandCount: (sub.brandIds || []).length,
@@ -1845,6 +1933,8 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
       if (matched) entrySubId = matched.id;
     } else if (filmId && subFilmMap.has(filmId)) {
       entrySubId = subFilmMap.get(filmId);
+    } else if (!filmId) {
+      entrySubId = tvSubsidiaryIdForLedgerType(s, t);
     }
 
     // Track entity-level operating totals for consolidated breakdown
@@ -2178,14 +2268,10 @@ export function corporateAction(s, f, a, d, pay) {
       createSubsidiary(s, d.name, d.kind, pay);
       return true;
     case "assignFilmSubsidiary":
-      check(f, "Select a film");
-      if (d.subsidiaryId === "" || d.subsidiaryId == null) {
-        delete f.subsidiaryId;
-      } else {
-        const sub = s.corporate.subsidiaries.find((x) => x.id === +d.subsidiaryId);
-        check(sub, "Invalid subsidiary");
-        f.subsidiaryId = sub.id;
-      }
+      assignFilmSubsidiary(s, f, d.subsidiaryId);
+      return true;
+    case "assignTvSubsidiary":
+      assignTvSubsidiary(s, d.seriesId ?? d.id, d.subsidiaryId);
       return true;
     case "raiseInvestment":
       raiseInvestment(s, d, pay);

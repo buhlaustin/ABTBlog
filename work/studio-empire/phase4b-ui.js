@@ -23,6 +23,7 @@ import {
 import { getUniverse, allPhases } from "./universes.js";
 import { genres } from "./world.js";
 import { ipTvAdaptationPartners } from "./tv-partners.js";
+import { subsidiaryPickerField, tvSubsidiaryControl } from "./corporate-ui.js";
 
 function optList(pairs, esc) {
   return pairs
@@ -294,7 +295,8 @@ export function televisionPanel(s, h) {
       "</select></label>" +
       '<label>Showrunner<select name="showrunnerId">' + optList(showrunnerOptions, esc) + "</select></label>" +
       '<label>Link to IP<select name="ipId">' + optList(ipOptions, esc) + "</select></label>" +
-      linkSelects(s, esc, null),
+      linkSelects(s, esc, null) +
+      subsidiaryPickerField(s, select),
     "Greenlight TV Series",
   );
 
@@ -321,7 +323,8 @@ export function televisionPanel(s, h) {
       .join(" ");
 
     return [
-      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc),
+      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
+        '<div class="tv-sub-cell">' + tvSubsidiaryControl(s, show, { form, select, esc }) + "</div>",
       "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
       esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
       esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),

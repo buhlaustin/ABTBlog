@@ -114,6 +114,7 @@ import {
 } from "./finance.js";
 import {
   corporateAction,
+  assignFilmSubsidiary,
   corporateWeek,
   playerBudgetFraction,
   playerMarketingFraction,
@@ -1274,6 +1275,9 @@ function perform(state, action, d = {}) {
         history: [],
       };
       s.films.push(x);
+      if (!purchased && d.subsidiaryId !== "" && d.subsidiaryId != null) {
+        assignFilmSubsidiary(s, x, d.subsidiaryId);
+      }
       if (purchased) {
         x.writer = item.writer;
         pay(s, x, "Rights", -item.price);
