@@ -13,6 +13,7 @@ import {
   reReleaseRunPanel,
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
+import { tvPartnerOptions } from "./tv.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
 import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
 import { managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
@@ -4794,6 +4795,27 @@ app.addEventListener("change", async (e) => {
   }
   if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-dept-model") || e.target.hasAttribute("data-dept-arrangement"))) {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
+    return;
+  }
+  const tvDist = e.target;
+  if (
+    tvDist instanceof HTMLSelectElement &&
+    tvDist.name === "distribution" &&
+    tvDist.closest('form[data-action="createTvSeries"]')
+  ) {
+    const partnerSel = tvDist.form?.querySelector('select[name="partner"]');
+    if (partnerSel) {
+      const opts = tvPartnerOptions(s, tvDist.value);
+      partnerSel.innerHTML = opts
+        .map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>")
+        .join("");
+      const ownService = tvDist.value === "Own Streaming" && !!s.empire?.service;
+      partnerSel.disabled = ownService;
+      const label = partnerSel.closest("label");
+      if (label?.firstChild && label.firstChild.nodeType === Node.TEXT_NODE) {
+        label.firstChild.nodeValue = ownService ? "Streaming Service" : "Third-Party Partner";
+      }
+    }
     return;
   }
   const sel = e.target;

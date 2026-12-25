@@ -12,7 +12,7 @@ import {
   TV_FORMAT_LIST,
   TV_CADENCES,
   TV_DISTRIBUTIONS,
-  TV_PARTNERS,
+  tvPartnerOptions,
   initTelevision,
   tvRoadmapEntries,
 } from "./tv.js";
@@ -208,7 +208,12 @@ export function televisionPanel(s, h) {
       field("Budget / Episode ($K)", "budgetPerEpisode", 5000, 300, 30000) +
       select("Release Cadence", "releaseCadence", TV_CADENCES) +
       select("Distribution", "distribution", TV_DISTRIBUTIONS) +
-      select("Third-Party Partner", "partner", TV_PARTNERS) +
+      '<label>Third-Party Partner<select name="partner" data-tv-partner>' +
+      optList(
+        tvPartnerOptions(s, TV_DISTRIBUTIONS[0]).map((n) => [n, n]),
+        esc,
+      ) +
+      "</select></label>" +
       '<label>Showrunner<select name="showrunnerId">' + optList(showrunnerOptions, esc) + "</select></label>" +
       '<label>Link to IP<select name="ipId">' + optList(ipOptions, esc) + "</select></label>" +
       '<label>Shared Universe<select name="universeId">' + optList(uniOptions, esc) + "</select></label>",
