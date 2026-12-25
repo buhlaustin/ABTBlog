@@ -159,7 +159,7 @@ test("IP Marketplace stays its own nav item and offers search and category filte
     money: (n) => "$" + n,
   }).views;
   const html = views[0]();
-  assert.ok(html.includes("Adaptation rights"));
+  assert.ok(html.includes("IP Marketplace"));
   assert.ok(html.includes("data-ip-market-search"));
   assert.ok(html.includes("data-ip-market-category"));
   assert.ok(html.includes("Dune"));
@@ -190,17 +190,17 @@ test("Marvel rights follow film-rights packages with fixed licensors", () => {
   assert.equal(sony.holder, "Sony / Columbia Pictures");
   for (const c of ["Peter Parker", "Miles Morales", "Venom", "Carnage", "Green Goblin", "Doctor Octopus"])
     assert.ok(sony.description.includes(c), "Spider-Man package missing " + c);
-  assert.ok(sony.price >= 250000 && sony.price <= 350000);
+  assert.equal(sony.price, 8000000, "Spider-Man mature buyout is $8B");
   const marvel = {
-    "The Avengers": [250000, 400000],
-    "X-Men": [200000, 300000],
-    "Fantastic Four": [100000, 150000],
-    "Guardians of the Galaxy": [20000, 75000],
-    Blade: [25000, 45000],
-    Daredevil: [30000, 50000],
-    "Ghost Rider": [20000, 35000],
-    "The Punisher": [20000, 35000],
-    Eternals: [20000, 75000],
+    "The Avengers": [15000000, 15000000],
+    "X-Men": [4000000, 4000000],
+    "Fantastic Four": [2000000, 2000000],
+    "Guardians of the Galaxy": [150000, 600000],
+    Blade: [30000, 150000],
+    Daredevil: [30000, 150000],
+    "Ghost Rider": [30000, 150000],
+    "The Punisher": [30000, 150000],
+    Eternals: [30000, 150000],
   };
   for (const [t, [lo, hi]] of Object.entries(marvel)) {
     const r = byTitle.get(t);
@@ -226,15 +226,28 @@ test("Marvel rights follow film-rights packages with fixed licensors", () => {
   }
 });
 
-test("realistic price tiers: public domain is cheap, mega-franchises cost $100M+", () => {
+test("realistic price tiers: public domain is free, crown jewels reach post-MCU valuations", () => {
   for (const r of REAL_ADAPTATION_RIGHTS) {
-    if (r.tier === "pd") assert.ok(r.price >= 50 && r.price <= 250, r.title + " public-domain price " + r.price);
+    if (r.tier === "pd" || r.holder === "Public domain") assert.equal(r.price, 0, r.title + " public-domain price " + r.price);
     else assert.ok(r.price >= 250, r.title + " below $250K");
   }
+  const mature = {
+    "Pokémon": 25000000,
+    "The Avengers": 15000000,
+    "Star Wars": 12000000,
+    "Spider-Man": 8000000,
+    "Harry Potter": 8000000,
+    Batman: 6000000,
+    "Grand Theft Auto": 5000000,
+    "X-Men": 4000000,
+    "Jurassic Park": 3000000,
+    "Fantastic Four": 2000000,
+  };
+  for (const [t, p] of Object.entries(mature)) assert.equal(REAL_ADAPTATION_RIGHTS.find((r) => r.title === t).price, p, t + " mature buyout");
   for (const t of ["Grand Theft Auto", "The Avengers", "Spider-Man", "Batman", "Superman", "X-Men", "Harry Potter", "The Lord of the Rings", "Pokémon", "Super Mario", "The Legend of Zelda"])
     assert.ok(REAL_ADAPTATION_RIGHTS.find((r) => r.title === t).price >= 100000, t + " should cost $100M+");
-  const ui = readFileSync(new URL("../work/studio-empire/empire-ui.js", import.meta.url), "utf8");
-  for (const label of ["Under $1M", "$1M–$10M", "$10M–$50M", "$50M–$150M", "$150M+"]) assert.ok(ui.includes(label), "price filter missing " + label);
+  const ui = readFileSync(new URL("../work/studio-empire/ip-market-ui.js", import.meta.url), "utf8");
+  for (const label of ["Under $1M", "Free (Public Domain)", "Under $1M", "$1M–$25M", "$25M–$150M", "$150M–$1B", "$1B+"]) assert.ok(ui.includes(label), "price filter missing " + label);
   assert.ok(!ui.includes("Under $500K"));
 });
 
@@ -280,8 +293,8 @@ test("older saves upgrade installment titles, prices and rival holds without bre
   assert.equal(live.filter((x) => x.title === "Red Dead").length, 1, "Red Dead duplicated");
   const upAv = up.empire.ips.find((x) => x.title === "The Avengers");
   assert.ok(!upAv.rival, "stale rival hold on The Avengers not cleared");
-  assert.equal(upAv.price, 350000);
-  assert.equal(live.find((x) => x.title === "Grand Theft Auto").price, 300000);
+  assert.equal(upAv.price, 15000000);
+  assert.equal(live.find((x) => x.title === "Grand Theft Auto").price, 5000000);
   const upDune = up.empire.ips.find((x) => x.title === "Dune");
   assert.equal(upDune.deal, "Purchase");
   assert.equal(upDune.paid, 14000);
@@ -301,4 +314,125 @@ test("older saves upgrade installment titles, prices and rival holds without bre
   assert.equal(dp.deal, "Option");
   assert.equal(dp.title, "Deadpool");
   assert.ok(!dp.retired);
+});
+
+import { quoteIP } from "../work/studio-empire/empire.js";
+import { dynamicBuyout, PACKAGE_ROSTERS } from "../work/studio-empire/ip-market.js";
+
+const renderMarket = (s) => {
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return office(s, {
+    filters: {},
+    btn: (label, action, id) => "<button data-action=\"" + action + "\" data-id=\"" + id + "\">" + esc(label) + "</button>",
+    field: () => "",
+    form: (a, body, label, id) => "<form data-action=\"" + a + "\" data-id=\"" + id + "\">" + body + esc(label) + "</form>",
+    go: () => "",
+    stats: () => "",
+    select: (_l, k, opts) => "<select name=\"" + k + "\">" + opts.map((o) => "<option>" + esc(Array.isArray(o) ? o[1] : o) + "</option>").join("") + "</select>",
+    table: () => "",
+    panel: (title, body) => "<section><h3>" + esc(title) + "</h3>" + body + "</section>",
+    esc,
+    money: (n) => "$" + n,
+  }).views[0]();
+};
+
+test("catalog is a huge, curated, duplicate-free franchise-level roster", () => {
+  assert.ok(REAL_ADAPTATION_RIGHTS.length >= 500, "catalog should hold 500+ franchises, got " + REAL_ADAPTATION_RIGHTS.length);
+  const titles = REAL_ADAPTATION_RIGHTS.map((r) => r.title.toLowerCase());
+  assert.equal(new Set(titles).size, titles.length, "duplicate titles");
+  const cats = new Set(REAL_ADAPTATION_RIGHTS.map((r) => r.category));
+  for (const c of ["Comics & graphic novels", "Video games", "Novels & series", "Anime & manga", "Classic franchises", "Television", "Tabletop & toys", "Stage", "Biography & non-fiction"])
+    assert.ok(cats.has(c), "missing category " + c);
+  for (const t of ["Justice League", "The Flash", "Green Lantern", "Aquaman", "Teen Titans", "Death Note", "Cowboy Bebop", "Neon Genesis Evangelion", "Jujutsu Kaisen", "Chainsaw Man", "Sailor Moon", "Bleach", "Dungeons & Dragons", "Warhammer 40,000", "Magic: The Gathering", "Transformers", "Gears of War", "Minecraft", "Call of Duty", "Warcraft", "Diablo", "StarCraft", "League of Legends", "James Bond", "Mission: Impossible", "John Wick", "Fast & Furious", "Star Wars", "Star Trek", "Alien", "Predator", "Terminator", "Mad Max", "The Matrix", "Percy Jackson", "The Stormlight Archive"])
+    assert.ok(REAL_ADAPTATION_RIGHTS.some((r) => r.title === t), "missing " + t);
+  for (const t of ["Batman", "Superman", "Wonder Woman", "Justice League"])
+    assert.equal(REAL_ADAPTATION_RIGHTS.find((r) => r.title === t).holder, "DC / Warner Bros.");
+  for (const t of ["Dragon Ball", "One Piece", "Naruto", "Demon Slayer"])
+    assert.equal(REAL_ADAPTATION_RIGHTS.find((r) => r.title === t).category, "Anime & manga");
+  const sequel = /\b(II|III|IV|VI|VII|VIII|IX)\b$/;
+  for (const r of REAL_ADAPTATION_RIGHTS) assert.ok(!sequel.test(r.title), "installment title " + r.title);
+});
+
+test("dynamic pricing: crown jewels cost less in 2016 than at 2022+ peak, public domain stays $0", () => {
+  const spidey = REAL_ADAPTATION_RIGHTS.find((r) => r.title === "Spider-Man");
+  assert.ok(dynamicBuyout(spidey, 2016) < dynamicBuyout(spidey, 2022), "Spider-Man 2016 should cost less than 2022");
+  assert.equal(dynamicBuyout(spidey, 2022), 8000000);
+  assert.equal(dynamicBuyout(spidey, 2026), 8000000);
+  const s2016 = studio({ timeline: "historical", year: 2016 });
+  const s2026 = studio({ timeline: "historical", year: 2026 });
+  const p = (s, t) => s.empire.ips.find((x) => x.title === t).price;
+  assert.ok(p(s2016, "Spider-Man") < p(s2026, "Spider-Man"));
+  assert.equal(p(s2026, "The Avengers"), 15000000);
+  assert.equal(p(s2026, "Pokémon"), 25000000);
+  for (const s of [s2016, s2026]) for (const x of realOf(s)) if (x.tier === "pd") assert.equal(x.price, 0);
+  // Prices rise as the years pass.
+  let s = studio({ timeline: "foundation", year: 2000 });
+  const before = p(s, "Batman");
+  s.week = 52 * 24;
+  syncRealAdaptationRights(s);
+  assert.ok(p(s, "Batman") > before, "Batman should appreciate toward its mature value");
+});
+
+test("license and option fees stay proportional to the dynamic buyout", () => {
+  const s = studio({ timeline: "historical", year: 2026, cash: "100000000" });
+  const av = s.empire.ips.find((x) => x.title === "The Avengers");
+  const buy = quoteIP(s, av, "Purchase");
+  const lic = quoteIP(s, av, "Exclusive");
+  const opt = quoteIP(s, av, "Option");
+  assert.ok(lic / buy >= 0.08 && lic / buy <= 0.15, "license ratio " + lic / buy);
+  assert.ok(opt / buy >= 0.015 && opt / buy <= 0.03, "option ratio " + opt / buy);
+  for (const n of [buy, lic, opt]) assert.ok(Number.isSafeInteger(n) && n > 0);
+});
+
+test("public-domain classics are free, non-exclusive and claimable with $0 cash", () => {
+  let s = studio({ timeline: "historical", year: 2026, cash: "0" });
+  s.cash = 0;
+  const hamlet = s.empire.ips.find((x) => x.title === "Hamlet");
+  assert.equal(hamlet.price, 0);
+  for (const t of ["Purchase", "Exclusive", "Option"]) assert.equal(quoteIP(s, hamlet, t), 0);
+  s = command(s, "secure", { id: hamlet.id, term: "Purchase" });
+  const claimed = s.empire.ips[hamlet.id];
+  assert.equal(claimed.deal, "Purchase");
+  assert.equal(s.cash, 0);
+  assert.ok(s.brands.some((b) => b.title === "Hamlet"));
+  const html = renderMarket(s);
+  assert.ok(html.includes("Non-exclusive adaptation"));
+  assert.ok(html.includes("Adapt ($0)"));
+  assert.ok(html.includes("Non-exclusive · Public Domain ($0)"));
+  assert.ok(!html.includes("Buy outright"));
+});
+
+test("acquiring a universe package seeds its included characters under the brand", () => {
+  let s = studio({ timeline: "historical", year: 2026, cash: "100000000" });
+  s.cash = 100000000;
+  const av = s.empire.ips.find((x) => x.title === "The Avengers");
+  s = command(s, "secure", { id: av.id, term: "Purchase" });
+  const brand = s.empire.ips[av.id].brand;
+  const names = s.characters.filter((c) => c.brand === brand).map((c) => c.name);
+  for (const c of ["Iron Man", "Captain America", "Thor", "Hulk", "Black Widow", "Doctor Strange", "Black Panther"])
+    assert.ok(names.includes(c), "Avengers brand missing " + c + ": " + names.join(", "));
+  assert.equal(new Set(names).size, names.length, "duplicate characters");
+  const reloaded = migrate(JSON.parse(JSON.stringify(s)));
+  const again = reloaded.characters.filter((c) => c.brand === brand).map((c) => c.name);
+  assert.equal(again.length, names.length, "reload duplicated package characters");
+  for (const t of ["Spider-Man", "X-Men", "Fantastic Four", "Guardians of the Galaxy", "Batman", "Justice League"])
+    assert.ok(PACKAGE_ROSTERS[t]?.length >= 2, "roster missing for " + t);
+});
+
+test("redesigned marketplace renders deal cards, tabs, pills, sorting and pagination", () => {
+  const s = studio({ timeline: "historical", year: 2026 });
+  const html = renderMarket(s);
+  for (const needle of [
+    "ipm-card", "ipm-kpis", "Available Rights", "Owned & Active Deals", "Affordable Now", "Showing",
+    "Featured Franchises", "Browse by Category", "Affordable Opportunities", "My Rights Portfolio",
+    "Comics &amp; Superheroes", "Anime &amp; Manga", "Free Public Domain", "data-ipm-sort", "Prestige / Popularity",
+    "Price: Low to High", "Newest", "A–Z", "Affordable now", "Owned / Active", "data-ipm-page=\"next\"",
+    "ipm-pricing", "Buyout", "License", "Option", "Iron Man", "Franchise potential", "Audience",
+  ]) assert.ok(html.includes(needle), "marketplace missing " + needle);
+  assert.ok(!html.includes("<details><summary>" + "Dune"), "old accordion rows should be gone");
+  const cards = html.split('class="ipm-card').length - 1;
+  assert.ok(cards >= 500, "expected card grid, got " + cards);
+  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
+  assert.ok(ui.includes("IPM_PAGE_SIZE = 24"));
+  assert.ok(ui.includes("applyIpMarketFilters();"));
 });

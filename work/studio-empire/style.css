@@ -2560,3 +2560,62 @@ aside .logo {
   flex-basis: 100%;
   color: #94a3b8;
 }
+
+/* IP Marketplace deal-card grid */
+.ipm { display: flex; flex-direction: column; gap: .9rem; }
+.ipm-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.ipm-kpi { background: linear-gradient(180deg, #16243a, #0f1a2b); border: 1px solid #2b3d57; border-top: 2px solid var(--gold); border-radius: 10px; padding: .6rem .8rem; }
+.ipm-kpi small { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.ipm-kpi strong { font-size: 22px; color: var(--gold); }
+.ipm-head-row { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; align-items: flex-start; }
+.ipm-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ipm-tab { background: #101c2e; border: 1px solid #2b3d57; color: #e8e2d2; border-radius: 999px; padding: .45rem .95rem; cursor: pointer; }
+.ipm-tab.selected { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 600; }
+.ipm-custom { background: #101c2e; border: 1px dashed #3a4f6e; border-radius: 10px; padding: .4rem .7rem; min-width: 200px; }
+.ipm-custom summary { cursor: pointer; color: var(--gold); }
+.ipm-intro { margin: 0; color: var(--muted); }
+.ipm h3 { margin: 0 0 .5rem; color: var(--gold); letter-spacing: .02em; }
+.ipm-cats { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
+.ipm-cat { background: transparent; border: 1px solid #334866; color: #d8d2c2; border-radius: 999px; padding: .3rem .75rem; font-size: 12.5px; cursor: pointer; }
+.ipm-cat.selected { border-color: var(--gold); color: var(--gold); background: rgba(243, 196, 119, .1); }
+.ipm-cat[data-ipm-cat="pd"] { border-color: #4f9d69; color: #8fd6a5; }
+.ipm-tools { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-bottom: .8rem; }
+.ipm-tools label { display: flex; flex-direction: column; gap: .2rem; font-size: 12px; color: var(--muted); }
+.ipm-tools .ipm-search { flex: 1 1 320px; }
+.ipm-tools input, .ipm-tools select { background: #0d1726; border: 1px solid #334866; color: #f6f2e8; border-radius: 8px; padding: .45rem .6rem; }
+.ipm-grid, .ipm-featured { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: .8rem; }
+.ipm-card { display: flex; flex-direction: column; gap: .45rem; background: linear-gradient(180deg, #14213a 0%, #0e1829 100%); border: 1px solid #2a3c58; border-radius: 12px; padding: .8rem .85rem; }
+.ipm-card[hidden] { display: none; }
+.ipm-card:hover { border-color: #4a6288; }
+.ipm-featured-card { border-color: #6b5732; box-shadow: inset 0 0 0 1px rgba(243, 196, 119, .15); }
+.ipm-held { border-color: #3f7a55; }
+.ipm-card-head { display: flex; justify-content: space-between; gap: .5rem; align-items: flex-start; }
+.ipm-card h4 { margin: 0; font-size: 16px; color: #fbf6ea; }
+.ipm-meta { color: var(--muted); }
+.ipm-status { font-size: 11px; border-radius: 999px; padding: .15rem .5rem; background: #1f4a33; color: #a9e6bf; white-space: nowrap; }
+.ipm-status-pd { background: #243d52; color: #a9d4f0; }
+.ipm-pills, .ipm-roster { display: flex; flex-wrap: wrap; gap: .3rem; }
+.ipm-pill { font-size: 11px; border-radius: 999px; padding: .1rem .5rem; background: rgba(243, 196, 119, .14); color: var(--gold); }
+.ipm-pill-soft { background: rgba(160, 180, 200, .12); color: #c3d0da; }
+.ipm-pill-free { background: rgba(79, 157, 105, .2); color: #8fd6a5; }
+.ipm-holder { margin: 0; font-size: 12.5px; color: var(--muted); }
+.ipm-holder strong { color: #e8e2d2; }
+.ipm-logline { margin: 0; font-size: 13px; color: #d6d0c2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ipm-char { font-size: 11px; border: 1px solid #3a4f6e; border-radius: 6px; padding: .05rem .4rem; color: #dbe4ec; }
+.ipm-more { color: var(--gold); border-style: dashed; }
+.ipm-facts { display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-size: 11.5px; color: var(--muted); }
+.ipm-facts strong { color: #e8e2d2; }
+.ipm-pricing { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #2a3c58; border-radius: 8px; overflow: hidden; margin-top: auto; }
+.ipm-pricing div { padding: .35rem .4rem; text-align: center; background: #0c1524; }
+.ipm-pricing div + div { border-left: 1px solid #2a3c58; }
+.ipm-pricing small { display: block; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ipm-pricing strong { color: var(--gold); font-size: 13.5px; }
+.ipm-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ipm-actions form { margin: 0; }
+.ipm-actions button { padding: .35rem .6rem; font-size: 12.5px; }
+.ipm-actions button[disabled] { opacity: .45; cursor: not-allowed; }
+.ipm-note { margin: 0; font-size: 11.5px; color: var(--muted); }
+.ipm-manage summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.ipm-pager { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .9rem; }
+@media (max-width: 720px) { .ipm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ipm-intro { font-size: 12.5px; line-height: 1.5; }

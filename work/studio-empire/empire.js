@@ -1,5 +1,5 @@
 import { syncStreamingPlatforms } from "./streamers.js";
-import { syncRealAdaptationRights } from "./ip-market.js";
+import { syncRealAdaptationRights, seedPackageCharacters, isPublicDomainRight } from "./ip-market.js";
 import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead } from "./executives-p4c.js";
 import {
   check,
@@ -229,13 +229,25 @@ export const defaultScopeFor = (x, t) =>
         : ["Exclusive", "Royalty"].includes(t)
           ? "Sequel"
           : "Standalone";
+// Real-world marketplace rights: multi-year licenses run ~10% of the buyout
+// and 1-year options ~2%, so studios can license crown jewels long before a
+// multi-billion-dollar buyout is affordable. Public-domain works are free.
+export const REAL_WORLD_TERMS = {
+  Purchase: 1,
+  Exclusive: 0.1,
+  Option: 0.02,
+  Royalty: 0.06,
+  Sharing: 0.03,
+};
 export const quoteIP = (s, x, t, scope) => {
+  if (isPublicDomainRight(x)) return 0;
+  const table = x?.realWorld && Object.hasOwn(REAL_WORLD_TERMS, t) ? REAL_WORLD_TERMS : terms;
   const sc = scope && Object.hasOwn(scopeMultipliers, scope) ? scope : null;
   const mult = sc ? scopeMultipliers[sc] : 1;
   return Math.ceil(
     x.price *
       (x.discount ?? 1) *
-      terms[t] *
+      table[t] *
       mult *
       (1 - 0.1 * skill(s, "Acquisitions")),
   );
@@ -448,6 +460,7 @@ export function empireAction(s, f, a, d, pay) {
       x.end = t === "Purchase" ? 0 : s.week + x.weeks;
       if (t === "Option") x.deadline = s.week + Math.min(52, x.weeks);
       if (x.brand == null) createBrand(s, x);
+      if (x.realWorld) seedPackageCharacters(s, x);
       announce(
         s,
         "rights",

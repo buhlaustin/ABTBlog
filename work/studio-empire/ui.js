@@ -3241,6 +3241,7 @@ function renderInner() {
  ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}${slatePresentationModal(slateModal, { btn, esc })}`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
+  applyIpMarketFilters();
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -4566,6 +4567,22 @@ function updateDeptRowPreview(row) {
     "</div>";
 }
 app.onclick = (e) => {
+  const ipmBtn = e.target instanceof Element ? e.target.closest("[data-ipm-tab],[data-ipm-cat],[data-ipm-page]") : null;
+  if (ipmBtn) {
+    if (ipmBtn.dataset.ipmTab) {
+      ipmState.tab = ipmBtn.dataset.ipmTab;
+      ipmState.page = 1;
+      if (ipmState.tab !== "browse") ipmState.status = "all";
+    } else if (ipmBtn.hasAttribute("data-ipm-cat")) {
+      ipmState.cat = ipmBtn.dataset.ipmCat || "";
+      ipmState.page = 1;
+      if (ipmState.tab === "featured") ipmState.tab = "browse";
+    } else if (ipmBtn.dataset.ipmPage) {
+      ipmState.page += ipmBtn.dataset.ipmPage === "next" ? 1 : -1;
+    }
+    applyIpMarketFilters();
+    return;
+  }
   const stepBtn = e.target.closest("button[data-dept-step]");
   if (stepBtn) {
     const row = stepBtn.closest("tr[data-dept-row]");
@@ -4644,21 +4661,75 @@ app.onclick = (e) => {
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
+const ipmState = { tab: "featured", cat: "", q: "", price: "", sort: "prestige", status: "all", page: 1 };
+const IPM_PAGE_SIZE = 24;
 const applyIpMarketFilters = () => {
-  const q = (app.querySelector("[data-ip-market-search]")?.value || "").trim().toLowerCase();
-  const cat = app.querySelector("[data-ip-market-category]")?.value || "";
-  const price = app.querySelector("[data-ip-market-price]")?.value || "";
-  let shown = 0;
-  for (const item of app.querySelectorAll("[data-ip-market-item]")) {
-    const ok =
-      (!q || (item.dataset.search || "").includes(q)) &&
-      (!cat || item.dataset.category === cat) &&
-      (!price || item.dataset.price === price);
-    item.hidden = !ok;
-    if (ok) shown++;
-  }
-  const empty = app.querySelector("[data-ip-market-empty]");
-  if (empty) empty.hidden = shown > 0;
+  const root = app.querySelector("[data-ipm]");
+  if (!root) return;
+  const st = ipmState;
+  const search = root.querySelector("[data-ip-market-search]");
+  if (search && search.value !== st.q) search.value = st.q;
+  const priceSel = root.querySelector("[data-ip-market-price]");
+  if (priceSel) priceSel.value = st.price;
+  const sortSel = root.querySelector("[data-ipm-sort]");
+  if (sortSel) sortSel.value = st.sort;
+  const statusSel = root.querySelector("[data-ipm-status]");
+  if (statusSel) statusSel.value = st.status;
+  for (const t of root.querySelectorAll("[data-ipm-tab]")) t.classList.toggle("selected", t.dataset.ipmTab === st.tab);
+  for (const c of root.querySelectorAll("[data-ipm-cat]")) c.classList.toggle("selected", (c.dataset.ipmCat || "") === st.cat);
+  const featured = root.querySelector('[data-ipm-section="featured"]');
+  const catalog = root.querySelector('[data-ipm-section="catalog"]');
+  const showFeatured = st.tab === "featured";
+  if (featured) featured.hidden = !showFeatured;
+  if (catalog) catalog.hidden = showFeatured;
+  const cats = root.querySelector("[data-ipm-cats]");
+  if (cats) cats.hidden = st.tab === "portfolio";
+  const grid = root.querySelector("[data-ipm-grid]");
+  if (!grid) return;
+  const items = [...grid.querySelectorAll("[data-ip-market-item]")];
+  const q = st.q.trim().toLowerCase();
+  const matches = items.filter((item) => {
+    const d = item.dataset;
+    if (q && !(d.search || "").includes(q)) return false;
+    if (st.cat === "pd") { if (d.pd !== "1") return false; }
+    else if (st.cat && d.category !== st.cat) return false;
+    if (st.price && d.price !== st.price) return false;
+    if (st.tab === "portfolio") return d.held === "1";
+    if (st.tab === "affordable") return d.affordable === "1";
+    if (st.status === "affordable" && d.affordable !== "1") return false;
+    if (st.status === "owned") return d.held === "1";
+    if (d.held === "1") return false;
+    return true;
+  });
+  const num = (el, k) => Number(el.dataset[k]) || 0;
+  const sorters = {
+    prestige: (a, b) => num(b, "pop") - num(a, "pop") || num(b, "priceval") - num(a, "priceval"),
+    priceAsc: (a, b) => num(a, "priceval") - num(b, "priceval"),
+    priceDesc: (a, b) => num(b, "priceval") - num(a, "priceval"),
+    newest: (a, b) => num(b, "year") - num(a, "year"),
+    oldest: (a, b) => num(a, "year") - num(b, "year"),
+    az: (a, b) => (a.dataset.title || "").localeCompare(b.dataset.title || ""),
+  };
+  matches.sort(sorters[st.sort] || sorters.prestige);
+  const pages = Math.max(1, Math.ceil(matches.length / IPM_PAGE_SIZE));
+  if (st.page > pages) st.page = pages;
+  if (st.page < 1) st.page = 1;
+  const from = (st.page - 1) * IPM_PAGE_SIZE;
+  const visible = new Set(matches.slice(from, from + IPM_PAGE_SIZE));
+  for (const item of items) item.hidden = !visible.has(item);
+  for (const item of matches) grid.appendChild(item);
+  const empty = root.querySelector("[data-ip-market-empty]");
+  if (empty) empty.hidden = matches.length > 0;
+  const info = root.querySelector("[data-ipm-pageinfo]");
+  if (info) info.textContent = "Page " + st.page + " of " + pages + " · " + matches.length + " rights";
+  const prev = root.querySelector('[data-ipm-page="prev"]');
+  const next = root.querySelector('[data-ipm-page="next"]');
+  if (prev) prev.disabled = st.page <= 1;
+  if (next) next.disabled = st.page >= pages;
+  const showing = root.querySelector("[data-ipm-showing]");
+  if (showing) showing.textContent = String(showFeatured ? root.querySelectorAll(".ipm-featured [data-ip-market-item]").length : matches.length);
+  const pager = root.querySelector(".ipm-pager");
+  if (pager) pager.hidden = matches.length <= IPM_PAGE_SIZE;
 };
 app.addEventListener("change", async (e) => {
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
@@ -4689,7 +4760,12 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
-  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ip-market-price"))) {
+  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ip-market-price") || e.target.hasAttribute("data-ipm-sort") || e.target.hasAttribute("data-ipm-status"))) {
+    if (e.target.hasAttribute("data-ip-market-price")) ipmState.price = e.target.value;
+    if (e.target.hasAttribute("data-ip-market-category")) ipmState.cat = e.target.value;
+    if (e.target.hasAttribute("data-ipm-sort")) ipmState.sort = e.target.value;
+    if (e.target.hasAttribute("data-ipm-status")) ipmState.status = e.target.value;
+    ipmState.page = 1;
     applyIpMarketFilters();
     return;
   }
@@ -4720,6 +4796,9 @@ app.onsubmit = (e) => {
 const lists = new WeakMap();
 app.oninput = (e) => {
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-ip-market-search")) {
+    ipmState.q = e.target.value;
+    ipmState.page = 1;
+    if (ipmState.tab === "featured" && ipmState.q.trim()) ipmState.tab = "browse";
     applyIpMarketFilters();
     return;
   }
