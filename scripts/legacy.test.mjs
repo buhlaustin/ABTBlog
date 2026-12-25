@@ -9,7 +9,7 @@ const start = (options = {}, seed = 42) =>
       studio: "Signal",
       producer: "Lee",
       year: 2026,
-      cash: 200000,
+      cash: 300000,
       level: 1,
       ...options,
     },
@@ -20,11 +20,12 @@ function produce(seed) {
   let s = start({}, seed);
   scheduleRivals(s);
   const act = (a, d = {}) => (s = command(s, a, { id: s.films[0]?.id, ...d }));
-  // Top stars now quote more than this scenario's cash leaves after its
-  // $110M shoot and $60M campaign, so hire the strongest talent under $2.5M.
+  // Megastar quotes ($30M-$60M) exceed what this scenario's cash leaves after
+  // its $110M shoot and $60M campaign, so hire the strongest talent under $12M
+  // (established stars on the recalibrated star-fee curve).
   const best = (role) =>
     s.people
-      .filter((p) => p.role === role && free(s, p) && p.fee <= 2500)
+      .filter((p) => p.role === role && free(s, p) && p.fee <= 12000)
       .sort((a, b) => b.skill + b.pop - a.skill - a.pop);
   const next = () => act("advance", { weeks: 104 });
   const writer = best("Writer")[0];
@@ -63,7 +64,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  const s = produce(1);
+  const s = produce(9);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");

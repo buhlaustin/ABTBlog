@@ -39,6 +39,7 @@ const start = (options = {}, seed = 42) =>
 function pickFree(s, role, count = 1) {
   return s.people
     .filter((p) => p.role === role && free(s, p))
+    .sort((a, b) => a.fee - b.fee)
     .slice(0, count);
 }
 

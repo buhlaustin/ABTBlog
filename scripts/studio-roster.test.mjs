@@ -1,10 +1,12 @@
+import { genericActors } from "../work/studio-empire/generic-actors.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { presets } from "../work/studio-empire/sandbox.js";
-import { normalizeName } from "../work/studio-empire/roster.js";
+import { normalizeName, roster } from "../work/studio-empire/roster.js";
+const EXPECTED_TALENT = roster.Writer.length + roster.Director.length + roster.Actor.length + genericActors.length;
 
 const start = (options = {}) =>
   create(
@@ -25,13 +27,13 @@ test("all founding modes include the complete real talent pool, even with old pr
       start({ mode: "Sandbox", ...data, population: 4 }),
     ),
   ]) {
-    assert.equal(s.people.length, 1903);
+    assert.equal(s.people.length, EXPECTED_TALENT);
     assert.equal(
       new Set(s.people.map((p) => normalizeName(p.name))).size,
-      1903,
+      EXPECTED_TALENT,
     );
     for (const [role, total, example] of [
-      ["Actor", 1133, "Zendaya"],
+      ["Actor", roster.Actor.length + genericActors.length, "Zendaya"],
       ["Director", 440, "Christopher Nolan"],
       ["Writer", 330, "Aaron Sorkin"],
     ]) {
@@ -58,8 +60,8 @@ test("existing tiny saves gain every missing name once without breaking contract
   assert.deepEqual(s.people.slice(0, 4), before);
   assert.equal(s.people[s.agreements[0].person].name, before[2].name);
   assert.equal(s.seed, seed);
-  assert.equal(s.people.length, 1904);
-  assert.equal(migrate(s).people.length, 1904);
+  assert.equal(s.people.length, EXPECTED_TALENT + 1);
+  assert.equal(migrate(s).people.length, EXPECTED_TALENT + 1);
 });
 test("late roster entries can write, direct and star together", () => {
   let s = start({ mode: "Sandbox", instantScript: true, accept: true });

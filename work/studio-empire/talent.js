@@ -1,5 +1,5 @@
 import { profiles } from "./talent-profiles.js";
-import { roster } from "./roster.js";
+import { roster, normalizeName } from "./roster.js";
 import {
   multiRoleSpec,
   historicalCutoffYear,
@@ -24,7 +24,9 @@ const rating = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 // Quotes use game dollars in thousands. Public recognition carries more
 // weight for performers, industry standing for writers, directors, and producers.
-export function askingFee(role, pop, skill, rep) {
+// Legacy curve (pre star-fee recalibration). Kept so existing saves can be
+// remapped onto the new curve in proportion to their career-driven fee changes.
+export function legacyAskingFee(role, pop, skill, rep) {
   const draw =
     role === "Actor"
       ? pop * 0.65 + skill * 0.15 + rep * 0.2
@@ -37,6 +39,107 @@ export function askingFee(role, pop, skill, rep) {
     Showrunner: 1600,
   }[role] ?? 1200;
   return 20 + Math.round(ceiling * (draw / 100) ** 5);
+}
+
+// Star-fee curve: fame drives the quote, and the top of the market is steep.
+// Anchors are [fame score, fee in $K]; values between anchors are log-interpolated.
+// Actors: unknowns ~$50K-$400K, working pros ~$500K-$4M, established stars
+// ~$5M-$15M, A-list ~$15M-$30M, megastars ~$30M-$65M+.
+const FEE_CURVES = {
+  Actor: [
+    [0, 30], [10, 55], [20, 110], [28, 190], [32, 270], [36, 540], [45, 1100], [55, 2200],
+    [65, 4000], [70, 5500], [77, 9500], [84, 15000], [88, 22000], [92, 30000],
+    [93, 34000], [96, 46000], [98, 54000], [100, 68000],
+  ],
+  Director: [
+    [0, 60], [45, 110], [55, 250], [63, 500], [67, 700], [75, 1600], [82, 3500],
+    [88, 7000], [93, 12000], [97, 17000], [100, 22000],
+  ],
+  Writer: [
+    [0, 25], [45, 50], [55, 90], [62, 140], [68, 250], [75, 450], [85, 1100],
+    [92, 2000], [100, 3500],
+  ],
+  Producer: [
+    [0, 30], [35, 150], [50, 400], [65, 900], [80, 2000], [90, 3500], [100, 5500],
+  ],
+  Showrunner: [
+    [0, 30], [35, 150], [50, 450], [65, 1000], [80, 2400], [90, 4200], [100, 6500],
+  ],
+};
+
+function curveFee(curve, x) {
+  if (x <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [x1, y1] = curve[i];
+    if (x <= x1) {
+      const [x0, y0] = curve[i - 1];
+      const t = (x - x0) / (x1 - x0);
+      return Math.exp(Math.log(y0) + t * (Math.log(y1) - Math.log(y0)));
+    }
+  }
+  return curve[curve.length - 1][1];
+}
+
+export function fameScore(role, pop, skill, rep) {
+  return role === "Actor"
+    ? pop * 0.9 + skill * 0.04 + rep * 0.06
+    : pop * 0.3 + skill * 0.3 + rep * 0.4;
+}
+
+export function askingFee(role, pop, skill, rep) {
+  const curve = FEE_CURVES[role] ?? FEE_CURVES.Producer;
+  return Math.max(20, Math.round(curveFee(curve, fameScore(role, pop, skill, rep))));
+}
+
+// Hard ceiling for career-driven fee growth ($150M in game dollars).
+export const FEE_CAP = 150000;
+
+export const FEE_SCALE_VERSION = 2;
+
+// Remap fees stored under the legacy curve onto the star-fee curve, preserving
+// each person's career-driven deviation from their market quote. Signed deal
+// salaries (agreements) are left untouched; sequel option prices follow the quote.
+const realRosterNames = new Set(
+  [...roster.Writer, ...roster.Director, ...roster.Actor.map((a) => a[0])].map(normalizeName),
+);
+
+export function rescaleStoredFees(s) {
+  if (!s || s.feeScaleVersion === FEE_SCALE_VERSION) return s;
+  for (const p of s.people || []) {
+    // Real talent can carry editorial bios, so identify custom sandbox talent by
+    // not belonging to the real roster (generic actors are new-curve already).
+    if (!p || p.generic || p.isPlayer || typeof p.fee !== "number") continue;
+    if (!realRosterNames.has(normalizeName(p.name || ""))) continue;
+    const args = [p.role || "Actor", p.pop ?? 50, p.skill ?? 50, p.rep ?? 50];
+    const before = legacyAskingFee(...args);
+    if (!(before > 0)) continue;
+    const ratio = askingFee(...args) / before;
+    p.fee = Math.max(20, Math.min(FEE_CAP, Math.round(p.fee * ratio)));
+    if (typeof p.lock === "number")
+      p.lock = Math.max(20, Math.min(FEE_CAP, Math.round(p.lock * ratio)));
+    if (p.option && typeof p.option.price === "number")
+      p.option.price = Math.max(20, Math.min(FEE_CAP, Math.round(p.option.price * ratio)));
+  }
+  s.feeScaleVersion = FEE_SCALE_VERSION;
+  return s;
+}
+
+// Megastars and A-listers charge a premium for franchise sequels and tentpole
+// productions. Unknowns and working actors do not.
+export function tentpolePremium(p, film, d = {}) {
+  if (!p || !film) return 1;
+  const franchise = Array.isArray(film.brands) && film.brands.length > 0;
+  const sequel = !!d?.sequel;
+  const budget = Number(d?.budget ?? film.budget ?? 0);
+  const tentpole = budget >= 100000;
+  if (!franchise && !sequel && !tentpole) return 1;
+  const pop = p.pop ?? 0;
+  let premium = 1;
+  if (pop >= 93) premium = sequel || franchise ? 1.7 : 1.45;
+  else if (pop >= 85) premium = sequel || franchise ? 1.4 : 1.25;
+  else if (pop >= 70) premium = sequel || franchise ? 1.15 : 1.08;
+  if (tentpole && pop >= 85) premium += 0.05;
+  return premium;
 }
 
 export function baseline(name, role) {
@@ -452,7 +555,7 @@ export function rebaseTalent(s) {
       base.rep = rating(base.rep + delta * 0.8);
       base.fee = Math.max(
         20,
-        Math.min(6000, Math.round(base.fee * (1 + delta / 90))),
+        Math.min(FEE_CAP, Math.round(base.fee * (1 + delta / 90))),
       );
     }
     for (const a of p.awards) {

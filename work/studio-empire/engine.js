@@ -78,7 +78,7 @@ import {
   retire,
 } from "./studio.js";
 import { seasonCommand, seasonWeek } from "./season.js";
-import { askingFee, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
+import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
   check,
@@ -546,8 +546,11 @@ export function quote(s, d) {
         : Infinity,
     );
     const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
+    // Franchise sequels and tentpoles pay star premiums on top of the quote.
+    const starPremium = assigned[i] || i === 0 ? 1 : tentpolePremium(p, film, d);
     return Math.ceil(
       baseFee *
+        starPremium *
         roleScale *
         (1 -
           skill(s, "Casting") * 0.06 +
@@ -2069,7 +2072,7 @@ function careers(s, f, ids, delta) {
     const quote = Math.round(p.fee * (1 + delta / 90));
     const market = askingFee(p.role, p.pop, p.skill, p.rep);
     p.fee = Math.min(
-      6000,
+      FEE_CAP,
       Math.max(
         20,
         quote,

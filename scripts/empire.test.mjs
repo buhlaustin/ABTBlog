@@ -275,7 +275,9 @@ for (const freeCast of [false, true])
       wait(5);
       act("post", post);
       wait(2);
-      film().override = { critics: 95, total: 200000, opening: 200000 };
+      // Megastar cast + A-list directors now cost ~$130M in fees, so the hit has
+      // to gross more for the replacement director's backend to pay out.
+      film().override = { critics: 95, total: 600000, opening: 600000 };
       act("market", { strategy: "Wide", wait: 1, ads: 0 });
       wait(1);
       assert.equal(film().stage, "Library");

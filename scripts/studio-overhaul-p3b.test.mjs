@@ -1,3 +1,5 @@
+import { genericActors } from "../work/studio-empire/generic-actors.js";
+import { roster } from "../work/studio-empire/roster.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create, genres } from "../work/studio-empire/world.js";
@@ -26,6 +28,7 @@ import {
   eligibleFilmProducers,
 } from "../work/studio-empire/season.js";
 import { configureCoProduction } from "../work/studio-empire/corporate.js";
+const EXPECTED_TALENT = roster.Writer.length + roster.Director.length + roster.Actor.length + genericActors.length;
 
 const makeWorld = (opts = {}, seed = 77) =>
   create(
@@ -301,7 +304,7 @@ test("7. Expanded genres (19), expanded talent roster (1,650 preserving 0..1499)
 
   migrate(legacySave);
   assert.equal(legacySave.demand.length, genres.length, "s.demand must extend to all genres");
-  assert.equal(legacySave.people.length, 1903, "New talent appended cleanly");
+  assert.equal(legacySave.people.length, EXPECTED_TALENT, "New talent appended cleanly");
   assert.equal(legacySave.people[0].name, id0Name, "Legacy ID 0 preserved");
   assert.equal(legacySave.people[1499].name, id1499Name, "Legacy ID 1499 preserved");
   assert.equal(legacySave.producers.length, 24, "Expanded producers appended cleanly");
