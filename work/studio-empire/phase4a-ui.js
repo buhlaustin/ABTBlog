@@ -331,7 +331,7 @@ export function personalCareerPanel(s, uiState, h) {
           "</p>" +
           h.stats([
             ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
-            ["Est. Personal Net Worth", h.money(stats.estimatedNetWorth)],
+            ["Est. Personal Net Worth", personalMoney(stats.estimatedNetWorth)],
             ["Industry Reputation", stats.reputation + "/100"],
             ["Public Popularity", stats.popularity + "/100"],
             ["Career Box Office", h.money(stats.totalGross)],
@@ -496,7 +496,7 @@ export function personalCareerPanel(s, uiState, h) {
           h.stats([
             ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
             ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
-            ["Estimated Personal Net Worth", h.money(stats.estimatedNetWorth)],
+            ["Estimated Personal Net Worth", personalMoney(stats.estimatedNetWorth)],
             ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
             ["Studio Valuation (100%)", h.money(stats.studioValuation)],
             ["Studio Treasury (Corporate Asset)", h.money(stats.companyCash)],

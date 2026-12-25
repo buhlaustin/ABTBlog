@@ -153,3 +153,17 @@ test("save/load round trip keeps lifestyle and assets; old saves load cleanly", 
   assert.equal(p.owned.length, 0);
   assert.equal(computeCareerStats(oldLoaded).personalCash, 5);
 });
+
+test("net worth includes owned assets and studio equity, matching Personal Career", () => {
+  let s = fresh(1000);
+  const before = computeCareerStats(s);
+  s = command(s, "buyPersonalAsset", { id: "classic-sports-car" });
+  const st = computeCareerStats(s);
+  near(st.ownedPersonalAssetsValue, 185 * 0.7);
+  near(st.estimatedNetWorth, st.personalCash + 185 * 0.7 + st.unrealizedEquityValue);
+  near(st.estimatedNetWorth, before.estimatedNetWorth - 185 + 185 * 0.7, "buying converts cash to resale value");
+  const p = personalLifeSummary(s);
+  near(p.cash + p.assetsValue + st.unrealizedEquityValue, st.estimatedNetWorth, "Lifestyle tab total equals Personal Career");
+  s = command(s, "sellPersonalAsset", { id: "classic-sports-car" });
+  near(computeCareerStats(s).estimatedNetWorth, st.estimatedNetWorth, "selling at resale value keeps net worth");
+});
