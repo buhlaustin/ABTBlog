@@ -1020,6 +1020,7 @@ export function screens(s, h) {
         (p.retired ? "Retired" : "Active") +
         " · " +
         Object.entries(p.rivals || {})
+          .filter(([i]) => s.companies[i])
           .map(([i, v]) => esc(studioDisplayNameAt(s, s.companies[i].label)) + " " + v)
           .join(" · ") +
         lines(

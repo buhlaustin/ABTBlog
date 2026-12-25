@@ -196,8 +196,9 @@ export const lineAvailable = (s) =>
 export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
 export const active = (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage);
-export const fee = (p, role = null) => (role ? roleAskingFee(p, role) : p.options ? p.lock : p.fee);
+export const fee = (p, role = null) => (!p ? 0 : role ? roleAskingFee(p, role) : p.options ? p.lock : p.fee);
 export const free = (s, p) =>
+  !p ? false :
   s.rules?.available ||
   (!p.retired &&
     !(p.debutWeek > s.week) &&
@@ -813,6 +814,7 @@ function autoCast(s, f) {
 }
 // A sandbox can allow concurrent jobs and later turn conflicts back on.
 function releaseJob(s, f, p) {
+  if (!p) return;
   const other = s.films.find(
     (x) => x !== f && x.stage === "Filming" && x.cast.includes(p.id),
   );
@@ -1354,7 +1356,7 @@ function perform(state, action, d = {}) {
       delete f.entry;
       f.event = null;
       f.hold = false;
-      for (const t of f.contracts) if (t.usedOption) s.people[t.id].options++;
+      for (const t of f.contracts) if (t.usedOption && s.people[t.id]) s.people[t.id].options++;
       releaseRoles(s, f);
       stage(s, f, "Cancelled");
       roadmapWeek(s, false);
@@ -1500,27 +1502,30 @@ function perform(state, action, d = {}) {
     case "replaceActor": {
       at("Filming");
       const slot = num(d.slot, 1, f.cast.length - 1);
-      const old = s.people[f.cast[slot]],
+      const oldId = f.cast[slot];
+      const old = oldId === "PLAYER" ? null : s.people[oldId],
         p = s.people[+d.actor];
       check(
         hasRole(p, "Actor", s) &&
           p !== old &&
           !f.cast.includes(p.id) &&
-          !f.contracts.some((t) => t.id === old.id && t.control),
+          (!old || !f.contracts.some((t) => t.id === old.id && t.control)),
         "Actor cannot be replaced",
       );
       check(free(s, p), "Talent is already booked");
-      for (const fired of f.contracts) {
-        if (fired.id !== old.id) continue;
-        fired.bonus = fired.backend = fired.box = 0;
-        fired.control = false;
-        if (fired.usedOption) {
-          old.options++;
-          fired.usedOption = false;
+      if (old) {
+        for (const fired of f.contracts) {
+          if (fired.id !== old.id) continue;
+          fired.bonus = fired.backend = fired.box = 0;
+          fired.control = false;
+          if (fired.usedOption) {
+            old.options++;
+            fired.usedOption = false;
+          }
         }
+        releaseRoles(s, f, old.id);
+        releaseJob(s, f, old);
       }
-      releaseRoles(s, f, old.id);
-      releaseJob(s, f, old);
       const meta = f.castMeta?.[slot - 1];
       const r = booking(s, f, p, slot, {
         commit: true,
@@ -1544,7 +1549,7 @@ function perform(state, action, d = {}) {
             }
           : d,
       );
-      old.loyalty = clamp((old.loyalty || 0) - 10);
+      if (old) old.loyalty = clamp((old.loyalty || 0) - 10);
       f.cast[slot] = p.id;
       syncRoles(s, f);
       f.chemistry = castChemistry(s, f.cast.slice(1), roll);
@@ -1557,35 +1562,40 @@ function perform(state, action, d = {}) {
         s,
         "creative",
         f.id,
-        p.name + " replaces " + old.name + " on " + f.title,
+        p.name + " replaces " + (old ? old.name : s.producer || "President") + " on " + f.title,
         "The production has adjusted its casting.",
       );
       break;
     }
     case "replaceDirector": {
       at("Filming");
-      const old = s.people[f.cast[0]],
+      const oldId = f.cast[0];
+      const old = oldId === "PLAYER" ? null : s.people[oldId],
         p = s.people[d.director];
       check(
         hasRole(p, "Director", s) &&
           p !== old &&
           !f.authority &&
           !f.replaced &&
-          !f.contracts.some((t) => t.id === old.id && t.control),
+          (!old || !f.contracts.some((t) => t.id === old.id && t.control)),
         "Director is protected",
       );
       check(free(s, p), "Talent is already booked");
-      for (const fired of f.contracts) {
-        if (fired.id !== old.id) continue;
-        fired.bonus = fired.backend = fired.box = 0;
-        fired.control = false;
-        if (fired.usedOption) {
-          old.options++;
-          fired.usedOption = false;
+      if (old) {
+        for (const fired of f.contracts) {
+          if (fired.id !== old.id) continue;
+          fired.bonus = fired.backend = fired.box = 0;
+          fired.control = false;
+          if (fired.usedOption) {
+            old.options++;
+            fired.usedOption = false;
+          }
         }
+        releaseRoles(s, f, old.id);
+        releaseJob(s, f, old);
+      } else if (oldId === "PLAYER") {
+        f.directorIsPlayer = false;
       }
-      releaseRoles(s, f, old.id);
-      releaseJob(s, f, old);
       const r = booking(s, f, p, 0, { commit: true });
       const price = s.rules?.freeCast ? 0 : (r?.x.price ?? fee(p));
       hire(s, f, p, false, price, 0, r);
@@ -1601,7 +1611,7 @@ function perform(state, action, d = {}) {
             }
           : d,
       );
-      old.loyalty = clamp((old.loyalty || 0) - 12);
+      if (old) old.loyalty = clamp((old.loyalty || 0) - 12);
       f.cast[0] = p.id;
       f.left += 2;
       f.delayed = s.week + 1;
@@ -1610,7 +1620,7 @@ function perform(state, action, d = {}) {
         s,
         "creative",
         f.id,
-        p.name + " replaces " + old.name + " on " + f.title,
+        p.name + " replaces " + (old ? old.name : s.producer || "President") + " on " + f.title,
         "The production has added two weeks to its schedule.",
       );
       break;
@@ -1637,18 +1647,20 @@ function perform(state, action, d = {}) {
           "Choose an actor outside the current cast",
         );
         check(freeForFilm(s, p, f.id), "Talent is already booked");
-        const departed = s.people[f.cast[slot]];
-        releaseJob(s, f, departed);
-        for (const previous of f.contracts) {
-          if (previous.id !== departed.id) continue;
-          previous.bonus = previous.backend = previous.box = 0;
-          previous.control = false;
-          if (previous.usedOption) {
-            previous.usedOption = false;
-            departed.options++;
+        const departed = f.cast[slot] === "PLAYER" ? null : s.people[f.cast[slot]];
+        if (departed) {
+          releaseJob(s, f, departed);
+          for (const previous of f.contracts) {
+            if (previous.id !== departed.id) continue;
+            previous.bonus = previous.backend = previous.box = 0;
+            previous.control = false;
+            if (previous.usedOption) {
+              previous.usedOption = false;
+              departed.options++;
+            }
           }
+          releaseRoles(s, f, departed.id);
         }
-        releaseRoles(s, f, departed.id);
         const meta = f.castMeta?.[slot - 1];
         const r = booking(s, f, p, slot, {
           commit: true,
@@ -1692,7 +1704,7 @@ function perform(state, action, d = {}) {
       }
       if (d.choice === "cut")
         for (const id of f.cast)
-          s.people[id].loyalty = clamp((s.people[id].loyalty || 0) - 4);
+          if (s.people[id]) s.people[id].loyalty = clamp((s.people[id].loyalty || 0) - 4);
       log(s, f, f.event.text + " · " + d.choice);
       f.event = null;
       break;
@@ -2331,7 +2343,7 @@ function tick(s, f) {
       const capOk =
         s.rules?.noCapacity || activeFilming(s) < filmingCapacity(s);
       const castReady = (f.queuedCast || []).every((id) =>
-        free(s, s.people[id]),
+        id === "PLAYER" || free(s, s.people[id]),
       );
       if (!capOk || !castReady || !f.queuedShoot) return false;
       try {
@@ -2538,6 +2550,7 @@ function tick(s, f) {
             (castIncidentFactor(cast) * scale(s, "frequency")) / 500)
       ) {
         f.incident = true;
+        const nonPlayerCast = castEntries(f).filter((e) => e.personId !== "PLAYER");
         const text = [
           "Storm damages the set",
           "Director disputes the ending",
@@ -2547,13 +2560,13 @@ function tick(s, f) {
         ].filter(
           (x) =>
             !(
-              (s.rules?.noExit && x.startsWith("Lead")) ||
+              ((s.rules?.noExit || nonPlayerCast.length === 0) && x.startsWith("Lead")) ||
               (s.rules?.noOverrun && x.startsWith("Overtime"))
             ),
         );
         const picked = text[roll(s, text.length)];
         const leadEntry =
-          castEntries(f).find((e) => e.role === "Lead") || castEntries(f)[0];
+          nonPlayerCast.find((e) => e.role === "Lead") || nonPlayerCast[0];
         f.event = {
           text: picked,
           ...(picked === "Lead threatens to walk" && leadEntry
@@ -2673,7 +2686,7 @@ function advance(s, n) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))
         for (const id of film.cast) {
           const p = s.people[id];
-          p.loyalty = clamp((p.loyalty || 0) - 5);
+          if (p) p.loyalty = clamp((p.loyalty || 0) - 5);
         }
       if (credit(s) + lineAvailable(s) < -available(s)) {
         s.bankrupt = true;

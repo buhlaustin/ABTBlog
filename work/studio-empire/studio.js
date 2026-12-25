@@ -734,7 +734,7 @@ export function settle(s, f, pay) {
         continue;
       }
       if (due > 0) {
-        pay(s, f, "Backend · " + s.people[t.id].name, -due, true);
+        pay(s, f, "Backend · " + (s.people[t.id]?.name || (t.id === "PLAYER" ? s.producer || "President" : "Talent")), -due, true);
         t.paid = (t.paid || 0) + due;
         f.paid = (f.paid || 0) + due;
       }

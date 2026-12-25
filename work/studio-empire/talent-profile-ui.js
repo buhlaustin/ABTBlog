@@ -115,7 +115,7 @@ export function renderTalentProfile(s, p, uiState, h) {
       .filter(([, v]) => v > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
-      .map(([k, v]) => esc(k) + " (" + v + ")");
+      .map(([k, v]) => esc(s.companies?.[k]?.label || k) + " (" + v + ")");
     const collabs = Object.entries(s.ties || {})
       .filter(([k]) => k.split("-").map(Number).includes(p.id))
       .sort((a, b) => b[1] - a[1])

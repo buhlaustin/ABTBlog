@@ -16,8 +16,8 @@ function refs(s, f) {
     "s" + (f.company ?? -1),
     ...(f.brands || []).map((i) => "b" + i),
   ];
-  if (f.company != null) {
-    const brand = s.companies[f.company].brands.findIndex(
+  if (f.company != null && s.companies[f.company]) {
+    const brand = (s.companies[f.company].brands || []).findIndex(
       (b) => f.title === b.title || f.title.startsWith(b.title + " "),
     );
     if (brand >= 0) keys.push("r" + f.company + "-" + brand);
@@ -41,7 +41,7 @@ export function story(s, f, section, angle, score, heads, body, extra = {}) {
   };
 }
 export function talentDeal(s, p, count, company, id, brand, change = "signs") {
-  const label = company < 0 ? s.studio : s.companies[company].label;
+  const label = company < 0 ? s.studio : s.companies[company]?.label || s.studio;
   const disclosed =
     brand &&
     (company >= 0 ||
@@ -1258,8 +1258,14 @@ function productionCoverage(s, prior, action, d) {
       (id, i) => i >= 1 && previous?.cast?.[i] !== id,
     );
     const slot = changed >= 1 ? changed : 1;
-    const old = s.people[previous.cast[slot]],
-      lead = s.people[f.cast[slot]];
+    const oldName =
+      previous.cast[slot] === "PLAYER"
+        ? s.producer || "President"
+        : s.people[previous.cast[slot]]?.name || "Cast member";
+    const leadName =
+      f.cast[slot] === "PLAYER"
+        ? s.producer || "President"
+        : s.people[f.cast[slot]]?.name || "Cast member";
     publish(
       s,
       story(
@@ -1269,12 +1275,12 @@ function productionCoverage(s, prior, action, d) {
         "recast",
         77,
         [
-          lead.name + " replaces " + old.name + " in " + t,
-          t + " changes leads as " + lead.name + " steps in",
+          leadName + " replaces " + oldName + " in " + t,
+          t + " changes leads as " + leadName + " steps in",
         ],
         [
-          old.name + " has left the production.",
-          lead.name +
+          oldName + " has left the production.",
+          leadName +
             " joins director " +
             (f.cast[0] === "PLAYER" ? (s.producer || "President") : s.people[f.cast[0]]?.name || "Director") +
             " on the film.",

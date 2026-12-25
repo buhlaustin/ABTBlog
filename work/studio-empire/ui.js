@@ -4661,7 +4661,7 @@ app.onclick = (e) => {
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
-const ipmState = { tab: "featured", cat: "", q: "", price: "", sort: "prestige", status: "all", page: 1 };
+const ipmState = { tab: "featured", cat: "", genre: "", q: "", price: "", sort: "prestige", status: "all", page: 1 };
 const IPM_PAGE_SIZE = 24;
 const applyIpMarketFilters = () => {
   const root = app.querySelector("[data-ipm]");
@@ -4669,6 +4669,8 @@ const applyIpMarketFilters = () => {
   const st = ipmState;
   const search = root.querySelector("[data-ip-market-search]");
   if (search && search.value !== st.q) search.value = st.q;
+  const genreSel = root.querySelector("[data-ipm-genre]");
+  if (genreSel) genreSel.value = st.genre;
   const priceSel = root.querySelector("[data-ip-market-price]");
   if (priceSel) priceSel.value = st.price;
   const sortSel = root.querySelector("[data-ipm-sort]");
@@ -4693,6 +4695,7 @@ const applyIpMarketFilters = () => {
     if (q && !(d.search || "").includes(q)) return false;
     if (st.cat === "pd") { if (d.pd !== "1") return false; }
     else if (st.cat && d.category !== st.cat) return false;
+    if (st.genre && !(d.genres || "").includes("|" + st.genre.toLowerCase() + "|")) return false;
     if (st.price && d.price !== st.price) return false;
     if (st.tab === "portfolio") return d.held === "1";
     if (st.tab === "affordable") return d.affordable === "1";
@@ -4760,7 +4763,8 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
-  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ip-market-price") || e.target.hasAttribute("data-ipm-sort") || e.target.hasAttribute("data-ipm-status"))) {
+  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ipm-genre") || e.target.hasAttribute("data-ip-market-price") || e.target.hasAttribute("data-ipm-sort") || e.target.hasAttribute("data-ipm-status"))) {
+    if (e.target.hasAttribute("data-ipm-genre")) ipmState.genre = e.target.value;
     if (e.target.hasAttribute("data-ip-market-price")) ipmState.price = e.target.value;
     if (e.target.hasAttribute("data-ip-market-category")) ipmState.cat = e.target.value;
     if (e.target.hasAttribute("data-ipm-sort")) ipmState.sort = e.target.value;
@@ -5027,20 +5031,24 @@ app.oninput = (e) => {
     return;
   }
   if (!e.target.form) return;
-  if (name === "person" && e.target.form.dataset.action === "proposeDeal") {
+  if (name === "person" && e.target.form.dataset.action === "proposeDeal" && s.people[value]) {
     e.target.form.elements.base.value = s.people[value].fee;
     updatePreview(e.target.form.elements.base);
   }
   if (e.target.name === "writer") {
     const f = s.films.find((x) => x.id === focus);
-    const p = s.people[e.target.value];
-    const info = p ? inspectDeal(s, f, p, -1) : null;
-    e.target.form.elements.price.value = info?.match
-      ? info.match.revision
+    const p = e.target.value === "PLAYER" ? null : s.people[e.target.value];
+    const info = p && f ? inspectDeal(s, f, p, -1) : null;
+    if (e.target.form.elements.price) {
+      e.target.form.elements.price.value = !p
         ? 0
-        : info.match.x.price
-      : fee(p);
-    updatePreview(e.target.form.elements.price);
+        : info?.match
+          ? info.match.revision
+            ? 0
+            : info.match.x.price
+          : fee(p);
+      updatePreview(e.target.form.elements.price);
+    }
   }
   updatePreview(e.target);
   preview(e.target.form);

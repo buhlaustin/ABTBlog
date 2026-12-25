@@ -40,9 +40,9 @@ export function rankings(s, year) {
       add(net < 0 ? "Largest loss" : "Profit", f.id, label, Math.abs(net));
     tally("Studio", f.company ?? -1, studio(s, f), f, f.honors || 0);
     for (const i of f.brands || [])
-      tally("Franchise", i, s.brands[i].title, f, 0);
-    if (f.company != null) {
-      const b = s.companies[f.company].brands.find(
+      if (s.brands[i]) tally("Franchise", i, s.brands[i].title, f, 0);
+    if (f.company != null && s.companies[f.company]) {
+      const b = (s.companies[f.company].brands || []).find(
         (x) => f.title === x.title || f.title.startsWith(x.title + " "),
       );
       if (b) tally("Franchise", studio(s, f) + b.title, b.title, f, 0);

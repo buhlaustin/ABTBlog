@@ -83,6 +83,10 @@ export function renderIpMarketplace(s, h) {
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
+    const cardGenres = [x.genre, x.secondaryGenre, ...(Array.isArray(x.genres) ? x.genres : [])]
+      .filter(Boolean)
+      .map((g) => String(g).toLowerCase());
+    const genresAttr = cardGenres.length ? "|" + cardGenres.join("|") + "|" : "";
     const owner = x.deal === "Purchase" && !isPd ? s.studio : x.holder;
     const priceText = (n) => (isPd ? "$0" : money(n));
     let actions = "";
@@ -147,6 +151,7 @@ export function renderIpMarketplace(s, h) {
       ' data-pd="' + (isPd ? 1 : 0) + '"' +
       ' data-price="' + priceBand(isPd ? 0 : x.price) + '"' +
       ' data-priceval="' + (isPd ? 0 : x.price) + '"' +
+      ' data-genres="' + esc(genresAttr) + '"' +
       ' data-pop="' + (x.pop || 0) + '"' +
       ' data-year="' + (x.realWorld && x.published != null ? x.published : -99999) + '"' +
       ' data-title="' + esc(String(x.title).toLowerCase()) + '"' +
@@ -190,6 +195,11 @@ export function renderIpMarketplace(s, h) {
     '<button type="button" class="ipm-tab" data-ipm-tab="' + id + '">' + label + "</button>";
 
   const featuredCards = FEATURED.map((t) => ips.find((x) => x.title === t)).filter(Boolean);
+  const ipGenres = [
+    ...new Set(
+      ips.flatMap((x) => [x.genre, x.secondaryGenre, ...(Array.isArray(x.genres) ? x.genres : [])]).filter(Boolean),
+    ),
+  ].sort((a, b) => String(a).localeCompare(String(b)));
 
   const editDirected = (x = {}) =>
     !s.rules
@@ -241,7 +251,7 @@ export function renderIpMarketplace(s, h) {
     (s.timeline === "fictional"
       ? "Simulated adaptation rights. Purchase permanently, license for a term, or option for a year."
       : "Shop for your next billion-dollar franchise. Real-world rights appear once published in the current year; values move with the market and peak from 2022. Buyouts are permanent, licenses run for the listed term, and options must be filmed within a year. Public-domain classics are free and non-exclusive. Rival studios do not bid on marketplace rights; they can still acquire films at festivals.") +
-    "</small></p>" +
+    "</p>" +
     '<section class="ipm-section" data-ipm-section="featured">' +
     "<h3>Featured Franchises</h3>" +
     (featuredCards.length
@@ -258,6 +268,9 @@ export function renderIpMarketplace(s, h) {
     "</div>" +
     '<div class="ipm-tools">' +
     '<label class="ipm-search">Search<input type="search" data-ip-market-search placeholder="Title, character, licensor, genre" aria-label="Search adaptation rights"></label>' +
+    '<label>Genre<select data-ipm-genre aria-label="Filter adaptation rights by genre"><option value="">All genres</option>' +
+    ipGenres.map((g) => '<option value="' + esc(g) + '">' + esc(g) + "</option>").join("") +
+    "</select></label>" +
     '<label>Price<select data-ip-market-price aria-label="Filter adaptation rights by price"><option value="">Any price</option><option value="free">Free (Public Domain)</option><option value="u1">Under $1M</option><option value="1to25">$1M–$25M</option><option value="25to150">$25M–$150M</option><option value="150to1b">$150M–$1B</option><option value="1bplus">$1B+</option></select></label>' +
     '<label>Sort<select data-ipm-sort aria-label="Sort adaptation rights"><option value="prestige">Prestige / Popularity</option><option value="priceAsc">Price: Low to High</option><option value="priceDesc">Price: High to Low</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="az">A–Z</option></select></label>' +
     '<label>Status<select data-ipm-status aria-label="Filter adaptation rights by status"><option value="all">All</option><option value="affordable">Affordable now</option><option value="owned">Owned / Active</option></select></label>' +

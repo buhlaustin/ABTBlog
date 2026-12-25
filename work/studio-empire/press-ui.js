@@ -17,11 +17,12 @@ function profile(s, key) {
       );
     }
     case "p":
-      return [s.people[id].name, s.people[id].role, "journalTalent", id];
+      if (id === "PLAYER") return [s.producer || "President", "Studio President", "page", 25];
+      return s.people[id] ? [s.people[id].name, s.people[id].role, "journalTalent", id] : ["Talent", "Talent"];
     case "s":
       return [s.companies[id]?.label ?? s.studio, "Studio"];
     case "b":
-      return [s.brands[id].title, "Franchise", "page", 4];
+      return s.brands[id] ? [s.brands[id].title, "Franchise", "page", 4] : ["Franchise", "Franchise"];
     case "l":
       return [
         s.plans.find((x) => x.id === id)?.title,
@@ -31,9 +32,10 @@ function profile(s, key) {
       ];
     case "r": {
       const [company, brand] = key.slice(1).split("-");
+      const comp = s.companies[company];
       return [
-        s.companies[company].brands[brand]?.title,
-        "Franchise · " + s.companies[company].label,
+        comp?.brands?.[brand]?.title || "Franchise",
+        "Franchise · " + (comp?.label || "Studio"),
       ];
     }
   }
