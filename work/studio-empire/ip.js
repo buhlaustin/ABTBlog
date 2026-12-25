@@ -1,6 +1,7 @@
 import { check, num, news, sum, roll, genres } from "./world.js";
 const clamp = (x, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 import { money } from "./currency.js";
+import { defaultIpTvPartner, LEGACY_IP_TV_PARTNER } from "./tv-partners.js";
 
 // 8 Intellectual Property Licensing Categories
 export const IP_CATEGORIES = {
@@ -77,7 +78,9 @@ export const IP_CATEGORIES = {
   television: {
     id: "television",
     label: "Television Adaptations",
-    defaultPartner: "Prime Meridian Television",
+    // Legacy fictional default, kept only for older saves. New deals use
+    // defaultIpTvPartner() with real networks and streaming services.
+    defaultPartner: LEGACY_IP_TV_PARTNER,
     devWeeks: 16,
     upfrontMult: 2.1,
     royaltyRate: 0.16,
@@ -374,7 +377,7 @@ export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exc
   return {
     category: cat.id,
     label: cat.label,
-    partner: cat.defaultPartner,
+    partner: cat.id === "television" ? defaultIpTvPartner(s, ip.id) : cat.defaultPartner,
     upfrontFee,
     quarterlyRoyaltyEst,
     royaltyRate: cat.royaltyRate,
@@ -398,7 +401,11 @@ export function licenseIpDeal(s, d, pay) {
   const exclusive = d?.exclusive === false || d?.exclusive === "false" || d?.exclusive === "0" ? false : true;
   const creativeApproval = d?.creativeApproval === false || d?.creativeApproval === "false" || d?.creativeApproval === "0" ? false : true;
   const termWeeks = num(d?.termWeeks ?? 104, 52, 260);
-  const partner = String(d?.partner || "").trim() || cat.defaultPartner;
+  const requestedPartner = String(d?.partner || "").trim();
+  const partner =
+    cat.id === "television" && (!requestedPartner || requestedPartner === LEGACY_IP_TV_PARTNER)
+      ? defaultIpTvPartner(s, ip.id)
+      : requestedPartner || cat.defaultPartner;
 
   // Enforce contractual exclusivity lock
   const conflict = checkLicenseConflict(ip, cat.id, territory, exclusive, s.week || 0);
