@@ -3300,7 +3300,11 @@ function syncContractForm(form, f) {
   const btnEl = form.querySelector('button[type="submit"], button:not([type])');
   if (btnEl && !form.dataset.defaultLabel)
     form.dataset.defaultLabel = btnEl.textContent;
-  let box = form.querySelector(".contract-lock");
+  // The status box switches class between .contract-lock and .contract-note, so
+  // look for either; otherwise every keystroke prepended a fresh duplicate note.
+  const boxes = [...form.querySelectorAll(".contract-lock, .contract-note")];
+  for (const extra of boxes.slice(1)) extra.remove();
+  let box = boxes[0];
   if (!box) {
     box = document.createElement("div");
     box.className = "contract-lock";
@@ -3379,12 +3383,14 @@ function syncContractForm(form, f) {
         const role = form.elements["role_" + slotNum]?.value || (actorIdx === 1 ? "Lead" : "Supporting");
         const cidVal = form.elements["characterId_" + slotNum]?.value;
         const characterId = cidVal ? +cidVal : null;
+        const character = form.elements["character_" + slotNum]?.value ?? "";
         filled.push({
           slot: actorIdx,
           label: role + " #" + actorIdx,
           p: aEl.value === "PLAYER" ? null : s.people[+aEl.value],
           role,
           characterId,
+          character,
         });
       }
     } else {
@@ -3405,6 +3411,7 @@ function syncContractForm(form, f) {
         ? inspectDeal(s, f, item.p, item.slot, {
             role: item.role,
             characterId: item.characterId,
+            character: item.character,
           })
         : { match: null };
       if (info.match) matched.push({ label: item.label, p: item.p, ...info.match });
@@ -3473,6 +3480,7 @@ function syncContractForm(form, f) {
       ? inspectDeal(s, f, p, slotNum, {
           role: slotMeta?.role,
           characterId: slotMeta?.characterId,
+          character: slotMeta?.character,
         })
       : { match: null };
     if (info.match) {

@@ -52,12 +52,42 @@ export const reservations = (s, f) =>
   deals(s).flatMap((a) =>
     a.slots.filter((x) => x.film === f.id).map((x) => ({ a, x })),
   );
+/** Case-, trim- and whitespace-insensitive key for typed character names. */
+export function characterNameKey(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+/** Find the registered character a typed casting name refers to (preferring the film's brands). */
+export function characterIdForName(s, f, value) {
+  const key = characterNameKey(value);
+  if (!key) return null;
+  const hits = (s.characters || []).filter((c) => characterNameKey(c.name) === key);
+  if (!hits.length) return null;
+  const onFilm = f?.brands?.length ? hits.find((c) => f.brands.includes(c.brand)) : null;
+  return (onFilm ?? hits[0]).id;
+}
 export function eligible(s, a, f, slot, opts = {}) {
   if (s.rules?.relaxDeals) return true;
-  const charId =
+  let charId =
     opts.characterId ??
     (slot >= 1 ? f.castMeta?.[slot - 1]?.characterId : null) ??
     null;
+  if (charId != null && charId !== "") charId = +charId;
+  else charId = null;
+  // The casting form only has a free-text Character field, so resolve the typed
+  // name to a registered character when no explicit character id was supplied.
+  // An explicit character id (picker / stored link) wins; the typed name is only
+  // consulted when no id was supplied.
+  const explicitId = charId != null;
+  const typedName = explicitId
+    ? null
+    : (opts.character ?? (slot >= 1 ? f.castMeta?.[slot - 1]?.character : null) ?? null);
+  if (charId == null && slot >= 1 && typedName) {
+    charId = characterIdForName(s, f, typedName);
+  }
   const boundChar = charId
     ? s.characters?.find((c) => c.id === charId)
     : null;
@@ -70,7 +100,13 @@ export function eligible(s, a, f, slot, opts = {}) {
   )
     return false;
   if (!a.character) return true;
-  if (charId === a.character) return true;
+  if (charId != null && charId === +a.character) return true;
+  // A typed name equal to the contracted character's name counts as a match too.
+  if (slot >= 1 && a.character && typedName) {
+    const agreed = s.characters?.find((c) => c.id === +a.character);
+    if (agreed && characterNameKey(typedName) === characterNameKey(agreed.name))
+      return true;
+  }
   const plan = s.plans.find((r) => r.film === f.id);
   return !!s.characters
     .find((c) => c.id === a.character)
@@ -147,7 +183,7 @@ export function rivalBlocked(s, p) {
         a.slots.some((x) => x.started && !x.done)),
   );
 }
-export function inspectDeal(s, f, p, slot, { role, characterId } = {}) {
+export function inspectDeal(s, f, p, slot, { role, characterId, character } = {}) {
   if (!p) return { match: null, deal: null, reason: null };
   if (f) {
     const exactReserved = reservations(s, f).find(
@@ -166,7 +202,7 @@ export function inspectDeal(s, f, p, slot, { role, characterId } = {}) {
         (s.rules?.relaxDeals ||
           (s.week >= reserved.a.start &&
             s.week < reserved.a.end &&
-            eligible(s, reserved.a, f, slot, { characterId }) &&
+            eligible(s, reserved.a, f, slot, { characterId, character }) &&
             (!role ||
               role !== "Cameo" ||
               reserved.a.types.includes("Cameo"))));
@@ -217,7 +253,7 @@ export function inspectDeal(s, f, p, slot, { role, characterId } = {}) {
       firstReason ??= "Agreement expired " + date(s, a.end);
       continue;
     }
-    if (f && !eligible(s, a, f, slot, { characterId })) {
+    if (f && !eligible(s, a, f, slot, { characterId, character })) {
       firstReason ??=
         a.universe != null && filmUniverse(s, f) !== a.universe
           ? "Restricted to " + (getUniverse(s, a.universe)?.title || "shared universe")
@@ -575,7 +611,7 @@ export function booking(
   f,
   p,
   slot,
-  { commit = false, role, characterId } = {},
+  { commit = false, role, characterId, character } = {},
 ) {
   const exactReserved = reservations(s, f).find(
     (r) => r.x.slot === slot && !r.x.started,
@@ -597,13 +633,13 @@ export function booking(
         (s.rules?.relaxDeals ||
           (s.week >= reserved.a.start &&
             s.week < reserved.a.end &&
-            eligible(s, reserved.a, f, slot, { characterId }))),
+            eligible(s, reserved.a, f, slot, { characterId, character }))),
       "Outside agreement dates or scope",
     );
     if (commit && movedReserved) reserved.x.slot = slot;
     return reserved;
   }
-  const { match } = inspectDeal(s, f, p, slot, { role, characterId });
+  const { match } = inspectDeal(s, f, p, slot, { role, characterId, character });
   if (!match) return;
   if (match.auto && commit) {
     match.a.slots.push(match.x);
@@ -672,7 +708,7 @@ export function repairAgreements(s) {
       if (slot == null) continue;
       if (remaining(a) <= 0) break;
       const meta = slot >= 1 ? f.castMeta?.[slot - 1] : null;
-      if (!eligible(s, a, f, slot, { characterId: meta?.characterId }))
+      if (!eligible(s, a, f, slot, { characterId: meta?.characterId, character: meta?.character }))
         continue;
       const role = matchingRole(s, a, p, slot, meta?.role);
       if (!role) continue;
