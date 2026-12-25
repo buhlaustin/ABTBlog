@@ -34,8 +34,8 @@ test("all founding modes include the complete real talent pool, even with old pr
     );
     for (const [role, total, example] of [
       ["Actor", roster.Actor.length + genericActors.length, "Zendaya"],
-      ["Director", 440, "Christopher Nolan"],
-      ["Writer", 330, "Aaron Sorkin"],
+      ["Director", roster.Director.length, "Christopher Nolan"],
+      ["Writer", roster.Writer.length, "Aaron Sorkin"],
     ]) {
       const group = s.people.filter((p) => p.role === role);
       assert.equal(group.length, total);

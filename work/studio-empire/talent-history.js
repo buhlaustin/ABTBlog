@@ -1,3 +1,4 @@
+import { TALENT_FILMOGRAPHY } from "./talent-credits.js";
 // Historically grounded multi-role eligibility and date-filtered real-world
 // career records for NPC talent and industry legends.
 // All monetary values are in $K (thousands of USD) to match Studio Empire currency.
@@ -963,8 +964,28 @@ export function historicalCutoffYear(s) {
   return s.year || 2026;
 }
 
+// Resolve a person's historical record: curated records win; otherwise expand the
+// compact real-world filmography table (talent-credits.js) into the same shape.
+const filmographyCache = new Map();
+function historicalRecordFor(name) {
+  const curated = HISTORICAL_CAREER_RECORDS[name];
+  if (curated) return curated;
+  if (!Object.hasOwn(TALENT_FILMOGRAPHY, name)) return null;
+  if (filmographyCache.has(name)) return filmographyCache.get(name);
+  const films = TALENT_FILMOGRAPHY[name].map(([title, year, roles, gross, kind]) => ({
+    title,
+    year,
+    roles: String(roles || "").split("/").filter(Boolean),
+    gross: gross || 0,
+    ...(kind ? { kind } : {}),
+  }));
+  const rec = { films, roles: [...new Set(films.flatMap((f) => f.roles))] };
+  filmographyCache.set(name, rec);
+  return rec;
+}
+
 export function historicalEntriesAsOf(name, maxYear, roleFilter = "All") {
-  const rec = HISTORICAL_CAREER_RECORDS[name];
+  const rec = historicalRecordFor(name);
   if (!rec || !Number.isFinite(maxYear)) return [];
   const entries = [];
   for (const f of rec.films || []) {
@@ -992,7 +1013,7 @@ export function historicalEntriesAsOf(name, maxYear, roleFilter = "All") {
 }
 
 export function historicalSummaryAsOf(name, maxYear, roleFilter = "All") {
-  const rec = HISTORICAL_CAREER_RECORDS[name];
+  const rec = historicalRecordFor(name);
   if (!rec || !Number.isFinite(maxYear)) {
     return {
       credits: 0,
