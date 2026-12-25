@@ -772,6 +772,7 @@ function rankings(n) {
   );
 }
 import { catalog } from "./catalog.js";
+import { rememberEducationDraft } from "./personal-life-ui.js";
 import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
 let industry;
 const libraryScreen = () =>
@@ -5002,6 +5003,7 @@ const applyIpMarketFilters = () => {
   if (pager) pager.hidden = matches.length <= IPM_PAGE_SIZE;
 };
 app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLElement && e.target.id === "pl-degree") rememberEducationDraft("degree", e.target.value);
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -5078,6 +5080,15 @@ app.addEventListener("change", async (e) => {
 app.onsubmit = (e) => {
   e.preventDefault();
   const payload = data(e.target);
+  if (e.target.dataset.action === "doPersonalLifeActivity") {
+    // Education forms read the shared institution / major / degree-type picker.
+    const inst = app.querySelector("#pl-institution");
+    const major = app.querySelector("#pl-major");
+    const degree = app.querySelector("#pl-degree");
+    if (inst) payload.institution = inst.value;
+    if (major) payload.major = major.value;
+    if (degree && (payload.activity || payload.id) === "additional-degree") payload.degree = degree.value;
+  }
   if (e.target.dataset.action === "bulkProduction") {
     payload.filmIds = Array.from(
       e.target.querySelectorAll('input[name="bulkFilm"]:checked'),
@@ -5087,6 +5098,9 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
+    rememberEducationDraft(e.target.id.slice(3), e.target.value);
+  }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-ip-market-search")) {
     ipmState.q = e.target.value;
     ipmState.page = 1;

@@ -2,7 +2,55 @@
 import {
   PERSONAL_LIFE_CATEGORIES,
   personalLifeJournalSummary,
+  ADDITIONAL_DEGREE_TYPES,
 } from "./personal-life.js";
+import { US_UNIVERSITIES, EDUCATION_MAJORS } from "./universities.js";
+
+const EDUCATION_FORM_IDS = ["college-tuition", "college-graduate", "film-school-mfa", "executive-mba", "additional-degree"];
+
+// Draft of the institution / major / degree-type inputs, kept across re-renders.
+export const educationDraft = { institution: null, major: null, degree: null };
+export function rememberEducationDraft(name, value) {
+  if (name === "institution") educationDraft.institution = String(value ?? "");
+  else if (name === "major") educationDraft.major = String(value ?? "");
+  else if (name === "degree") educationDraft.degree = String(value ?? "");
+}
+
+function educationPicker(p) {
+  const enrolled = p.degrees.find((d) => d.activity === "college-tuition" && d.graduationYear == null);
+  const instDefault = educationDraft.institution ?? (enrolled ? enrolled.institution : "");
+  const majorDefault = educationDraft.major ?? (enrolled ? enrolled.major : "");
+  const degreeDefault = educationDraft.degree ?? "Master's Degree";
+  const schools = US_UNIVERSITIES.map(([n, st]) => '<option value="' + escHtml(n) + '">' + escHtml(st) + "</option>").join("");
+  const majors = EDUCATION_MAJORS.map((m) => '<option value="' + escHtml(m) + '"></option>').join("");
+  const types = ADDITIONAL_DEGREE_TYPES.map((t) => '<option value="' + escHtml(t) + '"' + (t === degreeDefault ? " selected" : "") + ">" + escHtml(t) + "</option>").join("");
+  const degrees = p.degrees.length
+    ? '<ul class="personal-life-degrees" data-personal-life-degrees>' + p.degrees.map((d) => '<li data-degree-id="' + escHtml(d.id) + '">' + escHtml(d.text) + (d.debtFree ? ' <span class="badge-muted">Debt-free</span>' : "") + "</li>").join("") + "</ul>"
+    : '<p class="panel-hint" data-personal-life-degrees>No degrees recorded yet.</p>';
+  return (
+    '<div class="personal-life-education" data-personal-life-education>' +
+    '<p class="panel-hint">Optional: choose a school from ' + US_UNIVERSITIES.length + ' US universities &amp; colleges, or type any custom institution, and pick or type a major. Each degree is recorded separately with its enrollment and graduation years.</p>' +
+    '<div class="compact-form personal-life-education-fields">' +
+    '<label>Institution / University <input type="text" id="pl-institution" name="institution" list="us-universities" maxlength="90" placeholder="e.g. Maryville College (or type your own)" value="' + escHtml(instDefault) + '" autocomplete="off"></label>' +
+    '<label>Major / Field of Study <input type="text" id="pl-major" name="major" list="education-majors" maxlength="60" placeholder="e.g. Marketing" value="' + escHtml(majorDefault) + '" autocomplete="off"></label>' +
+    '<label>Degree Type (Additional Degree) <select id="pl-degree" name="degree">' + types + "</select></label>" +
+    "</div>" +
+    '<datalist id="us-universities">' + schools + "</datalist>" +
+    '<datalist id="education-majors">' + majors + "</datalist>" +
+    "<h4>Degrees Earned (" + p.degrees.length + ")</h4>" + degrees +
+    (p.almaMater ? '<p class="panel-hint" data-personal-life-alma>Alma mater: <strong>' + escHtml(p.almaMater) + "</strong></p>" : "") +
+    "</div>"
+  );
+}
+
+function educationButton(a, st, buttonLabel) {
+  return (
+    '<form class="personal-life-edu-form" data-action="doPersonalLifeActivity" data-id="' + a.id + '">' +
+    '<input type="hidden" name="activity" value="' + a.id + '">' +
+    '<button type="submit" class="gold"' + (st.available ? "" : " disabled") + ">" + buttonLabel + "</button>" +
+    "</form>"
+  );
+}
 import { personalMoney } from "./personal-wealth.js";
 import { date } from "./world.js";
 
@@ -17,7 +65,7 @@ export function personalLifeJournalPanel(s, h) {
     ["Milestones Completed", String(p.milestones)],
     ["Experiences Enjoyed", String(p.experiences)],
     ["Spent on Personal Life", personalMoney(p.spent)],
-    ["Education Credentials", p.credentials.length ? p.credentials.map(escHtml).join(", ") : "None yet"],
+    ["Education Credentials", p.credentials.length ? '<span data-personal-life-credentials>' + p.credentials.map(escHtml).join("; ") + "</span>" : "None yet"],
   ]);
 
   const categories = PERSONAL_LIFE_CATEGORIES.map(([cat, label]) => {
@@ -35,6 +83,9 @@ export function personalLifeJournalPanel(s, h) {
           : !st.available && st.reason
             ? escHtml(st.reason)
             : (a.repeat && st.count ? "Do Again" : a.repeat ? "Enjoy" : "Complete") + " · " + personalMoney(a.cost);
+        const control = EDUCATION_FORM_IDS.includes(a.id)
+          ? educationButton(a, st, buttonLabel)
+          : '<button type="button" data-action="doPersonalLifeActivity" data-id="' + a.id + '"' + (st.available ? "" : " disabled") + ">" + buttonLabel + "</button>";
         return (
           '<div class="action-card" data-personal-life-item="' + a.id + '">' +
           "<h4>" + escHtml(a.label) + badge + "</h4>" +
@@ -43,12 +94,12 @@ export function personalLifeJournalPanel(s, h) {
           (a.repeat ? "repeatable every " + a.repeat + " weeks" : "one-time milestone") +
           (a.credential ? " · credential: " + escHtml(a.credential) : "") +
           "</p>" +
-          '<button type="button" data-action="doPersonalLifeActivity" data-id="' + a.id + '"' + (st.available ? "" : " disabled") + ">" + buttonLabel + "</button>" +
+          control +
           "</div>"
         );
       })
       .join("");
-    return '<h3 data-personal-life-category="' + cat + '">' + escHtml(label) + '</h3><div class="action-grid">' + cards + "</div>";
+    return '<h3 data-personal-life-category="' + cat + '">' + escHtml(label) + "</h3>" + (cat === "education" ? educationPicker(p) : "") + '<div class="action-grid">' + cards + "</div>";
   }).join("");
 
   const rows = p.timeline.map((e) => [
