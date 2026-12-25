@@ -3,7 +3,7 @@ import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite } fro
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
-import { initCorporate, computeAuthoritativeFinancials } from "./corporate.js";
+import { initCorporate, computeAuthoritativeFinancials, classifyLedgerEntry } from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
@@ -314,6 +314,8 @@ export function computeOpexBreakdown(s) {
       streamingOps: streamingWeekly,
       distributionOps: distributionOpsWeekly,
       publicCompliance: publicComplianceWeekly,
+      // Credit applied to department payroll by a hired legacy Finance executive (already netted out of `departments`).
+      legacyFinanceDiscount: legacyFinReduction,
     },
     departmentRows,
     chargedElsewhere: {
@@ -326,7 +328,13 @@ export function computeOpexBreakdown(s) {
 export function computeBurnAndRunway(s) {
   const b = computeOpexBreakdown(s);
   const recentLedger = (s.ledger || []).filter((x) => x[0] > (s.week || 0) - 4);
-  const avgWeeklyInflow = Math.round(sum(recentLedger.filter((x) => x[2] > 0), (x) => x[2]) / 4);
+  // Only operating revenue counts as recurring inflow. Loans, credit/card draws, equity rounds, IPO proceeds,
+  // capital & sandbox grants, and investing proceeds (divestitures, asset sales) are financing/investing cash
+  // flows and must not make the studio look self-sustaining.
+  const operatingInflows = recentLedger.filter(
+    (x) => x[2] > 0 && classifyLedgerEntry(x[1], x[2]).section === "operatingRevenue",
+  );
+  const avgWeeklyInflow = Math.round(sum(operatingInflows, (x) => x[2]) / 4);
   const netWeeklyBurn = Math.max(0, b.totalStructuralWeekly - avgWeeklyInflow);
   const runwayWeeks =
     netWeeklyBurn <= 0
