@@ -12,7 +12,8 @@ import { genericActors } from "../work/studio-empire/generic-actors.js";
 // Real roster (2,255) plus the 300 generic actors appended after it by #178.
 const EXPECTED_PEOPLE = 2255 + genericActors.length;
 
-const GENRES = new Set(["Action", "Animation", "Biopic", "Comedy", "Crime", "Disaster", "Drama", "Fantasy", "Historical Epic", "Horror", "Musical", "Mystery", "Satire", "Sci-Fi", "Sports", "Superhero", "Thriller", "War", "Western"]);
+// Track the live genre taxonomy (e.g. Documentary added in #179) instead of a frozen list.
+const GENRES = new Set(genres);
 const ROLE_TOKEN = /^(Writer|Director|Actor)(\/(Writer|Director|Actor))*$/;
 
 const entries = Object.entries(roster).flatMap(([role, items]) =>
