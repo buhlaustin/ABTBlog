@@ -475,6 +475,13 @@ export function office(
     return body ? panel("Creative decisions", body) : "";
   }
   function editStaff(x = {}) {
+    // Seat-backed executives (custom sandbox appointments, C-Suite hires,
+    // founder self-appointments) are stored on s.execSuite.seats, not in
+    // s.empire.staff. Their seat id is a candidate sequence number, so the
+    // form targets the seat by role instead of a staff index.
+    const seatBacked = !!x.unifiedSeat && !!x.role;
+    const position = seatBacked ? (EXEC_ROLE_TO_DEPARTMENT[x.role] || x.role) : x.role;
+    const formId = seatBacked ? "seat:" + x.role : (x.id ?? "new");
     return !s.rules
       ? ""
       : details(
@@ -482,7 +489,7 @@ export function office(
           form(
             "directExec",
             field("Name", "title", x.name) +
-              select("Position", "role", Object.keys(roles), x.role) +
+              select("Position", "role", Object.keys(roles), position) +
               field("Age", "age", x.age ?? 44, 18, 99) +
               field("Experience", "experience", x.experience ?? 15, 0, 80) +
               field("Skill", "skill", x.skill ?? 70, 0, 100) +
@@ -495,7 +502,7 @@ export function office(
                 1e7,
               ),
             "Save executive",
-            x.id ?? "new",
+            formId,
           ),
         );
   }
@@ -584,7 +591,7 @@ export function office(
           ...holder,
           unifiedSeat: true,
           salary: holder.deferredComp ? 0 : holder.baseSalary || 0,
-          rep: holder.satisfaction ?? 80,
+          rep: holder.rep ?? holder.satisfaction ?? 80,
           started: holder.contractStart ?? 0,
           history: [holder.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
         };
@@ -596,7 +603,7 @@ export function office(
         id: seat.role,
         unifiedSeat: true,
         salary: seat.deferredComp ? 0 : seat.baseSalary || 0,
-        rep: seat.satisfaction ?? 80,
+        rep: seat.rep ?? seat.satisfaction ?? 80,
         started: seat.contractStart ?? 0,
         history: [seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
       };
