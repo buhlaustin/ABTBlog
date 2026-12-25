@@ -616,7 +616,8 @@ export function repayCorporateBond(s, bondId, pay, availableCash) {
 // Structured acquisition financing (cash / debt / equity mix)
 export function financeAcquisition(s, { targetName, price, cashPct = 50, debtPct = 30, equityPct = 20 }, pay, availableCash) {
   const o = initOwnership(s);
-  const total = num(price, 100, 10000000);
+  // Up to $1T: mega-conglomerate buyouts (Disney $100B+) must be financeable.
+  const total = num(price, 100, 1000000000);
   const cPct = num(cashPct, 0, 100);
   const dPct = num(debtPct, 0, 100);
   const ePct = num(equityPct, 0, 100);

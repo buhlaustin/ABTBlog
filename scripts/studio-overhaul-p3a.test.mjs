@@ -69,6 +69,7 @@ test("1: External IP catalog acquisition adds subsidiary, IPs, brands, and pays 
 
 test("2: Rival studio acquisition transfers library & franchises with ZERO double-counting of historical box office", () => {
   let s = makeWorld(250000);
+  s.cash = 2500000; // dynamic indie valuations can exceed the old $250M starting treasury
   s.rep = 50;
   // Seed historical rival film for company 0
   s.competition.push({

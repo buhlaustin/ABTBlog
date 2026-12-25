@@ -19,6 +19,7 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
+import { computeRivalStudioValuation } from "./ma-valuation.js";
 
 // Acquirable external IP publishers / catalogs (Top Cow Comics-style multi-property libraries)
 export const EXTERNAL_IP_CATALOGS = [
@@ -728,22 +729,14 @@ export function quoteRivalStudio(s, companyIndex) {
     parentCompany === company.label;
   const requiresParentApproval = !isIndependent && !company.acquired;
 
-  const simLibraryVal = Math.round(simGross * 0.08 + simFilms.length * 450);
-  const histLibraryVal = Math.round(hist.lifetimeGross * 0.045 + hist.count * 2500);
-  const valScale = historicalValuationScale(year);
-  const franchiseVal = Math.round(
-    brandCount * (hist.tier === "Indie" ? 4500 : hist.tier === "Boutique Subsidiary" ? 8000 : 85000) * valScale,
-  );
-  const divestiturePremium = requiresParentApproval ? 1.15 : 1.0;
-
-  const rawPrice = Math.max(
-    hist.baseValuationK,
-    Math.round((hist.baseValuationK * 0.65 + simLibraryVal + histLibraryVal + franchiseVal) * divestiturePremium),
-  );
-  const price = Math.max(50000, Math.round(rawPrice / 1000) * 1000);
+  // Dynamic fundamentals-based valuation (operating + library/IP + streaming + cash - debt + control premium).
+  const dyn = computeRivalStudioValuation(s, companyIndex, { requiresParentApproval });
+  const price = dyn.equityBuyoutPrice;
+  // Catalog licensing revenue follows library fundamentals, not the buyout price, so a
+  // $100B+ mega-studio purchase never turns into a multi-billion quarterly cash faucet.
   const annualCatalogRevenue = Math.max(
     1800,
-    Math.round((price * 0.055 + hist.count * 420 + brandCount * 650) / 100) * 100,
+    Math.round((dyn.licensingRevenue + hist.count * 420 + brandCount * 650) / 100) * 100,
   );
 
   const val = studioValuation(s);
@@ -790,6 +783,8 @@ export function quoteRivalStudio(s, companyIndex) {
     brandCount,
     franchises,
     price,
+    valuation: dyn,
+    valuationBadge: dyn.badge,
     annualCatalogRevenue,
     acquired: !!company.acquired,
   };

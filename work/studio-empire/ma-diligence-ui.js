@@ -37,6 +37,7 @@ export function renderAcquisitionDueDiligence(s, target, h) {
     btn("← Back to IP & Acquisitions", "closeMaDiligence", "", "") +
     '<div class="ma-dd-badges">' +
     '<span class="badge-muted">' + esc(dd.category) + "</span>" +
+    (fp.valuationBadge ? '<span class="badge-gold ma-tier-badge">' + esc(fp.valuationBadge) + "</span>" : "") +
     statusBadge +
     "</div>" +
     "</div>" +
@@ -57,6 +58,68 @@ export function renderAcquisitionDueDiligence(s, target, h) {
     "</div>";
 
   // Section 1: Financial Performance & Valuation Breakdown
+  const dv = fp.dynamicValuation;
+  const bridgeRows = dv
+    ? [
+        [
+          "Operating Value (Revenue/EBITDA)<br><small>" +
+            money(dv.annualRevenue) +
+            "/yr revenue × " +
+            Math.round(dv.ebitdaMargin * 100) +
+            "% margin = " +
+            money(dv.ebitda) +
+            " EBITDA × " +
+            dv.multiple +
+            "× multiple</small>",
+          money(vb.operatingValue),
+        ],
+        [
+          "Library & IP Portfolio<br><small>Released catalog " +
+            money(dv.catalogValue) +
+            " · franchises " +
+            money(dv.franchiseValue) +
+            (dv.conglomerateValue ? " · " + esc(dv.conglomerateLabel || "conglomerate assets") + " " + money(dv.conglomerateValue) : "") +
+            "</small>",
+          money(vb.libraryAndIpPortfolio),
+        ],
+        [
+          "Streaming Platform" +
+            (dv.streaming
+              ? "<br><small>" +
+                esc(dv.streaming.name) +
+                " · " +
+                (dv.streaming.subscribers / 1e6).toFixed(1) +
+                "M subscribers" +
+                (dv.streaming.attribution < 1 ? " · " + Math.round(dv.streaming.attribution * 100) + "% studio-attributable" : "") +
+                "</small>"
+              : "<br><small>No owned streaming platform</small>"),
+          money(vb.streamingPlatform),
+        ],
+        ["Cash Reserves", "+ " + money(vb.cashReserves)],
+        ["Less: Assumed Debt<br><small>" + Math.round(dv.leverage * 100) + "% leverage on operating, library & streaming assets</small>", vb.lessAssumedDebt ? "− " + money(vb.lessAssumedDebt) : money(0)],
+        ["<strong>Standalone Equity Value</strong>", "<strong>" + money(vb.standaloneEquityValue) + "</strong>"],
+        ["Control Premium (" + Math.round(vb.controlPremiumRate * 100) + "%)", "+ " + money(vb.controlPremium)],
+        ...(vb.equityFloorAdjustment ? [["Minimum Equity Floor Adjustment", "+ " + money(vb.equityFloorAdjustment)]] : []),
+        ["<strong>Equity Buyout Price</strong>", "<strong>" + money(fp.askingPrice) + "</strong>"],
+      ]
+    : [
+        ["IP & Franchise Rights", money(vb.ipAndFranchises)],
+        ["Film / Backlist Library", money(vb.filmLibrary)],
+        ["Facilities & Real Estate", money(vb.facilitiesAndRealEstate)],
+        ["Working Capital & Cash", money(vb.workingCapital)],
+        ["Studio Brand & Goodwill", money(vb.studioBrandAndGoodwill)],
+        ["Less: Assumed Corporate Debt", vb.lessAssumedDebt ? "−" + money(vb.lessAssumedDebt) : money(0)],
+        ["<strong>Net Equity Purchase Price</strong>", "<strong>" + money(vb.netEquityPurchasePrice) + "</strong>"],
+      ];
+  const dynNote = dv
+    ? " · Tier: <strong>" +
+      esc(dv.badge) +
+      "</strong> · Momentum (trailing 3-yr vs prior 3-yr box office): <strong>" +
+      (dv.momentum > 0 ? "+" : "") +
+      Math.round(dv.momentum * 100) +
+      "%</strong>" +
+      (dv.distressed ? ' · <span class="badge-warn">Distressed: compressed multiple, higher leverage, lower premium</span>' : "")
+    : "";
   const sec1 = panel(
     "1. Financial Performance & Valuation Breakdown",
     '<p class="panel-lead">Historical valuation scale (' +
@@ -65,18 +128,15 @@ export function renderAcquisitionDueDiligence(s, target, h) {
       fp.historicalValuationScale.toFixed(2) +
       "×</strong> · Implied EV/EBITDA: <strong>" +
       (fp.impliedEbitdaMultiple ? fp.impliedEbitdaMultiple + "×" : "N/A") +
-      "</strong></p>" +
+      "</strong>" +
+      dynNote +
+      "</p>" +
+      (dv
+        ? '<p class="panel-hint">Equity Buyout Price = Operating Value + Library &amp; IP Portfolio + Streaming Platform + Cash Reserves − Assumed Debt + Control Premium. Every figure is computed from this studio live fundamentals.</p>'
+        : "") +
       '<div class="grid">' +
       "<div><h4>Valuation Bridge</h4>" +
-      table("Component|Amount", [
-        ["IP & Franchise Rights", money(vb.ipAndFranchises)],
-        ["Film / Backlist Library", money(vb.filmLibrary)],
-        ["Facilities & Real Estate", money(vb.facilitiesAndRealEstate)],
-        ["Working Capital & Cash", money(vb.workingCapital)],
-        ["Studio Brand & Goodwill", money(vb.studioBrandAndGoodwill)],
-        ["Less: Assumed Corporate Debt", vb.lessAssumedDebt ? "−" + money(vb.lessAssumedDebt) : money(0)],
-        ["<strong>Net Equity Purchase Price</strong>", "<strong>" + money(vb.netEquityPurchasePrice) + "</strong>"],
-      ]) +
+      table("Component|Amount", bridgeRows) +
       "</div><div><h4>Operating & Box Office Performance</h4>" +
       table("Metric|Value", [
         ["Lifetime Worldwide Box Office", money(fp.lifetimeWorldwideGross)],

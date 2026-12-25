@@ -256,61 +256,48 @@ function buildRivalStudioDueDiligence(s, companyIndex) {
   );
   const recentAnnualizedGross = Math.round(recentSimGross + recentHistGross / 3);
 
-  const assumedDebt = roundK(q.price * ops.debtRatio, 500);
-  const enterpriseValue = q.price + assumedDebt;
-  const workingCapital = roundK(q.annualCatalogRevenue * 0.25, 100);
-
-  const rawIpVal = roundK(
-    q.brandCount *
-      (q.tier === "Indie" ? 4500 : q.tier === "Boutique Subsidiary" ? 8000 : 85000) *
-      valScale,
-    500,
+  const dyn = q.valuation;
+  const assumedDebt = dyn.assumedDebt;
+  const enterpriseValue = dyn.enterpriseValue;
+  const workingCapital = dyn.cashReserves;
+  const equityFloorAdjustment = Math.max(
+    0,
+    dyn.equityBuyoutPrice - (dyn.standaloneEquity + dyn.controlPremium),
   );
-  const rawLibraryVal = roundK(
-    simGross * 0.08 + simFilms.length * 450 + histGross * 0.045 + hist.count * 2500,
-    500,
-  );
-  const rawFacilitiesVal = ops.facilitiesValueK;
 
-  // Normalize asset components so Ip + Library + Facilities + WorkingCapital + Brand - AssumedDebt === q.price
-  const targetGrossAssets = q.price + assumedDebt;
-  const sumKnown = rawIpVal + rawLibraryVal + rawFacilitiesVal + workingCapital;
-  let ipValue = rawIpVal;
-  let libraryValue = rawLibraryVal;
-  let facilitiesValue = rawFacilitiesVal;
-  let studioBrandValue = 0;
-
-  if (sumKnown <= targetGrossAssets) {
-    studioBrandValue = targetGrossAssets - sumKnown;
-  } else {
-    const scaleDown = (targetGrossAssets - workingCapital) / Math.max(1, rawIpVal + rawLibraryVal + rawFacilitiesVal);
-    ipValue = Math.round(rawIpVal * scaleDown);
-    libraryValue = Math.round(rawLibraryVal * scaleDown);
-    facilitiesValue = Math.max(0, targetGrossAssets - workingCapital - ipValue - libraryValue);
-    studioBrandValue = 0;
-  }
-
-  const estimatedAnnualRevenue = Math.max(
-    q.annualCatalogRevenue,
-    roundK(q.annualCatalogRevenue + recentAnnualizedGross * 0.14, 100),
-  );
-  const estimatedAnnualEbitda = Math.max(
-    roundK(q.annualCatalogRevenue * 0.55, 100),
-    roundK(estimatedAnnualRevenue * ops.ebitdaMargin, 100),
-  );
+  const estimatedAnnualRevenue = dyn.annualRevenue;
+  const estimatedAnnualEbitda = dyn.ebitda;
 
   const financialPerformance = {
     askingPrice: q.price,
     enterpriseValue,
     historicalValuationScale: valScale,
+    valuationBadge: dyn.badge,
+    dynamicValuation: dyn,
     valuationBreakdown: {
-      ipAndFranchises: ipValue,
-      filmLibrary: libraryValue,
-      facilitiesAndRealEstate: facilitiesValue,
-      workingCapital,
-      studioBrandAndGoodwill: studioBrandValue,
+      operatingValue: dyn.operatingValue,
+      libraryAndIpPortfolio: dyn.libraryValue,
+      streamingPlatform: dyn.streamingValue,
+      cashReserves: dyn.cashReserves,
       lessAssumedDebt: assumedDebt,
-      netEquityPurchasePrice: ipValue + libraryValue + facilitiesValue + workingCapital + studioBrandValue - assumedDebt,
+      standaloneEquityValue: dyn.standaloneEquity,
+      controlPremium: dyn.controlPremium,
+      controlPremiumRate: dyn.controlPremiumRate,
+      equityFloorAdjustment,
+      netEquityPurchasePrice:
+        dyn.operatingValue +
+        dyn.libraryValue +
+        dyn.streamingValue +
+        dyn.cashReserves -
+        assumedDebt +
+        dyn.controlPremium +
+        equityFloorAdjustment,
+      // Legacy component keys retained for older consumers (sum to enterprise value).
+      ipAndFranchises: dyn.franchiseValue + dyn.conglomerateValue,
+      filmLibrary: dyn.catalogValue,
+      facilitiesAndRealEstate: 0,
+      workingCapital,
+      studioBrandAndGoodwill: dyn.operatingValue + dyn.streamingValue,
     },
     lifetimeWorldwideGross: q.libraryGross,
     simulatedWorldwideGross: simGross,
@@ -457,7 +444,7 @@ function buildRivalStudioDueDiligence(s, companyIndex) {
     estimatedAnnualPayrollK: ops.payrollAnnualK,
     soundstages: ops.soundstages,
     lotDescription: ops.lotDescription,
-    facilitiesValueK: facilitiesValue,
+    facilitiesValueK: ops.facilitiesValueK,
     estimatedAnnualFacilityUpkeepK: ops.facilityUpkeepAnnualK,
     releaseCadence: prof?.cadence || company.cadence || 6,
   };

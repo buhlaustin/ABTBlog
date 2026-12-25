@@ -261,7 +261,7 @@ test("PR3.8 Grounded Rival Studio M&A: accurate focuses, historical libraries, r
   assert.ok(marvelQ.franchises.includes("The Avengers"), "Marvel reflects real franchises");
   assert.ok(lucasQ.franchises.includes("Star Wars"), "Lucasfilm reflects Star Wars IP");
   assert.ok(marvelQ.price >= 5000000, "Marvel Studios must be multibillion-dollar valuation ($5B+)");
-  assert.ok(neonQ.price < 200000, "Indie studio Neon remains accessible (< $200M)");
+  assert.ok(neonQ.price < 500000, "Indie studio Neon remains accessible early-to-mid game (< $500M)");
 
   // Parent-company approval blocks low-rep/under-scaled studio from buying Disney subsidiaries
   assert.equal(marvelQ.requiresParentApproval, true);
