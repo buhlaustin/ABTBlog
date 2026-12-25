@@ -2,7 +2,7 @@ import { initProducers } from "./production.js";
 import { recordFounderAward } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
-import { news, num, check, roll, clamp, genres, title } from "./world.js";
+import { news, num, check, roll, clamp, genres, generatedGenres, title, isDocumentary, documentaryProfile } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
 import { castEntries } from "./casting.js";
 import { recordActorGenreAffinities } from "./talent.js";
@@ -138,7 +138,8 @@ function festival(s, [label, , prestige, genre, max], pay) {
     const accepted = f.override?.selection
       ? f.override.selection === "Accept"
       : playerGuaranteed(s, f) ||
-        f.quality + roll(s, 60) + (f.genre === genre ? 18 : 0) >
+        f.quality + roll(s, 60) + (f.genre === genre ? 18 : 0) +
+          (isDocumentary(f) ? documentaryProfile.festivalBonus : 0) >
           64 + prestige * 0.35;
     const player = f.company == null;
     stop ||= player;
@@ -190,7 +191,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
       label,
       end: s.week + 4,
       title: title(s),
-      genre: i === 0 ? genre : genres[roll(s, genres.length)],
+      genre: i === 0 ? genre : generatedGenres[roll(s, generatedGenres.length)],
       seller:
         i === 1 && !s.rules?.noStudios
           ? (s.companies[1]?.label ?? "Independent")
@@ -371,7 +372,9 @@ function voteOne(s, f, cat, i, person) {
     100 - art,
     art,
   ][i];
-  const fit = f.genre === "Drama" && i !== 2 ? 4 : 0;
+  const fit =
+    (f.genre === "Drama" && i !== 2 ? 4 : 0) +
+    (isDocumentary(f) && i !== 2 ? documentaryProfile.prestigeBonus : 0);
   const totalGross = Math.max(0, (f.dom || 0) + (f.int || 0));
   const audienceBoxBonus =
     cat === "Audience Choice"

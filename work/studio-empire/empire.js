@@ -6,6 +6,7 @@ import {
   num,
   name,
   genres,
+  generatedGenres,
   roll,
   title,
   clamp,
@@ -128,7 +129,7 @@ function recruit(s, role) {
 function property(s, i) {
   const e = s.empire,
     pop = 20 + roll(e, 80),
-    genre = genres[roll(e, genres.length)],
+    genre = generatedGenres[roll(e, generatedGenres.length)],
     hero = title(e);
   return {
     id: i,

@@ -24,12 +24,38 @@ export const genres = [
   "Historical Epic",
   "Disaster",
   "Satire",
+  "Documentary",
 ];
 const GENRE_BUDGET_TIER = {
   Drama: 0, Horror: 1, Comedy: 1, Satire: 1, Mystery: 2, Biopic: 2, Sports: 2,
   Thriller: 3, Crime: 3, Western: 3, Musical: 3, Animation: 4, War: 4,
   Action: 4, "Historical Epic": 5, Disaster: 5, "Sci-Fi": 5, Fantasy: 5, Superhero: 5,
+  Documentary: 0,
 };
+// Documentary economics: low-cost production, niche theatrical openings, strong critics/festival
+// prestige, strong streaming value and longer awards/streaming legs.
+export const DOCUMENTARY = "Documentary";
+// Procedural generation (script market, rivals, retirements, events, IP) keeps drawing from the
+// original 19 genres so adding Documentary does not reshuffle existing seeded simulations.
+// Players can still choose Documentary anywhere; it is selectable, just not auto-generated.
+export const generatedGenres = genres.filter((g) => g !== DOCUMENTARY);
+export const documentaryProfile = {
+  theatricalOpening: 0.5,
+  streamingValue: 1.35,
+  criticBonus: 6,
+  legsBonus: 0.06,
+  festivalBonus: 14,
+  prestigeBonus: 4,
+};
+const DOCUMENTARY_LEGACY_SECONDARY = {
+  "Morgan Freeman": "Thriller", "Samuel L. Jackson": "Drama", "Laurence Fishburne": "Drama",
+  "Helen Mirren": "Comedy", "Susan Sarandon": "Comedy", "Alec Baldwin": "Comedy",
+  "Danny Glover": "Comedy", "Sigourney Weaver": "Comedy", "Ian McKellen": "Drama",
+  "Edward Norton": "Thriller", "Whoopi Goldberg": "Drama", "Jeremy Irons": "Action",
+  "Liev Schreiber": "Comedy", "Werner Herzog": "Fantasy", "Martin Sheen": "Crime",
+  "James Earl Jones": "Drama",
+};
+export const isDocumentary = (f) => !!f && f.genre === DOCUMENTARY;
 import { studios as rivals } from "./studios.js";
 export { rivals };
 export const clamp = (x) => Math.min(100, Math.max(0, Math.round(x)));
@@ -86,7 +112,7 @@ export function refresh(s) {
   const writers = s.people.filter((p) => p.role === "Writer" && !p.retired && !(p.debutWeek > s.week));
   s.market = Array.from({ length: writers.length ? 7 : 0 }, () => {
     const writer = writers[roll(s, writers.length)].id,
-      genre = pick(s, genres),
+      genre = pick(s, generatedGenres),
       budget = 500 + roll(s, 8) * 500 + (GENRE_BUDGET_TIER[genre] ?? 2) ** 2 * 200;
     const script = clamp(s.people[writer].skill * 0.6 + roll(s, 48));
     return {
@@ -205,6 +231,12 @@ export function populate(s, sandbox = false) {
   for (const p of s.people)
     if (!p.secondary || p.secondary === p.genre)
       p.secondary = p.genre === "Drama" ? "Thriller" : "Drama";
+  // Existing saves keep stored specialties; give the Documentary-affinity talent their
+  // Documentary secondary unless the player changed that specialty in Sandbox.
+  for (const p of s.people) {
+    const legacy = DOCUMENTARY_LEGACY_SECONDARY[p.name];
+    if (legacy && p.secondary === legacy && p.genre !== DOCUMENTARY) p.secondary = DOCUMENTARY;
+  }
   if (s.rosterVersion === 1) {
     s.rosterVersion = 3;
   }

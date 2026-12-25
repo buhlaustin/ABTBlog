@@ -85,6 +85,7 @@ import {
   num,
   name,
   genres,
+  generatedGenres,
   roll,
   random,
   clamp,
@@ -93,6 +94,8 @@ import {
   news,
   refresh,
   date,
+  isDocumentary,
+  documentaryProfile,
 } from "./world.js";
 import {
   loans,
@@ -336,13 +339,13 @@ export function scheduleRivals(s) {
           1.4 - Math.max(0, brand.n - 2) * 0.08 - (brand.fatigue || 0) * 0.005,
         )
       : 1;
-    const peekGenre = pickStudioGenre(s, c, null, random, genres);
+    const peekGenre = pickStudioGenre(s, c, null, random, generatedGenres);
     const film = {
       company: i,
       title: brand ? brand.title + " " + ++brand.n : title(s, peekGenre),
       ...(brand ? { rivalBrand: brand.title } : {}),
       release: s.week + (s.week ? (s.competition.some((x) => x.company === i) ? Math.max(92, (c.cadence || 40) + 76) + roll(s, 26) : 5 + (i % 10) + roll(s, 6)) : 2 + i * 2),
-      genre: pickStudioGenre(s, c, roll, random, genres),
+      genre: pickStudioGenre(s, c, roll, random, generatedGenres),
       crew,
       dom: 0,
       int: 0,
@@ -692,7 +695,12 @@ function releasePower(s, f) {
       buzzMult *
       (1 + tvBoostForFilm(s, f).boost) *
       fit *
-      (1.1 - s.level * 0.1),
+      (1.1 - s.level * 0.1) *
+      (isDocumentary(f)
+        ? f.strategy === "Streaming"
+          ? documentaryProfile.streamingValue
+          : documentaryProfile.theatricalOpening
+        : 1),
   );
   const openingCap = 520000;
   return raw <= openingCap
@@ -2255,6 +2263,8 @@ function run(s, f) {
       clamp(
         f.quality + (f.adaptation || 0) + roll(s, 39) - 19 + f.chemistry * 0.35,
       );
+    if (isDocumentary(f) && f.override?.critics == null)
+      f.critics = clamp(f.critics + documentaryProfile.criticBonus);
     log(
       s,
       f,
@@ -2295,7 +2305,8 @@ function run(s, f) {
           Math.min(0.07, (f.honors || 0) * 0.018 + (f.nods || 0) * 0.005) +
           f.audienceScore * 0.0058 +
           (f.strategy === "Limited" ? 0.09 : 0) +
-          random(s) * 0.1,
+          random(s) * 0.1 +
+          (isDocumentary(f) ? documentaryProfile.legsBonus : 0),
       ) * saturation;
     let n = prev
       ? Math.round(
@@ -2556,7 +2567,7 @@ function tick(s, f) {
             10,
             Math.log2(
               f.budget /
-                Math.max(f.target, 400 + genres.indexOf(f.genre) ** 2 * 150),
+                Math.max(f.target, 400 + (isDocumentary(f) ? 0 : genres.indexOf(f.genre)) ** 2 * 150),
             ) * 8,
           ) +
           Math.min(6, f.duration - 5);
@@ -2662,7 +2673,13 @@ function advance(s, n) {
     if (s.week % 8 === 0) {
       refresh(s);
       if (s.market.length) news(s, "New screenplays listed");
-      s.demand = s.demand.map(() => 70 + roll(s, 61));
+      // Roll demand for the original 19 genres exactly as before so seeded simulations stay
+      // identical; the appended Documentary slot is derived from the seed without consuming RNG.
+      s.demand = s.demand.map((v, i) =>
+        i < generatedGenres.length
+          ? 70 + roll(s, 61)
+          : 70 + (((s.seed + i * 2654435761) >>> ((i % 7) * 4)) % 61),
+      );
       news(
         s,
         genres[s.demand.indexOf(Math.max(...s.demand))] +

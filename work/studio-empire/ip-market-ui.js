@@ -1,6 +1,6 @@
 // IP Marketplace: deal-card grid with featured franchises, category pills,
 // filters, sorting, pagination and a rights portfolio.
-import { date } from "./world.js";
+import { date, genres as gameGenres } from "./world.js";
 import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill } from "./empire.js";
 import { isPublicDomainRight, rosterFor, franchisePotentialLabel } from "./ip-market.js";
 
@@ -208,9 +208,10 @@ function renderIpMarketplaceUncached(s, h) {
 
   const featuredCards = FEATURED.map((t) => ips.find((x) => x.title === t)).filter(Boolean);
   const ipGenres = [
-    ...new Set(
-      ips.flatMap((x) => [x.genre, x.secondaryGenre, ...(Array.isArray(x.genres) ? x.genres : [])]).filter(Boolean),
-    ),
+    ...new Set([
+      ...ips.flatMap((x) => [x.genre, x.secondaryGenre, ...(Array.isArray(x.genres) ? x.genres : [])]).filter(Boolean),
+      ...gameGenres,
+    ]),
   ].sort((a, b) => String(a).localeCompare(String(b)));
 
   const editDirected = (x = {}) =>

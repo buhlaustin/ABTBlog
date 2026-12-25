@@ -287,6 +287,11 @@ const GENRE_POOLS = {
     noun: ["Encore", "Cabaret", "Symphony", "Ballroom", "Chorus", "Spotlight", "Serenade", "Overture", "Matinee", "Harmony", "Melody", "Revue"],
     place: ["42nd Street", "The Savoy", "Harlem", "Montmartre", "The Rialto", "Sunset Strip", "The Apollo", "The Palace"],
   },
+  Documentary: {
+    adj: ["Untold", "Hidden", "Forgotten", "Quiet", "Unseen", "Last", "Secret", "True", "Lost", "American"],
+    noun: ["Truth", "Story", "Witness", "Record", "Archive", "Testimony", "Investigation", "Portrait", "Chronicle", "Confession", "Voyage", "Experiment"],
+    place: ["Main Street", "the Rust Belt", "the Arctic", "Death Valley", "the Newsroom", "Appalachia", "the Open Ocean", "Silicon Valley"],
+  },
   Disaster: {
     adj: ["Tectonic", "Supercell", "Category Five", "Subzero", "Volcanic", "Solar", "Seismic", "Abyssal", "Shattered", "Critical"],
     noun: ["Faultline", "Impact", "Blackout", "Meltdown", "Tsunami", "Quake", "Inferno", "Vortex", "Avalanche", "Landfall", "Tremor", "Storm"],
@@ -427,6 +432,13 @@ function buildCandidateTitle(s, genre, rollFn) {
       if (pattern === 3) return "The " + pick(p.adj) + " " + pick(p.noun);
       if (pattern === 4) return "After " + pick(p.noun);
       return pick(p.noun) + " Zero";
+    case "Documentary":
+      if (pattern === 0) return "The " + pick(p.adj) + " " + pick(p.noun);
+      if (pattern === 1) return pick(p.noun) + " from " + pick(p.place);
+      if (pattern === 2) return "In Search of the " + pick(p.noun);
+      if (pattern === 3) return pick(p.adj) + " " + pick(p.place);
+      if (pattern === 4) return "Notes on the " + pick(p.noun);
+      return "Inside " + pick(p.place);
     default: // Drama
       if (pattern === 0) return "The " + pick(p.role) + "’s " + pick(p.obj);
       if (pattern === 1) return pick(p.season) + " in " + pick(p.place);
@@ -481,7 +493,7 @@ export function generateGenreTitle(s, genre, rollFn) {
     }
   }
 
-  const effectiveGenre = genre && GENRE_POOLS[genre] ? genre : Object.keys(GENRE_POOLS)[lRoll(Object.keys(GENRE_POOLS).length)];
+  const effectiveGenre = genre && GENRE_POOLS[genre] ? genre : (() => { const keys = Object.keys(GENRE_POOLS).filter((k) => k !== "Documentary"); return keys[lRoll(keys.length)]; })();
 
   let chosen = null;
   for (let attempt = 0; attempt < 36; attempt++) {
