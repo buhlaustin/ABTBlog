@@ -678,7 +678,8 @@ export function computeCareerStats(s) {
   const distinctRoles = CREATIVE_ROLES.filter((r) => byRole[r].credits > 0);
 
   // Strict personal vs corporate accounting separation
-  const personalCash = Math.round(c.personalWealth || 0);
+  // Keep cent precision so small personal lifestyle costs ($187.50/wk) stay visible.
+  const personalCash = Math.round((c.personalWealth || 0) * 100000) / 100000;
   const founderPct = s.ownership ? capTable(s).founderPct : 100;
   const valuation = studioValuation(s).total;
   const unrealizedEquityValue = Math.round((valuation * founderPct) / 100);

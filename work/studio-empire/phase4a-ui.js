@@ -9,6 +9,8 @@ import {
   presidentTalents,
 } from "./career.js";
 import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
+import { personalLifestylePanel } from "./personal-wealth-ui.js";
+import { personalMoney } from "./personal-wealth.js";
 import { date, genres } from "./world.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
 import {
@@ -145,6 +147,7 @@ export const PERSONAL_CAREER_TABS = [
   ["creative", "Creative Career"],
   ["filmography", "Filmography"],
   ["wealth", "Wealth & Compensation"],
+  ["lifestyle", "Lifestyle & Spending"],
   ["awards", "Awards & Legacy"],
   ["rankings", "Industry Rankings"],
 ];
@@ -327,7 +330,7 @@ export function personalCareerPanel(s, uiState, h) {
           h.esc(stats.careerStage.detail) +
           "</p>" +
           h.stats([
-            ["Personal Cash (Liquid)", h.money(stats.personalCash)],
+            ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
             ["Est. Personal Net Worth", h.money(stats.estimatedNetWorth)],
             ["Industry Reputation", stats.reputation + "/100"],
             ["Public Popularity", stats.popularity + "/100"],
@@ -491,7 +494,7 @@ export function personalCareerPanel(s, uiState, h) {
         "Personal Balance Sheet &amp; Accounting Separation",
         '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
           h.stats([
-            ["Personal Cash (Liquid)", h.money(stats.personalCash)],
+            ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
             ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
             ["Estimated Personal Net Worth", h.money(stats.estimatedNetWorth)],
             ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
@@ -502,6 +505,10 @@ export function personalCareerPanel(s, uiState, h) {
       ) +
       compensationTrackerPanel(s, h)
     );
+  }
+
+  if (activeSub === "lifestyle") {
+    return headerPanel + personalLifestylePanel(s, h);
   }
 
   if (activeSub === "awards") {
