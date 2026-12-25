@@ -1,3 +1,4 @@
+import { brandOptions, isListedBrand } from "./franchises.js";
 import { timelines } from "./legacy.js";
 import { genres, check, name } from "./world.js";
 import { presets, defaults, groups, sliders } from "./sandbox.js";
@@ -314,7 +315,7 @@ export function sandboxUI(s, h) {
             select("Affiliation", "brand", [
               ["keep", "Keep current"],
               ["", "Standalone"],
-              ...s.brands.map((b) => [b.id, b.title]),
+              ...brandOptions(s, f.primaryBrand ?? f.brands?.[0]),
             ]) +
             (f.stage === "Scheduled"
               ? field(
@@ -398,6 +399,7 @@ export function sandboxUI(s, h) {
             .map(film)
             .join("") +
           s.brands
+            .filter(isListedBrand)
             .map((b) =>
               details(
                 b.title,

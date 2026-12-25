@@ -1,3 +1,4 @@
+import { brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
 import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
 import { buildBiographyPdf } from "./retrospective-pdf.js";
@@ -666,11 +667,12 @@ const person = (id) =>
       : "TBA";
 const filmLink = (f) =>
   btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link");
-const franchises = () => s.brands.map((b) => [b.id, b.title]);
+const franchises = () => brandOptions(s);
+const liveCharacter = (c) => !isDeletedBrand(s.brands?.[c.brand]);
 const attach = (f) =>
   !f.distributionOnly &&
   !f.brands.length &&
-  s.brands.length &&
+  franchises().length &&
   f.stage !== "Cancelled"
     ? form(
         "attach",
@@ -1077,10 +1079,11 @@ function newFilm() {
           "Crossover",
         ]) +
         select("Crossover partner", "other", [["", "None"], ...franchises()]) +
-        (s.brands.length >= 3
+        (franchises().length >= 3
           ? detailBox(
               "Additional crossover franchises",
               s.brands
+                .filter((b) => !b.deleted && !b.archived)
                 .map((b) => checkbox("crossover_" + b.id, b.title, false))
                 .join(""),
             )
@@ -1323,7 +1326,7 @@ function contracts() {
               field("Early exit (% unpaid)", "penalty", 25, 0, 100) +
               select("Franchise scope", "brand", [
                 ["", "Studio-wide"],
-                ...s.brands.map((b) => [b.id, b.title]),
+                ...brandOptions(s),
               ]) +
               select("Shared universe scope", "universe", [
                 ["", "None (franchise or studio-wide)"],
@@ -1331,7 +1334,7 @@ function contracts() {
               ]) +
               select("Character", "character", [
                 ["", "Any"],
-                ...s.characters.map((c) => [
+                ...s.characters.filter(liveCharacter).map((c) => [
                   c.id,
                   c.name + " · " + s.brands[c.brand].title,
                 ]),
@@ -1816,6 +1819,125 @@ function tvLinkActions(scope, id, defaultFormat) {
   return '<div class="action-grid tv-link-actions">' + launch + link + "</div>";
 }
 
+function franchiseLifecycleControls(b) {
+  const hidden = '<input type="hidden" name="brand" value="' + b.id + '">';
+  if (b.archived) {
+    return (
+      '<div class="franchise-lifecycle">' +
+      form("restoreBrand", hidden, "Restore") +
+      "</div>"
+    );
+  }
+  const deletable = canDeleteBrand(s, b.id);
+  const blockers = franchiseDeleteBlockers(s, b.id);
+  return (
+    '<div class="franchise-lifecycle">' +
+    form("archiveBrand", hidden, "Archive") +
+    (deletable
+      ? form("deleteBrand", hidden, "Delete")
+      : '<p class="panel-hint">Delete unavailable · ' +
+        esc(blockers.join(", ")) +
+        ". Archive it instead to hide it from active dropdowns.</p>") +
+    "</div>"
+  );
+}
+function franchiseCard(b) {
+  const uniOptions = [
+    ["", "Standalone (no universe)"],
+    ...(s.universes || []).map((u) => [u.id, u.title]),
+  ];
+  const fst = franchiseStats(s, b.id);
+  const parentUni = getUniverse(s, b.universe);
+  return panel(
+    esc(b.title) +
+      (parentUni ? " · " + esc(parentUni.title) : " · Standalone franchise") +
+      (b.hiatus ? " · On hiatus" : "") +
+      (b.archived ? " · Archived" : ""),
+    deals(s)
+            .filter((a) => a.brand === b.id)
+            .map(dealLabel)
+            .join("<br>") +
+            "<p>Owned by " +
+            esc(s.studio) +
+            " · " +
+            esc(b.description) +
+            "</p><p>Characters · " +
+            esc(b.characters) +
+            " / Canon · " +
+            esc(b.canon) +
+            "</p><details><summary>Edit continuity, universe & hiatus</summary>" +
+            form(
+              "editBrand",
+              field("Characters", "characters", b.characters) +
+                field("Canon", "canon", b.canon),
+              "Update",
+              b.id,
+            ) +
+            form(
+              "assignBrandUniverse",
+              '<input type="hidden" name="brand" value="' +
+                b.id +
+                '">' +
+                select("Shared universe", "universe", uniOptions, b.universe ?? ""),
+              "Update universe",
+            ) +
+            form(
+              "franchiseHiatus",
+              '<input type="hidden" name="brand" value="' +
+                b.id +
+                '"><input type="hidden" name="active" value="' +
+                (!b.hiatus) +
+                '">',
+              b.hiatus ? "End hiatus" : "Put on hiatus",
+            ) +
+            form(
+              "rebootFranchise",
+              '<input type="hidden" name="brand" value="' + b.id + '">',
+              "Reboot franchise",
+            ) +
+            "</details>" +
+            stats([
+              ["Recognition", b.recognition],
+              ["Loyalty", b.loyalty],
+              ["Fatigue", b.fatigue],
+              ["Confidence", b.confidence ?? 50],
+              ["Critics", b.critical ?? "—"],
+              ["Momentum", b.momentum ?? 0],
+              ["Continuity", b.consistency ?? 100],
+              ["Worldwide (Primary)", money(fst.worldwide)],
+              ["Spent (Primary)", money(fst.totalSpend)],
+              ["Net (Primary)", money(fst.profit)],
+              ["Licensing", money(fst.licensingRevenue)],
+            ]) +
+            list(fst.films) +
+            "<p><strong>Canon timeline · Films &amp; TV Series (" +
+            fst.films.length +
+            " films, " +
+            franchiseTvSeries(s, b.id).length +
+            " TV series)</strong></p>" +
+            tvStatsRow(fst) +
+            crossMediaCanonTable(fst.films, franchiseTvSeries(s, b.id)) +
+            (b.archived ? "" : tvLinkActions("brand", b.id, "Spin-Off")) +
+            (fst.crossoverAppearances.length
+              ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
+                fst.crossoverAppearances.map(filmLink).join(" ") +
+                "</p>"
+              : "") +
+            (b.archived ? "" : btn("Plan installment", "original", b.id)) +
+            franchiseLifecycleControls(b),
+  );
+}
+function archivedFranchisesSection() {
+  const archived = listedBrands(s).filter((b) => b.archived);
+  if (!archived.length) return "";
+  return (
+    '<details class="archived-franchises"><summary>Archived Franchises (' +
+    archived.length +
+    ")</summary>" +
+    archived.map((b) => franchiseCard(b)).join("") +
+    "</details>"
+  );
+}
 function brands() {
   const universes = s.universes || [];
   const uniOptions = [
@@ -2038,18 +2160,18 @@ function brands() {
           field("New franchise in universe", "title") +
           optField("Description", "description") +
           '<button type="submit" class="gold">Create franchise</button></form>' +
-          (s.brands.length
+          (brandOptions(s).length
             ? '<form class="compact-form" data-action="assignBrandUniverse" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-              select("Add existing franchise", "brand", s.brands.map((b) => [b.id, b.title])) +
+              select("Add existing franchise", "brand", brandOptions(s)) +
               '<button type="submit">Add franchise</button></form>'
             : "") +
           (s.films.some((x) => x.stage !== "Cancelled")
             ? '<form class="compact-form" data-action="setFilmCrossover" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
               select("Film", "film", s.films.filter((x) => x.stage !== "Cancelled").map((x) => [x.id, x.title + " · " + x.stage])) +
               select("Crossover type", "crossoverType", CROSSOVER_TYPES.map((t) => [t, t === "None" ? "Standalone" : t + " Crossover"])) +
-              (s.brands.length
-                ? select("Primary / Host franchise (optional)", "primaryBrand", [["", "— Universe-level / None —"], ...s.brands.map((b) => [b.id, b.title])]) +
-                  select("Guest / Co-owned franchise (optional)", "guestBrand", [["", "— None —"], ...s.brands.map((b) => [b.id, b.title])])
+              (brandOptions(s).length
+                ? select("Primary / Host franchise (optional)", "primaryBrand", [["", "— Universe-level / None —"], ...brandOptions(s)]) +
+                  select("Guest / Co-owned franchise (optional)", "guestBrand", [["", "— None —"], ...brandOptions(s)])
                 : "") +
               '<button type="submit">Link film &amp; crossover</button></form>'
             : "") +
@@ -2093,90 +2215,14 @@ function brands() {
         "Register",
       ),
     ) +
-    s.brands
-      .map((b) => {
-        const fst = franchiseStats(s, b.id);
-        const parentUni = getUniverse(s, b.universe);
-        return panel(
-          esc(b.title) +
-            (parentUni ? " · " + esc(parentUni.title) : " · Standalone franchise") +
-            (b.hiatus ? " · On hiatus" : ""),
-          deals(s)
-            .filter((a) => a.brand === b.id)
-            .map(dealLabel)
-            .join("<br>") +
-            "<p>Owned by " +
-            esc(s.studio) +
-            " · " +
-            esc(b.description) +
-            "</p><p>Characters · " +
-            esc(b.characters) +
-            " / Canon · " +
-            esc(b.canon) +
-            "</p><details><summary>Edit continuity, universe & hiatus</summary>" +
-            form(
-              "editBrand",
-              field("Characters", "characters", b.characters) +
-                field("Canon", "canon", b.canon),
-              "Update",
-              b.id,
-            ) +
-            form(
-              "assignBrandUniverse",
-              '<input type="hidden" name="brand" value="' +
-                b.id +
-                '">' +
-                select("Shared universe", "universe", uniOptions, b.universe ?? ""),
-              "Update universe",
-            ) +
-            form(
-              "franchiseHiatus",
-              '<input type="hidden" name="brand" value="' +
-                b.id +
-                '"><input type="hidden" name="active" value="' +
-                (!b.hiatus) +
-                '">',
-              b.hiatus ? "End hiatus" : "Put on hiatus",
-            ) +
-            form(
-              "rebootFranchise",
-              '<input type="hidden" name="brand" value="' + b.id + '">',
-              "Reboot franchise",
-            ) +
-            "</details>" +
-            stats([
-              ["Recognition", b.recognition],
-              ["Loyalty", b.loyalty],
-              ["Fatigue", b.fatigue],
-              ["Confidence", b.confidence ?? 50],
-              ["Critics", b.critical ?? "—"],
-              ["Momentum", b.momentum ?? 0],
-              ["Continuity", b.consistency ?? 100],
-              ["Worldwide (Primary)", money(fst.worldwide)],
-              ["Spent (Primary)", money(fst.totalSpend)],
-              ["Net (Primary)", money(fst.profit)],
-              ["Licensing", money(fst.licensingRevenue)],
-            ]) +
-            list(fst.films) +
-            "<p><strong>Canon timeline · Films &amp; TV Series (" +
-            fst.films.length +
-            " films, " +
-            franchiseTvSeries(s, b.id).length +
-            " TV series)</strong></p>" +
-            tvStatsRow(fst) +
-            crossMediaCanonTable(fst.films, franchiseTvSeries(s, b.id)) +
-            tvLinkActions("brand", b.id, "Spin-Off") +
-            (fst.crossoverAppearances.length
-              ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
-                fst.crossoverAppearances.map(filmLink).join(" ") +
-                "</p>"
-              : "") +
-            btn("Plan installment", "original", b.id),
-        );
-      })
+    listedBrands(s)
+      .filter((b) => !b.archived)
+      .map((b) => franchiseCard(b))
       .join("") +
+    archivedFranchisesSection() +
     panel(
       "Standalone titles",
+
       s.films
         .filter((x) => !x.brands.length && x.stage !== "Cancelled")
         .map((x) => filmLink(x) + attach(x))
@@ -2557,7 +2603,7 @@ function controls(f) {
       const maxSeeded = presidentActsSeed ? Math.min(MAX_CAST, baseSeeded + 1) : baseSeeded;
       const charOptions = [
         ["", "Custom / new"],
-        ...s.characters.map((c) => [
+        ...s.characters.filter(liveCharacter).map((c) => [
           c.id,
           c.name + " · " + s.brands[c.brand].title,
         ]),
@@ -4463,6 +4509,11 @@ async function handle(a, d) {
           if (
             a === "cancel" &&
             !confirm("Cancel this project? Money spent will be lost.")
+          )
+            return;
+          if (
+            a === "deleteBrand" &&
+            !confirm("Delete this unused franchise? It disappears from lists and dropdowns. Array positions stay fixed, and any owned IP rights stay yours.")
           )
             return;
           if (["pay", "cut", "delay"].includes(a)) {

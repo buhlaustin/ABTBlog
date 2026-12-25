@@ -1,3 +1,4 @@
+import { assertBrandTargetable } from "./franchises.js";
 import { check, num, news, sum, roll, date, genres, isDocumentary } from "./world.js";
 const clamp = (x, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 import { money } from "./currency.js";
@@ -621,6 +622,7 @@ export function linkTvSeries(s, d) {
     if (cur != null && s.brands[cur].universe != null && +s.brands[cur].universe === toId(input.universeId)) base.brandId = cur;
   }
   const links = resolveTvLinks(s, input, base);
+  if (links.brandId != null && links.brandId !== tvSeriesBrand(s, show)) assertBrandTargetable(s, links.brandId);
   show.brandId = links.brandId;
   show.universeId = links.universeId;
   show.phaseId = links.phaseId;
@@ -647,6 +649,7 @@ export function createTvSeries(s, d, pay, availableCash) {
 
   const id = "tv_" + tv.nextId++;
   const { brandId, universeId, phaseId, sagaId } = resolveTvLinks(s, d || {}, {});
+  if (brandId != null) assertBrandTargetable(s, brandId);
   const ipId = d?.ipId || null;
   const parentFilmId = d?.parentFilmId != null && d.parentFilmId !== "" ? +d.parentFilmId : null;
   const parentSeriesId = d?.parentSeriesId || null;

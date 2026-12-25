@@ -1,3 +1,4 @@
+import { assertBrandTargetable } from "./franchises.js";
 import { initRivalCapital } from "./live-historical.js";
 import { historicalValuationScale, simDate } from "./history.js";
 import { moveDate, future } from "./windows.js";
@@ -331,6 +332,7 @@ export function edit(s, f, a, d, pay) {
     case "sbBrand": {
       const b = s.brands[d.id];
       check(b);
+      check(!b.deleted, "That franchise was deleted.");
       b.recognition = num(d.recognition, 0, 100);
       b.fatigue = s.rules.fresh ? 0 : num(d.fatigue, 0, 100);
       b.loyalty = num(d.loyalty, 0, 100);
@@ -379,6 +381,7 @@ export function edit(s, f, a, d, pay) {
       f.anticipation = num(d.anticipation, 0, 100);
       if (d.brand !== "keep") {
         check(!f.distributionOnly && (d.brand === "" || s.brands[d.brand]));
+        if (d.brand !== "" && d.brand !== "keep") assertBrandTargetable(s, d.brand, { current: f.primaryBrand ?? f.brands?.[0] });
         const linked = s.plans.find((r) => r.film === f.id);
         if (linked) {
           check(

@@ -81,6 +81,7 @@ function linkSelects(s, esc, show) {
   const brandOpts =
     '<option value=""' + sel("", brandId) + ">Standalone (no franchise)</option>" +
     (s.brands || [])
+      .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
       .map((b) => '<option value="' + b.id + '"' + sel(b.id, brandId) + ">" + esc(b.title) + (b.universe != null && getUniverse(s, b.universe) ? " (" + esc(getUniverse(s, b.universe).title) + ")" : "") + "</option>")
       .join("");
   const uniOpts =

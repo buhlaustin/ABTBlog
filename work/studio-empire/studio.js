@@ -1,4 +1,5 @@
 import { publish } from "./editor.js";
+import { assertBrandTargetable } from "./franchises.js";
 import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres, generatedGenres } from "./world.js";
@@ -116,6 +117,7 @@ export function studioAction(s, f, a, d, pay) {
       const hasBrand = d.brand !== "" && d.brand != null;
       const b = hasBrand ? s.brands[+d.brand] : null;
       check(b || !hasBrand, "Select a valid brand");
+      if (hasBrand) assertBrandTargetable(s, d.brand);
       const partBrands = [];
       if (Array.isArray(d.participatingBrands)) {
         for (const id of d.participatingBrands)
@@ -128,6 +130,7 @@ export function studioAction(s, f, a, d, pay) {
           if (s.brands[id] && id !== b?.id) partBrands.push(id);
         }
       }
+      for (const id of partBrands) assertBrandTargetable(s, id);
       const universe =
         d.universe !== "" && d.universe != null
           ? +d.universe
@@ -171,6 +174,7 @@ export function studioAction(s, f, a, d, pay) {
       if (d.group != null) r.group = name(d.group);
       if (d.kind != null && d.kind !== "") r.kind = name(d.kind);
       if (d.brand !== undefined) {
+        if (d.brand !== "" && d.brand != null) assertBrandTargetable(s, d.brand, { current: r.brand });
         r.brand = d.brand === "" || d.brand == null ? null : +d.brand;
       }
       if (d.universe !== undefined) {
@@ -467,6 +471,7 @@ export function studioAction(s, f, a, d, pay) {
     }
     case "character": {
       check(s.brands[d.brand]);
+      assertBrandTargetable(s, d.brand, { allowArchived: true });
       const prior = s.characters.find((x) => x.id === +d.prior);
       const variantOf = d.variantOf ? s.characters.find((x) => x.id === +d.variantOf) : null;
       const primaryActor = d.actor !== "" && d.actor != null && s.people[+d.actor] ? +d.actor : null;

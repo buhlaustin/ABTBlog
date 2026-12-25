@@ -340,6 +340,7 @@ function renderIpMarketplaceUncached(s, h) {
 
   const sellable = s.brands.filter(
     (b) =>
+      !b.deleted &&
       (e.ips.some((x) => x.brand === b.id && x.deal === "Purchase" && !pd(x)) ||
         s.films.some((f) => f.stage === "Library" && f.brands.includes(b.id))) &&
       !e.ips.some((x) => x.brand === b.id && x.deal !== "Purchase"),

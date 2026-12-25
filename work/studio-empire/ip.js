@@ -151,7 +151,7 @@ export function syncIpPortfolio(s) {
   const brands = s.brands || [];
   for (let idx = 0; idx < brands.length; idx++) {
     const b = brands[idx];
-    if (!b) continue;
+    if (!b || b.deleted) continue;
     let entry = p.entries.find((e) => e.brandId === idx);
     if (!entry) {
       entry = makeIpRecord(p, {

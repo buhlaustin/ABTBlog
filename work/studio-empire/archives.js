@@ -452,7 +452,7 @@ function buildSnapshotForYear(s, year) {
   ];
 
   const franchisesAndUniverses = {
-    franchises: (s.brands || []).map((b) => ({
+    franchises: (s.brands || []).filter((b) => !b.deleted).map((b) => ({
       title: b.title,
       entries: (b.films || []).length,
       fatigue: b.fatigue || 0,

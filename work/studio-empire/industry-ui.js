@@ -1,3 +1,4 @@
+import { brandOptions, listedBrands } from "./franchises.js";
 import { date, sum } from "./world.js";
 import { agenda, festivals } from "./calendar.js";
 import { studioDisplayNameAt } from "./history.js";
@@ -589,7 +590,7 @@ export function screens(s, h) {
     );
   }
   function roadmap() {
-    const brands = s.brands.map((b) => [b.id, b.title]),
+    const brands = brandOptions(s),
       people = s.characters.map((c) => [c.id, c.name]),
       universes = s.universes || [],
       actors = s.people
@@ -614,7 +615,7 @@ export function screens(s, h) {
       ...universes.flatMap((u) =>
         allPhases(u).map(({ phase }) => ["p:" + phase.id, "Phase · " + u.title + " / " + phase.title]),
       ),
-      ...s.brands.map((b) => ["b:" + b.id, "Franchise · " + b.title]),
+      ...listedBrands(s).map((b) => ["b:" + b.id, "Franchise · " + b.title]),
     ];
     const curScope = h.filters.roadmapScope || "all";
     const curView = h.filters.roadmapView || "timeline";
@@ -701,7 +702,7 @@ export function screens(s, h) {
         form(
           "editPlan",
           field("Title", "title", r.title) +
-            select("Primary franchise", "brand", [["", "Standalone"], ...brands], r.brand ?? "") +
+            select("Primary franchise", "brand", [["", "Standalone"], ...brandOptions(s, r.brand)], r.brand ?? "") +
             select("Shared universe", "universe", uniOpts, r.universe ?? "") +
             select("Phase", "phaseId", phaseOpts, r.phaseId ?? "") +
             select("Grouping", "group", groups, r.group) +
