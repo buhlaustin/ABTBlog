@@ -163,6 +163,7 @@ import { archiveWeek, captureAnnualArchive } from "./archives.js";
 import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
+import { personalWealthAction, personalLifeWeek } from "./personal-wealth.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -993,6 +994,10 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (managementAction(s, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (personalWealthAction(s, action, d)) {
     restore();
     return s;
   }
@@ -2682,6 +2687,8 @@ function advance(s, n) {
     ipWeek(s, pay);
     tvWeek(s, pay);
     opexWeek(s, pay);
+    // Personal lifestyle + personal asset upkeep come strictly out of personal cash.
+    personalLifeWeek(s);
     corporateLifeWeek(s);
     ownershipWeek(s, pay);
     startupFinanceWeek(s);
