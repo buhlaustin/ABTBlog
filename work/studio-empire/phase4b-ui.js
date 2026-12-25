@@ -22,6 +22,7 @@ import {
 } from "./tv.js";
 import { getUniverse, allPhases } from "./universes.js";
 import { genres } from "./world.js";
+import { ipTvAdaptationPartners } from "./tv-partners.js";
 
 function optList(pairs, esc) {
   return pairs
@@ -145,7 +146,9 @@ export function ipPortfolioPanel(s, h) {
           '<label>Exclusivity<select name="exclusive"><option value="true">Exclusive (Locks Category)</option><option value="false">Non-Exclusive</option></select></label>' +
           '<label>Creative Approval<select name="creativeApproval"><option value="true">Studio Creative Approval</option><option value="false">Hands-Off Licensee</option></select></label>' +
           field("Contract Term (Weeks)", "termWeeks", 104, 52, 260) +
-          '<label>Partner (optional)<input name="partner" value="" maxlength="150"></label>',
+          '<label>Partner (optional)<input name="partner" value="" maxlength="150" list="ip-partner-suggestions" placeholder="Blank = default licensee"></label><datalist id="ip-partner-suggestions">' +
+      ipTvAdaptationPartners(s).map((n) => '<option value="' + esc(n) + '"></option>').join("") +
+      "</datalist>" +
         "Sign Licensing Deal",
       )
     : "<p>Commission an original IP or release a film/series to unlock licensing deals.</p>";
