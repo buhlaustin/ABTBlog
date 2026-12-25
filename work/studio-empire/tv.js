@@ -674,7 +674,14 @@ export function createTvSeries(s, d, pay, availableCash) {
     totalCost: 0,
     syndication: null,
     seasons: [],
+    subsidiaryId: null,
   };
+  if (d?.subsidiaryId != null && d.subsidiaryId !== "" && d.subsidiaryId !== "parent") {
+    const sub = (s.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(d.subsidiaryId));
+    check(sub, "Invalid subsidiary");
+    check(sub.active !== false, "That subsidiary has been divested");
+    show.subsidiaryId = sub.id;
+  }
 
   const s1 = buildSeason(s, show, d, 1);
   // Upfront greenlight deposit (15% of Season 1 budget)

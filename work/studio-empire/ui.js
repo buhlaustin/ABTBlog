@@ -78,6 +78,9 @@ import {
   expirationAlertsPanel,
   bulkProductionPanel,
   coProductionPanel,
+  subsidiaryBadge,
+  subsidiaryPickerField,
+  filmSubsidiaryPanel,
   visualReleaseCalendarPanel,
   autoLicensingPanel,
   financialReportModal,
@@ -666,7 +669,7 @@ const person = (id) =>
       ? btn(esc(s.people[id].name), "openPerson", id, "link")
       : "TBA";
 const filmLink = (f) =>
-  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link");
+  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link") + subsidiaryBadge(s, f.subsidiaryId, esc);
 const franchises = () => brandOptions(s);
 const liveCharacter = (c) => !isDeletedBrand(s.brands?.[c.brand]);
 const attach = (f) =>
@@ -1088,7 +1091,8 @@ function newFilm() {
                 .map((b) => checkbox("crossover_" + b.id, b.title, false))
                 .join(""),
             )
-          : ""),
+          : "") +
+        subsidiaryPickerField(s, select),
       "Plan film",
     ),
   );
@@ -2969,6 +2973,7 @@ function report(f) {
     suite.project(f) +
     chase(f) +
     scheduleForm(f) +
+    filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
     coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
     founderRolesFilmPanel(s, f, { panel, form, esc }) +
     reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +

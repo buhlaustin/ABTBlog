@@ -10,7 +10,7 @@ import {
   updateDepartment,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, consolidatedParentSummary } from "./corporate.js";
+import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType } from "./corporate.js";
 import { filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { computeExcessCapacity, realEstateBookValue, realEstateWeeklyUpkeep } from "./realestate.js";
 import { computeCareerStats } from "./career.js";
@@ -791,6 +791,8 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
       if (matched) entrySubId = matched.id;
     } else if (filmId && subFilmMap.has(filmId)) {
       entrySubId = subFilmMap.get(filmId);
+    } else if (!filmId) {
+      entrySubId = tvSubsidiaryIdForLedgerType(s, t);
     }
 
     if (scope === "parent" && entrySubId) continue;

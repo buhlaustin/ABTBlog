@@ -9,6 +9,8 @@ import {
   computeBalanceSheet,
   generateFinancialReport,
   formatFinancialReportText,
+  subsidiaryChoices,
+  subsidiaryNameFor,
 } from "./corporate.js";
 import {
   MARKETING_TIERS,
@@ -18,6 +20,82 @@ import {
   getContractExpirationAlerts,
   getFinancialCommitments,
 } from "./qol.js";
+
+const SUB_BADGE_STYLE =
+  "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
+
+// Badge naming the subsidiary / label a film or TV series belongs to (empty for Main Studio).
+export function subsidiaryBadge(s, subsidiaryId, esc) {
+  const name = subsidiaryNameFor(s, subsidiaryId);
+  if (!name) return "";
+  return (
+    '<span class="sub-label-badge" data-subsidiary-badge="' +
+    esc(String(subsidiaryId)) +
+    '" style="' +
+    SUB_BADGE_STYLE +
+    '">◆ ' +
+    esc(name) +
+    "</span>"
+  );
+}
+
+function subsidiarySelectOptions(s, current) {
+  const subs = subsidiaryChoices(s, { includeInactive: true }).filter(
+    (x) => x.active !== false || String(x.id) === String(current ?? ""),
+  );
+  return [["", s.studio + " (Main Studio)"], ...subs.map((sub) => [String(sub.id), sub.name + (sub.active === false ? " (divested)" : "")])];
+}
+
+// Optional "Subsidiary / Label" picker for creation forms (only rendered when subsidiaries exist).
+export function subsidiaryPickerField(s, select, label = "Subsidiary / Label") {
+  if (!subsidiaryChoices(s).length) return "";
+  return select(label, "subsidiaryId", subsidiarySelectOptions(s, null), "");
+}
+
+// Inline assign / reassign control for a TV series card row.
+export function tvSubsidiaryControl(s, show, { form, select, esc }) {
+  const badge = subsidiaryBadge(s, show.subsidiaryId, esc);
+  if (!subsidiaryChoices(s, { includeInactive: true }).length) return badge;
+  return (
+    badge +
+    '<form data-action="assignTvSubsidiary" data-id="' +
+    esc(String(show.id)) +
+    '" class="tv-sub-assign" style="display:flex;gap:4px;align-items:center;margin-top:4px;">' +
+    '<input type="hidden" name="seriesId" value="' +
+    esc(String(show.id)) +
+    '">' +
+    select("Subsidiary / Label", "subsidiaryId", subsidiarySelectOptions(s, show.subsidiaryId), show.subsidiaryId != null ? String(show.subsidiaryId) : "") +
+    '<button type="submit">Assign</button></form>'
+  );
+}
+
+// Film detail: badge + visible assign / reassign control.
+export function filmSubsidiaryPanel(s, f, { panel, form, select, esc }) {
+  if (!subsidiaryChoices(s, { includeInactive: true }).length) return "";
+  const current = subsidiaryNameFor(s, f.subsidiaryId) || s.studio + " (Main Studio)";
+  return panel(
+    "Subsidiary / Label" + subsidiaryBadge(s, f.subsidiaryId, esc),
+    "<p>Produced under: <strong>" +
+      esc(current) +
+      "</strong>. Assigning a label tags this film to that subsidiary's catalog and valuation; all cash still flows to " +
+      esc(s.studio) +
+      "'s main balance.</p>" +
+      form(
+        "assignFilmSubsidiary",
+        '<input type="hidden" name="id" value="' +
+          f.id +
+          '">' +
+          select(
+            "Subsidiary / Label",
+            "subsidiaryId",
+            subsidiarySelectOptions(s, f.subsidiaryId),
+            f.subsidiaryId != null ? String(f.subsidiaryId) : "",
+          ),
+        "Save Subsidiary",
+        f.id,
+      ),
+  );
+}
 
 export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
   const bs = computeBalanceSheet(s);
@@ -194,11 +272,21 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
       "Owned IP & Subsidiaries",
       (cons.subsidiaries.length
         ? table(
-            "Subsidiary|Type|Catalog Films|Active Slate|Catalog Rev Earned|Valuation",
+            "Subsidiary|Type|Catalog Films|Studio Films|TV Series|Active Slate|Catalog Rev Earned|Valuation",
             cons.subsidiaries.map((sub) => [
-              "<strong>" + esc(sub.name) + "</strong>",
+              "<strong>" + esc(sub.name) + "</strong>" +
+                ((sub.filmTitles || []).length || (sub.tvTitles || []).length
+                  ? "<br><small>" +
+                    [
+                      ...(sub.filmTitles || []).map((t) => "🎬 " + esc(t)),
+                      ...(sub.tvTitles || []).map((t) => "📺 " + esc(t)),
+                    ].join(" · ") +
+                    "</small>"
+                  : ""),
               esc(sub.kind),
               sub.catalogFilmCount,
+              sub.newFilmCount,
+              (sub.tvSeriesCount || 0) + (sub.tvRevenue ? " · " + money(sub.tvRevenue) : ""),
               sub.activeSlateCount,
               money(sub.catalogRevenueEarned),
               money(sub.valuation),
@@ -478,7 +566,7 @@ export function coProductionPanel(
               select(
                 "Subsidiary label",
                 "subsidiaryId",
-                [["", s.studio + " (Parent)"], ...c.subsidiaries.map((sub) => [String(sub.id), sub.name])],
+                subsidiarySelectOptions(s, f.subsidiaryId),
                 f.subsidiaryId != null ? String(f.subsidiaryId) : "",
               ),
             "Save Label",

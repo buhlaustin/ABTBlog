@@ -8,7 +8,7 @@ import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
-import { initCorporate } from "./corporate.js";
+import { initCorporate, sanitizeSubsidiaryTags } from "./corporate.js";
 import { initCareer } from "./career.js";
 import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
@@ -109,6 +109,7 @@ export function agenda(s) {
   return rows.filter((x) => x.week >= s.week).sort((a, b) => a.week - b.week);
 }
 export function migrate(s) {
+  if (s) sanitizeSubsidiaryTags(s);
   if (s) s.agreements ??= [];
   if (s?.people) ensureAllPersonRoles(s);
   if (s) s.mode ??= "Career";
