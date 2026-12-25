@@ -1,3 +1,4 @@
+import { ownedPersonalAssetsValue } from "./personal-assets-catalog.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { PRODUCER_ROSTER, studioValuation } from "./production.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
@@ -683,7 +684,9 @@ export function computeCareerStats(s) {
   const founderPct = s.ownership ? capTable(s).founderPct : 100;
   const valuation = studioValuation(s).total;
   const unrealizedEquityValue = Math.round((valuation * founderPct) / 100);
-  const estimatedNetWorth = personalCash + unrealizedEquityValue;
+  // Estimated net worth = personal cash + owned personal assets (resale value) + studio equity.
+  const ownedPersonalAssets = ownedPersonalAssetsValue(c);
+  const estimatedNetWorth = Math.round((personalCash + ownedPersonalAssets + unrealizedEquityValue) * 100000) / 100000;
   const talents = presidentTalents(s);
   const timeline = syncCareerTimeline(s);
 
@@ -697,6 +700,7 @@ export function computeCareerStats(s) {
     personalWealth: personalCash,
     personalCash,
     unrealizedEquityValue,
+    ownedPersonalAssetsValue: ownedPersonalAssets,
     estimatedNetWorth,
     founderPct,
     studioValuation: valuation,

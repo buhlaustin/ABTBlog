@@ -6,6 +6,7 @@ import {
   personalMoney,
 } from "./personal-wealth.js";
 import { date } from "./world.js";
+import { computeCareerStats } from "./career.js";
 
 const escHtml = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -14,12 +15,14 @@ const monthly = (tier) => (tier.monthly ? "$" + tier.monthly.toLocaleString("en-
 
 export function personalLifestylePanel(s, h) {
   const p = personalLifeSummary(s);
+  const cs = computeCareerStats(s);
   const ownedIds = new Set(p.owned.map((o) => o.id));
 
   const kpis = h.stats([
     ["Personal Cash (Liquid)", personalMoney(p.cash)],
     ["Owned Assets Value", personalMoney(p.assetsValue)],
-    ["Personal Net Worth (Cash + Assets)", personalMoney(p.netWorth)],
+    ["Studio Equity (" + cs.founderPct + "%)", personalMoney(cs.unrealizedEquityValue)],
+    ["Personal Net Worth", personalMoney(cs.estimatedNetWorth)],
     ["Weekly Personal Burn", personalMoney(p.weeklyBurn) + "/wk"],
     ["Current Lifestyle", escHtml(p.tier.label)],
     ["Lifestyle Cost", monthly(p.tier) + (p.tier.weekly ? " · " + personalMoney(p.tier.weekly) + "/wk" : "")],
