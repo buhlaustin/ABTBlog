@@ -1115,7 +1115,7 @@ export function calibrateHistoricalRoster(s) {
   const shift = Math.min(20, 2026 - y);
   const modernHistorical = y >= 2005;
   for (const p of s.people) {
-    if (p.bio != null) continue; // Keep custom sandbox talent intact
+    if (p.bio != null || p.generic) continue; // Keep custom sandbox talent and generic actors intact
     if (!modernHistorical) {
       // Pre-2005 retro starts scale fees to historical market levels while keeping the roster playable.
       p.fee = Math.max(20, Math.round(p.fee * 0.72));

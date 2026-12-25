@@ -214,7 +214,7 @@ test("DFA edge cases: President in f.cast during insolvency, event cut, queued s
   for (let i = 0; i < 5 && s.films.find((x) => x.id === fId).stage === "Writing"; i++) s = command(s, "advance", { weeks: 1 });
   if (s.films.find((x) => x.id === fId).stage === "Review") s = command(s, "approve", { id: fId });
 
-  const actor = s.people.find((p) => p.role === "Actor" && free(s, p));
+  const actor = s.people.filter((p) => p.role === "Actor" && free(s, p)).sort((a, b) => a.fee - b.fee)[0];
   s = command(s, "shoot", {
     id: fId,
     director: "PLAYER",
@@ -244,7 +244,7 @@ test("DFA edge cases: President in f.cast during insolvency, event cut, queued s
   assert.ok(afterInsolventTick.week === cloneInsolvent.week + 1);
 
   // 4. Replace actor when PLAYER is at slot 1
-  const replacementActor = s.people.find((p) => p.role === "Actor" && free(s, p) && !s.films.find((x) => x.id === fId).cast.includes(p.id));
+  const replacementActor = s.people.filter((p) => p.role === "Actor" && free(s, p) && !s.films.find((x) => x.id === fId).cast.includes(p.id)).sort((a, b) => a.fee - b.fee)[0];
   const afterReplaceActor = command(structuredClone(s), "replaceActor", { id: fId, slot: 1, actor: String(replacementActor.id) });
   assert.equal(afterReplaceActor.films.find((x) => x.id === fId).cast[1], replacementActor.id);
 
@@ -260,7 +260,7 @@ test("DFA edge cases: President in f.cast during insolvency, event cut, queued s
   sQ = command(sQ, "write", { id: qId, writer: "PLAYER", weeks: 2 });
   for (let i = 0; i < 5 && sQ.films.find((x) => x.id === qId).stage === "Writing"; i++) sQ = command(sQ, "advance", { weeks: 1 });
   if (sQ.films.find((x) => x.id === qId).stage === "Review") sQ = command(sQ, "approve", { id: qId });
-  const qActor = sQ.people.find((p) => p.role === "Actor" && free(sQ, p));
+  const qActor = sQ.people.filter((p) => p.role === "Actor" && free(sQ, p)).sort((a, b) => a.fee - b.fee)[0];
   sQ = command(sQ, "queueShoot", {
     id: qId,
     director: "PLAYER",

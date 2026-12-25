@@ -1,9 +1,12 @@
+import { genericActors } from "../work/studio-empire/generic-actors.js";
+import { roster } from "../work/studio-empire/roster.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { convert, presets } from "../work/studio-empire/sandbox.js";
 import { save, load } from "../work/studio-empire/saves.js";
+const EXPECTED_TALENT = roster.Writer.length + roster.Director.length + roster.Actor.length + genericActors.length;
 const setup = {
   studio: "Sun",
   producer: "Jo",
@@ -53,7 +56,7 @@ test("unlimited funds finance a $500M flop without guaranteeing returns", () => 
 });
 test("blank slate can run multiple seasons and direct a theatrical and award outcome", () => {
   let s = start({ ...presets["Blank Slate"], unlimited: true });
-  assert.equal(s.people.length, 1903);
+  assert.equal(s.people.length, EXPECTED_TALENT);
   s = act(s, "create", project);
   s = act(s, "sbSkip", { target: "Marketing" });
   s = act(s, "sbOutcome", {

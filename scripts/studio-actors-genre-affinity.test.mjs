@@ -149,7 +149,7 @@ test("existing saves top up the expanded actor roster once without breaking cont
   const s = start({ year: 2016, timeline: "historical" });
   const newNames = new Set(roster.Actor.slice(880).map((a) => normalizeName(a[0])));
   assert.equal(newNames.size, roster.Actor.length - 880);
-  s.people = s.people.filter((p) => !newNames.has(normalizeName(p.name)));
+  s.people = s.people.filter((p) => !p.generic && !newNames.has(normalizeName(p.name)));
   const kept = s.people.length;
   const contractPerson = s.people.find((p) => p.role === "Actor");
   s.agreements.push({ person: contractPerson.id, status: "Active" });

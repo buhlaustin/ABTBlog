@@ -1,4 +1,5 @@
-import { baseline, rebaseTalent, ensureAllPersonRoles } from "./talent.js";
+import { baseline, rebaseTalent, ensureAllPersonRoles, askingFee, rescaleStoredFees, FEE_SCALE_VERSION } from "./talent.js";
+import { genericActors } from "./generic-actors.js";
 import { roster, normalizeName } from "./roster.js";
 import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
@@ -200,7 +201,7 @@ function calibrateToppedUpTalent(s, from) {
   const shift = Math.min(20, 2026 - y);
   const modernHistorical = y >= 2005;
   for (const p of s.people.slice(from)) {
-    if (p.bio != null) continue;
+    if (p.bio != null || p.generic) continue;
     if (!modernHistorical) {
       p.fee = Math.max(20, Math.round(p.fee * 0.72));
       continue;
@@ -227,6 +228,10 @@ function calibrateToppedUpTalent(s, from) {
 }
 
 export function populate(s, sandbox = false) {
+  // Saves created before the star-fee curve keep their career history but move
+  // onto the new market quotes (once).
+  const legacyFees = Array.isArray(s.people) && s.people.length > 0 && s.feeScaleVersion !== FEE_SCALE_VERSION;
+  if (legacyFees) rescaleStoredFees(s);
   if (s.rosterVersion === 1) rebaseTalent(s);
   for (const p of s.people)
     if (!p.secondary || p.secondary === p.genre)
@@ -289,6 +294,34 @@ export function populate(s, sandbox = false) {
   for (const role of Object.keys(roster))
     while (next[role] < roster[role].length) add(role);
   s.rosterVersion = 2;
+  // Generic actors are appended last so every real-roster ID stays stable.
+  for (const [gName, category, genre, secondary, pop, skill, rep, age, cohort] of genericActors) {
+    if (names.has(normalizeName(gName))) continue;
+    names.add(normalizeName(gName));
+    s.people.push({
+      id: s.people.length,
+      role: "Actor",
+      name: gName,
+      category,
+      genre,
+      secondary,
+      pop,
+      skill,
+      rep,
+      age,
+      retireAt: Math.max(72, age + 6),
+      fee: askingFee("Actor", pop, skill, rep),
+      generic: true,
+      cohort,
+      reliable: 75 + ((s.people.length * 7919) % 26),
+      until: 0,
+      credits: [],
+      awards: [],
+      gross: 0,
+      options: 0,
+    });
+  }
+  s.feeScaleVersion = FEE_SCALE_VERSION;
   if (countBefore > 0 && s.people.length > countBefore)
     calibrateToppedUpTalent(s, countBefore);
   ensureAllPersonRoles(s);

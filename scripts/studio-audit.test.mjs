@@ -68,6 +68,9 @@ function verify(s) {
 }
 test("auto-cast honors preferred actors and parallel work stays booked when switched off", () => {
   let s = start({ parallel: true, noIncident: true, rivals: 0 });
+  // Preferred lead is Tom Cruise, a megastar under the recalibrated star-fee curve.
+  s.cash += 200000;
+  s.ledger.push([s.week, "Sandbox capital", 200000, 0]);
   Object.assign(s.facilities, { soundstages: 2, crews: 2, postFacilities: 2 }); // owned facilities for parallel-shoot checks (new studios start at 0)
   s = act(s, "brand", {
     title: "Flights",

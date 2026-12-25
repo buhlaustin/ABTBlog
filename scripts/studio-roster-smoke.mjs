@@ -35,11 +35,11 @@ try {
   await click("Start Sandbox");
   await click("Talent");
   const results = p.locator("#talentResults");
-  assert.match(await results.innerText(), /1,903/);
+  assert.match(await results.innerText(), /2,203/);
   await click("Next 50");
-  await p.getByText(/51–100 of 1,903/).waitFor();
+  await p.getByText(/51–100 of 2,203/).waitFor();
   for (const [role, count] of [
-    ["Actor", 1133],
+    ["Actor", 1433],
     ["Director", 440],
     ["Writer", 330],
   ]) {
@@ -62,7 +62,7 @@ try {
   await p.locator("[name=premise]").first().fill("New heights");
   await click("Plan film");
   await p.locator("[data-find=writer]").fill("Aaron Sorkin");
-  await p.locator("[name=price]").fill("1000");
+  await p.locator("[name=price]").fill("3000");
   await click("Hire writer");
   await p
     .getByText(/Writing/)
@@ -72,7 +72,7 @@ try {
     const s = await (await import("./saves.js")).load(4);
     return [s.people.length, s.people[s.films[0].writer].name];
   });
-  assert.deepEqual(summary, [1903, "Aaron Sorkin"]);
+  assert.deepEqual(summary, [2203, "Aaron Sorkin"]);
   assert.deepEqual(errors, []);
   console.log(
     "Full mobile roster, paging, search, contracts and hiring passed",

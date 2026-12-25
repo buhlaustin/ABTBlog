@@ -38,6 +38,9 @@ const start = (opts = {}) => {
   s.people[32].fee = 650;
   s.people[16].fee = 1200;
   s.people[0].fee = 500;
+  // Other early-roster hires used by these scenarios are top stars under the
+  // recalibrated star-fee curve; pin them like the quotes above.
+  for (const id of [33, 34, 35, 36]) if (s.people[id]) s.people[id].fee = Math.min(s.people[id].fee, 900);
   return s;
 };
 const offer = {

@@ -6,7 +6,7 @@ import { inspectDeal, remaining } from "../work/studio-empire/agreements.js";
 
 function setup() {
   let s = create(
-    { studio: "Atlas", producer: "Jo", year: 2026, level: 1, cash: 100000, mode: "Sandbox", noIncident: true, rivals: 0, accept: true },
+    { studio: "Atlas", producer: "Jo", year: 2026, level: 1, cash: 1000000, mode: "Sandbox", noIncident: true, rivals: 0, accept: true },
     42,
   );
   const run = (a, d = {}) => (s = command(s, a, { id: s.films.at(-1)?.id, ...d }));

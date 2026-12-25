@@ -57,7 +57,9 @@ test("PR3.1 President creative credits save cleanly and integrate Writer, Direct
 
   // Approve and shoot directly with President as Director
   s = command(s, "approve", { id: f1.id });
-  const actors = s.people.filter((p) => p.role === "Actor" && !p.retired);
+  const actors = s.people
+    .filter((p) => p.role === "Actor" && !p.retired)
+    .sort((a, b) => a.fee - b.fee);
   s = command(s, "shoot", {
     id: f1.id,
     director: "PLAYER",

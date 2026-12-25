@@ -1,3 +1,5 @@
+import { genericActors } from "../work/studio-empire/generic-actors.js";
+import { roster } from "../work/studio-empire/roster.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
@@ -35,6 +37,7 @@ import {
   configureCustomOwnership,
   addFictionalHistoryEntry,
 } from "../work/studio-empire/sandbox-p4d.js";
+const EXPECTED_TALENT = roster.Writer.length + roster.Director.length + roster.Actor.length + genericActors.length;
 
 const makeGame = (opts = {}) =>
   create(
@@ -272,7 +275,7 @@ test("5. Idempotent pre-Phase-4D save migration preserves talent IDs (0..1649), 
   assert.ok(s.sandboxConfig && Object.keys(s.sandboxConfig.controls).length === 10);
   assert.ok(s.sandboxWorld && Array.isArray(s.sandboxWorld.customHistory));
   assert.equal(s.seed, seedBefore, "RNG seed must not be mutated by migration");
-  assert.equal(s.people.length, 1903);
+  assert.equal(s.people.length, EXPECTED_TALENT);
   assert.deepEqual(s.people.map((p) => p.id), peopleBefore, "Talent IDs 0..1649 preserved");
   assert.equal(JSON.stringify(s.opex), opexBefore);
   assert.equal(JSON.stringify(s.ownership), ownershipBefore);
