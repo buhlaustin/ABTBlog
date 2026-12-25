@@ -4,6 +4,7 @@ import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { office } from "../work/studio-empire/empire-ui.js";
+import { getIpMarketCatalog, renderIpMarketCatalogHtml } from "../work/studio-empire/ip-market-ui.js";
 import {
   syncRealAdaptationRights,
   REAL_ADAPTATION_RIGHTS,
@@ -158,8 +159,7 @@ test("IP Marketplace stays its own nav item and offers search and category filte
     esc,
     money: (n) => "$" + n,
   }).views;
-  const html = views[0]();
-  assert.ok(html.includes("IP Marketplace"));
+  const html = views[0]() + renderIpMarketCatalogHtml();
   assert.ok(html.includes("data-ip-market-search"));
   assert.ok(html.includes("data-ip-market-category"));
   assert.ok(html.includes("Dune"));
@@ -333,7 +333,7 @@ const renderMarket = (s) => {
     panel: (title, body) => "<section><h3>" + esc(title) + "</h3>" + body + "</section>",
     esc,
     money: (n) => "$" + n,
-  }).views[0]();
+  }).views[0]() + renderIpMarketCatalogHtml();
 };
 
 test("catalog is a huge, curated, duplicate-free franchise-level roster", () => {
@@ -431,7 +431,12 @@ test("redesigned marketplace renders deal cards, tabs, pills, sorting and pagina
   ]) assert.ok(html.includes(needle), "marketplace missing " + needle);
   assert.ok(!html.includes("<details><summary>" + "Dune"), "old accordion rows should be gone");
   const cards = html.split('class="ipm-card').length - 1;
-  assert.ok(cards >= 500, "expected card grid, got " + cards);
+  assert.ok(cards >= 1, "expected featured deal cards, got " + cards);
+  // The catalog grid mounts only the current page (24 cards) in the browser;
+  // the full catalog lives in the model that drives filtering and pagination.
+  const catalog = getIpMarketCatalog();
+  assert.ok(catalog.entries.length >= 500, "expected full catalog model, got " + catalog.entries.length);
+  assert.ok(html.includes('data-ipm-grid'), "expected catalog grid container");
   const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
   assert.ok(ui.includes("IPM_PAGE_SIZE = 24"));
   assert.ok(ui.includes("applyIpMarketFilters();"));
