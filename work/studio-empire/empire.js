@@ -1,6 +1,6 @@
 import { syncStreamingPlatforms } from "./streamers.js";
 import { syncRealAdaptationRights, seedPackageCharacters, isPublicDomainRight } from "./ip-market.js";
-import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead } from "./executives-p4c.js";
+import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead, computeExecEffectiveness, EXEC_ROLE_TO_DEPARTMENT } from "./executives-p4c.js";
 import {
   check,
   num,
@@ -422,6 +422,27 @@ export function empireAction(s, f, a, d, pay) {
       break;
     }
     case "directExec": {
+      if (typeof d.id === "string" && d.id.startsWith("seat:")) {
+        const roleId = d.id.slice(5);
+        const ex = initExecSuite(s);
+        const seat = ex.seats?.[roleId];
+        check(seat && seat.status !== "Departed", "Choose an executive");
+        const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+        // Department seats list positions by department name. A seat whose
+        // role has no department (COO, CTO) keeps its role.
+        if (dept) check(d.role === dept, "Cannot change a hired executive's position");
+        Object.assign(seat, {
+          manual: true,
+          name: name(d.title),
+          skill: num(d.skill, 0, 100),
+          rep: num(d.rep, 0, 100),
+          baseSalary: num(d.salary, 0, 1e7),
+          age: num(d.age, 18, 99),
+          experience: num(d.experience, 0, 80),
+        });
+        computeExecEffectiveness(s, seat);
+        break;
+      }
       check(
         Object.hasOwn(roles, d.role) && (!p || !p.hired || p.role === d.role),
       );
