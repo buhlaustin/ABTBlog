@@ -517,6 +517,8 @@ export function personalCareerPanel(s, uiState, h) {
 
   if (activeSub === "personal-life") {
     return headerPanel + personalLifeJournalPanel(s, h);
+  }
+
   if (activeSub === "retrospective") {
     return headerPanel + retrospectivePanel(s, uiState, h);
   }
