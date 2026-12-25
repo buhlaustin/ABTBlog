@@ -137,7 +137,7 @@ function valid(s, i) {
 // Only the on-disk representation uses references. Keep every transaction
 // and every weekly split in order so annual cursors and historical charts
 // can resume without recomputing results under new simulation rules.
-export function encode(s) {
+export function encode(s, compress = true) {
   const awards = [],
     types = [],
     awardIds = new Map(),
@@ -186,7 +186,10 @@ export function encode(s) {
     ]),
   };
   if (s.awards) data.awards = credits(s).awards;
-  return pack(JSON.stringify({ format: 1, data, awards, types }));
+  const json = JSON.stringify({ format: 1, data, awards, types });
+  // Unpacked snapshots load identically (unpack passes through raw JSON) and
+  // skip the CPU-heavy LZW pass; the next regular save stores it packed again.
+  return compress ? pack(json) : json;
 }
 function expand(snapshot) {
   if (snapshot.format !== 1) return snapshot;
@@ -300,10 +303,10 @@ export function load(i) {
   const result = snapshot(i);
   return globalThis.indexedDB ? result.then((x) => x.state) : result.state;
 }
-export function save(i, s, expected) {
+export function save(i, s, expected, compress = true) {
   if ((s.mode === "Sandbox") !== i >= 4)
     throw Error("Choose a matching save mode");
-  const raw = encode(s);
+  const raw = encode(s, compress);
   if (globalThis.indexedDB) return transaction(i, "write", raw, expected);
   if (expected !== undefined && localStorage.getItem(key(i)) !== expected)
     throw conflict();

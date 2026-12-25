@@ -165,6 +165,7 @@ import {
   exportSlatePngFile,
 } from "./slate-presentation-ui.js";
 import { office } from "./empire-ui.js";
+import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
@@ -304,8 +305,8 @@ async function refreshSlots() {
     }),
   );
 }
-async function persist(i, state, expected) {
-  const version = await save(i, state, expected);
+async function persist(i, state, expected, compress = true) {
+  const version = await save(i, state, expected, compress);
   remember(i, state);
   if (s && i === auto() && state === s) noteCloudAutosave(i);
   return version;
@@ -3650,6 +3651,7 @@ function navigate(i) {
 }
 let lastAutosave;
 let pending = Promise.resolve();
+const IP_MARKET_ACTIONS = new Set(["secure", "bargain", "upgradeRights", "sellBrand", "directIP"]);
 function dispatch(a, d) {
   pending = pending.then(() => handle(a, d));
 }
@@ -4412,7 +4414,9 @@ async function handle(a, d) {
           }
         }
         try {
-          lastAutosave = await persist(auto(), s, lastAutosave);
+          // IP Marketplace purchases redraw straight away; store this autosave
+          // without the slow LZW pass so late-game saves don't stall the result.
+          lastAutosave = await persist(auto(), s, lastAutosave, !IP_MARKET_ACTIONS.has(a));
         } catch (error) {
           saveFailed = true;
           notify(
@@ -4688,7 +4692,9 @@ const applyIpMarketFilters = () => {
   if (cats) cats.hidden = st.tab === "portfolio";
   const grid = root.querySelector("[data-ipm-grid]");
   if (!grid) return;
-  const items = [...grid.querySelectorAll("[data-ip-market-item]")];
+  // Filter/sort the catalog model and mount only the current page of cards.
+  const marketCatalog = getIpMarketCatalog();
+  const items = marketCatalog ? marketCatalog.entries : [...grid.querySelectorAll("[data-ip-market-item]")].map((el) => ({ el, dataset: el.dataset }));
   const q = st.q.trim().toLowerCase();
   const matches = items.filter((item) => {
     const d = item.dataset;
@@ -4718,9 +4724,14 @@ const applyIpMarketFilters = () => {
   if (st.page > pages) st.page = pages;
   if (st.page < 1) st.page = 1;
   const from = (st.page - 1) * IPM_PAGE_SIZE;
-  const visible = new Set(matches.slice(from, from + IPM_PAGE_SIZE));
-  for (const item of items) item.hidden = !visible.has(item);
-  for (const item of matches) grid.appendChild(item);
+  const pageItems = matches.slice(from, from + IPM_PAGE_SIZE);
+  if (marketCatalog) {
+    grid.innerHTML = pageItems.map((entry) => marketCatalog.renderCard(entry)).join("");
+  } else {
+    const visible = new Set(pageItems);
+    for (const item of items) item.el.hidden = !visible.has(item);
+    for (const item of matches) grid.appendChild(item.el);
+  }
   const empty = root.querySelector("[data-ip-market-empty]");
   if (empty) empty.hidden = matches.length > 0;
   const info = root.querySelector("[data-ipm-pageinfo]");

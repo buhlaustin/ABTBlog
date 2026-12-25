@@ -13,7 +13,7 @@ import {
 } from "../work/studio-empire/corporate.js";
 import { quoteIP } from "../work/studio-empire/empire.js";
 import { isPublicDomainRight } from "../work/studio-empire/ip-market.js";
-import { renderIpMarketplace } from "../work/studio-empire/ip-market-ui.js";
+import { renderIpMarketplace, renderIpMarketCatalogHtml } from "../work/studio-empire/ip-market-ui.js";
 import { getAllDatabaseFilms } from "../work/studio-empire/film-database.js";
 
 function assertFiniteNumbers(obj, path, seen = new Set()) {
@@ -435,7 +435,7 @@ test("DFA IP Marketplace Genre filter dropdown markup & secondary genre support"
     types: ["Novel"],
     genres: ["Action", "Drama", "Sci-Fi"],
   };
-  const html = renderIpMarketplace(s, h);
+  const html = renderIpMarketplace(s, h) + renderIpMarketCatalogHtml();
   assert.ok(html.includes("data-ipm-genre"), "renders dedicated Genre filter dropdown");
   assert.ok(html.includes("<option value=\"\">All genres</option>"), "includes All genres default option");
   assert.ok(html.includes("<option value=\"Superhero\">Superhero</option>"), "includes Superhero genre option");

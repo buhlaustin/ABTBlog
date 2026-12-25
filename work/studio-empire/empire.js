@@ -239,6 +239,21 @@ export const REAL_WORLD_TERMS = {
   Royalty: 0.06,
   Sharing: 0.03,
 };
+// Acquisitions skill is stable while a screen renders, but resolving it
+// reconciles the executive roster. Batch renders (IP Marketplace quotes every
+// catalog entry) compute it once via withCachedQuoteSkill.
+let quoteSkillCache = null;
+export function withCachedQuoteSkill(s, fn) {
+  const prev = quoteSkillCache;
+  quoteSkillCache = { s, value: skill(s, "Acquisitions") };
+  try {
+    return fn();
+  } finally {
+    quoteSkillCache = prev;
+  }
+}
+const quoteSkill = (s) =>
+  quoteSkillCache && quoteSkillCache.s === s ? quoteSkillCache.value : skill(s, "Acquisitions");
 export const quoteIP = (s, x, t, scope) => {
   if (isPublicDomainRight(x)) return 0;
   const table = x?.realWorld && Object.hasOwn(REAL_WORLD_TERMS, t) ? REAL_WORLD_TERMS : terms;
@@ -249,7 +264,7 @@ export const quoteIP = (s, x, t, scope) => {
       (x.discount ?? 1) *
       table[t] *
       mult *
-      (1 - 0.1 * skill(s, "Acquisitions")),
+      (1 - 0.1 * quoteSkill(s)),
   );
 };
 export function rights(s, b, character, opts = {}) {

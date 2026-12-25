@@ -1,10 +1,18 @@
 // IP Marketplace: deal-card grid with featured franchises, category pills,
 // filters, sorting, pagination and a rights portfolio.
 import { date } from "./world.js";
-import { quoteIP, rightsScopes, defaultScopeFor } from "./empire.js";
+import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill } from "./empire.js";
 import { isPublicDomainRight, rosterFor, franchisePotentialLabel } from "./ip-market.js";
 
 export const IP_MARKET_PAGE_SIZE = 24;
+
+// Latest catalog model produced by renderIpMarketplace.
+let currentCatalog = null;
+export const getIpMarketCatalog = () => currentCatalog;
+// Full catalog card markup (every entry, in catalog order). The browser mounts
+// only the current page; this is for tests and tooling that inspect all cards.
+export const renderIpMarketCatalogHtml = () =>
+  currentCatalog ? currentCatalog.entries.map((entry) => currentCatalog.renderCard(entry)).join("") : "";
 
 export const IP_CATEGORY_PILLS = [
   ["", "All"],
@@ -35,6 +43,10 @@ const priceBand = (p) =>
 const yearLabel = (y) => (y == null ? "" : y < 0 ? Math.abs(y) + " BCE" : String(y));
 
 export function renderIpMarketplace(s, h) {
+  return withCachedQuoteSkill(s, () => renderIpMarketplaceUncached(s, h));
+}
+
+function renderIpMarketplaceUncached(s, h) {
   const { btn, field, form, select, panel, esc, money } = h;
   const e = s.empire;
   const ips = e.ips.filter((x) => !x.retired);
@@ -226,6 +238,46 @@ export function renderIpMarketplace(s, h) {
 
   const directedList = ips.filter((x) => x.manual);
 
+  // Catalog model for the grid. Only the current page of cards is put in the
+  // DOM (by applyIpMarketFilters in ui.js); building all 1,000+ cards on every
+  // render made purchases and navigation stall for seconds.
+  const catalog = ips
+    .slice()
+    .sort((a, b) => Number(!!b.realWorld) - Number(!!a.realWorld))
+    .map((x) => {
+      const category = x.realWorld ? x.category || "Novels & series" : "Simulated";
+      const isPd = pd(x);
+      const roster = rosterFor(x);
+      const cardGenres = [x.genre, x.secondaryGenre, ...(Array.isArray(x.genres) ? x.genres : [])]
+        .filter(Boolean)
+        .map((g) => String(g).toLowerCase());
+      return {
+        x,
+        html: null,
+        dataset: {
+        realWorld: !!x.realWorld,
+        category,
+        pd: isPd ? "1" : "0",
+        price: priceBand(isPd ? 0 : x.price),
+        priceval: isPd ? 0 : x.price,
+        genres: cardGenres.length ? "|" + cardGenres.join("|") + "|" : "",
+        pop: x.pop || 0,
+        year: x.realWorld && x.published != null ? x.published : -99999,
+        title: String(x.title).toLowerCase(),
+        held: held(x) ? "1" : "0",
+        affordable: affordable(x) ? "1" : "0",
+        search: [x.title, x.hero, x.holder, x.type, x.genre, category, x.description, ...roster]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase(),
+        },
+      };
+    });
+  currentCatalog = {
+    entries: catalog,
+    renderCard: (entry) => entry.html ?? (entry.html = card(entry.x)),
+  };
+
   const body =
     '<div class="ipm" data-ipm>' +
     '<div class="ipm-kpis">' +
@@ -280,11 +332,6 @@ export function renderIpMarketplace(s, h) {
     "</div>" +
     '<p data-ip-market-empty hidden>No adaptation rights match these filters.</p>' +
     '<div class="ipm-grid" data-ipm-grid>' +
-    ips
-      .slice()
-      .sort((a, b) => Number(!!b.realWorld) - Number(!!a.realWorld))
-      .map((x) => card(x))
-      .join("") +
     "</div>" +
     '<div class="ipm-pager"><button type="button" data-ipm-page="prev">‹ Prev</button><span data-ipm-pageinfo>Page 1</span><button type="button" data-ipm-page="next">Next ›</button></div>' +
     "</section>" +
