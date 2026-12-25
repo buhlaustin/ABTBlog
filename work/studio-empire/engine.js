@@ -164,6 +164,7 @@ import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
 import { corporateLifeAction, corporateLifeWeek } from "./corporate-life.js";
 import { archiveWeek, captureAnnualArchive } from "./archives.js";
 import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
+import { assertBrandTargetable } from "./franchises.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
 import { personalWealthAction, personalLifeWeek } from "./personal-wealth.js";
@@ -938,6 +939,7 @@ function perform(state, action, d = {}) {
     check(f && !f.hold && !f.event && stages.includes(f.stage));
   const brand = (id) => {
     check(s.brands[id], "Choose a franchise");
+    check(!s.brands[id].deleted, "That franchise was deleted. Choose another franchise.");
     rights(s, +id);
     return +id;
   };
@@ -1201,6 +1203,7 @@ function perform(state, action, d = {}) {
           f.stage !== "Cancelled",
       );
       f.primaryBrand = brand(d.brand);
+      assertBrandTargetable(s, f.primaryBrand);
       f.participatingBrands = [];
       syncFilmBrands(f);
       if (f.stage === "Library") updateBrands(s, f);
@@ -1232,6 +1235,8 @@ function perform(state, action, d = {}) {
           : d.brand !== "" && d.brand != null
             ? brand(d.brand)
             : (brands[0] ?? null);
+      for (const id of brands) assertBrandTargetable(s, id);
+      if (primaryBrand != null) assertBrandTargetable(s, primaryBrand);
       const participatingBrands = brands.filter((id) => id !== primaryBrand);
       const orderedBrands = primaryBrand != null ? [primaryBrand, ...participatingBrands] : [];
       const filmUni =

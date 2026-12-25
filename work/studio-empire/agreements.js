@@ -1,3 +1,4 @@
+import { assertBrandTargetable } from "./franchises.js";
 import { talentDeal } from "./coverage.js";
 import { hasRole, personRoles } from "./talent.js";
 import { filmUniverse, getUniverse } from "./universes.js";
@@ -338,6 +339,7 @@ export function agreementAction(s, f, action, d, pay) {
       d.brand === "" || d.brand == null
         ? null
         : num(d.brand, 0, s.brands.length - 1);
+    if (brand != null) assertBrandTargetable(s, brand);
     const character = +d.character || 0;
     check(
       !character ||

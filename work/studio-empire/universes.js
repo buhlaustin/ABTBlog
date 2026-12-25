@@ -1,4 +1,11 @@
 import { check, clamp, name, news, num, sum } from "./world.js";
+import {
+  assertBrandTargetable,
+  archiveBrand,
+  deleteBrand,
+  isDeletedBrand,
+  restoreBrand,
+} from "./franchises.js";
 const optText = (v) => String(v ?? "").trim().slice(0, 240);
 
 export const UNIVERSE_STATUSES = ["Active", "Concluded", "Retired"];
@@ -82,6 +89,8 @@ export function initUniverses(s) {
     if (b.hiatus === undefined) b.hiatus = false;
     if (b.hiatusSince === undefined) b.hiatusSince = null;
     if (b.rebootCount === undefined) b.rebootCount = 0;
+    if (b.deleted === undefined) b.deleted = false;
+    if (b.archived === undefined) b.archived = false;
   }
   for (const f of s.films || []) {
     if (f.primaryBrand === undefined) {
@@ -174,7 +183,7 @@ export function characterUniverse(s, c) {
 }
 
 export const universeBrands = (s, universeId) =>
-  (s.brands || []).filter((b) => b.universe === +universeId);
+  (s.brands || []).filter((b) => b.universe === +universeId && !isDeletedBrand(b));
 
 export function universeFilms(s, universeId) {
   const uid = +universeId;
@@ -754,6 +763,7 @@ export function universeAction(s, f, a, d, pay) {
     case "assignBrandUniverse": {
       const b = s.brands[+d.brand];
       check(b, "Select a valid franchise");
+      check(!b.deleted, "That franchise was deleted. Choose another franchise.");
       if (d.universe === "" || d.universe == null) {
         b.universe = null;
       } else {
@@ -790,6 +800,8 @@ export function universeAction(s, f, a, d, pay) {
       check(film, "Select a valid film");
       const cType = CROSSOVER_TYPES.includes(d.crossoverType) ? d.crossoverType : "None";
       film.crossoverType = cType;
+      const prevPrimary = film.primaryBrand ?? null;
+      const prevParts = [...(film.participatingBrands || [])];
       if (d.universe !== undefined) {
         const uid = d.universe === "" || d.universe == null ? null : +d.universe;
         check(uid == null || getUniverse(s, uid), "Select a valid shared universe");
@@ -798,6 +810,7 @@ export function universeAction(s, f, a, d, pay) {
       if (d.primaryBrand !== undefined) {
         const pb = d.primaryBrand === "" || d.primaryBrand == null ? null : +d.primaryBrand;
         check(pb == null || s.brands[pb], "Select a valid primary franchise");
+        if (pb != null) assertBrandTargetable(s, pb, { current: prevPrimary });
         film.primaryBrand = pb;
       }
       if (d.participatingBrands !== undefined) {
@@ -810,9 +823,12 @@ export function universeAction(s, f, a, d, pay) {
         film.participatingBrands = raw
           .map((v) => +v)
           .filter((id) => Number.isFinite(id) && s.brands[id] && id !== film.primaryBrand);
+        for (const id of film.participatingBrands)
+          if (!prevParts.includes(id)) assertBrandTargetable(s, id);
       } else if (d.guestBrand !== undefined && d.guestBrand !== "") {
         const gid = +d.guestBrand;
         if (s.brands[gid] && gid !== film.primaryBrand) {
+          if (!prevParts.includes(gid)) assertBrandTargetable(s, gid);
           film.participatingBrands = [...new Set([...(film.participatingBrands || []), gid])];
         }
       }
@@ -1024,6 +1040,7 @@ export function universeAction(s, f, a, d, pay) {
     case "franchiseHiatus": {
       const b = s.brands[+d.brand];
       check(b, "Select a valid franchise");
+      check(!b.deleted, "That franchise was deleted.");
       const active = d.active === true || d.active === "true" || d.active === "1";
       b.hiatus = active;
       b.hiatusSince = active ? s.week : null;
@@ -1036,6 +1053,7 @@ export function universeAction(s, f, a, d, pay) {
     case "rebootFranchise": {
       const b = s.brands[+d.brand];
       check(b, "Select a valid franchise");
+      check(!b.deleted, "That franchise was deleted.");
       b.recognition = clamp(Math.round((b.recognition || 0) * 0.72));
       b.fatigue = 0;
       b.consistency = 100;
@@ -1128,6 +1146,21 @@ export function universeAction(s, f, a, d, pay) {
         note: optText(d.note),
         applied: false,
       });
+      return true;
+    }
+    case "deleteBrand": {
+      const b = deleteBrand(s, d.brand ?? d.id);
+      news(s, b.title + " franchise removed (unused; owned IP rights kept)");
+      return true;
+    }
+    case "archiveBrand": {
+      const b = archiveBrand(s, d.brand ?? d.id);
+      news(s, b.title + " franchise archived");
+      return true;
+    }
+    case "restoreBrand": {
+      const b = restoreBrand(s, d.brand ?? d.id);
+      news(s, b.title + " franchise restored from archive");
       return true;
     }
     default:

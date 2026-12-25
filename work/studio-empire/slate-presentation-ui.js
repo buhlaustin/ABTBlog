@@ -111,7 +111,7 @@ export function buildActiveSpecFromState(s, st) {
 export function collectPresetOptions(s) {
   const opts = [["", "Add full franchise / universe / saga / phase..."]];
   for (const b of s.brands || []) {
-    if (b) opts.push(["brand:" + b.id, "Franchise · " + b.title]);
+    if (b && !b.deleted && !b.archived) opts.push(["brand:" + b.id, "Franchise · " + b.title]);
   }
   for (const u of s.universes || []) {
     opts.push(["universe:" + u.id, "Universe · " + u.title]);

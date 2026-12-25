@@ -543,6 +543,7 @@ export function empireAction(s, f, a, d, pay) {
     case "sellBrand": {
       const b = s.brands[d.id],
         old = b && rights(s, b.id);
+      check(!b?.deleted, "That franchise was deleted.");
       check(
         b &&
           (old
@@ -809,6 +810,7 @@ export function meeting(s, commitment) {
       .slice(0, 6)
       .join(", "),
     Franchises: s.brands
+      .filter((b) => !b.deleted)
       .map(
         (b) =>
           b.title +

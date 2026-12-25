@@ -831,7 +831,7 @@ export function acquireIpCatalog(s, catalogId, pay, financing = null) {
 
   for (const prop of cat.properties) {
     let brand = s.brands.find(
-      (b) => b.title.toLowerCase() === prop.title.toLowerCase(),
+      (b) => !b.deleted && b.title.toLowerCase() === prop.title.toLowerCase(),
     );
     if (!brand) {
       brand = {
@@ -961,7 +961,7 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
   ];
   for (const rb of allRivalBrands) {
     let existing = s.brands.find(
-      (b) => b.title.toLowerCase() === rb.title.toLowerCase(),
+      (b) => !b.deleted && b.title.toLowerCase() === rb.title.toLowerCase(),
     );
     if (!existing) {
       existing = {
