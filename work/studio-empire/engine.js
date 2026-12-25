@@ -54,6 +54,7 @@ import {
 import {
   agreementAction,
   booking,
+  characterIdForName,
   complete,
   releaseRoles,
   agreementWeek,
@@ -490,9 +491,17 @@ export function quote(s, d) {
     "Choose different actors for each casting slot",
   );
   const castMeta = entries.map((e) => {
+    // The casting form has a free-text Character field (no character picker), so
+    // link a typed name to the registered character it names.
+    const typedId =
+      !e.characterId && e.character
+        ? characterIdForName(s, filmForRoles, e.character)
+        : null;
     const existing = e.characterId
       ? s.characters?.find((c) => c.id === e.characterId)
-      : null;
+      : typedId != null
+        ? s.characters?.find((c) => c.id === typedId)
+        : null;
     check(
       !e.characterId || existing,
       "Choose a registered character",
@@ -515,6 +524,7 @@ export function quote(s, d) {
     return booking(s, film, p, i, {
       role: meta?.role,
       characterId: meta?.characterId,
+      character: meta?.character,
     });
   });
   const fees = cast.map((p, i) => {
@@ -1466,6 +1476,7 @@ function perform(state, action, d = {}) {
           commit: true,
           role: meta?.role,
           characterId: meta?.characterId,
+          character: meta?.character,
         });
         hire(s, f, p, !r && !!d.multi && !p.options, fees[i], 0, r, i === 0 ? "Director" : "Actor");
         signTerms(
@@ -1531,6 +1542,7 @@ function perform(state, action, d = {}) {
         commit: true,
         role: meta?.role,
         characterId: meta?.characterId,
+        character: meta?.character,
       });
       const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
       const price = s.rules?.freeCast
@@ -1666,6 +1678,7 @@ function perform(state, action, d = {}) {
           commit: true,
           role: meta?.role,
           characterId: meta?.characterId,
+          character: meta?.character,
         });
         const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
         const price = s.rules?.freeCast
@@ -2383,6 +2396,7 @@ function tick(s, f) {
             commit: true,
             role: meta?.role,
             characterId: meta?.characterId,
+            character: meta?.character,
           });
           hire(s, f, p, !r && !!d.multi && !p.options, fees[i], 0, r);
           signTerms(
