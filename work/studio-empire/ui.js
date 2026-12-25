@@ -1,4 +1,6 @@
 import { facilityCountLabel } from "./production.js";
+import { retrospectiveText, biographyFilename } from "./retrospective.js";
+import { buildBiographyPdf } from "./retrospective-pdf.js";
 import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS, careerLeaderboard } from "./career.js";
 import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
@@ -549,6 +551,35 @@ async function downloadCloudSlotToLocal(slotIndex, { force = false } = {}) {
     cloudState.busy = false;
     render();
   }
+}
+
+function copyTextFallback(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    if (ok) notify("Biography copied to clipboard");
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function triggerDownloadFile(filename, text) {
@@ -4151,6 +4182,39 @@ async function handle(a, d) {
       case "careerSubTab":
         p4aState.careerSubTab = d.id || "overview";
         break;
+      case "retroFilter":
+        p4aState.retroFilter = d.id || "all";
+        break;
+      case "retroOrder":
+        p4aState.retroOrder = d.id === "newest" ? "newest" : "oldest";
+        break;
+      case "retroCopy": {
+        const txt = retrospectiveText(s, { order: p4aState.retroOrder, filter: p4aState.retroFilter });
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(txt).then(
+            () => notify("Biography copied to clipboard"),
+            () => { if (!copyTextFallback(txt)) notify("Could not copy automatically. Use Download .txt instead."); },
+          );
+        } else if (!copyTextFallback(txt)) notify("Clipboard unavailable. Use Download .txt instead.");
+        break;
+      }
+      case "retroTxt": {
+        const txt = retrospectiveText(s, { order: p4aState.retroOrder, filter: p4aState.retroFilter });
+        downloadBlob(new Blob([txt], { type: "text/plain;charset=utf-8" }), biographyFilename(s, "txt"));
+        notify("Biography downloaded");
+        break;
+      }
+      case "retroPdf": {
+        try {
+          const bytes = buildBiographyPdf(s, { order: p4aState.retroOrder, filter: p4aState.retroFilter });
+          downloadBlob(new Blob([bytes], { type: "application/pdf" }), biographyFilename(s, "pdf"));
+          notify("PDF biography downloaded");
+        } catch (err) {
+          console.error(err);
+          notify("Could not create the PDF biography");
+        }
+        break;
+      }
       case "careerLbPage":
         p4aState.careerLbPage = Math.max(1, Number(id) || 1);
         break;

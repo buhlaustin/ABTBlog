@@ -2619,3 +2619,29 @@ aside .logo {
 .ipm-pager { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .9rem; }
 @media (max-width: 720px) { .ipm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ipm-intro { font-size: 12.5px; line-height: 1.5; }
+
+
+/* Life & Career Retrospective */
+.retro-title { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.retro-title h3 { margin: 0; font-size: 1.5rem; color: var(--gold); }
+.retro-title span { color: var(--muted); }
+.retro-numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.5rem; margin: 0.4rem 0 0.8rem; }
+.retro-number { border: 1px solid #1e293b; border-radius: 8px; padding: 0.45rem 0.6rem; background: #0f172a; display: flex; flex-direction: column; gap: 2px; }
+.retro-number span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.retro-narrative { font-style: italic; line-height: 1.5; border-left: 3px solid var(--gold); padding-left: 0.75rem; }
+.retro-toolbar { display: flex; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin: 0.8rem 0; }
+.retro-pills, .retro-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.retro-pill { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
+.retro-pill.selected { background: #3d311c; color: var(--gold); border-color: #785d2d; }
+.retro-year { margin: 0.6rem 0 1rem; }
+.retro-year h4 { margin: 0 0 0.4rem; font-size: 1.15rem; color: var(--gold); border-bottom: 1px solid #1e293b; padding-bottom: 0.2rem; }
+.retro-year ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.retro-event { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.4rem 0.5rem; border-left: 3px solid #334155; background: rgba(15, 23, 42, 0.55); border-radius: 4px; }
+.retro-badge { flex: 0 0 auto; font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid; margin-top: 2px; white-space: nowrap; }
+.retro-personal { border-left-color: #c084fc; } .retro-badge-personal { color: #d8b4fe; border-color: #7e22ce; }
+.retro-corporate { border-left-color: #60a5fa; } .retro-badge-corporate { color: #93c5fd; border-color: #1d4ed8; }
+.retro-film { border-left-color: #d4af37; } .retro-badge-film { color: #f1d27a; border-color: #785d2d; }
+.retro-awards { border-left-color: #facc15; } .retro-badge-awards { color: #fde047; border-color: #a16207; }
+.retro-finance { border-left-color: #34d399; } .retro-badge-finance { color: #6ee7b7; border-color: #047857; }
+.retro-detail { color: #cbd5e1; font-size: 0.9rem; }
+.retro-date { color: var(--muted); font-size: 0.78rem; }
