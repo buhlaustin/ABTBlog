@@ -274,6 +274,89 @@ function aggregateFilms(s, films) {
   };
 }
 
+// Linked TV series aggregated separately from film financials (no double-counting).
+function aggregateTv(s, shows) {
+  const awards = s.television?.awards || [];
+  const ids = new Set(shows.map((x) => x.id));
+  let seasons = 0;
+  let revenue = 0;
+  let viewers = 0;
+  let viewerSeasons = 0;
+  let qualitySum = 0;
+  let qualityCount = 0;
+  let wins = 0;
+  let noms = 0;
+  let libraryValue = 0;
+  for (const show of shows) {
+    revenue += show.totalRevenue || 0;
+    for (const season of show.seasons || []) {
+      if (season.stage === "Cancelled") continue;
+      seasons += 1;
+      if (season.stage === "Completed") {
+        libraryValue += Math.round((season.revenue || season.totalBudget * 0.6) * 0.25);
+      }
+      if (season.viewership) {
+        viewers += season.viewership;
+        viewerSeasons += 1;
+      }
+      if (season.quality != null) {
+        qualitySum += season.quality;
+        qualityCount += 1;
+      }
+    }
+  }
+  for (const ceremony of awards) {
+    for (const cat of ceremony.categories || []) {
+      for (const n of cat.nominees || []) {
+        if (n?.isPlayer && ids.has(n.seriesId)) noms += 1;
+      }
+      if (cat.winner?.isPlayer && ids.has(cat.winner.seriesId)) wins += 1;
+    }
+  }
+  return {
+    tvSeries: shows,
+    tvSeriesCount: shows.length,
+    tvSeasons: seasons,
+    tvRevenue: Math.round(revenue),
+    tvAvgViewership: viewerSeasons ? Number((viewers / viewerSeasons).toFixed(2)) : 0,
+    tvAvgQuality: qualityCount ? Math.round(qualitySum / qualityCount) : null,
+    tvAwards: wins,
+    tvNominations: noms,
+    tvLibraryValue: libraryValue,
+  };
+}
+
+function tvBrandOf(s, show) {
+  if (!show || show.brandId == null || show.brandId === "") return null;
+  const id = Number(show.brandId);
+  return Number.isInteger(id) && s.brands?.[id] ? id : null;
+}
+
+function tvUniverseOf(s, show) {
+  if (!show) return null;
+  const b = tvBrandOf(s, show);
+  if (b != null && s.brands[b].universe != null && getUniverse(s, s.brands[b].universe)) {
+    return +s.brands[b].universe;
+  }
+  if (show.universeId == null || show.universeId === "") return null;
+  const uid = Number(show.universeId);
+  return Number.isInteger(uid) && getUniverse(s, uid) ? uid : null;
+}
+
+export function franchiseTvSeries(s, brandId) {
+  const id = +brandId;
+  const list = s.television?.series;
+  if (!Array.isArray(list)) return [];
+  return list.filter((show) => tvBrandOf(s, show) === id);
+}
+
+export function universeTvSeries(s, universeId) {
+  const uid = +universeId;
+  const list = s.television?.series;
+  if (!Array.isArray(list)) return [];
+  return list.filter((show) => tvUniverseOf(s, show) === uid);
+}
+
 // Films listed under a franchise:
 // - Always includes films where brandId is the primary/host franchise.
 // - Includes Shared Crossovers (e.g. Alien vs. Predator) where brandId is a participating co-owner.
@@ -298,9 +381,12 @@ export function franchiseStats(s, brandId) {
       f.crossoverType !== "Shared" &&
       participatingBrandsOf(f).includes(id),
   );
+  const tv = aggregateTv(s, franchiseTvSeries(s, id));
   return {
     ...aggregateFilms(s, listedFilms),
     crossoverAppearances,
+    ...tv,
+    crossMediaAwards: sum(listedFilms, (f) => f.honors || 0) + tv.tvAwards,
   };
 }
 
@@ -330,6 +416,7 @@ export function universeStats(s, universeId) {
     franchisesCount: brands.length,
     activeCharactersCount: activeCharacters.length,
     activeTalentCount: talentSet.size,
+    ...aggregateTv(s, universeTvSeries(s, universeId)),
   };
 }
 

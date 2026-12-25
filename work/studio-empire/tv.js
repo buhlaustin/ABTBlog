@@ -7,6 +7,7 @@ import { eventModifiers } from "./events.js";
 import { realEstateBonuses } from "./realestate.js";
 import { initIpPortfolio, ipDemandModifier, syncIpPortfolio } from "./ip.js";
 import { STREAMING_PLATFORMS, platformLive, platformName, simYearMonth } from "./streamers.js";
+import { getUniverse, allPhases, filmUniverse, primaryBrandOf } from "./universes.js";
 
 // All 7 Television & Episodic Formats
 export const TV_FORMATS = {
@@ -297,6 +298,7 @@ export function initTelevision(s) {
   if (!Array.isArray(tv.awards)) tv.awards = [];
   if (typeof tv.totalRevenue !== "number") tv.totalRevenue = 0;
   if (typeof tv.totalCost !== "number") tv.totalCost = 0;
+  for (const show of tv.series) normalizeTvLinks(s, show);
   return tv;
 }
 
@@ -461,6 +463,305 @@ function buildSeason(s, show, d, seasonNumber) {
   return season;
 }
 
+
+// ---------------------------------------------------------------------------
+// TV <-> Franchise / Shared Universe / Phase links + cross-media momentum
+// ---------------------------------------------------------------------------
+const toId = (v) => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isInteger(n) ? n : null;
+};
+const brandAt = (s, id) => (id == null ? null : (s.brands || [])[id] || null);
+
+// Resolve a consistent { brandId, universeId, phaseId, sagaId } from raw input.
+// A franchise that belongs to a Shared Universe always carries its universe onto the show.
+export function resolveTvLinks(s, input = {}, current = {}) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(input, k) && input[k] !== undefined;
+  let brandId = has("brandId") ? toId(input.brandId) : has("brand") ? toId(input.brand) : toId(current.brandId);
+  if (brandId != null && !brandAt(s, brandId)) brandId = null;
+  let universeId = has("universeId") ? toId(input.universeId) : toId(current.universeId);
+  let phaseId = has("phaseId") ? toId(input.phaseId) : toId(current.phaseId);
+
+  // Phase implies its universe.
+  if (phaseId != null) {
+    let owner = null;
+    for (const u of s.universes || []) {
+      if (allPhases(u).some((x) => x.phase.id === phaseId)) owner = u;
+    }
+    if (!owner) phaseId = null;
+    else universeId = owner.id;
+  }
+
+  const brand = brandAt(s, brandId);
+  if (brand && brand.universe != null && getUniverse(s, brand.universe)) {
+    universeId = +brand.universe;
+  }
+  if (universeId != null && !getUniverse(s, universeId)) universeId = null;
+  if (universeId == null) phaseId = null;
+  let sagaId = null;
+  if (phaseId != null) {
+    const u = getUniverse(s, universeId);
+    const found = u ? allPhases(u).find((x) => x.phase.id === phaseId) : null;
+    if (!found) phaseId = null;
+    else sagaId = found.saga ? found.saga.id : null;
+  }
+  return { brandId, universeId, phaseId, sagaId };
+}
+
+function normalizeTvLinks(s, show) {
+  if (!show || typeof show !== "object") return;
+  const links = resolveTvLinks(s, {}, show);
+  show.brandId = links.brandId;
+  show.universeId = links.universeId;
+  show.phaseId = links.phaseId;
+  show.sagaId = links.sagaId;
+}
+
+export function tvSeriesUniverse(s, show) {
+  if (!show) return null;
+  const b = brandAt(s, toId(show.brandId));
+  if (b && b.universe != null && getUniverse(s, b.universe)) return +b.universe;
+  const uid = toId(show.universeId);
+  return uid != null && getUniverse(s, uid) ? uid : null;
+}
+
+export function tvSeriesBrand(s, show) {
+  const id = toId(show?.brandId);
+  return brandAt(s, id) ? id : null;
+}
+
+export function franchiseTvSeries(s, brandId) {
+  const id = +brandId;
+  const tv = s.television;
+  if (!tv || !Array.isArray(tv.series)) return [];
+  return tv.series.filter((show) => show && tvSeriesBrand(s, show) === id);
+}
+
+// TV series in a Shared Universe: tagged directly or via a member franchise, counted once.
+export function universeTvSeries(s, universeId) {
+  const uid = +universeId;
+  const tv = s.television;
+  if (!tv || !Array.isArray(tv.series)) return [];
+  return tv.series.filter((show) => show && tvSeriesUniverse(s, show) === uid);
+}
+
+const RECENT_TV_WEEKS = 52;
+const RECENT_FILM_WEEKS = 78;
+
+function seasonActivity(s, season) {
+  if (!season) return 0;
+  const week = s.week || 0;
+  if (season.stage === "Airing") return 1;
+  if (season.stage === "Completed" && season.completedWeek != null) {
+    const age = week - season.completedWeek;
+    if (age < 0 || age > RECENT_TV_WEEKS) return 0;
+    return 1 - 0.5 * (age / RECENT_TV_WEEKS);
+  }
+  return 0;
+}
+
+// Strength of one show as a cross-media driver (0 = none). Hits and acclaimed seasons only.
+export function tvShowCrossMediaStrength(s, show) {
+  if (!show || show.status === "Cancelled") return 0;
+  let best = 0;
+  for (const season of show.seasons || []) {
+    const act = seasonActivity(s, season);
+    if (!act || season.quality == null) continue;
+    const q = season.quality;
+    const viewers = season.viewership || 0;
+    let score = 0;
+    if (q >= 70) score = (q - 66) / 30 + Math.min(0.25, viewers / 40);
+    else if (viewers >= 6 && q >= 60) score = 0.12;
+    best = Math.max(best, Math.max(0, score) * act);
+  }
+  return Math.min(1.2, best);
+}
+
+function filmInScope(s, f, brandId, universeId) {
+  if (!f || f.stage === "Cancelled") return false;
+  if (brandId != null && (primaryBrandOf(f) === brandId || (f.brands || []).includes(brandId))) return true;
+  if (universeId != null && filmUniverse(s, f) === universeId) return true;
+  return false;
+}
+
+function showInScope(s, show, brandId, universeId) {
+  if (brandId != null && tvSeriesBrand(s, show) === brandId) return true;
+  if (universeId != null && tvSeriesUniverse(s, show) === universeId) return true;
+  return false;
+}
+
+// TV -> Film: hype / awareness / opening momentum for films in the same franchise or universe.
+export function tvBoostForFilm(s, f) {
+  const none = { boost: 0, sources: [] };
+  if (!f || !s.television?.series?.length) return none;
+  const brandId = primaryBrandOf(f);
+  const universeId = filmUniverse(s, f);
+  if (brandId == null && universeId == null) return none;
+  const sources = [];
+  let total = 0;
+  for (const show of s.television.series) {
+    if (!showInScope(s, show, brandId, universeId)) continue;
+    const strength = tvShowCrossMediaStrength(s, show);
+    if (strength <= 0) continue;
+    const sameFranchise = brandId != null && tvSeriesBrand(s, show) === brandId;
+    const contribution = strength * (sameFranchise ? 0.07 : 0.045);
+    total += contribution;
+    sources.push({ seriesId: show.id, title: show.title, sameFranchise, boost: contribution });
+  }
+  return { boost: Math.min(0.12, total), sources };
+}
+
+// Film -> TV: recent successful films in the same franchise/universe lift viewership & renewal leverage.
+export function filmBoostForTv(s, show) {
+  const none = { boost: 0, sources: [] };
+  if (!show) return none;
+  const brandId = tvSeriesBrand(s, show);
+  const universeId = tvSeriesUniverse(s, show);
+  if (brandId == null && universeId == null) return none;
+  const week = s.week || 0;
+  const sources = [];
+  let total = 0;
+  for (const f of s.films || []) {
+    if (f.release == null || f.release > week) continue;
+    const age = week - f.release;
+    if (age > RECENT_FILM_WEEKS) continue;
+    if (!filmInScope(s, f, brandId, universeId)) continue;
+    const score = f.audienceScore ?? 0;
+    if (score < 65) continue;
+    const sameFranchise = brandId != null && (primaryBrandOf(f) === brandId || (f.brands || []).includes(brandId));
+    const recency = 1 - 0.5 * (age / RECENT_FILM_WEEKS);
+    const contribution = Math.min(0.08, ((score - 60) / 40) * 0.06) * recency * (sameFranchise ? 1 : 0.65);
+    total += contribution;
+    sources.push({ filmId: f.id, title: f.title, sameFranchise, boost: contribution });
+  }
+  return { boost: Math.min(0.15, total), sources };
+}
+
+// Weekly: acclaimed TV keeps franchise / universe heat alive and fatigue recovering between films.
+export function tvCrossMediaWeek(s) {
+  const tv = s.television;
+  if (!tv || !Array.isArray(tv.series) || !tv.series.length) return;
+  const week = s.week || 0;
+  for (const show of tv.series) {
+    const strength = tvShowCrossMediaStrength(s, show);
+    if (strength <= 0) continue;
+    const airing = (show.seasons || []).some((x) => x.stage === "Airing");
+    if (!airing && week % 4 !== 0) continue; // post-run tail applies monthly
+    const b = brandAt(s, tvSeriesBrand(s, show));
+    if (b) {
+      b.fatigue = Math.max(0, (b.fatigue || 0) - (airing ? 0.6 : 0.8) * strength);
+      b.momentum = clamp((b.momentum ?? 50) + (airing ? 0.25 : 0.3) * strength, 0, 100);
+    }
+    const uid = tvSeriesUniverse(s, show);
+    const u = uid != null ? getUniverse(s, uid) : null;
+    if (u && u.status !== "Retired") {
+      u.fatigue = Math.max(0, (u.fatigue || 0) - (airing ? 0.3 : 0.4) * strength);
+      u.momentum = Math.max(-40, Math.min(100, (u.momentum || 0) + 0.15 * strength));
+    }
+  }
+}
+
+// Aggregate linked TV for franchise / universe stats (kept separate from film financials).
+export function tvAggregateFor(s, shows) {
+  const awards = s.television?.awards || [];
+  const ids = new Set(shows.map((x) => x.id));
+  let seasons = 0;
+  let completedSeasons = 0;
+  let revenue = 0;
+  let cost = 0;
+  let viewers = 0;
+  let viewerSeasons = 0;
+  let qualitySum = 0;
+  let qualityCount = 0;
+  let wins = 0;
+  let noms = 0;
+  for (const show of shows) {
+    revenue += show.totalRevenue || 0;
+    cost += show.totalCost || 0;
+    for (const season of show.seasons || []) {
+      if (season.stage === "Cancelled") continue;
+      seasons += 1;
+      if (season.stage === "Completed") completedSeasons += 1;
+      if (season.viewership) {
+        viewers += season.viewership;
+        viewerSeasons += 1;
+      }
+      if (season.quality != null) {
+        qualitySum += season.quality;
+        qualityCount += 1;
+      }
+    }
+  }
+  for (const ceremony of awards) {
+    for (const cat of ceremony.categories || []) {
+      for (const n of cat.nominees || []) {
+        if (n?.isPlayer && ids.has(n.seriesId)) noms += 1;
+      }
+      if (cat.winner?.isPlayer && ids.has(cat.winner.seriesId)) wins += 1;
+    }
+  }
+  const libraryValue = shows.reduce(
+    (acc, show) =>
+      acc +
+      (show.seasons || []).reduce(
+        (a, season) =>
+          a + (season.stage === "Completed" ? Math.round((season.revenue || season.totalBudget * 0.6) * 0.25) : 0),
+        0,
+      ),
+    0,
+  );
+  return {
+    series: shows,
+    seriesCount: shows.length,
+    seasons,
+    completedSeasons,
+    revenue: Math.round(revenue),
+    cost: Math.round(cost),
+    avgViewership: viewerSeasons ? Number((viewers / viewerSeasons).toFixed(2)) : 0,
+    avgQuality: qualityCount ? Math.round(qualitySum / qualityCount) : null,
+    awards: wins,
+    nominations: noms,
+    libraryValue,
+  };
+}
+
+export function linkTvSeries(s, d) {
+  initTelevision(s);
+  const show = getTvSeries(s, d?.seriesId ?? d?.id);
+  check(show, "TV series not found");
+  const input = {};
+  for (const k of ["brandId", "brand", "universeId", "phaseId"]) {
+    if (d && Object.prototype.hasOwnProperty.call(d, k)) input[k] = d[k];
+  }
+  // Choosing a franchise without an explicit universe lets the franchise's universe sync in.
+  if ((input.brandId !== undefined || input.brand !== undefined) && input.universeId === undefined) {
+    input.universeId = "";
+  }
+  if (input.brandId != null && input.brandId !== "" && !brandAt(s, toId(input.brandId))) check(false, "Franchise not found");
+  // Linking from a universe keeps an existing franchise tag when that franchise lives in the same universe.
+  const base = {};
+  if (input.brandId === undefined && input.brand === undefined && input.universeId) {
+    const cur = tvSeriesBrand(s, show);
+    if (cur != null && s.brands[cur].universe != null && +s.brands[cur].universe === toId(input.universeId)) base.brandId = cur;
+  }
+  const links = resolveTvLinks(s, input, base);
+  show.brandId = links.brandId;
+  show.universeId = links.universeId;
+  show.phaseId = links.phaseId;
+  show.sagaId = links.sagaId;
+  syncIpPortfolio(s);
+  const b = brandAt(s, show.brandId);
+  const u = show.universeId != null ? getUniverse(s, show.universeId) : null;
+  news(
+    s,
+    b || u
+      ? "'" + show.title + "' is now linked to " + [b ? "franchise " + b.title : null, u ? u.title : null].filter(Boolean).join(" · ")
+      : "'" + show.title + "' is now a standalone series",
+  );
+  return show;
+}
+
 export function createTvSeries(s, d, pay, availableCash) {
   const tv = initTelevision(s);
   const rawTitle = String(d?.title || "").trim();
@@ -470,11 +771,7 @@ export function createTvSeries(s, d, pay, availableCash) {
   const genre = genres.includes(d?.genre) ? d.genre : "Drama";
 
   const id = "tv_" + tv.nextId++;
-  const brandId =
-    d?.brandId != null && d.brandId !== "" && s.brands?.[+d.brandId]
-      ? +d.brandId
-      : null;
-  const universeId = d?.universeId || (brandId != null ? s.brands[brandId]?.universeId ?? null : null);
+  const { brandId, universeId, phaseId, sagaId } = resolveTvLinks(s, d || {}, {});
   const ipId = d?.ipId || null;
   const parentFilmId = d?.parentFilmId != null && d.parentFilmId !== "" ? +d.parentFilmId : null;
   const parentSeriesId = d?.parentSeriesId || null;
@@ -486,6 +783,8 @@ export function createTvSeries(s, d, pay, availableCash) {
     genre,
     brandId,
     universeId,
+    phaseId,
+    sagaId,
     ipId,
     parentFilmId,
     parentSeriesId,
@@ -589,7 +888,8 @@ export function renewTvSeries(s, d, pay, availableCash) {
 
   if (nextSeason.distribution === "Third-Party License" || nextSeason.distribution === "Broadcast/Cable") {
     const qualityMult = clamp((show.avgQuality || 70) / 68, 0.75, 1.45);
-    const upfrontLic = Math.round(nextSeason.totalBudget * 0.58 * qualityMult);
+    const leverage = 1 + filmBoostForTv(s, show).boost * 0.8;
+    const upfrontLic = Math.round(nextSeason.totalBudget * 0.58 * qualityMult * leverage);
     pay(s, null, "TV Renewal License · " + show.title + " S" + nextNum, upfrontLic);
     nextSeason.revenue += upfrontLic;
     show.totalRevenue += upfrontLic;
@@ -711,9 +1011,12 @@ function stepSeasonAiring(s, show, season, pay) {
     universeId: show.universeId,
     seriesId: show.id,
   });
+  const filmTieIn = filmBoostForTv(s, show).boost;
+  season.filmTieInBoost = Number(filmTieIn.toFixed(4));
   const baseAudience =
     (1.8 + (season.quality || 68) / 22 + Math.min(4, season.budgetPerEpisode / 4500)) *
     ipMult *
+    (1 + filmTieIn) *
     clamp(evFx.streamingMult || 1, 0.75, 1.35);
 
   let weekViewers = 0;
@@ -1079,6 +1382,8 @@ export function tvWeek(s, pay) {
     }
   }
 
+  tvCrossMediaWeek(s);
+
   // Annual Emmy-style Television Academy Awards (week 37 of each year — September)
   if (week > 0 && week % 52 === 37 && tv.series.length > 0) {
     runTelevisionAwards(s);
@@ -1090,8 +1395,8 @@ export function tvRoadmapEntries(s, { universeId = null, brandId = null } = {}) 
   const tv = initTelevision(s);
   const out = [];
   for (const show of tv.series) {
-    if (universeId != null && show.universeId !== universeId) continue;
-    if (brandId != null && show.brandId !== brandId) continue;
+    if (universeId != null && tvSeriesUniverse(s, show) !== +universeId) continue;
+    if (brandId != null && tvSeriesBrand(s, show) !== +brandId) continue;
     for (const season of show.seasons) {
       out.push({
         kind: "TV Series",
@@ -1104,8 +1409,9 @@ export function tvRoadmapEntries(s, { universeId = null, brandId = null } = {}) 
         quality: season.quality,
         episodes: season.episodes,
         cadence: season.releaseCadence,
-        universeId: show.universeId,
-        brandId: show.brandId,
+        universeId: tvSeriesUniverse(s, show),
+        brandId: tvSeriesBrand(s, show),
+        phaseId: show.phaseId ?? null,
       });
     }
   }
@@ -1146,6 +1452,9 @@ export function tvAction(s, action, d, pay, availableCash) {
       return true;
     case "runTelevisionAwards":
       runTelevisionAwards(s);
+      return true;
+    case "linkTvSeries":
+      linkTvSeries(s, d);
       return true;
     default:
       return false;
