@@ -154,9 +154,97 @@ export function setPersonMultiRoles(s, p, { roles: nextRoles, roleSkills: nextSk
   return p;
 }
 
+// Genre affinity is a positive-only bonus. A match with the person's primary,
+// secondary, or career-earned genre returns 1; anything else returns 0 — never a
+// penalty. Callers scale it so the bonus tops out at GENRE_AFFINITY_BOOST (+3%).
+export const GENRE_AFFINITY_BOOST = 0.03;
+
 export function genreFit(p, f) {
-  const matches = (g) => g && (g === f.genre || g === f.secondary);
-  return matches(p.genre) ? 1 : matches(p.secondary) ? 0.75 : 0;
+  if (!p || !f) return 0;
+  const targets = [f.genre, f.secondary].filter(Boolean);
+  if (!targets.length) return 0;
+  const strengths = [p.genre, p.secondary];
+  if (Array.isArray(p.earnedGenres)) strengths.push(...p.earnedGenres);
+  return strengths.some((g) => g && targets.includes(g)) ? 1 : 0;
+}
+
+// Positive-only genre bonus in quality points: at most +3% of the craft
+// contribution it is attached to, and never below 0.
+export function genreAffinityBonus(contribution, fit) {
+  const c = Number(contribution);
+  const m = Math.max(0, Math.min(1, Number(fit) || 0));
+  if (!Number.isFinite(c) || c <= 0) return 0;
+  return c * GENRE_AFFINITY_BOOST * m;
+}
+
+// Starring actors on a film (player cast excluding the director slot and cameos,
+// or rival crew actors).
+function starringActorIds(f) {
+  const ids = [];
+  if (Array.isArray(f?.cast) && f.cast.length > 1) {
+    for (let i = 1; i < f.cast.length; i++) {
+      if (f.castMeta?.[i - 1]?.role === "Cameo") continue;
+      if (typeof f.cast[i] === "number") ids.push(f.cast[i]);
+    }
+  } else if (Array.isArray(f?.crew) && f.crew.length > 2) {
+    for (let i = 2; i < f.crew.length; i++)
+      if (typeof f.crew[i] === "number") ids.push(f.crew[i]);
+  }
+  return [...new Set(ids)];
+}
+
+const filmKey = (f) =>
+  (f.company != null ? "rival:" : "film:") + (f.id ?? f.title ?? "");
+
+function filmWasAwarded(f) {
+  if ((f.honors || 0) > 0) return true;
+  return (
+    Array.isArray(f.awards) &&
+    f.awards.some((a) => a && a.win && a.show !== "Golden Raspberry Awards")
+  );
+}
+
+function creditGenre(p, genre, key, standout) {
+  if (!genre || genre === p.genre || genre === p.secondary) return;
+  if (Array.isArray(p.earnedGenres) && p.earnedGenres.includes(genre)) return;
+  p.genreProgress ??= {};
+  const prog = (p.genreProgress[genre] ??= { strong: [], standout: false });
+  if (!Array.isArray(prog.strong)) prog.strong = [];
+  if (!prog.strong.includes(key)) prog.strong.push(key);
+  if (standout) prog.standout = true;
+  if (prog.standout || prog.strong.length >= 2) {
+    p.earnedGenres = [...new Set([...(p.earnedGenres || []), genre])];
+    delete p.genreProgress[genre];
+    if (!Object.keys(p.genreProgress).length) delete p.genreProgress;
+  }
+}
+
+// Career genre evolution: an actor who stars in acclaimed or successful films in a
+// genre outside their starting strengths earns that genre affinity — after two
+// strong films (critics >= 72 or a profitable hit) or one acclaimed standout
+// (critics >= 82) or an award-winning film in that genre.
+export function recordActorGenreAffinities(s, f, { award = false } = {}) {
+  if (!s || !f || !Array.isArray(s.people)) return;
+  const genresOnFilm = [...new Set([f.genre, f.secondary].filter(Boolean))];
+  if (!genresOnFilm.length) return;
+  const critics = Number(f.critics) || 0;
+  const revenue = Number(f.revenue) || 0;
+  const cost = Number(f.cost ?? f.budget) || 0;
+  const profitable = cost > 0 && revenue > cost;
+  const awarded = award || filmWasAwarded(f);
+  const standout = critics >= 82 || awarded;
+  const strong = standout || critics >= 72 || profitable;
+  if (!strong) return;
+  const key = filmKey(f);
+  for (const id of starringActorIds(f)) {
+    const p = s.people[id];
+    if (!p) continue;
+    for (const g of genresOnFilm) creditGenre(p, g, key, standout);
+  }
+}
+
+export function earnedGenreAffinities(p) {
+  return Array.isArray(p?.earnedGenres) ? p.earnedGenres.filter(Boolean) : [];
 }
 
 export function releaseDelta(f) {

@@ -301,7 +301,7 @@ test("7. Expanded genres (19), expanded talent roster (1,650 preserving 0..1499)
 
   migrate(legacySave);
   assert.equal(legacySave.demand.length, genres.length, "s.demand must extend to all genres");
-  assert.equal(legacySave.people.length, 1650, "New talent appended cleanly");
+  assert.equal(legacySave.people.length, 1903, "New talent appended cleanly");
   assert.equal(legacySave.people[0].name, id0Name, "Legacy ID 0 preserved");
   assert.equal(legacySave.people[1499].name, id1499Name, "Legacy ID 1499 preserved");
   assert.equal(legacySave.producers.length, 24, "Expanded producers appended cleanly");

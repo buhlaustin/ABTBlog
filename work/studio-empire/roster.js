@@ -4299,6 +4299,1018 @@ export const roster = {
     [
       "Ethan Slater",
       "Actor"
+    ],
+    [
+      "Eddie Murphy",
+      "Actor"
+    ],
+    [
+      "Mike Myers",
+      "Actor"
+    ],
+    [
+      "Ellen DeGeneres",
+      "Actress"
+    ],
+    [
+      "Billy Crystal",
+      "Actor"
+    ],
+    [
+      "John Ratzenberger",
+      "Actor"
+    ],
+    [
+      "Tara Strong",
+      "Actress"
+    ],
+    [
+      "Frank Welker",
+      "Actor"
+    ],
+    [
+      "Grey DeLisle",
+      "Actress"
+    ],
+    [
+      "Craig T. Nelson",
+      "Actor"
+    ],
+    [
+      "Holly Hunter",
+      "Actress"
+    ],
+    [
+      "Tom Kenny",
+      "Actor"
+    ],
+    [
+      "Nancy Cartwright",
+      "Actress"
+    ],
+    [
+      "Hank Azaria",
+      "Actor"
+    ],
+    [
+      "Dan Castellaneta",
+      "Actor"
+    ],
+    [
+      "John DiMaggio",
+      "Actor"
+    ],
+    [
+      "Billy West",
+      "Actor"
+    ],
+    [
+      "Jim Cummings",
+      "Actor"
+    ],
+    [
+      "Jonathan Groff",
+      "Actor"
+    ],
+    [
+      "Santino Fontana",
+      "Actor"
+    ],
+    [
+      "Brad Garrett",
+      "Actor"
+    ],
+    [
+      "Sam Elliott",
+      "Actor"
+    ],
+    [
+      "Jeff Bridges",
+      "Actor"
+    ],
+    [
+      "Val Kilmer",
+      "Actor"
+    ],
+    [
+      "Robert Duvall",
+      "Actor"
+    ],
+    [
+      "Gene Hackman",
+      "Actor"
+    ],
+    [
+      "Wes Studi",
+      "Actor"
+    ],
+    [
+      "Graham Greene",
+      "Actor"
+    ],
+    [
+      "Luke Grimes",
+      "Actor"
+    ],
+    [
+      "Cole Hauser",
+      "Actor"
+    ],
+    [
+      "Tim McGraw",
+      "Actor"
+    ],
+    [
+      "Kelly Reilly",
+      "Actress"
+    ],
+    [
+      "Zahn McClarnon",
+      "Actor"
+    ],
+    [
+      "Gil Birmingham",
+      "Actor"
+    ],
+    [
+      "Chaske Spencer",
+      "Actor"
+    ],
+    [
+      "Kiefer Sutherland",
+      "Actor"
+    ],
+    [
+      "Garret Dillahunt",
+      "Actor"
+    ],
+    [
+      "Chadwick Boseman",
+      "Actor"
+    ],
+    [
+      "Geena Davis",
+      "Actress"
+    ],
+    [
+      "Cuba Gooding Jr.",
+      "Actor"
+    ],
+    [
+      "Terrence Howard",
+      "Actor"
+    ],
+    [
+      "Wood Harris",
+      "Actor"
+    ],
+    [
+      "Kingsley Ben-Adir",
+      "Actor"
+    ],
+    [
+      "Rob Lowe",
+      "Actor"
+    ],
+    [
+      "Josh Hartnett",
+      "Actor"
+    ],
+    [
+      "Derek Luke",
+      "Actor"
+    ],
+    [
+      "Rob Brown",
+      "Actor"
+    ],
+    [
+      "Jeremy Pope",
+      "Actor"
+    ],
+    [
+      "Elisabeth Shue",
+      "Actress"
+    ],
+    [
+      "Seann William Scott",
+      "Actor"
+    ],
+    [
+      "Mario Lopez",
+      "Actor"
+    ],
+    [
+      "Quincy Isaiah",
+      "Actor"
+    ],
+    [
+      "Algee Smith",
+      "Actor"
+    ],
+    [
+      "Lucas Black",
+      "Actor"
+    ],
+    [
+      "Ginnifer Goodwin",
+      "Actress"
+    ],
+    [
+      "Ariana DeBose",
+      "Actress"
+    ],
+    [
+      "Lin-Manuel Miranda",
+      "Actor"
+    ],
+    [
+      "Kristin Chenoweth",
+      "Actress"
+    ],
+    [
+      "Lea Michele",
+      "Actress"
+    ],
+    [
+      "Barbra Streisand",
+      "Actress"
+    ],
+    [
+      "Julie Andrews",
+      "Actress"
+    ],
+    [
+      "John Travolta",
+      "Actor"
+    ],
+    [
+      "Jennifer Hudson",
+      "Actress"
+    ],
+    [
+      "Keala Settle",
+      "Actress"
+    ],
+    [
+      "Aaron Tveit",
+      "Actor"
+    ],
+    [
+      "Renee Elise Goldsberry",
+      "Actress"
+    ],
+    [
+      "Catherine Zeta-Jones",
+      "Actress"
+    ],
+    [
+      "Richard Gere",
+      "Actor"
+    ],
+    [
+      "Melissa Barrera",
+      "Actress"
+    ],
+    [
+      "John C. Reilly",
+      "Actor"
+    ],
+    [
+      "Catherine O'Hara",
+      "Actress"
+    ],
+    [
+      "Christine Baranski",
+      "Actress"
+    ],
+    [
+      "Jeremy Jordan",
+      "Actor"
+    ],
+    [
+      "Brittany Snow",
+      "Actress"
+    ],
+    [
+      "Skylar Astin",
+      "Actor"
+    ],
+    [
+      "Beanie Feldstein",
+      "Actress"
+    ],
+    [
+      "Ben Vereen",
+      "Actor"
+    ],
+    [
+      "Daniel Day-Lewis",
+      "Actor"
+    ],
+    [
+      "Renee Zellweger",
+      "Actress"
+    ],
+    [
+      "Philip Seymour Hoffman",
+      "Actor"
+    ],
+    [
+      "Ashton Kutcher",
+      "Actor"
+    ],
+    [
+      "Jonathan Rhys Meyers",
+      "Actor"
+    ],
+    [
+      "Julie Walters",
+      "Actress"
+    ],
+    [
+      "Andra Day",
+      "Actress"
+    ],
+    [
+      "Danielle Deadwyler",
+      "Actress"
+    ],
+    [
+      "Eli Goree",
+      "Actor"
+    ],
+    [
+      "Ricardo Darin",
+      "Actor"
+    ],
+    [
+      "David Harewood",
+      "Actor"
+    ],
+    [
+      "Tom Hulce",
+      "Actor"
+    ],
+    [
+      "Michael Caine",
+      "Actor"
+    ],
+    [
+      "Christopher Plummer",
+      "Actor"
+    ],
+    [
+      "David Suchet",
+      "Actor"
+    ],
+    [
+      "Gillian Anderson",
+      "Actress"
+    ],
+    [
+      "Don Johnson",
+      "Actor"
+    ],
+    [
+      "Madelyn Cline",
+      "Actress"
+    ],
+    [
+      "Audrey Tautou",
+      "Actress"
+    ],
+    [
+      "Joan Hickson",
+      "Actress"
+    ],
+    [
+      "Jeremy Brett",
+      "Actor"
+    ],
+    [
+      "Ciaran Hinds",
+      "Actor"
+    ],
+    [
+      "Ruth Negga",
+      "Actress"
+    ],
+    [
+      "Aidan Gillen",
+      "Actor"
+    ],
+    [
+      "Thomasin McKenzie",
+      "Actress"
+    ],
+    [
+      "Joe Pesci",
+      "Actor"
+    ],
+    [
+      "Ray Liotta",
+      "Actor"
+    ],
+    [
+      "James Caan",
+      "Actor"
+    ],
+    [
+      "Diane Keaton",
+      "Actress"
+    ],
+    [
+      "Harvey Keitel",
+      "Actor"
+    ],
+    [
+      "Tim Roth",
+      "Actor"
+    ],
+    [
+      "Bruce Willis",
+      "Actor"
+    ],
+    [
+      "Jack Nicholson",
+      "Actor"
+    ],
+    [
+      "Dennis Hopper",
+      "Actor"
+    ],
+    [
+      "Uma Thurman",
+      "Actress"
+    ],
+    [
+      "James Gandolfini",
+      "Actor"
+    ],
+    [
+      "Giancarlo Esposito",
+      "Actor"
+    ],
+    [
+      "Michael K. Williams",
+      "Actor"
+    ],
+    [
+      "Wendell Pierce",
+      "Actor"
+    ],
+    [
+      "Dominic West",
+      "Actor"
+    ],
+    [
+      "Lance Reddick",
+      "Actor"
+    ],
+    [
+      "Edie Falco",
+      "Actress"
+    ],
+    [
+      "Lorraine Bracco",
+      "Actress"
+    ],
+    [
+      "John Turturro",
+      "Actor"
+    ],
+    [
+      "Martin Sheen",
+      "Actor"
+    ],
+    [
+      "Trevante Rhodes",
+      "Actor"
+    ],
+    [
+      "Andre Holland",
+      "Actor"
+    ],
+    [
+      "Jonathan Banks",
+      "Actor"
+    ],
+    [
+      "Heath Ledger",
+      "Actor"
+    ],
+    [
+      "Tom Sizemore",
+      "Actor"
+    ],
+    [
+      "Adam Goldberg",
+      "Actor"
+    ],
+    [
+      "Giovanni Ribisi",
+      "Actor"
+    ],
+    [
+      "Jeremy Davies",
+      "Actor"
+    ],
+    [
+      "Adam Beach",
+      "Actor"
+    ],
+    [
+      "George MacKay",
+      "Actor"
+    ],
+    [
+      "Dean-Charles Chapman",
+      "Actor"
+    ],
+    [
+      "Fionn Whitehead",
+      "Actor"
+    ],
+    [
+      "Andrew Scott",
+      "Actor"
+    ],
+    [
+      "Rachel Weisz",
+      "Actress"
+    ],
+    [
+      "Melanie Laurent",
+      "Actress"
+    ],
+    [
+      "Charles Dance",
+      "Actor"
+    ],
+    [
+      "Matthew Goode",
+      "Actor"
+    ],
+    [
+      "Felix Kammerer",
+      "Actor"
+    ],
+    [
+      "Albrecht Schuch",
+      "Actor"
+    ],
+    [
+      "Ryan Phillippe",
+      "Actor"
+    ],
+    [
+      "Jesse Bradford",
+      "Actor"
+    ],
+    [
+      "Peter O'Toole",
+      "Actor"
+    ],
+    [
+      "Kirk Douglas",
+      "Actor"
+    ],
+    [
+      "Sean Bean",
+      "Actor"
+    ],
+    [
+      "Orlando Bloom",
+      "Actor"
+    ],
+    [
+      "Jim Caviezel",
+      "Actor"
+    ],
+    [
+      "Brian Cox",
+      "Actor"
+    ],
+    [
+      "Richard Harris",
+      "Actor"
+    ],
+    [
+      "Monica Bellucci",
+      "Actress"
+    ],
+    [
+      "Charlton Heston",
+      "Actor"
+    ],
+    [
+      "Omar Sharif",
+      "Actor"
+    ],
+    [
+      "Anthony Quinn",
+      "Actor"
+    ],
+    [
+      "Derek Jacobi",
+      "Actor"
+    ],
+    [
+      "Jean Simmons",
+      "Actress"
+    ],
+    [
+      "Sophie Marceau",
+      "Actress"
+    ],
+    [
+      "Oliver Reed",
+      "Actor"
+    ],
+    [
+      "Caroline Goodall",
+      "Actress"
+    ],
+    [
+      "Helen Hunt",
+      "Actress"
+    ],
+    [
+      "Bill Paxton",
+      "Actor"
+    ],
+    [
+      "Emmy Rossum",
+      "Actress"
+    ],
+    [
+      "Elijah Wood",
+      "Actor"
+    ],
+    [
+      "Carla Gugino",
+      "Actress"
+    ],
+    [
+      "George Kennedy",
+      "Actor"
+    ],
+    [
+      "Neve Campbell",
+      "Actress"
+    ],
+    [
+      "Amanda Peet",
+      "Actress"
+    ],
+    [
+      "Thandie Newton",
+      "Actress"
+    ],
+    [
+      "Ioan Gruffudd",
+      "Actor"
+    ],
+    [
+      "Téa Leoni",
+      "Actress"
+    ],
+    [
+      "Dash Mihok",
+      "Actor"
+    ],
+    [
+      "Ian Holm",
+      "Actor"
+    ],
+    [
+      "Philip Baker Hall",
+      "Actor"
+    ],
+    [
+      "Jack Lemmon",
+      "Actor"
+    ],
+    [
+      "Steve Martin",
+      "Actor"
+    ],
+    [
+      "Chevy Chase",
+      "Actor"
+    ],
+    [
+      "Dan Aykroyd",
+      "Actor"
+    ],
+    [
+      "Harold Ramis",
+      "Actor"
+    ],
+    [
+      "Christopher Guest",
+      "Actor"
+    ],
+    [
+      "Eugene Levy",
+      "Actor"
+    ],
+    [
+      "Parker Posey",
+      "Actress"
+    ],
+    [
+      "Jane Lynch",
+      "Actress"
+    ],
+    [
+      "Fred Willard",
+      "Actor"
+    ],
+    [
+      "Michael McKean",
+      "Actor"
+    ],
+    [
+      "Harry Shearer",
+      "Actor"
+    ],
+    [
+      "Larry David",
+      "Actor"
+    ],
+    [
+      "George C. Scott",
+      "Actor"
+    ],
+    [
+      "Martin Short",
+      "Actor"
+    ],
+    [
+      "Rick Moranis",
+      "Actor"
+    ],
+    [
+      "Bob Balaban",
+      "Actor"
+    ],
+    [
+      "John Michael Higgins",
+      "Actor"
+    ],
+    [
+      "Carrie Fisher",
+      "Actress"
+    ],
+    [
+      "Linda Hamilton",
+      "Actress"
+    ],
+    [
+      "Carrie-Anne Moss",
+      "Actress"
+    ],
+    [
+      "Michael Biehn",
+      "Actor"
+    ],
+    [
+      "Lance Henriksen",
+      "Actor"
+    ],
+    [
+      "Winona Ryder",
+      "Actress"
+    ],
+    [
+      "Hugo Weaving",
+      "Actor"
+    ],
+    [
+      "Billy Dee Williams",
+      "Actor"
+    ],
+    [
+      "James Earl Jones",
+      "Actor"
+    ],
+    [
+      "Anthony Daniels",
+      "Actor"
+    ],
+    [
+      "Ian McDiarmid",
+      "Actor"
+    ],
+    [
+      "Hayden Christensen",
+      "Actor"
+    ],
+    [
+      "Edward Furlong",
+      "Actor"
+    ],
+    [
+      "Paul Reiser",
+      "Actor"
+    ],
+    [
+      "Jada Pinkett Smith",
+      "Actress"
+    ],
+    [
+      "CCH Pounder",
+      "Actress"
+    ],
+    [
+      "Tom Hiddleston",
+      "Actor"
+    ],
+    [
+      "Paul Bettany",
+      "Actor"
+    ],
+    [
+      "Ezra Miller",
+      "Actor"
+    ],
+    [
+      "Ray Fisher",
+      "Actor"
+    ],
+    [
+      "Brandon Routh",
+      "Actor"
+    ],
+    [
+      "Tyler Hoechlin",
+      "Actor"
+    ],
+    [
+      "Melissa Benoist",
+      "Actress"
+    ],
+    [
+      "Grant Gustin",
+      "Actor"
+    ],
+    [
+      "Antje Traue",
+      "Actress"
+    ],
+    [
+      "Elena Anaya",
+      "Actress"
+    ],
+    [
+      "Robert Englund",
+      "Actor"
+    ],
+    [
+      "Heather Langenkamp",
+      "Actress"
+    ],
+    [
+      "Bruce Campbell",
+      "Actor"
+    ],
+    [
+      "Tony Todd",
+      "Actor"
+    ],
+    [
+      "Linda Blair",
+      "Actress"
+    ],
+    [
+      "Mia Farrow",
+      "Actress"
+    ],
+    [
+      "Sarah Michelle Gellar",
+      "Actress"
+    ],
+    [
+      "Courteney Cox",
+      "Actress"
+    ],
+    [
+      "Jessica Lange",
+      "Actress"
+    ],
+    [
+      "Evan Peters",
+      "Actor"
+    ],
+    [
+      "Taissa Farmiga",
+      "Actress"
+    ],
+    [
+      "Doug Bradley",
+      "Actor"
+    ],
+    [
+      "Kane Hodder",
+      "Actor"
+    ],
+    [
+      "Malcolm McDowell",
+      "Actor"
+    ],
+    [
+      "Sandra Oh",
+      "Actress"
+    ],
+    [
+      "Randall Park",
+      "Actor"
+    ],
+    [
+      "Constance Wu",
+      "Actress"
+    ],
+    [
+      "Juliette Binoche",
+      "Actress"
+    ],
+    [
+      "Tony Leung",
+      "Actor"
+    ],
+    [
+      "Chow Yun-fat",
+      "Actor"
+    ],
+    [
+      "Eva Green",
+      "Actress"
+    ],
+    [
+      "Vincent Cassel",
+      "Actor"
+    ],
+    [
+      "Jean Dujardin",
+      "Actor"
+    ],
+    [
+      "Kodi Smit-McPhee",
+      "Actor"
+    ],
+    [
+      "Abbie Cornish",
+      "Actress"
+    ],
+    [
+      "Merritt Wever",
+      "Actress"
+    ],
+    [
+      "Lou Diamond Phillips",
+      "Actor"
+    ],
+    [
+      "Keith Carradine",
+      "Actor"
+    ],
+    [
+      "Matthew Fox",
+      "Actor"
+    ],
+    [
+      "Amy Poehler",
+      "Actress"
+    ],
+    [
+      "Mindy Kaling",
+      "Actress"
+    ],
+    [
+      "Albert Brooks",
+      "Actor"
+    ],
+    [
+      "Rob Paulsen",
+      "Actor"
+    ],
+    [
+      "Tress MacNeille",
+      "Actress"
+    ],
+    [
+      "Maurice LaMarche",
+      "Actor"
+    ],
+    [
+      "Yeardley Smith",
+      "Actress"
+    ],
+    [
+      "Julie Kavner",
+      "Actress"
     ]
   ]
 };

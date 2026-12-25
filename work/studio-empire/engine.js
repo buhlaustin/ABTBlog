@@ -77,7 +77,7 @@ import {
   retire,
 } from "./studio.js";
 import { seasonCommand, seasonWeek } from "./season.js";
-import { askingFee, genreFit, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
+import { askingFee, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
   check,
@@ -2192,6 +2192,7 @@ function rivalsTick(s) {
       collaborate(s, x);
       news(s, c.label + " licenses " + x.title + " to Beam");
       careers(s, x, x.crew, x.power > 6500 ? 4 : -1);
+      recordActorGenreAffinities(s, x);
     }
   }
 }
@@ -2311,6 +2312,7 @@ function run(s, f) {
   const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
   careers(s, f, [f.writer, ...f.cast].filter((x) => typeof x === "number"), releaseDelta(f));
+  recordActorGenreAffinities(s, f);
   settleFounderFilmCareer(s, f);
   settlePresidentFilmComp(s, f);
   recordNovuxSphereProof(s, f);
@@ -2498,8 +2500,14 @@ function tick(s, f) {
             : 0;
         f.cut =
           0.34 * f.script +
-          0.28 * (cast[0]?.isPlayer ? presidentTalents(s).directing : cast[0].skill) +
-          2 * (cast[0]?.isPlayer ? presidentFit(s, f, genreFit) : genreFit(cast[0], f)) +
+          0.28 *
+            (cast[0]?.isPlayer ? presidentTalents(s).directing : cast[0].skill) *
+            (1 +
+              GENRE_AFFINITY_BOOST *
+                Math.max(
+                  0,
+                  cast[0]?.isPlayer ? presidentFit(s, f, genreFit) : genreFit(cast[0], f),
+                )) +
           fitScore +
           skillScore +
           f.chemistry * 0.45 +

@@ -1,6 +1,6 @@
 import { sum } from "./world.js";
 import { presidentPerson, filmFounderRoles } from "./career.js";
-import { roleSkill } from "./talent.js";
+import { roleSkill, genreAffinityBonus } from "./talent.js";
 
 // Resolve any cast id (NPC id or the President "PLAYER") to a person-like object.
 // Returns null for missing / unmatched ids so callers never read properties of undefined.
@@ -284,7 +284,10 @@ export function castActingScore(s, f, genreFit) {
     const b = castPerson(s, entries[1].id);
     return {
       skillScore: 0.16 * ((a?.skill ?? 50) + (b?.skill ?? 50)),
-      fitScore: genreFit(a, f) + genreFit(b, f),
+      fitScore: genreAffinityBonus(
+        0.16 * ((a?.skill ?? 50) + (b?.skill ?? 50)),
+        (Math.max(0, genreFit(a, f)) + Math.max(0, genreFit(b, f))) / 2,
+      ),
     };
   }
   let weightSum = 0;
@@ -309,7 +312,7 @@ export function castActingScore(s, f, genreFit) {
       : 0;
   return {
     skillScore: 0.32 * avgSkill + Math.max(0, depthBonus),
-    fitScore: 2 * avgFit,
+    fitScore: genreAffinityBonus(0.32 * avgSkill + Math.max(0, depthBonus), Math.max(0, avgFit)),
   };
 }
 

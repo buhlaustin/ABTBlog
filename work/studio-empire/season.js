@@ -5,6 +5,7 @@ import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, genres, title } from "./world.js";
 import { festivals, shows, showWeek } from "./calendar.js";
 import { castEntries } from "./casting.js";
+import { recordActorGenreAffinities } from "./talent.js";
 import { studioDisplayNameAt } from "./history.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
@@ -451,6 +452,7 @@ function honor(s, c, cat, n, win) {
     f[key] = (f[key] || 0) + 1;
   }
   for (const target of [f, studio, p].filter(Boolean)) (target.awards ??= []).push(item);
+  if (win && !bad && f) recordActorGenreAffinities(s, f, { award: true });
   if (p) {
     p.rep = clamp(p.rep + delta);
     if (win && !bad) p.pop = clamp(p.pop + 2);

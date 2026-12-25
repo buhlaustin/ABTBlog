@@ -9,6 +9,7 @@ import {
   personRoles,
   roleAskingFee,
   roleSkill,
+  earnedGenreAffinities,
 } from "./talent.js";
 
 export const TALENT_PROFILE_TABS = [
@@ -89,6 +90,9 @@ export function renderTalentProfile(s, p, uiState, h) {
     (career.lifetimeAchievement ? '<span class="badge-gold">🏆 Lifetime Achievement</span>' : "") +
     '</div><p style="margin:4px 0 0;color:var(--muted)">' +
     esc(p.genre + " / " + p.secondary) +
+    (earnedGenreAffinities(p).length
+      ? " · Earned genres: " + esc(earnedGenreAffinities(p).join(", "))
+      : "") +
     " · Age " +
     p.age +
     " · Primary Quote " +

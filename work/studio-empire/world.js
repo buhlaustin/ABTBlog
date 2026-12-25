@@ -166,8 +166,41 @@ export function create(o, seed = Date.now() >>> 0) {
 
 // Old saves retain their IDs, contracts, custom talent and historical names.
 // Use an independent stream when adding missing professionals on load.
+// Mirror of calibrateHistoricalRoster for professionals topped up onto a save
+// whose era calibration already ran (e.g. a 2016 start loading a roster expansion).
+function calibrateToppedUpTalent(s, from) {
+  const y = s.year || 2026;
+  if (!s.eraCalibrated || y >= 2026) return;
+  const shift = Math.min(20, 2026 - y);
+  const modernHistorical = y >= 2005;
+  for (const p of s.people.slice(from)) {
+    if (p.bio != null) continue;
+    if (!modernHistorical) {
+      p.fee = Math.max(20, Math.round(p.fee * 0.72));
+      continue;
+    }
+    const adjustedAge = p.age - shift;
+    p.age = Math.max(12, adjustedAge);
+    p.retireAt = Math.max(72, p.age + 6);
+    if (adjustedAge < 18) {
+      p.debutWeek = (18 - adjustedAge) * 52;
+      p.careerStatus = "Pre-debut";
+      p.pop = Math.max(12, Math.round(p.pop * 0.55));
+      p.rep = Math.max(15, Math.round(p.rep * 0.6));
+      p.fee = Math.max(20, Math.round(p.fee * 0.35));
+    } else if (adjustedAge < 27) {
+      const factor = 0.68 + ((adjustedAge - 18) / 9) * 0.27;
+      p.careerStatus = "Rising";
+      p.pop = clamp(Math.round(p.pop * factor));
+      p.rep = clamp(Math.round(p.rep * (0.75 + ((adjustedAge - 18) / 9) * 0.2)));
+      p.fee = Math.max(20, Math.round(p.fee * Math.pow(factor, 1.8)));
+    } else {
+      p.careerStatus = adjustedAge >= 55 ? "Veteran" : "Established";
+    }
+  }
+}
+
 export function populate(s, sandbox = false) {
-  if (s.rosterVersion >= 3) return;
   if (s.rosterVersion === 1) rebaseTalent(s);
   for (const p of s.people)
     if (!p.secondary || p.secondary === p.genre)
@@ -176,6 +209,7 @@ export function populate(s, sandbox = false) {
     s.rosterVersion = 3;
   }
   const names = new Set(s.people.map((p) => normalizeName(p.name)));
+  const countBefore = s.people.length;
   const randomSource = s.people.length ? { seed: s.seed ^ 9173 } : s;
   const extSource = { seed: (s.seed ^ 0x51a7) >>> 0 };
   const next = { Writer: 0, Director: 0, Actor: 0 };
@@ -223,5 +257,7 @@ export function populate(s, sandbox = false) {
   for (const role of Object.keys(roster))
     while (next[role] < roster[role].length) add(role);
   s.rosterVersion = 2;
+  if (countBefore > 0 && s.people.length > countBefore)
+    calibrateToppedUpTalent(s, countBefore);
   ensureAllPersonRoles(s);
 }
