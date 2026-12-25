@@ -164,6 +164,7 @@ import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
 import { personalWealthAction, personalLifeWeek } from "./personal-wealth.js";
+import { personalLifeAction } from "./personal-life.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -999,6 +1000,10 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (personalWealthAction(s, action, d)) {
+    restore();
+    return s;
+  }
+  if (personalLifeAction(s, action, d)) {
     restore();
     return s;
   }
