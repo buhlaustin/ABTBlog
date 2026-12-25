@@ -1,4 +1,4 @@
-import { check, num, news, sum, roll, date, genres } from "./world.js";
+import { check, num, news, sum, roll, date, genres, isDocumentary } from "./world.js";
 const clamp = (x, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 import { money } from "./currency.js";
 import { CREATIVE_ROLES, recordShowCredit, recordFounderAward, presidentTalents } from "./career.js";
@@ -892,7 +892,9 @@ function stepSeasonAiring(s, show, season, pay) {
     (1.8 + (season.quality || 68) / 22 + Math.min(4, season.budgetPerEpisode / 4500)) *
     ipMult *
     (1 + filmTieIn) *
-    clamp(evFx.streamingMult || 1, 0.75, 1.35);
+    clamp(evFx.streamingMult || 1, 0.75, 1.35) *
+    // Docuseries are a streaming staple: modestly stronger viewership.
+    (isDocumentary(show) ? 1.12 : 1);
 
   let weekViewers = 0;
   let buzzDelta = 0;

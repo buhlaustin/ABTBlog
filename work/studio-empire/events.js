@@ -1,4 +1,4 @@
-import { check, clamp, genres, news, sum } from "./world.js";
+import { check, clamp, genres, generatedGenres, news, sum } from "./world.js";
 
 function eventRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 1, 2654435761) ^ Math.imul(salt + 1, 2246822519)) >>> 0;
@@ -445,10 +445,10 @@ export function industryEventsWeek(s) {
       const lead = 5 + eventRoll(s, 2, 7); // 5 to 11 weeks advance notice
       let meta = {};
       if (pick === "audience_shift") {
-        const g1 = genres[eventRoll(s, 3, genres.length)];
-        const g2 = genres[(genres.indexOf(g1) + 3) % genres.length];
-        const c1 = genres[(genres.indexOf(g1) + 6) % genres.length];
-        const c2 = genres[(genres.indexOf(g1) + 9) % genres.length];
+        const g1 = generatedGenres[eventRoll(s, 3, generatedGenres.length)];
+        const g2 = generatedGenres[(generatedGenres.indexOf(g1) + 3) % generatedGenres.length];
+        const c1 = generatedGenres[(generatedGenres.indexOf(g1) + 6) % generatedGenres.length];
+        const c2 = generatedGenres[(generatedGenres.indexOf(g1) + 9) % generatedGenres.length];
         meta = { surgeGenres: [g1, g2], coolGenres: [c1, c2] };
       }
       scheduleIndustryWarning(s, pick, lead, meta);

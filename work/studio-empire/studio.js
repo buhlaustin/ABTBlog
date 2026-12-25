@@ -1,7 +1,7 @@
 import { publish } from "./editor.js";
 import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
-import { check, name, clamp, num, news, roll, sum, genres } from "./world.js";
+import { check, name, clamp, num, news, roll, sum, genres, generatedGenres } from "./world.js";
 import { conventions, festivals } from "./calendar.js";
 import { saveSlateDraft, publishSlatePresentation } from "./slate-presentation.js";
 import { participants } from "./season.js";
@@ -811,7 +811,7 @@ export function retire(s) {
       retirement(s, p);
       const id = s.people.length;
       const skill = 35 + roll(s, 45),
-        genre = genres[roll(s, genres.length)];
+        genre = generatedGenres[roll(s, generatedGenres.length)];
       s.people.push({
         ...p,
         id,
