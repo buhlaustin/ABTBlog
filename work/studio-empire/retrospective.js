@@ -71,6 +71,8 @@ export function retrospectiveNetWorth(s) {
   const hadTv = !!s && typeof s === "object" && Object.prototype.hasOwnProperty.call(s, "television");
   const tvRef = hadTv ? s.television : undefined;
   const tvBefore = tvRef && typeof tvRef === "object" ? { ...tvRef } : null;
+  const seriesBefore = tvBefore && Array.isArray(tvRef.series) ? tvRef.series.map((x) => (x && typeof x === "object" ? { ...x } : x)) : null;
+  const seasonsBefore = seriesBefore ? tvRef.series.map((x) => (x && Array.isArray(x.seasons) ? x.seasons.map((y) => (y && typeof y === "object" ? { ...y } : y)) : null)) : null;
   const c = s?.career || {};
   const cash = roundCents(c.personalWealth);
   const assets = ownedAssetsValue(c);
@@ -93,6 +95,23 @@ export function retrospectiveNetWorth(s) {
         if (tvBefore && tvRef && typeof tvRef === "object") {
           for (const k of Object.keys(tvRef)) if (!(k in tvBefore)) delete tvRef[k];
           Object.assign(tvRef, tvBefore);
+          if (seriesBefore && Array.isArray(tvRef.series)) {
+            tvRef.series.forEach((x, i) => {
+              const sb = seriesBefore[i];
+              if (!x || typeof x !== "object" || !sb || typeof sb !== "object") return;
+              for (const k of Object.keys(x)) if (!(k in sb)) delete x[k];
+              Object.assign(x, sb);
+              const ssb = seasonsBefore?.[i];
+              if (ssb && Array.isArray(x.seasons)) {
+                x.seasons.forEach((y, j) => {
+                  const yb = ssb[j];
+                  if (!y || typeof y !== "object" || !yb || typeof yb !== "object") return;
+                  for (const k of Object.keys(y)) if (!(k in yb)) delete y[k];
+                  Object.assign(y, yb);
+                });
+              }
+            });
+          }
         }
       }
     }
