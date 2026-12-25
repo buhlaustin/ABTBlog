@@ -12,6 +12,7 @@ import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
 import { personalLifestylePanel } from "./personal-wealth-ui.js";
 import { personalLifeJournalPanel } from "./personal-life-ui.js";
 import { personalMoney } from "./personal-wealth.js";
+import { retrospectivePanel } from "./retrospective-ui.js";
 import { date, genres } from "./world.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
 import {
@@ -150,6 +151,7 @@ export const PERSONAL_CAREER_TABS = [
   ["wealth", "Wealth & Compensation"],
   ["lifestyle", "Lifestyle & Spending"],
   ["personal-life", "Personal Life"],
+  ["retrospective", "Retrospective"],
   ["awards", "Awards & Legacy"],
   ["rankings", "Industry Rankings"],
 ];
@@ -515,6 +517,8 @@ export function personalCareerPanel(s, uiState, h) {
 
   if (activeSub === "personal-life") {
     return headerPanel + personalLifeJournalPanel(s, h);
+  if (activeSub === "retrospective") {
+    return headerPanel + retrospectivePanel(s, uiState, h);
   }
 
   if (activeSub === "awards") {
