@@ -3,7 +3,7 @@ import { assertBrandTargetable } from "./franchises.js";
 import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
 import { check, name, clamp, num, news, roll, sum, genres, generatedGenres } from "./world.js";
-import { conventions, festivals } from "./calendar.js";
+import { conventions, festivals, festivalOpenInYear } from "./calendar.js";
 import { saveSlateDraft, publishSlatePresentation } from "./slate-presentation.js";
 import { participants } from "./season.js";
 import { MAX_CAST, castPopularity, castEntries } from "./casting.js";
@@ -783,11 +783,13 @@ export function rivalPlan(s, f, c) {
       kind: c.focus === "Blockbusters" ? "TV advertising" : "Teaser trailer",
     },
   ];
+  const year = (s.year || 2026) + Math.floor(s.week / 52);
   const fest = festivals.find(
     (x) =>
       s.week % 52 < x[1] &&
       x[1] < (s.week % 52) + f.release - s.week &&
-      f.budget <= x[4],
+      f.budget <= x[4] &&
+      festivalOpenInYear(x[0], year),
   );
   if (fest)
     f.entry = { label: fest[0], week: s.week - (s.week % 52) + fest[1] };

@@ -1,7 +1,8 @@
 import { acquiredLibraryFilms } from "./acquired-library.js";
 import { brandOptions, listedBrands } from "./franchises.js";
 import { date, sum } from "./world.js";
-import { agenda, festivals } from "./calendar.js";
+import { agenda, festivals, festivalOpenInYear, festivalCatalog } from "./calendar.js";
+import { askingPriceFor, RIGHTS_LABELS } from "./festival.js";
 import { studioDisplayNameAt } from "./history.js";
 import { media, value, seedAcquiredLibraryOffers } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
@@ -271,12 +272,104 @@ export function screens(s, h) {
     );
   }
   function festivalsPage() {
+    const year = s.year + Math.floor(s.week / 52);
+    const openFests = festivals
+      .map((row, i) => ({ row, i, meta: festivalCatalog[i] }))
+      .filter(({ row }) => festivalOpenInYear(row[0], year));
+    const listings = s.markets.filter((x) => s.week < x.end);
+    const genres = [...new Set(listings.map((x) => x.genre).filter(Boolean))].sort();
+    const festNames = [...new Set(listings.map((x) => x.label).filter(Boolean))];
+    const priceBand = (p) =>
+      p < 500 ? "u500" : p < 1500 ? "500to1500" : p < 4000 ? "1500to4000" : "4000plus";
+    const budgetBand = (p) =>
+      p < 1000 ? "u1m" : p < 5000 ? "1to5" : p < 15000 ? "5to15" : "15plus";
+    const scoreBand = (n) => (n >= 85 ? "high" : n >= 70 ? "mid" : "low");
+    const card = (x) => {
+      const rights = x.availableRights || ["Worldwide theatrical", "Full film ownership"];
+      const cheapest = Math.min(...rights.map((r) => askingPriceFor(x, r)));
+      const actors = castEntries(x);
+      const shown = actors.slice(0, 3).map((e) => person(e.id));
+      const search = [x.title, x.seller, x.label, x.genre, x.origin, ...(x.availableRights || [])]
+        .join(" ")
+        .toLowerCase();
+      return (
+        '<article class="fest-card" data-fest-item data-search="' +
+        esc(search) +
+        '" data-festival="' +
+        esc(x.label) +
+        '" data-genre="' +
+        esc(x.genre) +
+        '" data-price="' +
+        priceBand(x.price) +
+        '" data-priceval="' +
+        x.price +
+        '" data-budget="' +
+        budgetBand(x.budget) +
+        '" data-review="' +
+        scoreBand(x.review) +
+        '" data-potential="' +
+        scoreBand(x.potential) +
+        '" data-honors="' +
+        (x.honors ? "1" : "0") +
+        '" data-rights="|' +
+        esc(rights.join("|")) +
+        '|" data-deadline="' +
+        x.end +
+        '" data-affordable="' +
+        (!x.sold && cheapest <= s.cash ? "1" : "0") +
+        '" data-sold="' +
+        (x.sold ? "1" : "0") +
+        '">' +
+        '<div class="fest-card-head"><h4>' +
+        label(x) +
+        "</h4><span>" +
+        (x.sold ? esc(x.sold) : "Until " + when(x.end)) +
+        "</span></div>" +
+        '<p class="fest-meta">' +
+        esc(x.seller) +
+        " · " +
+        esc(x.label) +
+        " · " +
+        esc(x.genre) +
+        (x.origin ? " · " + esc(x.origin) : "") +
+        "</p>" +
+        "<p>Directed by " +
+        person(x.cast[0]) +
+        " · " +
+        shown.join(", ") +
+        (actors.length > 3 ? " +" + (actors.length - 3) + " more" : "") +
+        "</p>" +
+        stats([
+          ["Asking price", money(x.price)],
+          ["Budget", money(x.budget)],
+          ["Reviews", x.review],
+          ["Prizes", x.honors || 0],
+          ["Potential", x.potential],
+        ]) +
+        '<p class="fest-rights">Available: ' +
+        esc(rights.join(" · ")) +
+        "</p>" +
+        (!x.sold
+          ? form(
+              "acquire",
+              select(
+                "Rights",
+                "rights",
+                rights.map((r) => [r, r + " · " + money(askingPriceFor(x, r))]),
+              ),
+              "Acquire",
+              x.id,
+            )
+          : "<p>Sold to " + esc(x.sold) + "</p>") +
+        "</article>"
+      );
+    };
     return (
       panel(
         "Festival circuit",
         table(
           "Festival|Week|Preference|Budget ceiling|Entry / attendance",
-          festivals.map(([n, w, p, g, max]) => [
+          openFests.map(({ row: [n, w, p, g, max] }) => [
             n,
             w + 1,
             g,
@@ -298,9 +391,9 @@ export function screens(s, h) {
                         select(
                           "Submit to",
                           "fest",
-                          festivals
-                            .map((x, i) => [i, x[0]])
-                            .filter(([i]) => festivals[i][4] >= f.budget),
+                          openFests
+                            .filter(({ row }) => row[4] >= f.budget)
+                            .map(({ i, row }) => [i, row[0]]),
                         ),
                         "Enter festival",
                         f.id,
@@ -321,56 +414,35 @@ export function screens(s, h) {
       ) +
       panel(
         "Festival market",
-        "<p>Distribution keeps half the release receipts and digital rights. Full ownership costs twice the asking price.</p>" +
-          s.markets
-            .filter((x) => s.week < x.end)
-            .map((x) =>
-              block(
-                label(x) +
-                  " · " +
-                  x.genre +
-                  " · " +
-                  money(x.price) +
-                  " · " +
-                  (x.sold ? "Sold" : "until " + when(x.end)),
-                "<p>" +
-                  esc(x.seller) +
-                  " · " +
-                  x.label +
-                  " · directed by " +
-                  person(x.cast[0]) +
-                  " · " +
-                  (() => {
-                    const actors = castEntries(x);
-                    const shown = actors.slice(0, 3).map((e) => person(e.id));
-                    return (
-                      shown.join(", ") +
-                      (actors.length > 3
-                        ? " +" + (actors.length - 3) + " more"
-                        : "")
-                    );
-                  })() +
-                  "</p>" +
-                  stats([
-                    ["Budget", money(x.budget)],
-                    ["Reviews", x.review],
-                    ["Prizes", x.honors],
-                    ["Potential", x.potential],
-                  ]) +
-                  (!x.sold
-                    ? form(
-                        "acquire",
-                        select("Rights", "rights", [
-                          "Distribution",
-                          "Ownership",
-                        ]),
-                        "Acquire",
-                        x.id,
-                      )
-                    : esc(x.sold)),
-              ),
-            )
-            .join(""),
+        '<div data-fest-market>' +
+          "<p>Buy theatrical, streaming, or home-entertainment rights, or full ownership when a seller offers it. Distribution rights do not include sequels, remakes, television adaptations, or merchandise.</p>" +
+          '<div class="fest-tools">' +
+          '<label class="fest-search">Search<input type="search" data-fest-search placeholder="Title, seller, festival, or genre"></label>' +
+          '<label>Festival<select data-fest-filter="festival"><option value="">All festivals</option>' +
+          festNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
+          "</select></label>" +
+          '<label>Genre<select data-fest-filter="genre"><option value="">All genres</option>' +
+          genres.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
+          "</select></label>" +
+          '<label>Acquisition price<select data-fest-filter="price"><option value="">Any price</option><option value="u500">Under $500K</option><option value="500to1500">$500K–$1.5M</option><option value="1500to4000">$1.5M–$4M</option><option value="4000plus">$4M+</option></select></label>' +
+          '<label>Production budget<select data-fest-filter="budget"><option value="">Any budget</option><option value="u1m">Under $1M</option><option value="1to5">$1M–$5M</option><option value="5to15">$5M–$15M</option><option value="15plus">$15M+</option></select></label>' +
+          '<label>Critical reception<select data-fest-filter="review"><option value="">Any reviews</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
+          '<label>Commercial potential<select data-fest-filter="potential"><option value="">Any potential</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
+          '<label>Awards and prizes<select data-fest-filter="honors"><option value="">All titles</option><option value="1">Prize winners</option><option value="0">No prize yet</option></select></label>' +
+          '<label>Available rights<select data-fest-filter="rights"><option value="">Any rights</option>' +
+          RIGHTS_LABELS.map((r) => '<option value="' + esc(r) + '">' + esc(r) + "</option>").join("") +
+          "</select></label>" +
+          '<label>Deadline<select data-fest-filter="deadline"><option value="">Any deadline</option><option value="soon">Closes this week</option><option value="open">Still open</option></select></label>' +
+          '<label class="fest-afford"><input type="checkbox" data-fest-affordable> Affordable opportunities</label>' +
+          "</div>" +
+          '<p class="fest-pageinfo" data-fest-pageinfo></p>' +
+          '<div class="fest-grid" data-fest-grid>' +
+          listings.map(card).join("") +
+          "</div>" +
+          '<p data-fest-empty hidden>No films match these filters.</p>' +
+          '<div class="fest-pager"><button type="button" data-fest-page="prev">Previous</button><button type="button" data-fest-page="next">Next</button></div>' +
+          (listings.length ? "" : "<p>No acquisition titles are open this week. Check back when the next festival begins.</p>") +
+          "</div>",
       )
     );
   }

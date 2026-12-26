@@ -93,6 +93,8 @@ import {
   retire,
 } from "./studio.js";
 import { seasonCommand, seasonWeek } from "./season.js";
+import { isTalentEligibleForNewWork } from "./talent-eligibility.js";
+import { filmProducerShare, theatricalReceiptsForRights } from "./festival.js";
 import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
@@ -330,7 +332,8 @@ export function scheduleRivals(s) {
             p.until <= s.week &&
             !p.options &&
             (!p.rivalDeal?.left || p.rivalDeal.company === i) &&
-            !rivalBlocked(s, p),
+            !rivalBlocked(s, p) &&
+            isTalentEligibleForNewWork(s, p, { requireFree: false }),
         );
         if (pool.length < 4) return null;
         const draw = pool[roll(s, pool.length)];
@@ -1987,6 +1990,17 @@ function perform(state, action, d = {}) {
       if (f.original)
         check(d.strategy === "Streaming", "Choose streaming for an original");
       check(!f.entry, "Wait for festival selection");
+      if (f.rightsExpireWeek != null && s.week >= f.rightsExpireWeek)
+        check(false, "These distribution rights have expired");
+      if (f.distributionOnly && f.theatricalRights === false && d.strategy !== "Streaming")
+        check(false, "This deal does not include theatrical rights");
+      if (
+        d.strategy === "Streaming" &&
+        f.distributionOnly &&
+        f.streamingRights === false &&
+        !f.ipRights?.ownership
+      )
+        check(false, "This deal does not include streaming rights");
       check(
         d.strategy !== "Streaming" ||
           !["opening", "weekly", "total"].some((k) => f.override?.[k] != null),
@@ -2297,11 +2311,13 @@ function rivalsTick(s) {
 function remit(s, f, channel, amount) {
   const playerShare = Math.round(amount * playerRevenueFraction(f));
   pay(s, f, channel, playerShare);
-  const rate = f.distributionOnly ? 0.5 : f.partner ? 0.25 : 0;
+  const rate = filmProducerShare(f);
   if (!rate) return;
   const due = Math.round((f.revenue - (f.partner ? f.offer : 0)) * rate);
   pay(s, f, "Producer share", -(due - (f.remitted || 0)), true);
   f.remitted = due;
+  const rights = s.distribution?.rights?.find((r) => r.filmId === f.id);
+  if (rights) rights.revenueCollected = (rights.revenueCollected || 0) + playerShare;
 }
 function run(s, f) {
   const stream = f.strategy === "Streaming",
@@ -2390,9 +2406,15 @@ function run(s, f) {
     if (!prev) news(s, f.title + " opens to " + money(n) + " worldwide");
     const rentalLift = departmentOperationalEffects(s).theatricalRentalLift || 0;
     const booked = attachedAgreement(s, f);
+    const week = f.weekly.at(-1);
     if (!booked || booked.legacy || f.legacyDistribution) {
       const rentalShare = 0.45 + rentalLift;
-      remit(s, f, "Theatrical rentals", Math.round(n * rentalShare));
+      remit(
+        s,
+        f,
+        "Theatrical rentals",
+        theatricalReceiptsForRights(f, n, week?.dom, week?.int, rentalShare),
+      );
     } else {
       settleTheatricalWeek(s, f, n, pay, remit, rentalLift);
     }

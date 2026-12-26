@@ -172,7 +172,7 @@ export function syncIpPortfolio(s) {
 
   // 2. Sync original player films
   for (const f of s.films || []) {
-    if (!f || f.company != null || f.stage === "Cancelled" || f.distributionOnly) continue;
+    if (!f || f.company != null || f.stage === "Cancelled" || f.distributionOnly || f.ipRights?.ownership === false) continue;
     if (f.brand != null) {
       const entry = p.entries.find((e) => e.brandId === f.brand);
       if (entry && !entry.filmIds.includes(f.id)) {

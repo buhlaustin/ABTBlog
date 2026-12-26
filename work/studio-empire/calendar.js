@@ -27,13 +27,35 @@ import { initArchives } from "./archives.js";
 import { initSandboxExpansion } from "./sandbox-p4d.js";
 import { initSlatePresentations } from "./slate-presentation.js";
 import { migrateDistribution } from "./distribution.js";
-export const festivals = [
-  ["Sundance Film Festival", 3, 75, "Drama", 5000],
-  ["SXSW Film Festival", 10, 58, "Horror", 12000],
-  ["Cannes Film Festival", 19, 98, "Drama", Infinity],
-  ["Venice International Film Festival", 34, 91, "Thriller", Infinity],
-  ["Toronto International Film Festival", 36, 83, "Comedy", Infinity],
+import { migrateFestival } from "./festival.js";
+// Existing five festivals stay in their original index order so saved submissions keep working.
+export const festivalCatalog = [
+  { label: "Sundance Film Festival", week: 3, prestige: 75, genre: "Drama", max: 5000, tier: "major", founded: 1978, region: "United States" },
+  { label: "SXSW Film Festival", week: 10, prestige: 58, genre: "Horror", max: 12000, tier: "mid", founded: 1994, region: "United States" },
+  { label: "Cannes Film Festival", week: 19, prestige: 98, genre: "Drama", max: Infinity, tier: "major", founded: 1946, region: "France" },
+  { label: "Venice International Film Festival", week: 34, prestige: 91, genre: "Thriller", max: Infinity, tier: "major", founded: 1932, region: "Italy" },
+  { label: "Toronto International Film Festival", week: 36, prestige: 83, genre: "Comedy", max: Infinity, tier: "major", founded: 1976, region: "Canada" },
+  { label: "Berlin International Film Festival", week: 6, prestige: 90, genre: "Drama", max: Infinity, tier: "major", founded: 1951, region: "Germany" },
+  { label: "Tribeca Festival", week: 16, prestige: 62, genre: "Drama", max: 15000, tier: "mid", founded: 2002, region: "United States" },
+  { label: "Telluride Film Festival", week: 35, prestige: 88, genre: "Drama", max: Infinity, tier: "mid", founded: 1974, region: "United States" },
+  { label: "International Film Festival Rotterdam", week: 4, prestige: 64, genre: "Drama", max: 8000, tier: "small", founded: 1972, region: "Netherlands" },
+  { label: "Locarno Film Festival", week: 31, prestige: 70, genre: "Drama", max: 10000, tier: "small", founded: 1946, region: "Switzerland" },
+  { label: "Busan International Film Festival", week: 39, prestige: 72, genre: "Drama", max: 12000, tier: "small", founded: 1996, region: "South Korea" },
+  { label: "Fantastic Fest", week: 38, prestige: 55, genre: "Horror", max: 8000, tier: "small", founded: 2005, region: "United States" },
+  { label: "AFI Fest", week: 44, prestige: 68, genre: "Drama", max: Infinity, tier: "small", founded: 1987, region: "United States" },
 ];
+export const festivals = festivalCatalog.map((f) => [f.label, f.week, f.prestige, f.genre, f.max]);
+export const festivalByLabel = (label) => festivalCatalog.find((f) => f.label === label) || null;
+export function festivalsOpenInYear(year) {
+  return festivals.filter((f) => {
+    const meta = festivalByLabel(f[0]);
+    return !meta?.founded || year >= meta.founded;
+  });
+}
+export function festivalOpenInYear(label, year) {
+  const meta = festivalByLabel(label);
+  return Boolean(meta && year >= (meta.founded || 0));
+}
 export const conventions = [
   ["CinemaCon", 14, 90],
   ["San Diego Comic-Con", 28, 160],
@@ -49,12 +71,14 @@ export const shows = [
 ];
 export const showWeek = (year, index) =>
   shows[index][1] + (index === 5 ? year % 2 : 0);
-export function annual(year) {
+export function annual(year, startYear = null) {
   const rows = [];
   function add(type, label, w) {
     rows.push({ type, label, week: year * 52 + w });
   }
+  const calendarYear = startYear == null ? null : startYear + year;
   for (const [label, w] of festivals) {
+    if (calendarYear != null && !festivalOpenInYear(label, calendarYear)) continue;
     add("Deadline", label, w - 1);
     add("Festival", label, w);
   }
@@ -83,7 +107,7 @@ export function releases(s) {
 }
 export function agenda(s) {
   const y = Math.floor(s.week / 52),
-    rows = [...annual(y), ...annual(y + 1)];
+    rows = [...annual(y, s.year), ...annual(y + 1, s.year)];
   function add(type, label, week) {
     if (week >= s.week) rows.push({ type, label, week });
   }
@@ -172,6 +196,7 @@ export function migrate(s) {
     repairAgreements(s);
     migrateAcquiredFranchises(s);
     migrateDistribution(s);
+    migrateFestival(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -234,5 +259,6 @@ export function migrate(s) {
   repairAgreements(s);
     migrateAcquiredFranchises(s);
   migrateDistribution(s);
+  migrateFestival(s);
   return s;
 }
