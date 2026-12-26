@@ -9,16 +9,64 @@ import { initDistribution } from "./distribution.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
 import { platformForStudio } from "./streamers.js";
 import { eligibleHistoricalFilms } from "./history.js";
-import { detectHistoricalFranchise } from "./film-database.js";
+import { detectHistoricalFranchise, inferHistoricalGenre } from "./film-database.js";
 import { RIVAL_TV_SHOWS } from "./tv.js";
+import {
+  LIBRARY_FILMS,
+  LIBRARY_SERIES,
+  STUDIO_LIBRARY_PACKS,
+  GENRE_PACKS,
+  generatedLibrary,
+  uniqueByTitleYear,
+} from "./streaming-catalog.js";
 
 export const STREAMING_LICENSE_KIND = "streaming-license";
 export const LICENSE_TERRITORIES = ["domestic", "international", "worldwide"];
 export const LICENSE_PAYMENTS = ["upfront", "recurring", "revshare"];
-export const LICENSE_PACKAGES = ["title", "franchise", "studio"];
+export const LICENSE_PACKAGES = ["title", "franchise", "studio", "pack"];
+export const MARKET_PAGE_SIZE = 12;
+export const MARKET_SORTS = ["recommended", "priceAsc", "priceDesc", "titles", "quality", "newest"];
 
 const TERRITORY_MULT = { domestic: 0.58, international: 0.62, worldwide: 1 };
-const PACKAGE_DISCOUNT = { title: 1, franchise: 0.85, studio: 0.75 };
+const PACKAGE_DISCOUNT = { title: 1, franchise: 0.92, studio: 0.9, pack: 0.88 };
+
+const clampFee = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round(n)));
+const normTitle = (title) =>
+  String(title || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+export function simYear(s) {
+  return (s.year || 2016) + Math.floor((s.week || 0) / 52);
+}
+
+export function titleCountLabel(titles) {
+  const list = titles || [];
+  const n = list.length;
+  const seriesOnly = n > 0 && list.every((t) => t.media === "series");
+  if (seriesOnly) return n === 1 ? "1 series" : n + " series";
+  return n === 1 ? "1 title" : n + " titles";
+}
+
+export function packageTypeLabel(type) {
+  if (type === "studio") return "Studio library";
+  if (type === "franchise") return "Franchise bundle";
+  if (type === "pack") return "Genre pack";
+  return "Individual title";
+}
+
+export function paymentLabel(payment) {
+  if (payment === "recurring") return "Weekly payments";
+  if (payment === "revshare") return "Revenue share";
+  return "Pay upfront";
+}
+
+export function territoryLabel(territory) {
+  if (territory === "domestic") return "Domestic";
+  if (territory === "international") return "International";
+  return "Worldwide";
+}
 
 const ownLibrary = (s) =>
   (s.films || []).filter((f) => f.stage === "Library" && !f.distributionOnly);
@@ -90,21 +138,49 @@ function historicalAvailable(s, row, ownedStudios) {
   return true;
 }
 
+function playerOwnedTitleNames(s) {
+  const names = new Set();
+  for (const f of s.films || []) names.add(normTitle(f.title));
+  for (const f of acquiredLibraryFilms(s)) names.add(normTitle(f.title));
+  return names;
+}
+
+function historicalQuality(row) {
+  const gross = row.gross || 0;
+  if (gross >= 1000000) return 90;
+  if (gross >= 500000) return 84;
+  if (gross >= 200000) return 78;
+  if (gross >= 80000) return 74;
+  return 70;
+}
+
+function pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, row) {
+  if (!row?.title) return;
+  if (ownedStudios.has(row.studio)) return;
+  if (ownedNames.has(normTitle(row.title))) return;
+  if (taken.has(row.key)) return;
+  const nameKey = normTitle(row.title) + "::" + (row.media || "film");
+  if (seenTitles.has(nameKey)) return;
+  seenTitles.add(nameKey);
+  titles.push(row);
+}
+
 export function marketplaceTitles(s) {
   initDistribution(s);
   const ownedIds = playerOwnedCompetitionIds(s);
   const ownedStudios = playerOwnedStudios(s);
+  const ownedNames = playerOwnedTitleNames(s);
   const taken = licensedTitleKeys(s);
   const titles = [];
+  const seenTitles = new Set();
+  const yearNow = simYear(s);
 
   for (const film of s.competition || []) {
     if (!competitionAvailable(s, film, ownedIds)) continue;
-    const key = titleKey("film", film.id);
-    if (taken.has(key)) continue;
     const studio = s.companies?.[film.company]?.label || "Independent";
-    if (ownedStudios.has(studio)) continue;
-    titles.push({
-      key,
+    const year = (s.year || 2016) + Math.floor((film.release || 0) / 52);
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("film", film.id),
       media: "film",
       id: film.id,
       title: film.title,
@@ -116,25 +192,24 @@ export function marketplaceTitles(s) {
       power: film.power || 0,
       gross: (film.dom || 0) + (film.int || 0),
       franchise: franchiseOf(film),
-      year: null,
+      year,
     });
   }
 
   if (s.timeline !== "fictional") {
     for (const row of eligibleHistoricalFilms(s)) {
       if (!historicalAvailable(s, row, ownedStudios)) continue;
-      const key = titleKey("hist", row.key);
-      if (taken.has(key)) continue;
-      titles.push({
-        key,
+      const quality = historicalQuality(row);
+      pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+        key: titleKey("hist", row.key),
         media: "film",
         id: row.key,
         title: row.title,
         studio: row.studio,
         company: (s.companies || []).findIndex((c) => c.label === row.studio),
-        genre: "Drama",
-        quality: 72,
-        audienceScore: 72,
+        genre: inferHistoricalGenre(row.title),
+        quality,
+        audienceScore: quality,
         power: Math.round((row.gross || 0) * 0.4),
         gross: row.gross || 0,
         franchise: detectHistoricalFranchise(row.title),
@@ -144,12 +219,94 @@ export function marketplaceTitles(s) {
     }
   }
 
+  const libraryFilms = uniqueByTitleYear(LIBRARY_FILMS, (row) => normTitle(row[0]) + "::" + row[1]);
+  for (const [title, year, studio, genre, quality, gross] of libraryFilms) {
+    if (year >= yearNow) continue;
+    const mappedGenre = genre === "Family" ? "Animation" : genre === "Romance" ? "Comedy" : genre;
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("lib", normTitle(title).replace(/\s+/g, "-") + ":" + year),
+      media: "film",
+      id: title,
+      title,
+      studio,
+      company: (s.companies || []).findIndex((c) => c.label === studio),
+      genre: mappedGenre,
+      quality,
+      audienceScore: quality,
+      power: Math.round((gross || 0) * 0.35),
+      gross: gross || 0,
+      franchise: detectHistoricalFranchise(title),
+      year,
+      library: true,
+    });
+  }
+
+  const generated = generatedLibrary(yearNow, s.timeline === "fictional");
+  for (const film of generated.films) {
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("gen", normTitle(film.title).replace(/\s+/g, "-") + ":" + film.year),
+      media: "film",
+      id: film.title,
+      title: film.title,
+      studio: film.studio,
+      company: -1,
+      genre: film.genre,
+      quality: film.quality,
+      audienceScore: film.quality,
+      power: Math.round((film.gross || 0) * 0.3),
+      gross: film.gross || 0,
+      franchise: null,
+      year: film.year,
+      generated: true,
+    });
+  }
+
+  const seriesRows = uniqueByTitleYear(LIBRARY_SERIES, (row) => normTitle(row[0]));
+  for (const [title, year, studio, genre, quality, seasons, format] of seriesRows) {
+    if (year >= yearNow) continue;
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("tv", title),
+      media: "series",
+      id: title,
+      title,
+      studio,
+      company: null,
+      genre: genre || "Drama",
+      quality: quality ?? 70,
+      audienceScore: quality ?? 70,
+      power: 1200 + (seasons || 1) * 400,
+      gross: 0,
+      franchise: null,
+      format,
+      seasons: seasons || 1,
+      year,
+    });
+  }
+
+  for (const show of generated.series) {
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("tv", show.title),
+      media: "series",
+      id: show.title,
+      title: show.title,
+      studio: show.studio,
+      company: null,
+      genre: show.genre || "Drama",
+      quality: show.quality ?? 70,
+      audienceScore: show.quality ?? 70,
+      power: 1000 + (show.seasons || 1) * 300,
+      gross: 0,
+      franchise: null,
+      format: show.format,
+      seasons: show.seasons || 1,
+      year: show.year,
+      generated: true,
+    });
+  }
+
   for (const show of RIVAL_TV_SHOWS) {
-    const key = titleKey("tv", show.title);
-    if (taken.has(key)) continue;
-    if (ownedStudios.has(show.studio)) continue;
-    titles.push({
-      key,
+    pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
+      key: titleKey("tv", show.title),
       media: "series",
       id: show.title,
       title: show.title,
@@ -162,10 +319,164 @@ export function marketplaceTitles(s) {
       gross: 0,
       franchise: null,
       format: show.format,
+      seasons: 2,
+      year: 2018,
     });
   }
 
   return titles;
+}
+
+function franchiseBundleTitle(name) {
+  if (name === "Wizarding World / Harry Potter") return "Harry Potter Collection";
+  if (name === "Middle-earth / Lord of the Rings") return "Lord of the Rings Collection";
+  if (name === "Jurassic Park / World") return "Jurassic Park Collection";
+  if (name === "Finding Nemo / Dory") return "Finding Nemo Collection";
+  if (name === "Batman / Dark Knight") return "Batman Collection";
+  if (name === "James Bond (007)") return "James Bond Collection";
+  if (name === "Despicable Me / Minions") return "Despicable Me Collection";
+  if (name === "Marvel Cinematic Universe") return "Marvel Collection";
+  return name + " Collection";
+}
+
+function offerQuality(list) {
+  if (!list.length) return 0;
+  return Math.round(list.reduce((n, t) => n + (t.quality || 0), 0) / list.length);
+}
+
+function offerYear(list) {
+  return list.reduce((n, t) => Math.max(n, t.year || 0), 0);
+}
+
+function makeOffer(id, packageType, title, studio, list, extra = {}) {
+  const media = list.every((t) => t.media === "series")
+    ? "series"
+    : list.every((t) => t.media === "film")
+      ? "film"
+      : "mixed";
+  return {
+    id,
+    packageType,
+    title,
+    studio,
+    media,
+    genre: extra.genre || list[0]?.genre || "Library",
+    quality: offerQuality(list),
+    franchise: extra.franchise || null,
+    year: offerYear(list),
+    titles: list,
+    countLabel: titleCountLabel(list),
+  };
+}
+
+function pickPackTitles(titles, match, max) {
+  return titles.filter(match).slice(0, max);
+}
+
+function titleMatchesFilters(t, filters, q) {
+  const media = filters.media || "all";
+  const studio = filters.studio || "all";
+  const genre = filters.genre || "all";
+  if (media !== "all" && t.media !== media) return false;
+  if (studio !== "all" && t.studio !== studio) return false;
+  if (genre !== "all" && t.genre !== genre) return false;
+  if (q && !(t.title + " " + t.studio + " " + (t.franchise || "")).toLowerCase().includes(q)) return false;
+  return true;
+}
+
+function offerMatchesQuery(offer, q) {
+  if (!q) return true;
+  const hay = (
+    offer.title +
+    " " +
+    offer.studio +
+    " " +
+    (offer.franchise || "") +
+    " " +
+    offer.titles.map((t) => t.title).join(" ")
+  ).toLowerCase();
+  return hay.includes(q);
+}
+
+export function titleAnnualFee(t, yearNow = 2024) {
+  const quality = t.quality || 60;
+  const gross = t.gross || 0;
+  const age = t.year ? Math.max(0, yearNow - t.year) : 10;
+  if (t.media === "series") {
+    const seasons = t.seasons || 1;
+    let fee = 220 + seasons * 160 + Math.max(0, quality - 60) * 38;
+    if (quality >= 88) fee *= 1.45;
+    else if (quality >= 82) fee *= 1.2;
+    if (age <= 3 && quality >= 84) fee *= 1.25;
+    return clampFee(fee, 250, 6000);
+  }
+  const recentTentpole = age <= 6 && (gross >= 700000 || quality >= 90);
+  const libraryHit = gross >= 250000 || quality >= 84 || Boolean(t.franchise);
+  if (recentTentpole) {
+    const fee = 2800 + Math.max(0, quality - 82) * 180 + Math.min(4200, gross / 350) - age * 180;
+    return clampFee(fee, 2500, 10000);
+  }
+  if (libraryHit) {
+    const fee = 700 + Math.max(0, quality - 70) * 45 + Math.min(1100, gross / 900) - Math.min(age, 28) * 12;
+    return clampFee(fee, 600, 2500);
+  }
+  const fee = 60 + Math.max(0, quality - 50) * 9 + Math.min(380, gross / 180) - Math.min(age, 30);
+  return clampFee(fee, 50, 600);
+}
+
+export function packageAnnualFee(offer, yearNow = 2024) {
+  const list = offer.titles || [];
+  const n = list.length;
+  const quality = offer.quality || offerQuality(list);
+  const peakGross = list.reduce((m, t) => Math.max(m, t.gross || 0), 0);
+  if (offer.packageType === "title") return titleAnnualFee(list[0] || {}, yearNow);
+  if (offer.packageType === "pack") {
+    const fee = 1400 + n * 160 + Math.max(0, quality - 62) * 35;
+    return clampFee(fee, 1500, 8000);
+  }
+  if (offer.packageType === "franchise") {
+    const tentpole = peakGross >= 700000 || quality >= 86 || n >= 6;
+    const fee = (tentpole ? 9000 : 3200) + n * 850 + Math.max(0, quality - 74) * 90;
+    return clampFee(fee, tentpole ? 8000 : 2500, 45000);
+  }
+  const prestige = /disney|warner|universal|paramount|sony|columbia|marvel|pixar|lucasfilm|hbo/i.test(
+    offer.studio + " " + offer.title,
+  );
+  const fee = (prestige ? 12000 : 8000) + n * 380 + Math.max(0, quality - 72) * 110;
+  return clampFee(fee, 8000, 45000);
+}
+
+function defaultQuoteTotal(s, offer) {
+  const yearNow = simYear(s);
+  const raw = packageAnnualFee(offer, yearNow);
+  const packageMult = PACKAGE_DISCOUNT[offer.packageType] || 1;
+  return Math.max(50, Math.round(raw * packageMult));
+}
+
+function sortOffers(offers, sort, quotes) {
+  const rows = offers.slice();
+  const priceOf = (o) => quotes.get(o.id) ?? 0;
+  const packageRank = (o) => {
+    if (String(o.id).startsWith("studio-lib:")) return 0;
+    if (o.packageType === "pack") return 1;
+    if (o.packageType === "franchise") return 2;
+    if (o.packageType === "studio") return 3;
+    return 4;
+  };
+  if (sort === "priceAsc") rows.sort((a, b) => priceOf(a) - priceOf(b) || a.title.localeCompare(b.title));
+  else if (sort === "priceDesc") rows.sort((a, b) => priceOf(b) - priceOf(a) || a.title.localeCompare(b.title));
+  else if (sort === "titles") rows.sort((a, b) => b.titles.length - a.titles.length || priceOf(b) - priceOf(a));
+  else if (sort === "quality") rows.sort((a, b) => b.quality - a.quality || priceOf(b) - priceOf(a));
+  else if (sort === "newest") rows.sort((a, b) => (b.year || 0) - (a.year || 0) || b.quality - a.quality);
+  else
+    rows.sort(
+      (a, b) =>
+        packageRank(a) - packageRank(b) ||
+        b.quality - a.quality ||
+        b.titles.length - a.titles.length ||
+        a.title.localeCompare(b.title),
+    );
+  return rows;
 }
 
 export function marketplaceOffers(s, filters = {}) {
@@ -176,50 +487,57 @@ export function marketplaceOffers(s, filters = {}) {
   const media = filters.media || "all";
   const studio = filters.studio || "all";
   const genre = filters.genre || "all";
-  const matched = titles.filter((t) => {
-    if (media !== "all" && t.media !== media) return false;
-    if (studio !== "all" && t.studio !== studio) return false;
-    if (genre !== "all" && t.genre !== genre) return false;
-    if (q && !(t.title + " " + t.studio + " " + (t.franchise || "")).toLowerCase().includes(q))
-      return false;
-    return true;
-  });
+  const matched = titles.filter((t) => titleMatchesFilters(t, { media, studio, genre }, q));
 
-  const offers = matched.map((t) => ({
-    id: t.key,
-    packageType: "title",
-    title: t.title,
-    studio: t.studio,
-    media: t.media,
-    genre: t.genre,
-    quality: t.quality,
-    franchise: t.franchise,
-    titles: [t],
-  }));
+  const offers = [];
+  const usedPackIds = new Set();
+
+  for (const pack of STUDIO_LIBRARY_PACKS) {
+    if (studio !== "all" && pack.studio !== studio && !titles.some((t) => t.studio === studio && pack.match(t)))
+      continue;
+    const list = pickPackTitles(titles, pack.match, pack.max).filter((t) =>
+      media === "all" ? true : t.media === media,
+    );
+    if (list.length < pack.min) continue;
+    const offer = makeOffer(pack.id, "studio", pack.title, pack.studio, list, { genre: "Library" });
+    if (studio !== "all" && offer.studio !== studio && !list.some((t) => t.studio === studio)) continue;
+    if (genre !== "all" && !list.some((t) => t.genre === genre)) continue;
+    if (!offerMatchesQuery(offer, q)) continue;
+    offers.push(offer);
+    usedPackIds.add(pack.id);
+  }
+
+  for (const pack of GENRE_PACKS) {
+    const list = pickPackTitles(titles, pack.match, pack.max).filter((t) =>
+      media === "all" ? true : t.media === media,
+    );
+    if (list.length < pack.min) continue;
+    if (studio !== "all" && !list.some((t) => t.studio === studio)) continue;
+    if (genre !== "all" && !list.some((t) => t.genre === genre) && pack.title.toLowerCase().indexOf(genre.toLowerCase()) < 0)
+      continue;
+    const offer = makeOffer(pack.id, "pack", pack.title, pack.studio, list, { genre: list[0]?.genre || "Library" });
+    if (!offerMatchesQuery(offer, q)) continue;
+    offers.push(offer);
+  }
 
   const byFranchise = new Map();
   for (const t of titles) {
     if (!t.franchise) continue;
     if (studio !== "all" && t.studio !== studio) continue;
+    if (media !== "all" && t.media !== media) continue;
     const list = byFranchise.get(t.franchise) || [];
     list.push(t);
     byFranchise.set(t.franchise, list);
   }
   for (const [name, list] of byFranchise) {
     if (list.length < 2) continue;
-    if (q && !name.toLowerCase().includes(q) && !list.some((t) => t.title.toLowerCase().includes(q)))
-      continue;
-    offers.push({
-      id: "franchise:" + name,
-      packageType: "franchise",
-      title: name + " franchise",
-      studio: list[0].studio,
-      media: "film",
-      genre: list[0].genre,
-      quality: Math.round(list.reduce((n, t) => n + t.quality, 0) / list.length),
+    if (genre !== "all" && !list.some((t) => t.genre === genre)) continue;
+    const offer = makeOffer("franchise:" + name, "franchise", franchiseBundleTitle(name), list[0].studio, list, {
       franchise: name,
-      titles: list,
+      genre: list[0].genre,
     });
+    if (!offerMatchesQuery(offer, q)) continue;
+    offers.push(offer);
   }
 
   const byStudio = new Map();
@@ -229,32 +547,53 @@ export function marketplaceOffers(s, filters = {}) {
     byStudio.set(t.studio, list);
   }
   for (const [name, list] of byStudio) {
-    if (list.length < 3) continue;
+    if (list.length < 8) continue;
     if (studio !== "all" && name !== studio) continue;
-    if (q && !name.toLowerCase().includes(q)) continue;
-    offers.push({
-      id: "studio:" + name,
-      packageType: "studio",
-      title: name + " library package",
-      studio: name,
-      media: "film",
+    if (media !== "all" && !list.some((t) => t.media === media)) continue;
+    if (genre !== "all" && !list.some((t) => t.genre === genre)) continue;
+    const films = media === "series" ? list.filter((t) => t.media === "series") : list;
+    if (films.length < 8) continue;
+    const offer = makeOffer("studio:" + name, "studio", name + " library package", name, films.slice(0, 28), {
       genre: "Library",
-      quality: Math.round(list.reduce((n, t) => n + t.quality, 0) / list.length),
-      franchise: null,
-      titles: list,
     });
+    if (!offerMatchesQuery(offer, q) && !(q && name.toLowerCase().includes(q))) continue;
+    offers.push(offer);
+  }
+
+  for (const t of matched) {
+    offers.push(makeOffer(t.key, "title", t.title, t.studio, [t], { franchise: t.franchise, genre: t.genre }));
   }
 
   const packageType = filters.packageType || "all";
-  return offers.filter((o) => packageType === "all" || o.packageType === packageType);
+  let filtered = offers.filter((o) => {
+    if (packageType === "all") return true;
+    if (packageType === "packages") return o.packageType !== "title";
+    return o.packageType === packageType;
+  });
+
+  const quotes = new Map(filtered.map((o) => [o.id, defaultQuoteTotal(s, o)]));
+  if (filters.affordable) {
+    const cash = s.cash || 0;
+    filtered = filtered.filter((o) => (quotes.get(o.id) || 0) <= cash);
+  }
+  const sort = MARKET_SORTS.includes(filters.sort) ? filters.sort : "recommended";
+  return sortOffers(filtered, sort, quotes).map((o) => ({ ...o, annualFee: quotes.get(o.id) || defaultQuoteTotal(s, o) }));
 }
 
-function titleBaseFee(t) {
-  const quality = t.quality || 60;
-  const power = Math.max(t.power || 0, t.gross || 0, 800);
-  const franchise = t.franchise ? 1.4 : 1;
-  const series = t.media === "series" ? 1.15 : 1;
-  return Math.round((900 + quality * 48 + Math.sqrt(power) * 16) * franchise * series);
+export function marketplaceListing(s, filters = {}) {
+  const offers = marketplaceOffers(s, filters);
+  const pageSize = Math.max(1, Number(filters.pageSize) || MARKET_PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(offers.length / pageSize));
+  const page = Math.max(1, Math.min(pages, Number(filters.page) || 1));
+  const start = (page - 1) * pageSize;
+  return {
+    offers: offers.slice(start, start + pageSize),
+    all: offers,
+    page,
+    pages,
+    total: offers.length,
+    pageSize,
+  };
 }
 
 export function quoteStreamingLicense(s, spec = {}) {
@@ -268,12 +607,12 @@ export function quoteStreamingLicense(s, spec = {}) {
   const weeks = clampWeeks(spec.weeks ?? spec.duration ?? 52);
   const payment = LICENSE_PAYMENTS.includes(spec.payment) ? spec.payment : "upfront";
   const renewalOption = spec.renewalOption !== false && spec.renewalOption !== "No";
-  const raw = offer.titles.reduce((n, t) => n + titleBaseFee(t), 0);
+  const raw = packageAnnualFee(offer, simYear(s));
   const packageMult = PACKAGE_DISCOUNT[offer.packageType] || 1;
-  const exclusiveMult = exclusive ? 1.55 : 0.68;
+  const exclusiveMult = exclusive ? 1 : 0.62;
   const territoryMult = TERRITORY_MULT[territory] || 1;
   const durationMult = weeks / 52;
-  let total = Math.max(200, Math.round(raw * packageMult * exclusiveMult * territoryMult * durationMult));
+  let total = Math.max(50, Math.round(raw * packageMult * exclusiveMult * territoryMult * durationMult));
   if (spec.fee != null && spec.fee !== "") total = Math.max(1, Math.round(Number(spec.fee)));
   const weekly = Math.max(1, Math.ceil(total / weeks));
   const upfront =
@@ -290,6 +629,7 @@ export function quoteStreamingLicense(s, spec = {}) {
     weekly: payment === "recurring" ? weekly : 0,
     upfront,
     revShare,
+    annualFee: raw,
   };
 }
 
@@ -308,7 +648,7 @@ function territoryFlags(territory) {
 
 function lockTitles(s, titles, end, exclusive) {
   for (const t of titles) {
-    if (t.media !== "film" || t.historical) continue;
+    if (t.media !== "film" || t.historical || t.library || t.generated) continue;
     const film = (s.competition || []).find((x) => x.id === t.id);
     if (!film) continue;
     if (exclusive) {
@@ -330,7 +670,7 @@ function lockTitles(s, titles, end, exclusive) {
 function unlockTitles(s, agreement) {
   const end = agreement.endWeek;
   for (const t of agreement.streaming?.titles || []) {
-    if (t.media !== "film" || t.historical) continue;
+    if (t.media !== "film" || t.historical || t.library || t.generated) continue;
     const film = (s.competition || []).find((x) => x.id === t.id);
     if (!film) continue;
     const stillExclusive = activeStreamingLicenses(s).some(

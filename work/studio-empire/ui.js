@@ -180,7 +180,7 @@ import {
   exportSlateSvgFile,
   exportSlatePngFile,
 } from "./slate-presentation-ui.js";
-import { office, setStreamingTab, setStreamingMarket } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
@@ -5004,6 +5004,30 @@ app.onclick = (e) => {
     applyFestivalMarketFilters();
     return;
   }
+  const streamBtn = e.target instanceof Element ? e.target.closest("[data-stream-page],[data-stream-pack]") : null;
+  if (streamBtn) {
+    if (streamBtn.dataset.streamPack) {
+      setStreamingMarket({ packageType: streamBtn.dataset.streamPack, page: 1 });
+      render();
+      return;
+    }
+    const [kind, dir] = String(streamBtn.dataset.streamPage || "").split(":");
+    const delta = dir === "next" ? 1 : -1;
+    if (kind === "market") {
+      const cur = getStreamingMarket();
+      setStreamingMarket({ page: Math.max(1, (cur.page || 1) + delta) });
+    } else if (kind === "catalog") {
+      const cur = getCatalogView();
+      setCatalogView({ page: Math.max(1, (cur.page || 1) + delta) });
+    } else if (kind === "agreements") {
+      const label = streamBtn.parentElement?.querySelector(".stream-pageinfo")?.textContent || "";
+      const match = label.match(/Page (\d+)/);
+      const page = match ? Number(match[1]) : 1;
+      setAgreementsPage(Math.max(1, page + delta));
+    }
+    render();
+    return;
+  }
   const ipmBtn = e.target instanceof Element ? e.target.closest("[data-ipm-tab],[data-ipm-cat],[data-ipm-page]") : null;
   if (ipmBtn) {
     if (ipmBtn.dataset.ipmTab) {
@@ -5242,17 +5266,57 @@ const applyIpMarketFilters = () => {
   const pager = root.querySelector(".ipm-pager");
   if (pager) pager.hidden = matches.length <= IPM_PAGE_SIZE;
 };
+app.addEventListener("input", (e) => {
+  if (!(e.target instanceof HTMLElement)) return;
+  if (e.target.name === "streamQuery" && e.target.closest(".streaming-market-tools")) {
+    setStreamingMarket({ query: e.target.value });
+    render();
+    const again = app.querySelector('[name="streamQuery"]');
+    if (again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+    return;
+  }
+  if (e.target.name === "catalogQuery" && e.target.closest(".streaming-catalog-tools")) {
+    setCatalogView({ query: e.target.value });
+    render();
+    const again = app.querySelector('[name="catalogQuery"]');
+    if (again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+  }
+});
 app.addEventListener("change", async (e) => {
-  if (e.target instanceof HTMLElement && e.target.name?.startsWith("stream") && e.target.closest(".streaming-market-tools")) {
+  if (e.target instanceof HTMLElement && e.target.closest(".streaming-market-tools")) {
     const map = {
       streamQuery: "query",
       streamMedia: "media",
       streamStudio: "studio",
       streamGenre: "genre",
       streamPackage: "packageType",
+      streamSort: "sort",
     };
+    if (e.target.name === "streamAffordable") {
+      setStreamingMarket({ affordable: e.target.checked });
+      render();
+      return;
+    }
     if (map[e.target.name]) {
       setStreamingMarket({ [map[e.target.name]]: e.target.value });
+      render();
+    }
+    return;
+  }
+  if (e.target instanceof HTMLElement && e.target.closest(".streaming-catalog-tools")) {
+    const map = {
+      catalogQuery: "query",
+      catalogBadge: "badge",
+      catalogMedia: "media",
+    };
+    if (map[e.target.name]) {
+      setCatalogView({ [map[e.target.name]]: e.target.value });
       render();
     }
     return;
@@ -5487,16 +5551,34 @@ app.oninput = (e) => {
       if (ch) cInp.value = ch.name;
     }
   }
-  if (name?.startsWith("stream") && e.target.closest(".streaming-market-tools")) {
+  if (e.target.closest(".streaming-market-tools")) {
     const map = {
       streamQuery: "query",
       streamMedia: "media",
       streamStudio: "studio",
       streamGenre: "genre",
       streamPackage: "packageType",
+      streamSort: "sort",
     };
+    if (name === "streamAffordable") {
+      setStreamingMarket({ affordable: e.target.checked });
+      render();
+      return;
+    }
     if (map[name]) {
       setStreamingMarket({ [map[name]]: value });
+      render();
+    }
+    return;
+  }
+  if (e.target.closest(".streaming-catalog-tools")) {
+    const map = {
+      catalogQuery: "query",
+      catalogBadge: "badge",
+      catalogMedia: "media",
+    };
+    if (map[name]) {
+      setCatalogView({ [map[name]]: value });
       render();
     }
     return;

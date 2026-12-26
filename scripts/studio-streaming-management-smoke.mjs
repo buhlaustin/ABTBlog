@@ -1,15 +1,18 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/local/bin/google-chrome",
 });
 
 const baseUrl = process.argv[2] || "http://localhost:3000";
+const shotDir = process.env.STREAM_SHOT_DIR || "";
+if (shotDir) mkdirSync(shotDir, { recursive: true });
 
 async function runViewport(viewport, label) {
   const p = await browser.newPage({ viewport });
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(20000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (msg) => {
@@ -31,6 +34,10 @@ async function runViewport(viewport, label) {
     if (await vis.isVisible()) return vis.click();
     await openNavFor(b);
     return b.click();
+  };
+  const shot = async (name) => {
+    if (!shotDir) return;
+    await p.screenshot({ path: `${shotDir}/${label}-${name}.png`, fullPage: true });
   };
 
   await click("Sandbox Mode");
@@ -59,15 +66,41 @@ async function runViewport(viewport, label) {
     await click(tab);
     const body = await p.locator("main.desk").innerText();
     assert.match(body, new RegExp(tab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
+    assert.doesNotMatch(body, /title\(s\)/);
+    assert.doesNotMatch(body, /\brevshare\b|\bstreaming-license\b/);
+    await shot(tab.toLowerCase().replace(/\s+/g, "-"));
   }
 
   await click("Licensing Marketplace");
-  const offer = p.locator("details").filter({ has: p.locator('form[data-action="signStreamLicense"]') }).first();
+  let body = await p.locator("main.desk").innerText();
+  assert.match(body, /Packages & Bundles/);
+  assert.match(body, /Sort by/);
+  assert.match(body, /Affordable Only/);
+  assert.match(body, /Page 1 of/);
+  assert.doesNotMatch(body, /1 title\(s\)/);
+  const cards = p.locator(".stream-offer");
+  assert.ok((await cards.count()) >= 1 && (await cards.count()) <= 15, label + ": paginated marketplace cards");
+  const firstTitle = await cards.first().locator("strong").innerText();
+  await p.getByRole("button", { name: "Next", exact: true }).click();
+  const secondTitle = await p.locator(".stream-offer").first().locator("strong").innerText();
+  assert.notEqual(firstTitle, secondTitle, label + ": pagination changes offers");
+  await p.getByRole("button", { name: "Previous", exact: true }).click();
+  await p.locator('[name="streamSort"]').selectOption("priceAsc");
+  await p.locator('[name="streamAffordable"]').check();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Affordable Only/);
+
+  await p.locator('[data-stream-pack="packages"]').click();
+  const offer = p.locator(".stream-offer").first();
+  const countText = await offer.innerText();
+  assert.match(countText, /\d+ (titles|series)/);
   await offer.locator("summary").click();
   await offer.locator('form[data-action="signStreamLicense"] button').click();
   await click("Licensing Agreements");
-  let body = await p.locator("main.desk").innerText();
-  assert.match(body, /streaming license|Exclusive|Non-exclusive|Licensing Agreements/i);
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Exclusive|Non-exclusive|Pay upfront|Weekly payments|Licensing Agreements/i);
+  assert.doesNotMatch(body, /\brevshare\b/);
+  assert.match(body, /Pay upfront|Weekly payments|Revenue share/);
 
   await click("Overview");
   await p.locator('form[data-action="launch"] input[name="title"]').fill("Signal Play");
@@ -77,6 +110,21 @@ async function runViewport(viewport, label) {
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Licensed/);
   assert.equal(await p.locator('aside button[data-action="page"]', { hasText: /^Streaming$/ }).count(), 1);
+
+  for (const tab of [
+    "Overview",
+    "My Catalog",
+    "Licensing Marketplace",
+    "Originals",
+    "Subscription Management",
+    "Licensing Agreements",
+  ]) {
+    await click(tab);
+    await shot("after-" + tab.toLowerCase().replace(/\s+/g, "-"));
+    const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 24, label + " " + tab + " horizontal overflow " + overflow);
+  }
+
   assert.equal(errors.length, 0, label + " console/page errors: " + errors.join(" | "));
   await p.close();
 }
