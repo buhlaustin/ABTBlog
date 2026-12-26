@@ -377,7 +377,13 @@ export function buildRetrospective(s) {
   // ---- Header / Career in Numbers ----
   const lifestyle = LIFESTYLE_BY_ID[c.lifestyle] || LIFESTYLE_BY_ID.home;
   const credentials = [];
-  if (pl?.done && typeof pl.done === "object") {
+  const earned = arr(pl?.degrees).filter((d) => d && d.graduationYear != null);
+  if (earned.length) {
+    for (const d of earned) {
+      const label = String(d.degree || "Degree");
+      if (!credentials.some((x) => x.toLowerCase() === label.toLowerCase())) credentials.push(label);
+    }
+  } else if (pl?.done && typeof pl.done === "object") {
     for (const [id, rec] of Object.entries(pl.done)) {
       if (!rec || !CREDENTIAL_BY_ACTIVITY[id]) continue;
       // Enrollment alone is not a completed college credential.

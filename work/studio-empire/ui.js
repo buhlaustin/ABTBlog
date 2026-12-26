@@ -183,8 +183,8 @@ import {
 import { office, setStreamingTab, setStreamingMarket } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
-import { distributionPanel } from "./distribution-ui.js";
-import { initDistribution } from "./distribution.js";
+import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
+import { initDistribution, listAgreements } from "./distribution.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -780,8 +780,10 @@ function rankings(n) {
   );
 }
 import { catalog } from "./catalog.js";
-import { rememberEducationDraft, quotedCollegeTuition } from "./personal-life-ui.js";
+import { rememberEducationDraft, quotedCollegeTuition, educationDraft } from "./personal-life-ui.js";
 import { personalMoney } from "./personal-wealth.js";
+import { degreeMaxYears } from "./universities.js";
+import { graduateEnrollmentBlocked, initPersonalLifeJournal } from "./personal-life.js";
 import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
 let industry;
 const libraryScreen = () =>
@@ -2969,6 +2971,19 @@ function controls(f) {
                 1,
                 Number.MAX_SAFE_INTEGER,
               ) +
+              (f.original
+                ? ""
+                : select(
+                    "Distribution assignment",
+                    "agreementId",
+                    [
+                      ["", "Default Self-Distribution"],
+                      ...listAgreements(s, { status: "Active" })
+                        .filter((a) => String(a.entityId ?? "") === String(f.subsidiaryId ?? ""))
+                        .map((a) => [String(a.id), a.title]),
+                    ],
+                    f.distributionAgreementId ? String(f.distributionAgreementId) : "",
+                  )) +
               multiFormatSelectorHtml(s, f) +
               "<output></output>",
             "Book release",
@@ -3025,6 +3040,9 @@ function report(f) {
     chase(f) +
     scheduleForm(f) +
     filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
+    (["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage) || f.original
+      ? ""
+      : panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))) +
     coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
     founderRolesFilmPanel(s, f, { panel, form, esc }) +
     reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +
@@ -3542,6 +3560,7 @@ function renderInner() {
   applyIpMarketFilters();
   applyPersonalWealthFilters();
   applyFestivalMarketFilters();
+  syncDistributionDealForms(app);
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -4728,6 +4747,11 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "distTab") {
+            setDistributionTab(d.id || "overview");
+            render();
+            return;
+          }
           if (a === "corpLifeScale") {
             p4dState.corpLifeScale = d.id || "standard";
             render();
@@ -5233,7 +5257,10 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
-  if (e.target instanceof HTMLElement && e.target.id === "pl-degree") rememberEducationDraft("degree", e.target.value);
+  if (e.target instanceof HTMLElement && e.target.id === "pl-degree") {
+    rememberEducationDraft("degree", e.target.value);
+    refreshEducationQuote();
+  }
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -5283,6 +5310,20 @@ app.addEventListener("change", async (e) => {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
     return;
   }
+  const dealForm = e.target instanceof HTMLElement
+    ? e.target.closest('form[data-action="distNegotiate"], form[data-action="distSandboxCreate"]')
+    : null;
+  if (dealForm) {
+    const name = e.target.name || "";
+    if (name === "kind" || name === "distributor" || name === "partner" || name.startsWith("chain_")) {
+      syncDistributionDealForm(dealForm);
+      return;
+    }
+    if (name.startsWith("format_")) {
+      syncFormatClauseFields(dealForm);
+      return;
+    }
+  }
   const tvDist = e.target;
   if (
     tvDist instanceof HTMLSelectElement &&
@@ -5324,7 +5365,7 @@ app.onsubmit = (e) => {
     const degree = app.querySelector("#pl-degree");
     if (inst) payload.institution = inst.value;
     if (major) payload.major = major.value;
-    if (degree && (payload.activity || payload.id) === "additional-degree") payload.degree = degree.value;
+    if (degree) payload.degree = degree.value;
   }
   if (e.target.dataset.action === "bulkProduction") {
     payload.filmIds = Array.from(
@@ -5334,6 +5375,36 @@ app.onsubmit = (e) => {
   dispatch(e.target.dataset.action, payload);
 };
 const lists = new WeakMap();
+function refreshEducationQuote() {
+  if (!s) return;
+  const inst = app.querySelector("#pl-institution")?.value ?? educationDraft.institution ?? "";
+  const degree = app.querySelector("#pl-degree")?.value ?? educationDraft.degree ?? "Bachelor's Degree";
+  const tuition = quotedCollegeTuition(inst, degree);
+  const label = personalMoney(tuition);
+  const maxYears = degreeMaxYears(degree);
+  const tuitionEl = app.querySelector("[data-college-annual-tuition]");
+  if (tuitionEl) tuitionEl.textContent = label;
+  const yearsEl = app.querySelector("[data-college-max-years]");
+  if (yearsEl) yearsEl.textContent = String(maxYears);
+  const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
+  if (!enrollCard) return;
+  const costLine = enrollCard.querySelector("p:last-of-type");
+  if (costLine) costLine.textContent = label + " annual tuition from personal cash · billed each year while enrolled (max " + maxYears + " years)";
+  const enrollBtn = enrollCard.querySelector("button");
+  if (!enrollBtn) return;
+  const blocked = graduateEnrollmentBlocked(s, initPersonalLifeJournal(s), degree);
+  const cash = s.career?.personalWealth || 0;
+  if (blocked) {
+    enrollBtn.disabled = true;
+    enrollBtn.textContent = blocked;
+  } else if (cash + 1e-9 < tuition) {
+    enrollBtn.disabled = true;
+    enrollBtn.textContent = "Needs " + label + " personal cash";
+  } else {
+    enrollBtn.disabled = false;
+    enrollBtn.textContent = "Enroll · " + label + " this year";
+  }
+}
 app.oninput = (e) => {
   if (e.target instanceof HTMLInputElement && e.target.name === "studioFilmQuery") {
     p3bState.studioFilmQuery = e.target.value;
@@ -5343,17 +5414,7 @@ app.oninput = (e) => {
   }
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
-    if (e.target.id === "pl-institution") {
-      const tuition = quotedCollegeTuition(e.target.value);
-      const label = personalMoney(tuition);
-      const tuitionEl = app.querySelector("[data-college-annual-tuition]");
-      if (tuitionEl) tuitionEl.textContent = label;
-      const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
-      const enrollBtn = enrollCard?.querySelector("button");
-      if (enrollBtn && !enrollBtn.disabled && /Enroll/.test(enrollBtn.textContent || "")) {
-        enrollBtn.textContent = "Enroll · " + label + " this year";
-      }
-    }
+    refreshEducationQuote();
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-pw-search")) {
     p4aState.personalWealthQuery = e.target.value;
