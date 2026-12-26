@@ -1321,6 +1321,10 @@ function perform(state, action, d = {}) {
         log(s, x, "Rights acquired");
       }
       stage(s, x, purchased ? "Review" : "Development");
+      if (d.streamingOriginal) {
+        check(s.empire?.service, "Launch a streaming service first");
+        empireAction(s, x, "format", { format: d.streamFormat === "Series" ? "Series" : "Film" }, pay);
+      }
       break;
     }
     case "write": {

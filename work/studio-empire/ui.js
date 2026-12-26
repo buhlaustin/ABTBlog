@@ -179,7 +179,7 @@ import {
   exportSlateSvgFile,
   exportSlatePngFile,
 } from "./slate-presentation-ui.js";
-import { office } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel } from "./distribution-ui.js";
@@ -4623,6 +4623,11 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "streamingTab") {
+            setStreamingTab(d.id || "overview");
+            render();
+            return;
+          }
           if (a === "openMaDiligence") {
             const raw = String(d.id || "");
             const [kind, val] = raw.split(":");
@@ -5188,6 +5193,20 @@ const applyIpMarketFilters = () => {
   if (pager) pager.hidden = matches.length <= IPM_PAGE_SIZE;
 };
 app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLElement && e.target.name?.startsWith("stream") && e.target.closest(".streaming-market-tools")) {
+    const map = {
+      streamQuery: "query",
+      streamMedia: "media",
+      streamStudio: "studio",
+      streamGenre: "genre",
+      streamPackage: "packageType",
+    };
+    if (map[e.target.name]) {
+      setStreamingMarket({ [map[e.target.name]]: e.target.value });
+      render();
+    }
+    return;
+  }
   if (e.target instanceof HTMLElement && e.target.id === "pl-degree") rememberEducationDraft("degree", e.target.value);
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
     const file = e.target.files?.[0];
@@ -5374,6 +5393,20 @@ app.oninput = (e) => {
       const ch = s?.characters?.find((c) => c.id === +value);
       if (ch) cInp.value = ch.name;
     }
+  }
+  if (name?.startsWith("stream") && e.target.closest(".streaming-market-tools")) {
+    const map = {
+      streamQuery: "query",
+      streamMedia: "media",
+      streamStudio: "studio",
+      streamGenre: "genre",
+      streamPackage: "packageType",
+    };
+    if (map[name]) {
+      setStreamingMarket({ [map[name]]: value });
+      render();
+    }
+    return;
   }
   if (name?.startsWith("lib") && e.target.closest(".lib-tools")) {
     filters[name] = value;

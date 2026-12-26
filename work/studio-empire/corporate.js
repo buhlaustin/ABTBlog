@@ -1892,7 +1892,7 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/Marketing|Distribution|Public relations|trailer|TV advertising|Super Bowl|Press tour|Festival|For your consideration|Convention|Comic-Con|FYC/i.test(t)) {
       return { section: "operatingExpense", bucket: "marketing", amount: abs };
     }
-    if (/Production|Photography|Shoot|Screenplay|Script|Post|editing|sound|effects|Actor|Director|Writer|Producer|Co-writer|Rights|Adaptation|Original IP|IP · |IP upgrade|Studio cut|Re-edit|Test screening|Additional photography|Rented stages|Outside post-production|Performance · |Box bonus · |Backend · |Streaming rights|Streaming operations|TV Greenlight|TV Renewal|TV Production|Re-release · /i.test(t)) {
+    if (/Production|Photography|Shoot|Screenplay|Script|Post|editing|sound|effects|Actor|Director|Writer|Producer|Co-writer|Rights|Adaptation|Original IP|IP · |IP upgrade|Studio cut|Re-edit|Test screening|Additional photography|Rented stages|Outside post-production|Performance · |Box bonus · |Backend · |Streaming rights|Streaming license payment|Streaming license revenue share|Streaming operations|TV Greenlight|TV Renewal|TV Production|Re-release · /i.test(t)) {
       return { section: "operatingExpense", bucket: "production", amount: abs };
     }
     return { section: "operatingExpense", bucket: "otherOperating", amount: abs };

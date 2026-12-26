@@ -146,7 +146,7 @@ export {
   allTvPartnerNames,
 };
 
-const RIVAL_TV_SHOWS = [
+export const RIVAL_TV_SHOWS = [
   { title: "Crown of Glass", studio: "HBO / WBD", genre: "Drama", format: "Ongoing Series", quality: 84 },
   { title: "The Night Desk", studio: "Apple TV+", genre: "Comedy", format: "Ongoing Series", quality: 81 },
   { title: "Iron Meridian", studio: "Netflix", genre: "Sci-Fi", format: "Limited Series", quality: 82 },

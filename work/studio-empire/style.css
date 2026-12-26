@@ -1753,6 +1753,17 @@ form > .form-actions {
   color: var(--gold);
   font-weight: 600;
 }
+.catalog-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.catalog-badge-owned { background: #1e3a4c; color: #d7ecf7; }
+.catalog-badge-licensed { background: #3a2f16; color: #f3c477; }
+.catalog-badge-original { background: #1d3b2a; color: #b7e4c7; }
+.streaming-market-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
 
 /* Tables */
 .scroll {
