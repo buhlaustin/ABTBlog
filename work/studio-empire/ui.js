@@ -186,7 +186,7 @@ import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel } from "./distribution-ui.js";
 import { initDistribution } from "./distribution.js";
 let suite;
-let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
+let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
@@ -2288,10 +2288,9 @@ function brands() {
   );
 }
 function box() {
-  return (
-    panel("This week", rankings()) +
-    studioDirectoryPanel(s, { panel, table, stats, btn, esc, money }, p3bState)
-  );
+  const helpers = { panel, table, stats, select, btn, esc, money };
+  if (p3bState.selectedStudio) return studioDirectoryPanel(s, helpers, p3bState);
+  return panel("This week", rankings()) + studioDirectoryPanel(s, helpers, p3bState);
 }
 import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
@@ -3265,6 +3264,9 @@ function render() {
   const pwSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-pw-search");
   const pwSearchCaret = pwSearchActive ? document.activeElement.selectionStart : null;
+  const studioFilmSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "studioFilmQuery";
+  const studioFilmSearchCaret = studioFilmSearchActive ? document.activeElement.selectionStart : null;
   renderInner();
   if (lbSearchActive) {
     const box = app.querySelector('input[name="careerLbQuery"]');
@@ -3281,6 +3283,15 @@ function render() {
       box.focus();
       try {
         if (pwSearchCaret != null) box.setSelectionRange(pwSearchCaret, pwSearchCaret);
+      } catch {}
+    }
+  }
+  if (studioFilmSearchActive) {
+    const box = app.querySelector('input[name="studioFilmQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (studioFilmSearchCaret != null) box.setSelectionRange(studioFilmSearchCaret, studioFilmSearchCaret);
       } catch {}
     }
   }
@@ -4195,6 +4206,17 @@ async function handle(a, d) {
         break;
       case "inspectStudio":
         p3bState.selectedStudio = d.id || null;
+        p3bState.studioTab = "overview";
+        p3bState.studioFilmType = "All";
+        p3bState.studioFilmQuery = "";
+        p3bState.studioFilmSort = "gross";
+        p3bState.studioFilmPage = 1;
+        break;
+      case "studioProfileTab":
+        p3bState.studioTab = d.id || "overview";
+        break;
+      case "studioFilmPage":
+        p3bState.studioFilmPage = Math.max(1, +d.id || 1);
         break;
       case "inspectProducer":
         p3bState.selectedProducer = d.id || null;
@@ -5313,6 +5335,12 @@ app.onsubmit = (e) => {
 };
 const lists = new WeakMap();
 app.oninput = (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.name === "studioFilmQuery") {
+    p3bState.studioFilmQuery = e.target.value;
+    p3bState.studioFilmPage = 1;
+    render();
+    return;
+  }
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
     if (e.target.id === "pl-institution") {
@@ -5550,6 +5578,12 @@ app.oninput = (e) => {
   }
   if (name === "producerSort") {
     p3bState.producerSort = value;
+    render();
+    return;
+  }
+  if (name === "studioFilmQuery" || name === "studioFilmType" || name === "studioFilmSort") {
+    p3bState[name] = value;
+    p3bState.studioFilmPage = 1;
     render();
     return;
   }

@@ -55,11 +55,16 @@ try {
   // Inspect Marvel Studios profile & leadership
   await p.locator('button[data-action="inspectStudio"][data-id="Marvel Studios"]').click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Studio Profile · Marvel Studios/i);
+  assert.match(body, /Marvel Studios/i);
+  assert.match(body, /← Back to Studio Directory/i);
+  assert.doesNotMatch(body, /This week/i);
+  assert.doesNotMatch(body, /Industry Market Share & Studio Directory/i);
   assert.match(body, /Kevin Feige/i);
   assert.match(body, /The Walt Disney Company/i);
+  await p.getByRole("tab", { name: "Filmography", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Avengers: Endgame/i);
-  await click("✕ Close profile");
+  await click("← Back to Studio Directory");
 
   // 2. Parent Companies (Consolidated) view
   await click("Parent Companies (Consolidated)");
