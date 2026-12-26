@@ -46,15 +46,15 @@ async function runViewport(viewport, label) {
   assert.match(body, /Custom Agreement/i, label + " custom tab");
   assert.match(body, /Theatrical distribution/i, label + " distribution page");
   assert.match(body, /Default Self-Distribution Reach/i, label + " self-distribution capability card");
-  assert.match(body, /domestic screens/i, label + " domestic capability");
-  assert.match(body, /worldwide screens/i, label + " worldwide capability");
+  assert.match(body, /domestic screens?/i, label + " domestic capability");
+  assert.match(body, /worldwide screens?/i, label + " worldwide capability");
 
   await click("Available Partners");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Available partners this year/i);
   assert.doesNotMatch(body, /walt-disney-pictures|Self-distribution\s+self/i, label + " no raw partner slugs");
   assert.match(body, /Regal Cinemas exhibition agreement/i);
-  assert.match(body, /12 wk/i, label + " Regal notice is 12 weeks");
+  assert.match(body, /12 weeks/i, label + " Regal notice is 12 weeks");
 
   await click("Negotiate Agreement");
   body = await p.locator("main.desk").innerText();

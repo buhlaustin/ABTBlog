@@ -19,12 +19,17 @@ import {
   distributorMarketTerms,
   selfMarketTerms,
   selfDistributionReach,
-  selfFilmBooking,
   findExhibitor,
   findDistributor,
   attachedAgreement,
   agreementsForFilm,
+  getAgreement,
+  agreementOutlook,
+  paginateList,
+  BOOKING_PAGE_SIZE,
+  listBookings,
 } from "./distribution.js";
+import { simDate } from "./history.js";
 import {
   PREMIUM_FORMATS,
   THIRD_PARTY_FORMATS,
@@ -39,28 +44,254 @@ import { date } from "./world.js";
 const moneyShare = (n) => Math.round((n || 0) * 100) + "%";
 
 let distributionTab = "overview";
+let selectedAgreementId = null;
+let agreementBookingPage = 1;
+let selfBookingPage = 1;
+let marketYear = 2016;
 
 export function setDistributionTab(tab) {
   distributionTab = tab || "overview";
+  selectedAgreementId = null;
 }
 
 export function getDistributionTab() {
   return distributionTab;
 }
 
-function agreementRows(s, h) {
-  const { esc, money } = h;
-  return listAgreements(s).map((a) => [
-    esc(a.title),
-    esc(a.counterparty?.name || "—"),
-    esc(DEAL_TYPE_LABELS[a.kind] || a.kind),
-    esc(a.status),
-    moneyShare(a.terms?.studioShare) + " studio",
-    (a.filmIds || []).length + " / " + ((a.slots || []).length || 0),
-    date(s, a.endWeek),
-    a.financing?.grant?.amount ? money(a.financing.grant.amount) : "—",
-    esc(formatCommitmentSummary(a) || "Standard 2D"),
-  ]);
+export function setSelectedAgreement(id) {
+  selectedAgreementId = id == null || id === "" ? null : +id;
+  agreementBookingPage = 1;
+  distributionTab = "overview";
+}
+
+export function setAgreementBookingPage(page) {
+  agreementBookingPage = Math.max(1, Number(page) || 1);
+}
+
+export function setSelfBookingPage(page) {
+  selfBookingPage = Math.max(1, Number(page) || 1);
+}
+
+function agreementListHtml(s, h) {
+  const { esc, money, btn } = h;
+  const rows = listAgreements(s);
+  if (!rows.length) return "<p>No theatrical distribution agreements yet. Self-distribution remains available for every finished film.</p>";
+  return (
+    '<div class="agreement-list">' +
+    rows
+      .map(
+        (a) =>
+          '<article class="agreement-list-card">' +
+          btn(esc(a.title), "distAgreement", a.id) +
+          "<p>" +
+          esc(a.counterparty?.name || "Partner") +
+          " · " +
+          esc(DEAL_TYPE_LABELS[a.kind] || a.kind) +
+          " · " +
+          esc(a.status) +
+          " · " +
+          moneyShare(a.terms?.studioShare) +
+          " studio · " +
+          (a.filmIds || []).length +
+          " / " +
+          ((a.slots || []).length || 0) +
+          " films · expires " +
+          date(s, a.endWeek) +
+          (a.financing?.grant?.amount ? " · grant " + money(a.financing.grant.amount) : "") +
+          " · " +
+          esc(formatCommitmentSummary(a) || "Standard 2D") +
+          "</p></article>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+
+function bookingRows(s, bookings, h) {
+  const { esc } = h;
+  return bookings.map((b) => {
+    const film = (s.films || []).find((f) => f.id === b.filmId);
+    const a = listAgreements(s).find((x) => x.id === b.agreementId);
+    const formats = (b.formats || film?.releaseFormats || []).filter(Boolean);
+    const screens =
+      (b.domesticScreens != null ? b.domesticScreens.toLocaleString() + " domestic" : "") +
+      (b.internationalScreens ? " / " + b.internationalScreens.toLocaleString() + " international" : "") +
+      (b.domesticScreens == null ? String(b.screens || 0) : "");
+    return [
+      esc(film?.title || "Film " + b.filmId),
+      esc(a?.counterparty?.name || (b.legacy ? "Existing arrangement" : "Self-distribution")),
+      date(s, b.releaseWeek),
+      screens,
+      esc((formats.length ? formats.join(" + ") : "Standard 2D") + (b.formatSummary ? " · " + b.formatSummary : "")),
+      esc(b.status),
+    ];
+  });
+}
+
+function paginatedBookingsHtml(s, bookings, page, action, h) {
+  const { table, btn } = h;
+  if (!bookings.length) return "<p>No theatrical bookings recorded yet.</p>";
+  const paged = paginateList(bookings, page, BOOKING_PAGE_SIZE);
+  return (
+    table("Film|Partner|Release|Screens|Formats|Status", bookingRows(s, paged.items, h)) +
+    '<div class="booking-pager">' +
+    (paged.page > 1 ? btn("Previous", action, paged.page - 1) : '<button type="button" disabled>Previous</button>') +
+    "<span>Page " +
+    paged.page +
+    " of " +
+    paged.pages +
+    " · " +
+    paged.total +
+    " bookings</span>" +
+    (paged.page < paged.pages ? btn("Next", action, paged.page + 1) : '<button type="button" disabled>Next</button>') +
+    "</div>"
+  );
+}
+
+function agreementDetailHtml(s, a, h) {
+  const { panel, stats, btn, esc, money } = h;
+  const outlook = agreementOutlook(s, a);
+  const perf = outlook.performance;
+  const terms = a.terms || {};
+  const bookings = listBookings(s, { agreementId: a.id }).slice().sort((x, y) => (y.releaseWeek || 0) - (x.releaseWeek || 0));
+  const formats = formatCommitmentSummary(a) || "Standard 2D";
+  const territories = [
+    a.territories?.domestic !== false && terms.domestic !== false ? "Domestic" : null,
+    a.territories?.international || terms.international ? "International" : null,
+  ]
+    .filter(Boolean)
+    .join(" / ") || "Domestic";
+  return (
+    '<section class="agreement-profile">' +
+    '<div class="agreement-profile-header">' +
+    btn("← Back to Agreements", "distAgreementBack", "", "studio-back") +
+    '<div class="agreement-profile-title"><h3>' +
+    esc(a.title) +
+    "</h3><p>" +
+    esc(a.counterparty?.name || "Partner") +
+    " · " +
+    esc(DEAL_TYPE_LABELS[a.kind] || a.kind) +
+    " · " +
+    esc(a.status) +
+    "</p></div></div>" +
+    stats([
+      ["Status", a.status],
+      ["Partner", a.counterparty?.name || "—"],
+      ["Territory", territories],
+      ["Formats", formats],
+      ["Expires", date(s, a.endWeek)],
+      ["Studio receipts", moneyShare(terms.studioShare)],
+      ["Exhibitor share", moneyShare(terms.exhibitorShare)],
+      ["Distributor fee", moneyShare(terms.distributionFee || 0)],
+    ]) +
+    panel(
+      "Contractual commitments",
+      "<p>Film slate: " +
+        (a.guaranteedFilms || 0) +
+        " guaranteed, " +
+        (a.optionFilms || 0) +
+        " option, " +
+        (a.optionalFilms || 0) +
+        " optional.</p>" +
+        "<p>Delivery: " +
+        (terms.bookingNoticeWeeks || 0) +
+        " weeks booking notice and a " +
+        (terms.minRunWeeks || 0) +
+        "-week minimum run.</p>" +
+        "<p>Marketing: " +
+        esc(MARKETING_LABELS[terms.marketing] || terms.marketing || "Studio pays") +
+        (terms.marketingMinimum ? " · minimum campaign " + money(terms.marketingMinimum) : "") +
+        ".</p>" +
+        "<p>Screens: " +
+        (terms.networkCapacity || terms.guaranteedScreens || 0).toLocaleString() +
+        " partner network capacity · " +
+        (terms.guaranteedDomesticScreens || 0).toLocaleString() +
+        " guaranteed domestic · " +
+        (terms.guaranteedInternationalScreens || 0).toLocaleString() +
+        " guaranteed international. A chain’s full inventory is not booked automatically.</p>" +
+        (a.financing?.grant?.amount ? "<p>Grant: " + money(a.financing.grant.amount) + "</p>" : "") +
+        (a.financing?.advance?.amount ? "<p>Advance: " + money(a.financing.advance.amount) + "</p>" : ""),
+    ) +
+    panel(
+      "Partner satisfaction and renewal outlook",
+      stats([
+        ["Satisfaction", outlook.satisfaction + " · " + outlook.satisfactionLabel],
+        ["Renewal likelihood", outlook.renewalLikelihood + "%"],
+        ["Successful films", outlook.successfulFilms],
+      ]) +
+        "<ul class=\"outlook-drivers\">" +
+        outlook.drivers.map((d) => "<li>" + esc(d) + "</li>").join("") +
+        "</ul>" +
+        "<p>" +
+        esc(outlook.renewalOffer.reason) +
+        "</p>" +
+        (outlook.renewalOffer.improved
+          ? "<p>Renewal offer: " +
+            Math.round(outlook.renewalOffer.studioShare * 100) +
+            "% studio share and " +
+            outlook.renewalOffer.guaranteedScreens.toLocaleString() +
+            " guaranteed screens.</p>"
+          : "") +
+        (a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled"
+          ? btn("Renew agreement", "distRenew", a.id)
+          : "") +
+        (a.status === "Active" ? " " + btn("End agreement", "distEnd", a.id) : ""),
+    ) +
+    panel(
+      "Performance history",
+      stats([
+        ["Aggregate gross", money(perf.aggregateGross)],
+        ["Studio receipts", money(perf.studioReceipts)],
+        ["Partner revenue", money(perf.partnerRevenue)],
+        ["Films delivered", perf.filmsDelivered + " / " + perf.filmsCommitted],
+        ["Average performance", money(perf.averagePerformance)],
+      ]),
+    ) +
+    panel("Release bookings", paginatedBookingsHtml(s, bookings, agreementBookingPage, "distBookingPage", h)) +
+    "</section>"
+  );
+}
+
+function selfDistributionHtml(s, h) {
+  const { panel, stats, esc, money } = h;
+  const reach = selfDistributionReach(s);
+  const bookings = (s.distribution.bookings || [])
+    .filter((b) => !b.agreementId)
+    .slice()
+    .sort((x, y) => (y.releaseWeek || 0) - (x.releaseWeek || 0));
+  const films = bookings
+    .map((b) => (s.films || []).find((f) => f.id === b.filmId))
+    .filter(Boolean);
+  const released = films.filter((f) => ["In theaters", "Library", "Streaming"].includes(f.stage) || f.actualRelease != null);
+  const aggregateGross = released.reduce((n, f) => n + (f.dom || 0) + (f.int || 0), 0);
+  return (
+    panel(
+      "Self-Distribution",
+      "<p>Release films without an outside distributor. Theaters still keep their ticket split, and each film books only the screens exhibitors will give that title.</p>" +
+        stats([
+          ["Tier", reach.tier],
+          ["Domestic studio share", Math.round(reach.studioShare * 100) + "%"],
+          ["International studio share", Math.round(reach.studioShare * 100) + "%"],
+          ["Exhibitor split", Math.round(reach.exhibitorShare * 100) + "%"],
+          ["Distributor fee", "0%"],
+          ["Domestic capacity", reach.domesticScreens.toLocaleString() + (reach.domesticScreens === 1 ? " screen" : " screens")],
+          ["International capacity", reach.internationalScreens.toLocaleString() + (reach.internationalScreens === 1 ? " screen" : " screens")],
+          ["Worldwide capacity", reach.worldwideScreens.toLocaleString() + (reach.worldwideScreens === 1 ? " screen" : " screens")],
+        ]) +
+        "<p>Next growth: " +
+        esc(reach.nextGrowth) +
+        ".</p>",
+    ) +
+    panel(
+      "Self-distribution performance",
+      stats([
+        ["Films released", released.length],
+        ["Aggregate gross", money(aggregateGross)],
+        ["Open bookings", bookings.filter((b) => b.status === "Booked" || b.status === "Released").length],
+      ]),
+    ) +
+    panel("Self-distributed release bookings", paginatedBookingsHtml(s, bookings, selfBookingPage, "distSelfBookingPage", h))
+  );
 }
 
 function formatClauseFields(s, { sandbox = false } = {}) {
@@ -238,22 +469,24 @@ function cinemaChainPicker(s, esc, { enabled = false } = {}) {
     (enabled ? "" : " hidden") +
     ">" +
     chains
-      .map(
-        (c) =>
+      .map((c) => {
+        const terms = exhibitorMarketTerms(c, s);
+        return (
           '<label><input type="checkbox" name="chain_' +
           esc(c.id) +
           '" value="1" data-screens="' +
           c.screens +
           '" data-share="' +
-          Math.round((c.studioShare || 0.45) * 100) +
+          Math.round((terms.studioShare || 0.55) * 100) +
           '" data-notice="' +
           (c.bookingNoticeWeeks || 8) +
           '"' +
           (enabled ? "" : " disabled") +
           "> " +
           esc(c.name) +
-          "</label>",
-      )
+          "</label>"
+        );
+      })
       .join("") +
     "</div></div>"
   );
@@ -282,8 +515,8 @@ function dealPartnerFields(s, h, kind) {
 }
 
 function defaultDealTerms(kind) {
-  if (kind === "exhibition") return exhibitorMarketTerms([]);
-  return distributorMarketTerms(null);
+  if (kind === "exhibition") return exhibitorMarketTerms([], marketYear);
+  return distributorMarketTerms(null, marketYear);
 }
 
 function unreleasedFilms(s) {
@@ -404,13 +637,13 @@ function applyDealMarketDefaults(form, kind) {
     const selected = [...form.querySelectorAll('[data-deal-field="chains"] input[type="checkbox"]:checked')]
       .map((box) => findExhibitor(box.name.slice(6)))
       .filter(Boolean);
-    terms = exhibitorMarketTerms(selected);
+    terms = exhibitorMarketTerms(selected, marketYear);
   } else if (kind === "third-party") {
     const dist = findDistributor(form.querySelector('select[name="distributor"]')?.value);
-    terms = distributorMarketTerms(dist);
+    terms = distributorMarketTerms(dist, marketYear);
   } else if (kind === "co-distribution") {
     const dist = findDistributor(form.querySelector('select[name="partner"]')?.value);
-    terms = distributorMarketTerms(dist);
+    terms = distributorMarketTerms(dist, marketYear);
   }
   if (share) share.value = String(Math.round((terms.studioShare || 0.45) * 100));
   if (exhibitorShare) exhibitorShare.value = String(Math.round((terms.exhibitorShare || 0.55) * 100));
@@ -419,6 +652,10 @@ function applyDealMarketDefaults(form, kind) {
   if (theaters) theaters.value = String(terms.guaranteedTheaters || 2500);
   if (notice) notice.value = String(terms.bookingNoticeWeeks ?? 6);
   if (fee && kind !== "self") fee.value = String(Math.round((terms.distributionFee || 0) * 100));
+  const domestic = form.querySelector('input[name="domestic"]');
+  const international = form.querySelector('input[name="international"]');
+  if (domestic && terms.territories) domestic.checked = terms.territories.includes("domestic") || terms.territories.includes("canada") || !terms.territories.length;
+  if (international && terms.territories) international.checked = terms.territories.some((t) => t !== "domestic" && t !== "canada");
 }
 
 export function syncDistributionDealForms(root = document) {
@@ -436,6 +673,7 @@ export function syncDistributionDealForms(root = document) {
 
 export function distributionPanel(s, h) {
   initDistribution(s);
+  marketYear = simDate(s, s.week).year;
   const { panel, stats, table, form, field, select, btn, esc, money } = h;
   const summary = distributionSummary(s);
   const offers = negotiateOffers(s);
@@ -455,9 +693,9 @@ export function distributionPanel(s, h) {
     esc(reach.tier) +
     " capability · " +
     reach.domesticScreens.toLocaleString() +
-    " domestic screens · " +
+    (reach.domesticScreens === 1 ? " domestic screen · " : " domestic screens · ") +
     reach.worldwideScreens.toLocaleString() +
-    " worldwide screens · " +
+    (reach.worldwideScreens === 1 ? " worldwide screen · " : " worldwide screens · ") +
     Math.round(reach.studioShare * 100) +
     "% studio ticket share · " +
     Math.round(reach.exhibitorShare * 100) +
@@ -476,31 +714,7 @@ export function distributionPanel(s, h) {
         .join("")
     : "<p>No unreleased theatrical films need a distribution assignment.</p>";
 
-  const deals = listAgreements(s).length
-    ? table(
-        "Agreement|Partner|Type|Status|Studio share|Films|Expires|Grant|Formats",
-        agreementRows(s, h),
-      )
-    : "<p>No theatrical distribution agreements yet. Self-distribution remains available for every finished film.</p>";
-
-  const bookings = (s.distribution.bookings || []).length
-    ? table(
-        "Film|Partner|Release|Screens|Formats|Status",
-        s.distribution.bookings.map((b) => {
-          const film = (s.films || []).find((f) => f.id === b.filmId);
-          const a = listAgreements(s).find((x) => x.id === b.agreementId);
-          const formats = (b.formats || film?.releaseFormats || []).filter(Boolean);
-          return [
-            esc(film?.title || "Film " + b.filmId),
-            esc(a?.counterparty?.name || (b.legacy ? "Existing arrangement" : "Self-distribution")),
-            date(s, b.releaseWeek),
-            b.screens,
-            esc((formats.length ? formats.join(" + ") : "Standard 2D") + (b.formatSummary ? " · " + b.formatSummary : "")),
-            esc(b.status),
-          ];
-        }),
-      )
-    : "<p>No theatrical bookings recorded yet.</p>";
+  const deals = agreementListHtml(s, h);
 
   const facilities = (s.distribution.facilities || []).length
     ? table(
@@ -588,17 +802,49 @@ export function distributionPanel(s, h) {
       )
     : "";
 
-  const offerTable = table(
-    "Offer|Type|Territory|Studio share|Screens|Notice",
-    offers.map((o) => [
-      esc(o.title),
-      esc(o.typeLabel || DEAL_TYPE_LABELS[o.kind] || o.kind),
-      esc(o.territory || "—"),
-      o.studioShare + "%",
-      o.guaranteedScreens,
-      o.bookingNoticeWeeks + " wk",
-    ]),
-  );
+  const offerTable =
+    '<div class="partner-offer-list">' +
+    offers
+      .map(
+        (o) =>
+          '<article class="partner-offer">' +
+          "<h4>" +
+          esc(o.title) +
+          "</h4>" +
+          "<p>" +
+          esc(o.typeLabel || DEAL_TYPE_LABELS[o.kind] || o.kind) +
+          " · " +
+          esc(o.territory || "—") +
+          "</p>" +
+          '<dl class="partner-offer-grid">' +
+          "<div><dt>Network capacity</dt><dd>" +
+          (o.networkCapacity || 0).toLocaleString() +
+          " screens</dd></div>" +
+          "<div><dt>Guaranteed screens</dt><dd>" +
+          (o.guaranteedScreens || 0).toLocaleString() +
+          "</dd></div>" +
+          "<div><dt>Domestic reach</dt><dd>" +
+          (o.typicalDomesticScreens || o.guaranteedDomesticScreens || 0).toLocaleString() +
+          "</dd></div>" +
+          "<div><dt>International reach</dt><dd>" +
+          (o.typicalInternationalScreens || o.guaranteedInternationalScreens || 0).toLocaleString() +
+          "</dd></div>" +
+          "<div><dt>Exhibitor share</dt><dd>" +
+          (o.exhibitorShare || 0) +
+          "%</dd></div>" +
+          "<div><dt>Distributor fee</dt><dd>" +
+          (o.distributionFee || 0) +
+          "%</dd></div>" +
+          "<div><dt>Studio receipts</dt><dd>" +
+          o.studioShare +
+          "%</dd></div>" +
+          "<div><dt>Booking notice</dt><dd>" +
+          o.bookingNoticeWeeks +
+          " weeks</dd></div>" +
+          "</dl></article>",
+      )
+      .join("") +
+    "</div>";
 
   const sandbox =
     s.mode === "Sandbox" ? sandboxDistributionBuilder(s, h) : "";
@@ -606,6 +852,8 @@ export function distributionPanel(s, h) {
     ["overview", "Overview & Agreements"],
     ["partners", "Available Partners"],
     ["negotiate", "Negotiate Agreement"],
+    ["credit", "Distribution Credit"],
+    ["self", "Self-Distribution"],
   ];
   if (s.mode === "Sandbox") tabs.push(["custom", "Custom Agreement"]);
   const activeTab = tabs.some(([id]) => id === distributionTab) ? distributionTab : "overview";
@@ -616,13 +864,24 @@ export function distributionPanel(s, h) {
       .join("") +
     "</div>";
 
+  const selected = selectedAgreementId ? getAgreement(s, selectedAgreementId) : null;
   let body = "";
   if (activeTab === "partners") {
-    body = panel("Available partners this year", offerTable);
+    body = panel(
+      "Available partners this year",
+      "<p>Network capacity is the partner’s full circuit. Guaranteed screens are the contractual floor for one film. Domestic and international reach are typical wide-release bookings, not a promise of every screen.</p>" +
+        offerTable,
+    );
   } else if (activeTab === "negotiate") {
     body = panel("Negotiate a new agreement", negotiate);
   } else if (activeTab === "custom") {
     body = sandbox;
+  } else if (activeTab === "credit") {
+    body = panel("Distribution credit", facilities);
+  } else if (activeTab === "self") {
+    body = selfDistributionHtml(s, h);
+  } else if (selected) {
+    body = agreementDetailHtml(s, selected, h);
   } else {
     body =
       panel(
@@ -632,9 +891,7 @@ export function distributionPanel(s, h) {
           selfReachCard,
       ) +
       panel("Film distribution assignments", assignments) +
-      panel("Current agreements", deals + attach) +
-      panel("Release bookings", bookings) +
-      panel("Distribution credit", facilities);
+      panel("Current agreements", "<p>Open an agreement to review commitments, partner satisfaction, performance, and bookings.</p>" + deals + attach);
   }
 
   return subNav + body;
