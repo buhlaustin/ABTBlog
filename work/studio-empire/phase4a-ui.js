@@ -11,7 +11,7 @@ import {
 import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
 import { personalLifestylePanel } from "./personal-wealth-ui.js";
 import { personalLifeJournalPanel } from "./personal-life-ui.js";
-import { personalMoney } from "./personal-wealth.js";
+import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
 import { date, genres } from "./world.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
@@ -334,8 +334,8 @@ export function personalCareerPanel(s, uiState, h) {
           h.esc(stats.careerStage.detail) +
           "</p>" +
           h.stats([
-            ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
-            ["Est. Personal Net Worth", personalMoney(stats.estimatedNetWorth)],
+            ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
+            ["Est. Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
             ["Industry Reputation", stats.reputation + "/100"],
             ["Public Popularity", stats.popularity + "/100"],
             ["Career Box Office", h.money(stats.totalGross)],
@@ -498,9 +498,9 @@ export function personalCareerPanel(s, uiState, h) {
         "Personal Balance Sheet &amp; Accounting Separation",
         '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
           h.stats([
-            ["Personal Cash (Liquid)", personalMoney(stats.personalCash)],
+            ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
             ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
-            ["Estimated Personal Net Worth", personalMoney(stats.estimatedNetWorth)],
+            ["Estimated Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
             ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
             ["Studio Valuation (100%)", h.money(stats.studioValuation)],
             ["Studio Treasury (Corporate Asset)", h.money(stats.companyCash)],

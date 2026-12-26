@@ -51,7 +51,7 @@ function educationButton(a, st, buttonLabel) {
     "</form>"
   );
 }
-import { personalMoney } from "./personal-wealth.js";
+import { personalMoney, personalKpiMoney } from "./personal-wealth.js";
 import { date } from "./world.js";
 
 const escHtml = (x) =>
@@ -61,10 +61,10 @@ export function personalLifeJournalPanel(s, h) {
   const p = personalLifeJournalSummary(s);
 
   const kpis = h.stats([
-    ["Personal Cash (Liquid)", personalMoney(p.cash)],
+    ["Personal Cash (Liquid)", personalKpiMoney(p.cash)],
     ["Milestones Completed", String(p.milestones)],
     ["Experiences Enjoyed", String(p.experiences)],
-    ["Spent on Personal Life", personalMoney(p.spent)],
+    ["Spent on Personal Life", personalKpiMoney(p.spent)],
     ["Education Credentials", p.credentials.length ? '<span data-personal-life-credentials>' + p.credentials.map(escHtml).join("; ") + "</span>" : "None yet"],
   ]);
 

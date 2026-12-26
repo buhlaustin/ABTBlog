@@ -4,6 +4,7 @@ import {
   PERSONAL_ASSET_CATEGORIES,
   personalLifeSummary,
   personalMoney,
+  personalKpiMoney,
 } from "./personal-wealth.js";
 import { date } from "./world.js";
 import { computeCareerStats } from "./career.js";
@@ -19,11 +20,11 @@ export function personalLifestylePanel(s, h) {
   const ownedIds = new Set(p.owned.map((o) => o.id));
 
   const kpis = h.stats([
-    ["Personal Cash (Liquid)", personalMoney(p.cash)],
-    ["Owned Assets Value", personalMoney(p.assetsValue)],
-    ["Studio Equity (" + cs.founderPct + "%)", personalMoney(cs.unrealizedEquityValue)],
-    ["Personal Net Worth", personalMoney(cs.estimatedNetWorth)],
-    ["Weekly Personal Burn", personalMoney(p.weeklyBurn) + "/wk"],
+    ["Personal Cash (Liquid)", personalKpiMoney(p.cash)],
+    ["Owned Assets Value", personalKpiMoney(p.assetsValue)],
+    ["Studio Equity (" + cs.founderPct + "%)", personalKpiMoney(cs.unrealizedEquityValue)],
+    ["Personal Net Worth", personalKpiMoney(cs.estimatedNetWorth)],
+    ["Weekly Personal Burn", personalKpiMoney(p.weeklyBurn) + "/wk"],
     ["Current Lifestyle", escHtml(p.tier.label)],
     ["Lifestyle Cost", monthly(p.tier) + (p.tier.weekly ? " · " + personalMoney(p.tier.weekly) + "/wk" : "")],
   ]);
