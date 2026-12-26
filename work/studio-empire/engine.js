@@ -11,6 +11,7 @@ import {
   completeTheatricalRun,
   attachedAgreement,
   theatricalFormatEconomics,
+  assignFilmDistribution,
 } from "./distribution.js";
 import { releaseScheduleAction } from "./release-schedule.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
@@ -2054,7 +2055,11 @@ function perform(state, action, d = {}) {
       if (d.intlWait != null && d.intlWait !== "") f.intlRelease = future(s, d.intlWait);
       else f.intlRelease = f.release;
       Object.assign(f, forecast(s, f, d));
-      if (d.strategy !== "Streaming" && !f.original) bookTheatricalRelease(s, f, f.release);
+      if (d.strategy !== "Streaming" && !f.original) {
+        if (d.agreementId != null && d.agreementId !== "") assignFilmDistribution(s, f.id, d.agreementId);
+        else if (d.agreementId === "" || d.agreementId === "self") assignFilmDistribution(s, f.id, "self");
+        bookTheatricalRelease(s, f, f.release);
+      }
       const mktFrac = playerMarketingFraction(f) * marketingCostShare(s, f);
       const mktDeptFx = departmentOperationalEffects(s);
       f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac * (1 - (mktDeptFx.marketingCostDiscount || 0)));

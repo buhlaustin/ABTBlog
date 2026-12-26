@@ -5,14 +5,23 @@
 //
 // Personal Life is 100% optional: there are no happiness, well-being, burnout,
 // or relationship meters, and no penalties for ignoring it. Optional activities
-// only record what the player chooses to do. College enrollment is the exception
+// only record what the player chooses to do. Degree enrollment is the exception
 // that bills annual tuition on the weekly tick while the player is attending.
 //
 // Units: every internal amount is in thousands of dollars ($K).
 import { check } from "./world.js";
 import { initCareer } from "./career.js";
 import { roundCents, personalMoney } from "./personal-wealth.js";
-import { findUniversity, annualTuitionK, COLLEGE_MAX_YEARS, CUSTOM_ANNUAL_TUITION } from "./universities.js";
+import {
+  findUniversity,
+  annualTuitionK,
+  CUSTOM_ANNUAL_TUITION,
+  DEGREE_TYPES,
+  canonicalDegreeType,
+  degreeMaxYears,
+  degreeShortLabel,
+  isGraduateDegree,
+} from "./universities.js";
 
 export const PERSONAL_LIFE_CATEGORIES = [
   ["education", "Education"],
@@ -26,12 +35,13 @@ export const PERSONAL_LIFE_CATEGORIES = [
 
 // repeat: cooldown in weeks for repeatable experiences; omitted = one-time milestone.
 // requires: earlier milestone that must be completed first.
+// legacy: kept so older saves retain completed one-time degrees; hidden from the Education UI.
 export const PERSONAL_LIFE_ACTIVITIES = [
-  // Education
-  { id: "college-tuition", category: "education", label: "Enroll in College", cost: CUSTOM_ANNUAL_TUITION, blurb: "Enroll and pay this year's tuition from personal cash. Tuition is billed each academic year until you graduate, up to 5 years." },
-  { id: "college-graduate", category: "education", label: "Graduate College", cost: 2, requires: "college-tuition", credential: "Bachelor's Degree", blurb: "Walk at graduation whenever you are ready. After 5 years of enrollment, graduation happens automatically." },
-  { id: "film-school-mfa", category: "education", label: "Film School / MFA", cost: 90, credential: "MFA, Film", blurb: "Enroll in a graduate film program and pay the tuition in full." },
-  { id: "executive-mba", category: "education", label: "Executive MBA", cost: 180, credential: "Executive MBA", blurb: "Complete an executive MBA program, paid in full from personal cash." },
+  // Education — one enroll / graduate path for every degree type.
+  { id: "college-tuition", category: "education", label: "Enroll", cost: CUSTOM_ANNUAL_TUITION, blurb: "Enroll in the selected degree and pay this year's tuition from personal cash. Tuition is billed each academic year until you graduate." },
+  { id: "college-graduate", category: "education", label: "Graduate", cost: 2, credential: "Degree", blurb: "Walk at graduation whenever you are ready. If you stay enrolled through the program's maximum years, graduation happens automatically." },
+  { id: "film-school-mfa", category: "education", label: "Film School / MFA", cost: 90, credential: "MFA, Film", legacy: true, blurb: "Enroll in a graduate film program and pay the tuition in full." },
+  { id: "executive-mba", category: "education", label: "Executive MBA", cost: 180, credential: "Executive MBA", legacy: true, blurb: "Complete an executive MBA program, paid in full from personal cash." },
 
   // Travel
   { id: "cruise", category: "travel", label: "Go on a Cruise", cost: 12, repeat: 8, blurb: "A Caribbean or Mediterranean cruise. Disconnect for a week at sea." },
@@ -69,13 +79,14 @@ export const PERSONAL_LIFE_ACTIVITIES = [
   { id: "sponsor-local-event", category: "community", label: "Sponsor a Local Event", cost: 20, repeat: 26, blurb: "Sponsor a local film festival, charity run, or community event." },
   { id: "support-alma-mater", category: "community", label: "Support Your Alma Mater", cost: 50, repeat: 52, blurb: "Give back to your alma mater with a personal gift." },
 
-  // Education (follow-up): repeatable extra degrees across a lifetime.
-  { id: "additional-degree", category: "education", label: "Earn an Additional Degree", cost: 75, repeat: 26, credential: "Additional Degree", blurb: "Go back to school for another degree at any point in your career, with its own institution and major." },
+  // Legacy extra-degree shortcut, retained for save compatibility.
+  { id: "additional-degree", category: "education", label: "Earn an Additional Degree", cost: 75, repeat: 26, credential: "Additional Degree", legacy: true, blurb: "Go back to school for another degree at any point in your career, with its own institution and major." },
 ];
 
 export const PERSONAL_LIFE_BY_ID = Object.fromEntries(PERSONAL_LIFE_ACTIVITIES.map((a) => [a.id, a]));
 
 const TIMELINE_LIMIT = 200;
+const LEGACY_DEGREE_SHORTCUTS = ["film-school-mfa", "executive-mba", "additional-degree"];
 
 // ---------------------------------------------------------------------------
 // Education records: multiple degrees across a lifetime.
@@ -85,19 +96,10 @@ const TIMELINE_LIMIT = 200;
 // ---------------------------------------------------------------------------
 export const EDUCATION_ACTIVITY_IDS = ["college-tuition", "college-graduate", "film-school-mfa", "executive-mba", "additional-degree"];
 
-export const ADDITIONAL_DEGREE_TYPES = [
-  "Bachelor's Degree",
-  "Master's Degree",
-  "MFA",
-  "MBA",
-  "Executive MBA",
-  "PhD",
-  "JD",
-  "Certificate",
-];
+export const ADDITIONAL_DEGREE_TYPES = DEGREE_TYPES;
+export { DEGREE_TYPES };
 
 const MAX_DEGREES = 40;
-
 export function simulatedYear(s, week = s.week || 0) {
   return (s.year || 2026) + Math.floor((week || 0) / 52);
 }
@@ -118,15 +120,29 @@ export function cleanMajor(v) {
   return cleanText(v, 60);
 }
 
-function cleanDegreeType(v) {
-  const t = cleanText(v, 40);
-  if (!t) return "Additional Degree";
-  const hit = ADDITIONAL_DEGREE_TYPES.find((d) => d.toLowerCase() === t.toLowerCase());
-  return hit || t;
+function enrollmentDegreeType(v) {
+  return canonicalDegreeType(cleanText(v, 40) || "Bachelor's Degree");
 }
 
 function intOrNull(v) {
   return typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
+}
+
+function isBachelorsDegree(d) {
+  if (!d) return false;
+  const label = String(d.degree || "");
+  if (/bachelor/i.test(label)) return true;
+  return d.activity === "college-tuition" && (!label || label === "Degree" || label === "Bachelor's Degree");
+}
+
+function openDegree(pl) {
+  return (pl.degrees || []).find((d) => d.graduationYear == null) || null;
+}
+
+function enrollmentMaxYears(pl) {
+  if (pl?.college?.maxYears) return pl.college.maxYears;
+  const rec = openDegree(pl);
+  return degreeMaxYears(rec?.degree || pl?.college?.degreeType || "Bachelor's Degree");
 }
 
 function sanitizeDegrees(pl) {
@@ -165,14 +181,19 @@ function sanitizeCollege(pl) {
     return;
   }
   const institution = cleanInstitution(c.institution);
+  const degreeType = enrollmentDegreeType(c.degreeType || openDegree(pl)?.degree || "Bachelor's Degree");
+  const maxYears = degreeMaxYears(degreeType);
+  const storedTuition = typeof c.annualTuition === "number" && Number.isFinite(c.annualTuition) && c.annualTuition > 0 ? roundCents(c.annualTuition) : 0;
   pl.college = {
     active: !!c.active,
     institution,
     major: cleanMajor(c.major),
+    degreeType,
+    maxYears,
     enrollmentWeek: intOrNull(c.enrollmentWeek) ?? 0,
     enrollmentYear: intOrNull(c.enrollmentYear),
-    annualTuition: annualTuitionK(institution || c.institution),
-    yearsBilled: Math.max(0, Math.min(COLLEGE_MAX_YEARS, intOrNull(c.yearsBilled) ?? 0)),
+    annualTuition: storedTuition || annualTuitionK(institution || c.institution, degreeType),
+    yearsBilled: Math.max(0, Math.min(maxYears, intOrNull(c.yearsBilled) ?? 0)),
     lastBillWeek: intOrNull(c.lastBillWeek),
     prepaidCredit: clampTuitionPaid(c.prepaidCredit),
     tuitionPaid: clampTuitionPaid(c.tuitionPaid),
@@ -199,12 +220,12 @@ function backfillDegrees(s, pl) {
   });
   const tuition = pl.done["college-tuition"];
   const grad = pl.done["college-graduate"];
-  if ((tuition || grad) && !has("college-tuition")) {
+  if ((tuition || grad) && !has("college-tuition") && !pl.degrees.some((d) => isBachelorsDegree(d))) {
     const ew = tuition ? tuition.week || 0 : grad.week || 0;
     pl.degrees.unshift(mk("college-tuition", "Bachelor's Degree", ew, grad ? grad.week || 0 : null));
   } else if (grad) {
-    const b = pl.degrees.find((d) => d.activity === "college-tuition");
-    if (b && b.graduationYear == null) {
+    const b = pl.degrees.find((d) => isBachelorsDegree(d) && d.graduationYear == null) || pl.degrees.find((d) => d.activity === "college-tuition");
+    if (b && b.graduationYear == null && !pl.college?.active) {
       b.graduationYear = simulatedYear(s, grad.week || 0);
       b.graduationWeek = grad.week || 0;
     }
@@ -246,49 +267,92 @@ function degreeSuffix(d, withYears = true) {
 
 export function collegeYearNumber(s, pl) {
   const college = pl?.college;
-  const enrollWeek = college?.enrollmentWeek ?? pl?.degrees?.find((d) => d.activity === "college-tuition")?.enrollmentWeek ?? 0;
+  const rec = openDegree(pl);
+  const enrollWeek = college?.enrollmentWeek ?? rec?.enrollmentWeek ?? 0;
   const elapsed = Math.max(0, (s?.week || 0) - enrollWeek);
-  return Math.min(COLLEGE_MAX_YEARS, Math.floor(elapsed / 52) + 1);
+  return Math.min(enrollmentMaxYears(pl), Math.floor(elapsed / 52) + 1);
 }
 
 export function currentlyEnrolled(pl) {
-  if (!pl || pl.done?.["college-graduate"]) return false;
+  if (!pl) return false;
   if (pl.college?.active) return true;
-  const bachelor = (pl.degrees || []).find((d) => d.activity === "college-tuition");
-  return !!(pl.done?.["college-tuition"] && bachelor && bachelor.graduationYear == null);
+  return !!(openDegree(pl) && (pl.college || pl.done?.["college-tuition"]));
 }
 
 export function earnedDegrees(pl) {
   return (pl.degrees || []).filter((d) => d.graduationYear != null);
 }
 
+export function hasBachelorsDegree(pl) {
+  if (!pl) return false;
+  if (earnedDegrees(pl).some((d) => isBachelorsDegree(d))) return true;
+  return !!(pl.done?.["college-graduate"] && !currentlyEnrolled(pl));
+}
+
+export function graduateEnrollmentBlocked(s, pl, degreeType) {
+  if (!isGraduateDegree(degreeType)) return "";
+  if (s?.mode === "Sandbox") return "";
+  if (hasBachelorsDegree(pl)) return "";
+  return "Career Mode requires a Bachelor's Degree first";
+}
+
 export function formatEnrollment(s, pl) {
-  const rec = (pl.degrees || []).find((d) => d.activity === "college-tuition" && d.graduationYear == null) || pl.college;
+  const rec = openDegree(pl) || pl.college;
   if (!rec && !currentlyEnrolled(pl)) return "";
+  const degree = rec?.degree || pl.college?.degreeType || "Bachelor's Degree";
   const institution = rec?.institution || pl.college?.institution || "";
   const major = rec?.major || pl.college?.major || "";
-  const year = rec?.enrollmentYear ?? pl.college?.enrollmentYear;
   const yearNum = collegeYearNumber(s, pl);
-  let text = "Currently Enrolled";
+  const maxYears = enrollmentMaxYears(pl);
+  const tuition = pl.college?.annualTuition ?? annualTuitionK(institution, degree);
+  let text = "Currently Enrolled: " + degree;
   if (institution) text += " — " + institution;
   if (major) text += " — " + major;
-  text += " (enrolled " + (year ?? "") + ", Year " + yearNum + " of max " + COLLEGE_MAX_YEARS + ")";
+  text += " · Year " + yearNum + " of max " + maxYears + " · " + personalMoney(tuition) + "/yr";
   return text;
+}
+
+function credentialForDegree(d, { firstBachelor = false } = {}) {
+  const bare = !d.institution && !d.major;
+  if (d.activity === "film-school-mfa") return "MFA, Film" + degreeSuffix(d);
+  if (d.activity === "executive-mba") return "Executive MBA" + degreeSuffix(d);
+  if (firstBachelor && isBachelorsDegree(d)) return "Bachelor's Degree" + degreeSuffix(d);
+  if (bare) return d.degree || "Degree";
+  return formatDegree(d);
 }
 
 export function educationCredentials(pl, s) {
   const out = [];
-  const bachelor = pl.degrees.find((d) => d.activity === "college-tuition");
-  const graduated = !!(pl.done["college-graduate"] || (bachelor && bachelor.graduationYear != null));
-  if (!graduated && currentlyEnrolled(pl)) out.push(formatEnrollment(s || { week: 0 }, pl));
-  if (graduated) {
-    out.push("College Graduate (Debt-Free)" + degreeSuffix(bachelor, false) + (bachelor && (bachelor.institution || bachelor.major) ? " (enrolled " + bachelor.enrollmentYear + ")" : ""));
-    out.push("Bachelor's Degree" + degreeSuffix(bachelor));
+  if (currentlyEnrolled(pl)) out.push(formatEnrollment(s || { week: 0 }, pl));
+  const earned = earnedDegrees(pl);
+  let sawBachelor = false;
+  for (const d of earned) {
+    if (isBachelorsDegree(d) && !sawBachelor) {
+      out.push("College Graduate (Debt-Free)" + degreeSuffix(d, false) + (d.institution || d.major ? " (enrolled " + d.enrollmentYear + ")" : ""));
+      out.push(credentialForDegree(d, { firstBachelor: true }));
+      sawBachelor = true;
+    } else {
+      out.push(credentialForDegree(d));
+    }
   }
-  if (pl.done["film-school-mfa"]) out.push("MFA, Film" + degreeSuffix(pl.degrees.find((d) => d.activity === "film-school-mfa")));
-  if (pl.done["executive-mba"]) out.push("Executive MBA" + degreeSuffix(pl.degrees.find((d) => d.activity === "executive-mba")));
-  for (const d of pl.degrees) if (d.activity === "additional-degree" && d.graduationYear != null) out.push(formatDegree(d));
   return out;
+}
+
+export function educationCredentialSummary(pl, s) {
+  const earned = earnedDegrees(pl);
+  if (!earned.length) {
+    if (currentlyEnrolled(pl)) {
+      const rec = openDegree(pl) || pl.college;
+      return "Enrolled · " + degreeShortLabel(rec?.degree || pl.college?.degreeType);
+    }
+    return "None yet";
+  }
+  if (earned.length === 1) {
+    const d = earned[0];
+    const short = degreeShortLabel(d.degree);
+    return d.institution ? short + " · " + d.institution : short;
+  }
+  return earned.length + " Degrees · " + earned.map((d) => degreeShortLabel(d.degree)).join(", ");
 }
 
 function schoolPhrase(institution, major) {
@@ -306,81 +370,36 @@ function nextDegreeId(pl) {
   return "deg-" + (pl.degrees.length + 1) + "-" + (pl.timeline.length + 1);
 }
 
-function recordEducation(s, pl, spec, week, details) {
+function recordEnrollment(s, pl, week, details) {
   const institution = cleanInstitution(details.institution);
   const major = cleanMajor(details.major);
+  const degree = enrollmentDegreeType(details.degree ?? details.degreeKind ?? details.degreeType);
   const year = simulatedYear(s, week);
-  const at = schoolPhrase(institution, major);
-  let detail = null;
-  if (spec.id === "college-tuition") {
-    pl.degrees.push({
-      id: nextDegreeId(pl),
-      activity: "college-tuition",
-      degree: "Bachelor's Degree",
-      institution,
-      major,
-      state: (findUniversity(institution) || {}).state || "",
-      enrollmentYear: year,
-      graduationYear: null,
-      enrollmentWeek: week,
-      graduationWeek: null,
-      debtFree: true,
-    });
-    const tuition = annualTuitionK(institution);
-    detail = at
-      ? "Enrolled at " + at + " (enrolled " + year + ", Year 1 of max " + COLLEGE_MAX_YEARS + "). Year 1 tuition " + personalMoney(tuition) + "."
-      : "Enrolled in college (Year 1 of max " + COLLEGE_MAX_YEARS + "). Year 1 tuition " + personalMoney(tuition) + ".";
-  } else if (spec.id === "college-graduate") {
-    let rec =
-      pl.degrees.find((d) => d.activity === "college-tuition" && d.graduationYear == null) ||
-      pl.degrees.find((d) => d.activity === "college-tuition");
-    if (!rec) {
-      rec = { id: nextDegreeId(pl), activity: "college-tuition", degree: "Bachelor's Degree", institution: "", major: "", state: "", enrollmentYear: year, graduationYear: null, enrollmentWeek: week, graduationWeek: null, debtFree: true };
-      pl.degrees.push(rec);
-    }
-    if (institution) {
-      rec.institution = institution;
-      rec.state = (findUniversity(institution) || {}).state || "";
-    }
-    if (major) rec.major = major;
-    rec.graduationYear = year;
-    rec.graduationWeek = week;
-    const school = schoolPhrase(rec.institution, rec.major);
-    detail = school ? (rec.institution ? "Graduated from " + school : "Earned credential: Bachelor's Degree — " + rec.major) + " (" + degreeYears(rec) + ")" : null;
-  } else if (spec.id === "film-school-mfa" || spec.id === "executive-mba" || spec.id === "additional-degree") {
-    const degree =
-      spec.id === "film-school-mfa"
-        ? "MFA"
-        : spec.id === "executive-mba"
-          ? "Executive MBA"
-          : cleanDegreeType(details.degree ?? details.degreeKind ?? details.degreeType);
-    const rec = {
-      id: nextDegreeId(pl),
-      activity: spec.id,
-      degree,
-      institution,
-      major,
-      state: (findUniversity(institution) || {}).state || "",
-      enrollmentYear: year,
-      graduationYear: year,
-      enrollmentWeek: week,
-      graduationWeek: week,
-      debtFree: true,
-    };
-    pl.degrees.push(rec);
-    detail = !institution && !major && spec.id !== "additional-degree" ? null :
-      "Earned " + rec.degree +
-      (rec.institution ? " from " + rec.institution : "") +
-      (rec.major && !rec.degree.toLowerCase().includes(rec.major.toLowerCase()) ? " — " + rec.major : "") +
-      " (" + year + ")";
-  }
+  const maxYears = degreeMaxYears(degree);
+  const tuition = annualTuitionK(institution, degree);
+  pl.degrees.push({
+    id: nextDegreeId(pl),
+    activity: "college-tuition",
+    degree,
+    institution,
+    major,
+    state: (findUniversity(institution) || {}).state || "",
+    enrollmentYear: year,
+    graduationYear: null,
+    enrollmentWeek: week,
+    graduationWeek: null,
+    debtFree: true,
+  });
   if (institution && !pl.almaMater) pl.almaMater = institution;
   if (pl.degrees.length > MAX_DEGREES) pl.degrees.splice(0, pl.degrees.length - MAX_DEGREES);
-  return detail;
+  const at = schoolPhrase(institution, major);
+  return at
+    ? "Enrolled in " + degree + " at " + at + " (Year 1 of max " + maxYears + "). Year 1 tuition " + personalMoney(tuition) + "."
+    : "Enrolled in " + degree + " (Year 1 of max " + maxYears + "). Year 1 tuition " + personalMoney(tuition) + ".";
 }
 
 function bachelorRecord(pl) {
-  return pl.degrees.find((d) => d.activity === "college-tuition") || null;
+  return pl.degrees.find((d) => isBachelorsDegree(d)) || null;
 }
 
 function pushTimeline(pl, entry) {
@@ -388,11 +407,14 @@ function pushTimeline(pl, entry) {
   if (pl.timeline.length > TIMELINE_LIMIT) pl.timeline.length = TIMELINE_LIMIT;
 }
 
-function startCollegeEnrollment(s, pl, week, institution, major, tuition, prepaidCredit = 0) {
+function startCollegeEnrollment(s, pl, week, institution, major, tuition, degreeType, prepaidCredit = 0) {
+  const degree = enrollmentDegreeType(degreeType);
   pl.college = {
     active: true,
     institution,
     major,
+    degreeType: degree,
+    maxYears: degreeMaxYears(degree),
     enrollmentWeek: week,
     enrollmentYear: simulatedYear(s, week),
     annualTuition: tuition,
@@ -413,7 +435,8 @@ function stopCollegeEnrollment(pl) {
 
 function chargeCollegeYear(s, pl, week, { log = true } = {}) {
   const college = pl.college;
-  if (!college?.active || college.yearsBilled >= COLLEGE_MAX_YEARS) return false;
+  const maxYears = enrollmentMaxYears(pl);
+  if (!college?.active || college.yearsBilled >= maxYears) return false;
   const tuition = college.annualTuition;
   const fromCredit = Math.min(college.prepaidCredit, tuition);
   const fromCash = roundCents(tuition - fromCredit);
@@ -437,11 +460,12 @@ function chargeCollegeYear(s, pl, week, { log = true } = {}) {
       week,
       id: "college-tuition",
       category: "Education",
-      label: "College Tuition",
+      label: "Tuition",
       detail:
         "Year " +
         college.yearsBilled +
         " tuition" +
+        (college.degreeType ? " for " + college.degreeType : "") +
         (school ? " at " + school : "") +
         (fromCredit > 0 && fromCash <= 0 ? " covered by prepaid tuition" : fromCredit > 0 ? " (" + personalMoney(fromCredit) + " prepaid credit applied)" : ""),
       amount: -fromCash,
@@ -452,13 +476,13 @@ function chargeCollegeYear(s, pl, week, { log = true } = {}) {
 }
 
 function finishCollegeGraduation(s, pl, week, { auto = false, fee = 0 } = {}) {
-  let rec = bachelorRecord(pl);
+  let rec = openDegree(pl);
   const year = simulatedYear(s, week);
   if (!rec) {
     rec = {
       id: nextDegreeId(pl),
       activity: "college-tuition",
-      degree: "Bachelor's Degree",
+      degree: pl.college?.degreeType || "Bachelor's Degree",
       institution: pl.college?.institution || "",
       major: pl.college?.major || "",
       state: (findUniversity(pl.college?.institution) || {}).state || "",
@@ -474,62 +498,70 @@ function finishCollegeGraduation(s, pl, week, { auto = false, fee = 0 } = {}) {
   rec.graduationWeek = week;
   rec.debtFree = true;
   stopCollegeEnrollment(pl);
-  if (!pl.done["college-graduate"]) {
-    pl.done["college-graduate"] = { week, count: 1, paid: roundCents(fee) };
+  if (isBachelorsDegree(rec)) {
+    const prev = pl.done["college-graduate"];
+    pl.done["college-graduate"] = { week, count: (prev?.count || 0) + 1, paid: roundCents((prev?.paid || 0) + fee) };
   }
   if (auto) {
     const school = schoolPhrase(rec.institution, rec.major);
+    const maxYears = degreeMaxYears(rec.degree);
     pushTimeline(pl, {
       week,
       id: "college-graduate",
       category: "Education",
-      label: "Graduate College",
+      label: "Graduate",
       detail: school
-        ? "Automatically graduated from " + school + " after " + COLLEGE_MAX_YEARS + " years (" + degreeYears(rec) + ")"
-        : "Automatically graduated after " + COLLEGE_MAX_YEARS + " years of college",
+        ? "Automatically graduated with " + rec.degree + " from " + school + " after " + maxYears + " years (" + degreeYears(rec) + ")"
+        : "Automatically graduated with " + rec.degree + " after " + maxYears + " years",
       amount: 0,
       balanceAfter: s.career.personalWealth,
     });
   }
+  return rec;
 }
 
 function migrateCollegeEnrollment(s, pl) {
   const tuitionDone = pl.done["college-tuition"];
   const gradDone = pl.done["college-graduate"];
-  const rec = bachelorRecord(pl);
+  const open = openDegree(pl);
+  const bachelor = bachelorRecord(pl);
 
-  if (gradDone) {
-    if (rec && rec.graduationYear == null) {
-      rec.graduationYear = simulatedYear(s, gradDone.week || 0);
-      rec.graduationWeek = gradDone.week || 0;
+  if (open) {
+    if (!pl.college?.active) {
+      const institution = open.institution || "";
+      const major = open.major || "";
+      const degreeType = enrollmentDegreeType(open.degree || "Bachelor's Degree");
+      const annual = annualTuitionK(institution, degreeType);
+      const enrollmentWeek = open.enrollmentWeek ?? tuitionDone?.week ?? 0;
+      const paid = clampTuitionPaid(tuitionDone?.paid);
+      const legacyPrepaid = isBachelorsDegree(open) && paid >= 120;
+      const covered = legacyPrepaid ? Math.min(annual, paid) : annual;
+      startCollegeEnrollment(s, pl, enrollmentWeek, institution, major, annual, degreeType, legacyPrepaid ? Math.max(0, paid - covered) : 0);
+      if (legacyPrepaid) pl.college.tuitionPaid = covered;
+      pl.college.enrollmentYear = open.enrollmentYear ?? simulatedYear(s, enrollmentWeek);
+    } else if (!pl.college.degreeType) {
+      pl.college.degreeType = enrollmentDegreeType(open.degree);
+      pl.college.maxYears = degreeMaxYears(pl.college.degreeType);
     }
-    stopCollegeEnrollment(pl);
+    const elapsed = Math.max(0, (s.week || 0) - (pl.college.enrollmentWeek || 0));
+    if (elapsed >= enrollmentMaxYears(pl) * 52) {
+      finishCollegeGraduation(s, pl, s.week || 0, { auto: true, fee: 0 });
+    }
     return;
   }
 
-  if (!tuitionDone) return;
+  if (gradDone && bachelor && bachelor.graduationYear == null) {
+    bachelor.graduationYear = simulatedYear(s, gradDone.week || 0);
+    bachelor.graduationWeek = gradDone.week || 0;
+  }
+  if (!openDegree(pl)) stopCollegeEnrollment(pl);
+
+  if (!tuitionDone || gradDone) return;
 
   // Legacy $120K "Attend College" without graduation becomes active enrollment.
-  if (rec && rec.graduationYear != null && !gradDone) {
-    rec.graduationYear = null;
-    rec.graduationWeek = null;
-  }
-
-  if (!pl.college?.active) {
-    const institution = rec?.institution || "";
-    const major = rec?.major || "";
-    const annual = annualTuitionK(institution);
-    const paid = clampTuitionPaid(tuitionDone.paid) || 120;
-    const enrollmentWeek = rec?.enrollmentWeek ?? tuitionDone.week ?? 0;
-    const covered = Math.min(annual, paid);
-    startCollegeEnrollment(s, pl, enrollmentWeek, institution, major, annual, Math.max(0, paid - covered));
-    pl.college.tuitionPaid = covered;
-    pl.college.enrollmentYear = rec?.enrollmentYear ?? simulatedYear(s, enrollmentWeek);
-  }
-
-  const elapsed = Math.max(0, (s.week || 0) - (pl.college.enrollmentWeek || 0));
-  if (elapsed >= COLLEGE_MAX_YEARS * 52) {
-    finishCollegeGraduation(s, pl, s.week || 0, { auto: true, fee: 0 });
+  if (bachelor && bachelor.graduationYear != null && !gradDone) {
+    bachelor.graduationYear = null;
+    bachelor.graduationWeek = null;
   }
 }
 
@@ -537,12 +569,13 @@ export function personalCollegeWeek(s) {
   const pl = initPersonalLifeJournal(s);
   if (!currentlyEnrolled(pl) || !pl.college?.active) return;
   const week = s.week || 0;
+  const maxYears = enrollmentMaxYears(pl);
   const elapsed = Math.max(0, week - (pl.college.enrollmentWeek || 0));
-  const yearsDue = Math.min(COLLEGE_MAX_YEARS, Math.floor(elapsed / 52) + 1);
+  const yearsDue = Math.min(maxYears, Math.floor(elapsed / 52) + 1);
   while (pl.college.yearsBilled < yearsDue) {
     if (!chargeCollegeYear(s, pl, week)) break;
   }
-  if (elapsed >= COLLEGE_MAX_YEARS * 52) {
+  if (elapsed >= maxYears * 52) {
     finishCollegeGraduation(s, pl, week, { auto: true, fee: 0 });
   }
 }
@@ -564,18 +597,35 @@ export function initPersonalLifeJournal(s) {
   return pl;
 }
 
-export function personalLifeActivityStatus(s, id) {
+function quotedEnrollmentTuition(pl, details = {}) {
+  if (currentlyEnrolled(pl) && pl.college?.annualTuition) return pl.college.annualTuition;
+  const institution = cleanInstitution(details.institution ?? pl.college?.institution ?? "");
+  const degree = enrollmentDegreeType(details.degree ?? details.degreeType ?? pl.college?.degreeType ?? "Bachelor's Degree");
+  return annualTuitionK(institution, degree);
+}
+
+export function personalLifeActivityStatus(s, id, details = {}) {
   const pl = initPersonalLifeJournal(s);
   const spec = PERSONAL_LIFE_BY_ID[id];
   if (!spec) return null;
   const rec = pl.done[id];
   const week = s.week || 0;
   const cash = roundCents(s.career.personalWealth || 0);
-  const cost = id === "college-tuition" ? annualTuitionK(pl.college?.institution || "") : spec.cost;
+  const degree = enrollmentDegreeType(details.degree ?? details.degreeType ?? "Bachelor's Degree");
+  const cost = id === "college-tuition" ? quotedEnrollmentTuition(pl, details) : spec.cost;
   let reason = "";
-  if (id === "college-graduate" && pl.done["college-graduate"]) reason = "Completed";
-  else if (spec.requires && !pl.done[spec.requires]) reason = "Requires: " + PERSONAL_LIFE_BY_ID[spec.requires].label;
-  else if (id === "college-graduate" && !currentlyEnrolled(pl)) reason = "Completed";
+  if (spec.legacy) reason = "Use Enroll to start a degree program";
+  else if (id === "college-tuition") {
+    if (currentlyEnrolled(pl)) reason = "Currently enrolled";
+    else {
+      const blocked = graduateEnrollmentBlocked(s, pl, degree);
+      if (blocked) reason = blocked;
+      else if (cash + 1e-9 < cost) reason = "Needs " + personalMoney(cost) + " personal cash";
+    }
+  } else if (id === "college-graduate") {
+    if (!currentlyEnrolled(pl)) reason = "Requires: Enroll";
+    else if (cash + 1e-9 < cost) reason = "Needs " + personalMoney(cost) + " personal cash";
+  } else if (spec.requires && !pl.done[spec.requires]) reason = "Requires: " + PERSONAL_LIFE_BY_ID[spec.requires].label;
   else if (!spec.repeat && rec) reason = "Completed";
   else if (spec.repeat && rec && week < rec.week + spec.repeat) {
     const left = rec.week + spec.repeat - week;
@@ -585,7 +635,7 @@ export function personalLifeActivityStatus(s, id) {
     spec: { ...spec, cost },
     count: rec ? rec.count || 1 : 0,
     lastWeek: rec ? rec.week : null,
-    completed: id === "college-graduate" ? !!pl.done["college-graduate"] : !spec.repeat && !!rec,
+    completed: id === "college-tuition" || id === "college-graduate" ? false : !spec.repeat && !!rec,
     available: !reason,
     reason,
     enrolled: id === "college-tuition" && currentlyEnrolled(pl),
@@ -600,11 +650,19 @@ export function doPersonalLifeActivity(s, id, details = {}) {
   const rec = pl.done[id];
   const week = s.week || 0;
   const eduDetails = details && typeof details === "object" ? details : {};
+  if (LEGACY_DEGREE_SHORTCUTS.includes(id)) {
+    check(false, "Use Enroll to start a degree program");
+  }
   if (spec.requires && !pl.done[spec.requires]) {
     check(false, spec.label + " requires completing " + PERSONAL_LIFE_BY_ID[spec.requires].label + " first");
   }
   if (id === "college-graduate") {
-    check(currentlyEnrolled(pl) && !pl.done["college-graduate"], "You already completed: " + spec.label);
+    check(currentlyEnrolled(pl), "Graduate requires completing Enroll first");
+  } else if (id === "college-tuition") {
+    check(!currentlyEnrolled(pl), "You are already enrolled");
+    const degree = enrollmentDegreeType(eduDetails.degree ?? eduDetails.degreeKind ?? eduDetails.degreeType);
+    const blocked = graduateEnrollmentBlocked(s, pl, degree);
+    check(!blocked, blocked);
   } else {
     check(spec.repeat || !rec, "You already completed: " + spec.label);
   }
@@ -613,7 +671,8 @@ export function doPersonalLifeActivity(s, id, details = {}) {
     check(false, spec.label + " is available again in " + left + " week" + (left === 1 ? "" : "s"));
   }
   const institution = cleanInstitution(eduDetails.institution);
-  const cost = id === "college-tuition" ? annualTuitionK(institution) : spec.cost;
+  const degree = enrollmentDegreeType(eduDetails.degree ?? eduDetails.degreeKind ?? eduDetails.degreeType);
+  const cost = id === "college-tuition" ? annualTuitionK(institution, degree) : spec.cost;
   const cash = roundCents(c.personalWealth || 0);
   check(
     cash + 1e-9 >= cost,
@@ -626,17 +685,18 @@ export function doPersonalLifeActivity(s, id, details = {}) {
   pl.spent = roundCents(pl.spent + cost);
   const category = (PERSONAL_LIFE_CATEGORIES.find(([k]) => k === spec.category) || [])[1] || spec.category;
   let detail = spec.credential && count === 1 ? "Earned credential: " + spec.credential : spec.repeat ? (count > 1 ? "Experience #" + count : "Experience") : "Milestone";
-  if (EDUCATION_ACTIVITY_IDS.includes(spec.id)) {
-    const eduDetail = recordEducation(s, pl, spec, week, eduDetails);
-    if (eduDetail) detail = eduDetail;
+  if (id === "college-tuition") {
+    detail = recordEnrollment(s, pl, week, { ...eduDetails, degree });
+    startCollegeEnrollment(s, pl, week, institution, cleanMajor(eduDetails.major), cost, degree, 0);
+  } else if (id === "college-graduate") {
+    const graduated = finishCollegeGraduation(s, pl, week, { auto: false, fee: cost });
+    const school = schoolPhrase(graduated.institution, graduated.major);
+    detail = school
+      ? "Graduated with " + graduated.degree + " from " + school + " (" + degreeYears(graduated) + ")"
+      : "Earned credential: " + graduated.degree;
   } else if (spec.id === "support-alma-mater") {
     const alma = almaMaterOf(pl);
     detail = alma ? "Supported " + alma : "Supported your alma mater";
-  }
-  if (id === "college-tuition") {
-    startCollegeEnrollment(s, pl, week, institution, cleanMajor(eduDetails.major), cost, 0);
-  } else if (id === "college-graduate") {
-    stopCollegeEnrollment(pl);
   }
   pushTimeline(pl, {
     week,
@@ -664,6 +724,7 @@ export function personalLifeJournalSummary(s) {
     cash: roundCents(s.career.personalWealth || 0),
     statuses,
     credentials,
+    credentialSummary: educationCredentialSummary(pl, s),
     milestones,
     experiences,
     spent: roundCents(pl.spent),
@@ -674,6 +735,8 @@ export function personalLifeJournalSummary(s) {
     enrollmentText: enrolled ? formatEnrollment(s, pl) : "",
     college: pl.college ? { ...pl.college, yearNumber: collegeYearNumber(s, pl) } : null,
     almaMater: almaMaterOf(pl),
+    careerMode: s.mode !== "Sandbox",
+    hasBachelors: hasBachelorsDegree(pl),
   };
 }
 

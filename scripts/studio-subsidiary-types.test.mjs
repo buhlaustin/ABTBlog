@@ -14,7 +14,7 @@ import { filmSubsidiaryPanel, subsidiaryPickerField } from "../work/studio-empir
 import { initExecSuite, subsidiarySeatRole } from "../work/studio-empire/executives-p4c.js";
 import { execSuiteWeeklyBaseSalary } from "../work/studio-empire/executives-p4c.js";
 import { acquisitionsPanel } from "../work/studio-empire/corporate-ui.js";
-import { distributionPanel } from "../work/studio-empire/distribution-ui.js";
+import { distributionPanel, setDistributionTab } from "../work/studio-empire/distribution-ui.js";
 import { listAgreements } from "../work/studio-empire/distribution.js";
 import { office } from "../work/studio-empire/empire-ui.js";
 import { money } from "../work/studio-empire/currency.js";
@@ -128,8 +128,10 @@ test("Distribution Arm appears in distribution entity choices and can own a thea
   s = command(s, "createSubsidiary", { name: "Summit Distribution", kind: "Distribution Arm" });
   const sub = s.corporate.subsidiaries[0];
   assert.ok(s.distribution, "founding a Distribution Arm initializes distribution records");
+  setDistributionTab("negotiate");
   const html = distributionPanel(s, helpers);
   assert.match(html, /Summit Distribution · Distribution Arm/);
+  setDistributionTab("overview");
   s = command(s, "distNegotiate", {
     kind: "exhibition",
     exhibitor: "cinemark",

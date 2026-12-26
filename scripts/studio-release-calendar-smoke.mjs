@@ -116,9 +116,10 @@ async function runViewport(viewport, label) {
   assert.match(body, /Calendar Pilot/i);
 
   await click("Distribution Deals");
+  await click("Negotiate Agreement");
   const deal = p.locator('form[data-action="distNegotiate"]');
   await deal.locator('select[name="kind"]').selectOption("exhibition");
-  await deal.locator('select[name="exhibitor"]').selectOption("amc");
+  await deal.locator('input[name="chain_amc"]').check();
   await deal.locator('input[name="bookingNoticeWeeks"]').fill("12");
   await deal.locator('input[name="minRunWeeks"]').fill("4");
   await deal.locator('select[name="filmId"]').selectOption({ label: /Calendar Pilot/ }).catch(async () => {
