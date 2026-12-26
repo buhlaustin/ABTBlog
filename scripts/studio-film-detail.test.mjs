@@ -115,7 +115,7 @@ test("credits render as a structured block with role badges", () => {
   const html = filmCreditsHtml(s, film, helpers);
   assert.match(html, /<small>Writer<\/small>/);
   assert.match(html, /<small>Director<\/small>/);
-  assert.match(html, /<small>Cast<\/small>/);
+  assert.match(html, /<small>Cast \(2\)<\/small>/);
   assert.match(html, /Draft 74\/100/);
   assert.match(html, /film-role-badge/);
   assert.match(html, /Lead/);
@@ -164,6 +164,7 @@ test("film page source no longer dumps the full release calendar under booking",
   assert.doesNotMatch(ui, /calendar\(\) \+\s*detailBox\(\s*"Shelve completed film"/);
   assert.match(ui, /"Book release"/);
   assert.doesNotMatch(ui, /filmActionBarHtml/);
+  assert.match(ui, /f\.hold \? panel\("On hold", controls\(f\)\) : stageControls/);
 });
 
 test("film header is a static block, not the sticky app header", () => {

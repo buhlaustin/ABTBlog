@@ -230,7 +230,9 @@ export function filmCreditsHtml(s, f, h) {
         "</div>"
       : "") +
     "</div>" +
-    '<div class="film-credit-card film-credit-cast"><small>Cast</small>' +
+    '<div class="film-credit-card film-credit-cast"><small>Cast (' +
+    cast.length +
+    ")</small>" +
     castHtml +
     "</div>" +
     (presidentBits.length

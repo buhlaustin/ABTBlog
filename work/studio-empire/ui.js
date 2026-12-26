@@ -3196,7 +3196,9 @@ function report(f) {
     body =
       (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
       panel("Release & marketing", filmReleaseMetricsHtml(s, f, { money })) +
-      (f.hold ? panel("On hold", controls(f)) : "") +
+      (f.hold ? panel("On hold", controls(f)) : stageControls) +
+      firstRunBookingPanel(f) +
+      panel("Credits", filmCreditsHtml(s, f, helpers)) +
       chase(f) +
       panel("Franchise & extras", filmFranchiseMetaHtml(f) || "<p>No franchise tags or extras on this title yet.</p>") +
       filmCancelAttachHtml(f) +
