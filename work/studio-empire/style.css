@@ -1241,6 +1241,9 @@ aside > p {
 
 .unified-president { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; margin-bottom: 10px; border-left: 3px solid var(--gold); background: rgba(243, 196, 119, 0.06); border-radius: 4px; }
 .unified-president span { color: var(--muted); font-size: 0.85rem; }
+.subsidiary-leadership { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: rgba(255,255,255,0.02); }
+.subsidiary-leadership summary { cursor: pointer; font-weight: 600; color: var(--gold); }
+.subsidiary-leadership[open] summary { margin-bottom: 8px; }
 
 
 /* ==========================================================================

@@ -18,7 +18,7 @@ import {
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { tvPartnerOptions } from "./tv.js";
-import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel } from "./phase4c-ui.js";
+import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel, subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
 import { managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
 import { formatExecutiveSummaryText } from "./management.js";
@@ -3320,7 +3320,8 @@ function renderInner() {
           ["Head of Production efficiency", "+" + Math.round(eff.productionEfficiency * 100) + "%"],
           ["Head of Distribution efficiency", "+" + Math.round(eff.distributionEfficiency * 100) + "%"],
         ]) +
-        table("Seat|Department|Holder|Skill|Base Salary|Equity|Satisfaction|Payroll source", rows),
+        table("Seat|Department|Holder|Skill|Base Salary|Equity|Satisfaction|Payroll source", rows) +
+        subsidiaryLeadershipPanel(s, { panel, table, esc, money }),
     );
   };
   const views = [

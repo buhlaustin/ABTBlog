@@ -1,7 +1,7 @@
 // Phase 4D: Executive Management Hub Queries, Unified Calendar, Pagination & Bulk Operations
 import { check, news, date } from "./world.js";
 import { capTable, currentEquityValuation, activeBondPrincipal } from "./ownership.js";
-import { activeExecutives, EXEC_ROLES, EXEC_ROLE_TO_DEPARTMENT, initExecSuite } from "./executives-p4c.js";
+import { activeExecutives, EXEC_ROLES, EXEC_ROLE_TO_DEPARTMENT, initExecSuite, subsidiaryLeadershipRows, usesPortfolioPresident, PORTFOLIO_PRESIDENT_ROLE } from "./executives-p4c.js";
 import {
   DEPARTMENT_SPECS,
   computeOpexBreakdown,
@@ -92,20 +92,21 @@ export function buildExecutiveOrgChart(s) {
       equityPct: current?.equityPct || 0,
     };
   });
-  const studioPresidents = [
-    ...(s.corporate?.subsidiaries || []).map((sub) => ({
-      studio: sub.name,
-      president: sub.president || s.producer + " (Acting)",
-      kind: sub.kind || "Subsidiary",
-    })),
-    ...(s.companies || [])
-      .filter((c) => c.acquired)
-      .map((c) => ({
-        studio: c.label,
-        president: s.studioExecutives?.[c.executiveId]?.name || "Division President",
-        kind: "Acquired Studio",
-      })),
-  ];
+  const studioPresidents = subsidiaryLeadershipRows(s).map((row) => ({
+    studio: row.name,
+    president: row.seat?.name || "Vacant",
+    kind: row.kind,
+    roleId: row.roleId,
+    salary: row.seat?.baseSalary || 0,
+    vacant: !row.seat,
+  }));
+  const portfolioPresident = usesPortfolioPresident(s)
+    ? {
+        role: PORTFOLIO_PRESIDENT_ROLE,
+        holder: s.execSuite?.seats?.[PORTFOLIO_PRESIDENT_ROLE]?.name || "Vacant",
+        seat: s.execSuite?.seats?.[PORTFOLIO_PRESIDENT_ROLE] || null,
+      }
+    : null;
   const workforce = workforceSummary(s);
   const departmentHeads = workforce.byDepartment.map((d) => ({
     id: d.id,
@@ -125,6 +126,8 @@ export function buildExecutiveOrgChart(s) {
     president: { role: "President", name: s.producer, isPlayer: true },
     cSuite,
     studioPresidents,
+    portfolioPresident,
+    reportingMode: usesPortfolioPresident(s) ? "portfolio" : "direct",
     departmentHeads,
     workforce,
   };

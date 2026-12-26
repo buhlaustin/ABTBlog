@@ -302,6 +302,11 @@ export function countActiveNonPresidentExecutives(s) {
       count++;
     }
   }
+  for (const seat of Object.values(s?.execSuite?.subsidiarySeats || {})) {
+    if (seat && seat.status === "Active" && seat.holderType !== "player") {
+      count++;
+    }
+  }
   return count;
 }
 
