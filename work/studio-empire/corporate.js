@@ -1435,7 +1435,7 @@ export function corporateWeek(s, pay) {
 // Classify every cash movement in the ledger so equity accounts can be derived
 // independently instead of being plugged to force the balance sheet to balance.
 const EQUITY_FINANCING = /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity)/;
-const DEBT_FINANCING = /^(Loan$|Repayment$|Credit draw$|Credit payment$|Corporate Card draw$|Corporate Card payment$|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/;
+const DEBT_FINANCING = /^(Loan$|Repayment$|Credit draw$|Credit payment$|Corporate Card draw$|Corporate Card payment$|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit draw$|Distribution credit payment$)/;
 const DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Friends & Family|Local Angel|Indie Film Micro-Fund|Venture Capital|Pre-Seed|Seed VC|Series [A-C]|Growth Equity|Growth Recap|Private Equity|Mezzanine|Strategic|Co-Financing|Slate Equity|Follow-On/i;
 const DEFERRED_PROCEEDS = /Pre-Licensing|Distribution Advance|Tax-Credit Advance|Presale Advance/i;
 const GRANT_PROCEEDS = /Grant|Crowdfunding/i;
@@ -1741,7 +1741,7 @@ export const REPORTING_PERIODS = [
   { id: "lifetime", label: "Lifetime" },
 ];
 
-const NON_OP_FINANCING_EXACT = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Corporate Card draw$|Corporate Card payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption)/i;
+const NON_OP_FINANCING_EXACT = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Corporate Card draw$|Corporate Card payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit draw$|Distribution credit payment$)/i;
 const INVESTING_RE = /^(IP Acquisition|Studio Acquisition|Acquisition Cash|Subsidiary formation|Subsidiary Divestiture|Franchise sale|Platform launch|Facility ·|Office Upgrade|Office Consolidation Exit Fee|Virtual Stage)|^Real estate · (Purchase|Construct|Upgrade|Sale of|Lease deposit)/i;
 
 export function classifyLedgerEntry(typeRaw, amount = 0) {
@@ -1752,8 +1752,8 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
   if (NON_OP_FINANCING_EXACT.test(t)) {
     let sub = "otherFinancing";
     if (/^(Capital|Sandbox capital|Sandbox adjustment)$/i.test(t)) sub = "capital";
-    else if (/^(Loan$|Credit draw$|Credit line draw|Corporate Card draw$|Corporate Bond Issuance)/i.test(t)) sub = "debtInflow";
-    else if (/^(Repayment$|Credit payment$|Credit line repayment|Corporate Card payment$|Corporate Bond Maturity|Corporate Bond Redemption)/i.test(t)) sub = "debtRepayment";
+    else if (/^(Loan$|Credit draw$|Credit line draw|Corporate Card draw$|Corporate Bond Issuance|Distribution credit draw$)/i.test(t)) sub = "debtInflow";
+    else if (/^(Repayment$|Credit payment$|Credit line repayment|Corporate Card payment$|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit payment$)/i.test(t)) sub = "debtRepayment";
     else if (/^(Funding Round|Equity Round|IPO Proceeds|Follow-On Equity)/i.test(t)) sub = "equityInflow";
     else if (/^Dividend/i.test(t)) sub = "dividends";
     else if (/^Share Repurchase/i.test(t)) sub = "buybacks";

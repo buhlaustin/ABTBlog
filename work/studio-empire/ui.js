@@ -182,6 +182,8 @@ import {
 import { office } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
+import { distributionPanel } from "./distribution-ui.js";
+import { initDistribution } from "./distribution.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
@@ -225,6 +227,7 @@ const pages = [
   "IP & Acquisitions",
   "Compensation & Talents",
   "Corporate Life",
+  "Distribution Deals",
 ];
 // Sidebar groups start collapsed; at most one group is open at a time (accordion).
 let openNavGroup = null;
@@ -3230,6 +3233,7 @@ function renderInner() {
     decorateInputs(app);
     return;
   }
+  initDistribution(s);
   const f = s.films.find((x) => x.id === focus);
   const convention = conventionSeason(s).find(
     (x) => x.week === s.week && !x.done,
@@ -3413,6 +3417,7 @@ function renderInner() {
     () => acquisitionsPanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
     () => suite.founderSettings(),
     () => corporateLifePanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
+    () => distributionPanel(s, { panel, stats, table, form, field, select, btn, esc, money }),
   ];
   const bulletin = page !== 9 && edition(s, s.week).find((x) => x.breaking);
   const corporateTechMenu = () =>
@@ -3438,7 +3443,7 @@ function renderInner() {
     navItem(4) + navItem(28) + navItem(27) + navItem(21) + navItem(7),
   )}${navGroup(
     "Distribution",
-    navItem(5) + navItem(6) + navItem(22),
+    navItem(5) + navItem(6) + navItem(22) + navItem(38, "Distribution Deals"),
   )}${navGroup(
     "Corporate",
     navItem(33, "Company") + navItem(8) + navItem(26) + navItem(34),

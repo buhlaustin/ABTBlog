@@ -1,5 +1,6 @@
 import { releases } from "./calendar.js";
 import { check, num, date, monthIndex, news, clamp } from "./world.js";
+import { checkReleaseEligibility } from "./distribution.js";
 export const profiles = {
   Horror: [90, 88, 85, 95, 95, 100, 100, 105, 118, 145, 105, 90],
   Drama: [106, 104, 97, 94, 94, 96, 98, 96, 108, 112, 117, 124],
@@ -123,6 +124,10 @@ export function windowInfo(s, f, w) {
 export function moveDate(s, f, w, strict = false) {
   if (f.original)
     check(w >= s.empire.service.launch, "Schedule after platform launch");
+  if (f && f.strategy !== "Streaming" && !f.original && f.release) {
+    const eligibility = checkReleaseEligibility(s, f, w, f.strategy);
+    check(eligibility.ok, eligibility.reasons?.[0] || "This date conflicts with a distribution agreement");
+  }
   const shift = w - f.release;
   if (shift > 0) f.delayed = s.week + 1;
   for (const spot of f.spots || []) {
