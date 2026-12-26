@@ -2,7 +2,7 @@ import { date, genres } from "./world.js";
 import { renderIpMarketplace } from "./ip-market-ui.js";
 import { presidentTalents, PRESIDENT_TALENTS } from "./career.js";
 import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
-import { generateFinancialReport, computeBalanceSheet } from "./corporate.js";
+import { generateFinancialReport, computeBalanceSheet, studioNameAt } from "./corporate.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
@@ -1147,14 +1147,17 @@ export function office(
     );
 
     const closedCards = e.reports
-      .map(({ year, values, goals, advice, manual }, i) => {
+      .map(({ year, values, goals, advice, manual, studio }, i) => {
+        const reportStudio = studio || studioNameAt(s, Math.max(0, (Number(year) - (s.year || 2026) + 1) * 52 - 1));
         const prev = e.reports[i - 1]?.values || {};
         const revDelta = yoyBadge(values.Revenue, prev.Revenue);
         const profDelta = yoyBadge(values.Profit, prev.Profit);
         return panel(
-          "FY " +
+            "FY " +
             year +
             (manual ? " †" : "") +
+            " · " +
+            esc(reportStudio) +
             " Executive Annual Report",
           '<div class="annual-card-header">' +
             '<span class="badge-gold">Closed Fiscal Year</span> ' +

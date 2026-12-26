@@ -10,7 +10,7 @@ import {
   updateDepartment,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType } from "./corporate.js";
+import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType, isPlayerStudioName } from "./corporate.js";
 import { filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { computeExcessCapacity, realEstateBookValue, realEstateWeeklyUpkeep } from "./realestate.js";
 import { computeCareerStats } from "./career.js";
@@ -877,7 +877,7 @@ export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope =
   let awardsWon = 0;
   for (const c of s.ceremonies || []) {
     for (const cat of c.categories || []) {
-      if (cat.winner && cat.winner.studio === s.studio) awardsWon++;
+      if (cat.winner && isPlayerStudioName(s, cat.winner.studio)) awardsWon++;
     }
   }
   const tvShows = s.television?.series || [];

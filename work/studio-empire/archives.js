@@ -19,7 +19,7 @@ import {
   consolidatedFinancialStatements,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, computeAuthoritativeFinancials } from "./corporate.js";
+import { computeBalanceSheet, computeAuthoritativeFinancials, studioNameAt, isPlayerStudioName } from "./corporate.js";
 
 export const BACKLOT_TOPICS = [
   "All Topics",
@@ -173,8 +173,16 @@ function filmYear(s, week) {
   return s.year + Math.floor((week ?? 0) / 52);
 }
 
+function playerStudioForYear(s, year) {
+  const currentYear = simDate(s).year;
+  if (Number(year) === Number(currentYear)) return s.studio;
+  const yearEndWeek = Math.max(0, (Number(year) - (s.year || 2026) + 1) * 52 - 1);
+  return studioNameAt(s, Math.min(s.week || 0, yearEndWeek));
+}
+
 function buildSnapshotForYear(s, year) {
   initArchives(s);
+  const playerStudio = playerStudioForYear(s, year);
   const metrics = computeStudioMetrics(s).rows || [];
   const customHistory = (s.sandboxWorld?.customHistory || []).filter((h) => Number(h.year) === Number(year));
   const customSubs = s.sandboxWorld?.subsidiaryLinks || [];
@@ -190,8 +198,8 @@ function buildSnapshotForYear(s, year) {
         ? s.films.find((f) => f.id === filmId) || s.competition.find((f) => f.id === filmId)
         : null;
       const studioLabel = film
-        ? film.company != null ? (s.companies?.[film.company]?.label || s.studio) : s.studio
-        : s.studio;
+        ? film.company != null ? (s.companies?.[film.company]?.label || playerStudio) : playerStudio
+        : playerStudio;
       filmAwardCounts.set(studioLabel, (filmAwardCounts.get(studioLabel) || 0) + 1);
       winners.push({ category: cat, title: film?.title || win?.title || "Winner", studio: studioLabel });
     }
@@ -201,7 +209,8 @@ function buildSnapshotForYear(s, year) {
   const tvAwardRecords = (s.television?.awards || []).filter((a) => a.year === year);
   for (const ta of tvAwardRecords) {
     for (const w of ta.winners || []) {
-      const st = w.studio || s.studio;
+      const raw = w.studio || playerStudio;
+      const st = isPlayerStudioName(s, raw) ? playerStudio : raw;
       filmAwardCounts.set(st, (filmAwardCounts.get(st) || 0) + 1);
     }
   }
@@ -214,11 +223,11 @@ function buildSnapshotForYear(s, year) {
     if (f.release == null || f.release > s.week) continue;
     if (filmYear(s, f.release) !== year) continue;
     const gross = (f.dom || 0) + (f.int || 0);
-    studioYearGross.set(s.studio, (studioYearGross.get(s.studio) || 0) + gross);
-    studioYearCount.set(s.studio, (studioYearCount.get(s.studio) || 0) + 1);
+    studioYearGross.set(playerStudio, (studioYearGross.get(playerStudio) || 0) + gross);
+    studioYearCount.set(playerStudio, (studioYearCount.get(playerStudio) || 0) + 1);
     filmReleases.push({
       title: f.title,
-      studio: s.studio,
+      studio: playerStudio,
       genre: f.genre,
       gross,
       critics: f.critics || 0,
@@ -262,7 +271,7 @@ function buildSnapshotForYear(s, year) {
   }
   for (const ch of customHistory) {
     if (ch.category === "Film") {
-      const st = ch.studio || s.studio;
+      const st = ch.studio || playerStudio;
       const gross = Number(ch.boxOffice) || 0;
       studioYearGross.set(st, (studioYearGross.get(st) || 0) + gross);
       studioYearCount.set(st, (studioYearCount.get(st) || 0) + 1);
@@ -273,7 +282,7 @@ function buildSnapshotForYear(s, year) {
         gross,
         critics: 80,
         audience: 80,
-        isPlayer: st === s.studio,
+        isPlayer: st === playerStudio || st === s.studio,
         custom: true,
       });
     }
@@ -291,7 +300,7 @@ function buildSnapshotForYear(s, year) {
       tvReleases.push({
         id: show.id,
         title: show.title,
-        studio: s.studio,
+        studio: playerStudio,
         format: show.format,
         distribution: show.distribution,
         season: show.currentSeason || airedSeasons.length || 1,
@@ -306,18 +315,18 @@ function buildSnapshotForYear(s, year) {
 
   const rankings = metrics
     .map((m) => {
-      const yGross = studioYearGross.get(m.label) ?? (year === simDate(s).year ? m.annualGross : 0);
+      const yGross = studioYearGross.get(m.isPlayer ? playerStudio : m.label) ?? (year === simDate(s).year ? m.annualGross : 0);
       const yShare = totalYearGross > 0 ? Number(((100 * yGross) / totalYearGross).toFixed(2)) : (m.annualMarketShare || 0);
       const subCount = m.isPlayer
-        ? (s.corporate?.subsidiaries?.length || 0) + (s.companies || []).filter((c) => c.acquired).length + customSubs.filter((l) => l.parentName === s.studio).length
+        ? (s.corporate?.subsidiaries?.length || 0) + (s.companies || []).filter((c) => c.acquired).length + customSubs.filter((l) => l.parentName === s.studio || l.parentName === playerStudio).length
         : customSubs.filter((l) => l.parentName === m.label).length;
       const valuation = m.isPlayer
         ? currentEquityValuation(s)
         : Math.round((m.lifetimeBoxOffice || 0) * 0.35 + (m.prestige || 30) * 400);
       return {
-        studio: m.label,
+        studio: m.isPlayer ? playerStudio : m.label,
         isPlayer: m.isPlayer,
-        parent: m.isPlayer ? s.studio : m.acquired ? s.studio : parentAtDate(m.label, year, 6),
+        parent: m.isPlayer ? playerStudio : m.acquired ? playerStudio : parentAtDate(m.label, year, 6),
         executive: m.executive?.name || (m.isPlayer ? s.producer : "Studio President"),
         yearGross: yGross,
         lifetimeBoxOffice: m.lifetimeBoxOffice || 0,
@@ -330,8 +339,8 @@ function buildSnapshotForYear(s, year) {
           studioRevenue: m.studioRevenue || 0,
           historicalCount: m.historicalRecords?.count || 0,
         },
-        filmsReleased: studioYearCount.get(m.label) || 0,
-        awards: filmAwardCounts.get(m.label) || 0,
+        filmsReleased: studioYearCount.get(m.isPlayer ? playerStudio : m.label) || 0,
+        awards: filmAwardCounts.get(m.isPlayer ? playerStudio : m.label) || (m.isPlayer ? filmAwardCounts.get(s.studio) || 0 : 0),
         valuation,
         subsidiaries: subCount,
       };
@@ -348,7 +357,7 @@ function buildSnapshotForYear(s, year) {
       executiveChanges.push({
         year,
         week: ex.week ?? s.week,
-        studio: s.studio,
+        studio: playerStudio,
         title: ex.summary || ex.event || "Executive change",
         detail: ex.detail || "",
       });
@@ -376,7 +385,7 @@ function buildSnapshotForYear(s, year) {
       .filter((sub) => filmYear(s, sub.foundedWeek ?? 0) === year)
       .map((sub) => ({
         year,
-        studio: s.studio,
+        studio: playerStudio,
         title: "Subsidiary formed: " + sub.name,
         detail: sub.kind || "Subsidiary",
       })),
@@ -384,7 +393,7 @@ function buildSnapshotForYear(s, year) {
       .filter((d) => filmYear(s, d.week ?? 0) === year)
       .map((d) => ({
         year,
-        studio: s.studio,
+        studio: playerStudio,
         title: "Divested " + d.name,
         detail: "Proceeds $" + (d.proceeds || 0) + "K",
       })),
@@ -392,7 +401,7 @@ function buildSnapshotForYear(s, year) {
       .filter((h) => h.category === "Acquisition")
       .map((h) => ({
         year,
-        studio: h.studio || s.studio,
+        studio: h.studio || playerStudio,
         title: h.title,
         detail: h.detail || "",
         custom: true,
@@ -506,6 +515,7 @@ function buildSnapshotForYear(s, year) {
 
   return {
     year,
+    studio: playerStudio,
     capturedAtWeek: s.week,
     annualRankings: rankings,
     marketShare: rankings.slice(0, 10).map((r) => ({
