@@ -28,6 +28,7 @@ import { initSandboxExpansion } from "./sandbox-p4d.js";
 import { initSlatePresentations } from "./slate-presentation.js";
 import { migrateDistribution } from "./distribution.js";
 import { migrateFestival } from "./festival.js";
+import { migrateStreamingLicenses } from "./streaming-licenses.js";
 // Existing five festivals stay in their original index order so saved submissions keep working.
 export const festivalCatalog = [
   { label: "Sundance Film Festival", week: 3, prestige: 75, genre: "Drama", max: 5000, tier: "major", founded: 1978, region: "United States" },
@@ -197,6 +198,7 @@ export function migrate(s) {
     migrateAcquiredFranchises(s);
     migrateDistribution(s);
     migrateFestival(s);
+    migrateStreamingLicenses(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -260,5 +262,6 @@ export function migrate(s) {
     migrateAcquiredFranchises(s);
   migrateDistribution(s);
   migrateFestival(s);
+  migrateStreamingLicenses(s);
   return s;
 }

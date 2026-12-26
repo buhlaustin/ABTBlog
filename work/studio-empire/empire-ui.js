@@ -29,7 +29,26 @@ import {
   summary,
   competition,
   availableOn,
+  launchReady,
+  streamingPnL,
 } from "./network.js";
+import {
+  marketplaceOffers,
+  quoteStreamingLicense,
+  listStreamingLicenses,
+  fullCatalog,
+  licensedCatalog,
+} from "./streaming-licenses.js";
+import { studioValuation } from "./production.js";
+
+let streamingTab = "overview";
+let streamingMarket = { query: "", media: "all", studio: "all", genre: "all", packageType: "all" };
+export function setStreamingTab(tab) {
+  streamingTab = tab || "overview";
+}
+export function setStreamingMarket(next) {
+  streamingMarket = { ...streamingMarket, ...next };
+}
 export function office(
   s,
   {
@@ -163,76 +182,312 @@ export function office(
       )
     );
   }
-  function streaming() {
-    const films = library(s),
-      ranks = panel(
-        "Subscription rankings",
+  function streamingTabs() {
+    const tabs = [
+      ["overview", "Overview"],
+      ["catalog", "My Catalog"],
+      ["marketplace", "Licensing Marketplace"],
+      ["originals", "Originals"],
+      ["subscriptions", "Subscription Management"],
+      ["agreements", "Licensing Agreements"],
+    ];
+    return (
+      '<div class="sub-tabs streaming-tabs">' +
+      tabs
+        .map(([id, label]) => btn(label, "streamingTab", id, streamingTab === id ? "selected" : ""))
+        .join("") +
+      "</div>"
+    );
+  }
+  function launchPanel() {
+    const films = library(s);
+    const values = eligibility(s);
+    const valuation = studioValuation(s);
+    return panel(
+      "Launch a streaming service",
+      table("Requirement|Current|Needed", [
+        ["Cash", money(values.cash), money(requirements.cash)],
+        ["Reputation", values.rep, requirements.rep],
+        ["Company valuation", money(valuation), "Catalog and capital"],
+      ]) +
+        "<p>Launch investment " +
+        money(requirements.investment) +
+        ". You can start with an empty library and license films or series first. Subscribers follow catalog size, quality, exclusivity, genre mix, and recognizable franchises.</p>" +
+        (launchReady(s)
+          ? form(
+              "launch",
+              field("Name", "title", s.studio + " Play") +
+                field("Weeks to launch", "wait", 1, 0) +
+                settings({}) +
+                select("Initial library", "initial", ["All", "Selected"]) +
+                details(
+                  "Select titles",
+                  films
+                    .filter((f) => availableOn(s, f) <= s.week)
+                    .map(
+                      (f) =>
+                        '<label><input type="checkbox" name="include' +
+                        f.id +
+                        '">' +
+                        esc(f.title) +
+                        "</label>",
+                    )
+                    .join("") || "<p>No owned titles yet. Licensed titles already signed will be ready on launch day.</p>",
+                ),
+              "Invest $25M",
+            )
+          : s.rules
+            ? go(18)
+            : go(7)),
+    );
+  }
+  function ranksPanel() {
+    return panel(
+      "Subscription rankings",
+      table(
+        "Service|Paid|Peak|Price|Library|Latest original|Exclusive|Studio partners",
+        [...competition(s), ...(p ? [p] : [])]
+          .sort((a, b) => b.subs - a.subs)
+          .map((x) => [
+            esc(x.name) + directed(x),
+            x.subs.toLocaleString(),
+            x.peak.toLocaleString(),
+            "$" + x.price,
+            x.library,
+            esc(x.latest || "—"),
+            esc(x.exclusive || "—"),
+            x.player || !x.platformId ? "—" : esc((x.carries || []).join(", ") || "Licenses from independents"),
+          ]),
+      ),
+    );
+  }
+  function catalogPanel() {
+    const rows = fullCatalog(s);
+    return panel(
+      "My Catalog",
+      "<p>Owned titles belong to the studio or its subsidiaries. Licensed titles stay only for the contract term. Originals were commissioned for this service.</p>" +
         table(
-          "Service|Paid|Peak|Price|Library|Latest original|Exclusive|Studio partners",
-          [...competition(s), ...(p ? [p] : [])]
-            .sort((a, b) => b.subs - a.subs)
-            .map((x) => [
-              esc(x.name) + directed(x),
-              x.subs.toLocaleString(),
-              x.peak.toLocaleString(),
-              "$" + x.price,
-              x.library,
-              esc(x.latest || "—"),
-              esc(x.exclusive || "—"),
-              x.player || !x.platformId ? "—" : esc((x.carries || []).join(", ") || "Licenses from independents"),
-            ]),
+          "Title|Badge|Type|Genre|Quality|Franchise|Exclusivity|Expires",
+          rows.map((t) => [
+            esc(t.title),
+            '<span class="catalog-badge catalog-badge-' +
+              String(t.badge || "").toLowerCase() +
+              '">' +
+              esc(t.badge) +
+              "</span>",
+            t.media === "series" ? "Series" : "Film",
+            esc(t.genre || "—"),
+            t.quality ?? "—",
+            esc(t.franchise || "—"),
+            t.exclusive ? "Exclusive" : "Shared",
+            t.expires != null ? date(s, t.expires) : "—",
+          ]),
         ),
-      );
-    if (!p) {
-      const values = eligibility(s);
-      return (
-        panel(
-          "Launch a streaming service",
-          table(
-            "Requirement|Current|Needed",
-            Object.entries(values).map(([k, v], i) => [
-              [
-                "Released features",
-                "Clear streaming rights",
-                "Cash",
-                "Reputation",
-              ][i],
-              k === "cash" ? money(v) : v,
-              k === "cash" ? money(requirements[k]) : requirements[k],
-            ]),
+    );
+  }
+  function marketplacePanel() {
+    const offers = marketplaceOffers(s, streamingMarket).slice(0, 40);
+    const studios = ["all", ...new Set(marketplaceOffers(s).map((o) => o.studio))];
+    return panel(
+      "Licensing Marketplace",
+      "<p>Licenses grant streaming rights only. They do not transfer franchise ownership, sequels, remakes, or merchandise rights. You can sign deals before launch so the service opens with a catalog.</p>" +
+        '<div class="lib-tools streaming-market-tools">' +
+        '<label>Search<input name="streamQuery" value="' +
+        esc(streamingMarket.query) +
+        '"></label>' +
+        select("Media", "streamMedia", [["all", "All"], ["film", "Films"], ["series", "Series"]], streamingMarket.media) +
+        select("Studio", "streamStudio", studios.map((x) => [x, x === "all" ? "All studios" : x]), streamingMarket.studio) +
+        select("Genre", "streamGenre", [["all", "All genres"], ...genres.map((g) => [g, g])], streamingMarket.genre) +
+        select(
+          "Package",
+          "streamPackage",
+          [
+            ["all", "All offers"],
+            ["title", "Individual titles"],
+            ["franchise", "Franchises"],
+            ["studio", "Studio libraries"],
+          ],
+          streamingMarket.packageType,
+        ) +
+        "</div>" +
+        (offers.length
+          ? offers
+              .map((offer) => {
+                let quote;
+                try {
+                  quote = quoteStreamingLicense(s, {
+                    offerId: offer.id,
+                    exclusive: "Yes",
+                    territory: "worldwide",
+                    weeks: 52,
+                    payment: "upfront",
+                  });
+                } catch {
+                  quote = { total: 0 };
+                }
+                return details(
+                  esc(offer.title) +
+                    " · " +
+                    esc(offer.studio) +
+                    " · " +
+                    offer.titles.length +
+                    " title(s) · from " +
+                    money(quote.total),
+                  form(
+                    "signStreamLicense",
+                    '<input type="hidden" name="offerId" value="' +
+                      esc(offer.id) +
+                      '">' +
+                      select("Rights", "exclusive", ["Yes", "No"], "Yes") +
+                      select("Territory", "territory", ["worldwide", "domestic", "international"], "worldwide") +
+                      field("Duration (weeks)", "weeks", 52, 52, 260) +
+                      select("Payment", "payment", ["upfront", "recurring", "revshare"], "upfront") +
+                      select("Renewal option", "renewalOption", ["Yes", "No"], "Yes"),
+                    "Sign license",
+                    offer.id,
+                  ),
+                );
+              })
+              .join("")
+          : "<p>No matching titles are available. Owned and subsidiary films are never offered back as paid licenses.</p>"),
+    );
+  }
+  function originalsPanel() {
+    if (!p) return panel("Originals", "<p>Launch the service to commission exclusive films and series.</p>");
+    return (
+      panel(
+        "Originals",
+        "<p>Commission a film or series for this service. Production still runs through the studio slate and Television desk.</p>" +
+          form(
+            "create",
+            field("Title", "title", "Untitled Original") +
+              field("Premise", "premise", "A streaming original.") +
+              select("Genre", "genre", genres, "Drama") +
+              field("Budget ($K, thousands)", "budget", 800, 200) +
+              '<input type="hidden" name="streamingOriginal" value="1">' +
+              select("Format", "streamFormat", ["Film", "Series"], "Film"),
+            "Commission streaming film",
           ) +
-            "<p>Optional · $25M launch plus $220K per territory each week, delivery and investment. Exclusive licenses can earn cash now but keep titles off your service.</p>" +
-            (s.rules?.openStreaming ||
-            Object.entries(values).every(([k, v]) => v >= requirements[k])
-              ? form(
-                  "launch",
-                  field("Name", "title", s.studio + " Play") +
-                    field("Weeks to launch", "wait", 1, 0) +
-                    settings({}) +
-                    select("Initial library", "initial", ["All", "Selected"]) +
-                    details(
-                      "Select titles",
-                      films
-                        .filter((f) => availableOn(s, f) <= s.week)
-                        .map(
-                          (f) =>
-                            '<label><input type="checkbox" name="include' +
-                            f.id +
-                            '">' +
-                            esc(f.title) +
-                            "</label>",
-                        )
-                        .join(""),
-                    ),
-                  "Invest $25M",
-                )
-              : s.rules
-                ? go(18)
-                : go(7)),
-        ) + ranks
+          form(
+            "createTvSeries",
+            field("Series title", "title", "Untitled Series") +
+              select("Format", "format", ["Streaming Original", "Limited Series", "Ongoing Series"], "Streaming Original") +
+              select("Genre", "genre", genres, "Drama") +
+              '<input type="hidden" name="distribution" value="Own Streaming">',
+            "Commission streaming series",
+          ) +
+          table(
+            "Original|Audience|Attributed signups|Decision",
+            s.films
+              .filter((f) => f.original)
+              .map((f) => [filmLink(f), f.audienceScore ?? "—", f.signups || 0, series(f)]),
+          ),
+      ) +
+      panel(
+        "Streaming windows",
+        library(s)
+          .filter((f) => !f.original)
+          .reverse()
+          .map((f) =>
+            details(
+              esc(f.title) +
+                " · " +
+                (f.onAir != null
+                  ? date(s, f.onAir) + (f.exclusiveHome ? " exclusive" : " shared")
+                  : "Available " + date(s, availableOn(s, f))),
+              form(
+                "window",
+                field("Weeks until streaming", "wait", availableOn(s, f) - s.week, 0) +
+                  select("Exclusive", "exclusive", yn),
+                "Set window",
+                f.id,
+              ) + (f.onAir != null ? btn("Remove window", "removeWindow", f.id) : ""),
+            ),
+          )
+          .join(""),
+      )
+    );
+  }
+  function subscriptionsPanel() {
+    if (!p) return panel("Subscription Management", "<p>Launch the service to set prices, tiers, and advertising.</p>");
+    const tiers = p.tiers || {};
+    return panel(
+      "Subscription Management",
+      stats([
+        ["Headline price", "$" + p.price],
+        ["Ad-supported", "$" + (tiers.ads?.price ?? "—")],
+        ["Standard", "$" + (tiers.standard?.price ?? p.price)],
+        ["Premium / 4K", "$" + (tiers.premium?.price ?? "—")],
+        ["Ad load", (p.ads?.load ?? 0) + "%"],
+      ]) +
+        form(
+          "configureSubscriptions",
+          field("Ad-supported price ($)", "adsPrice", tiers.ads?.price ?? 7, 1, 100) +
+            field("Standard price ($)", "standardPrice", tiers.standard?.price ?? p.price, 1, 100) +
+            field("Premium price ($)", "premiumPrice", tiers.premium?.price ?? 18, 1, 100) +
+            select("Ad-supported tier", "adsEnabled", yn, tiers.ads?.enabled === false ? "No" : "Yes") +
+            select("Standard tier", "standardEnabled", yn, "Yes") +
+            select("Premium tier", "premiumEnabled", yn, "Yes") +
+            field("Ad-supported mix %", "adsMix", Math.round((tiers.ads?.mix ?? 0.35) * 100), 0, 100) +
+            field("Standard mix %", "standardMix", Math.round((tiers.standard?.mix ?? 0.5) * 100), 0, 100) +
+            field("Premium mix %", "premiumMix", Math.round((tiers.premium?.mix ?? 0.15) * 100), 0, 100) +
+            select("Advertising", "adsOn", yn, p.ads?.enabled === false ? "No" : "Yes") +
+            field("Ad load", "adLoad", p.ads?.load ?? 40, 0, 100) +
+            field("Weekly marketing ($K, thousands)", "marketing", p.marketing ?? 80, 0, 10000) +
+            field("Weekly content ($K, thousands)", "content", p.content ?? 60, 0, 10000) +
+            select(
+              "Territories",
+              "territories",
+              [
+                [1, "Domestic"],
+                [2, "Domestic + Europe"],
+                [3, "Worldwide"],
+              ],
+              p.territories,
+            ),
+          "Update subscriptions",
+        ),
+    );
+  }
+  function agreementsPanel() {
+    const rows = listStreamingLicenses(s);
+    return panel(
+      "Licensing Agreements",
+      rows.length
+        ? table(
+            "Counterparty|Package|Territory|Rights|Payment|Expires|Renewal",
+            rows.map((a) => [
+              esc(a.counterparty?.name || "—"),
+              esc(a.title) + " · " + (a.streaming?.titles || []).length + " titles",
+              esc(a.streaming?.territory || "worldwide"),
+              a.streaming?.exclusive ? "Exclusive" : "Non-exclusive",
+              esc(a.streaming?.payment || "upfront"),
+              date(s, a.endWeek) + " · " + a.status,
+              a.status === "Active" || a.status === "Expired"
+                ? btn("Renew", "renewStreamLicense", a.id) + btn("Do not renew", "declineStreamRenewal", a.id)
+                : "—",
+            ]),
+          )
+        : "<p>No streaming licenses yet. Sign titles in the Licensing Marketplace, including before launch.</p>",
+    );
+  }
+  function overviewPanel() {
+    const ranks = ranksPanel();
+    if (!p) {
+      return (
+        launchPanel() +
+        panel(
+          "Overview",
+          "<p>Sign licenses in the marketplace before launch if you want a catalog on day one. An empty service attracts almost no subscribers.</p>" +
+            "<p>Licensed titles ready: " +
+            licensedCatalog(s).length +
+            "</p>",
+        ) +
+        ranks
       );
     }
     const m = summary(s);
+    const pnl = streamingPnL(s);
     const peak = Math.max(1, ...p.history.map((x) => x[1]));
     return (
       panel(
@@ -242,18 +497,24 @@ export function office(
           ["New", p.adds],
           ["Cancelled", p.drops],
           ["Growth", p.adds - p.drops],
-          ["Weekly churn", p.churn.toFixed(2) + "%"],
+          ["Weekly churn", (p.churn || 0).toFixed(2) + "%"],
           ["MRR", money(m.MRR)],
           ["ARR", money(m.ARR)],
           ["Monthly ARPU", "$" + p.price],
+          ["Ad revenue (week)", money(p.adIncome || 0)],
           ["Share", m["Share %"] + "%"],
-          ["Weekly expenses", money(p.expense)],
-          ["Content", money(p.content)],
-          ["Weekly net", money(p.income - p.expense)],
           ["Library", p.library],
           ["Reputation", p.reputation],
           ["Satisfaction", p.satisfaction ?? "—"],
         ]) +
+          stats([
+            ["Trailing subscriptions", money(pnl.subscriptions)],
+            ["Trailing ads", money(pnl.ads)],
+            ["Licensing spend", money(pnl.licensing)],
+            ["Originals spend", money(pnl.originals)],
+            ["Operations", money(pnl.operations)],
+            ["Operating net", money(pnl.net)],
+          ]) +
           details(
             "Subscriber history · four-week samples",
             '<div class="trend">' +
@@ -278,10 +539,6 @@ export function office(
                   .map(([w, n, v]) => [date(s, w), n, money(v)]),
               ),
           ) +
-          details(
-            "Manage subscription",
-            form("configureService", settings(p), "Update service"),
-          ) +
           (s.rules
             ? details(
                 "Direct streaming †",
@@ -289,97 +546,29 @@ export function office(
                   "directStream",
                   field("Subscribers", "subs", p.subs, 0, 1e9) +
                     field("Price", "price", p.price, 1, 100) +
-                    field(
-                      "Base weekly cost per territory ($K, thousands)",
-                      "base",
-                      p.base,
-                      0,
-                      1e7,
-                    ) +
-                    select(
-                      "Freeze subscribers",
-                      "fixed",
-                      yn,
-                      p.fixed ? "Yes" : "No",
-                    ),
+                    field("Base weekly cost per territory ($K, thousands)", "base", p.base, 0, 1e7) +
+                    select("Freeze subscribers", "fixed", yn, p.fixed ? "Yes" : "No"),
                   "Apply override",
                 ),
               )
             : ""),
-      ) +
-      panel(
-        "Originals",
-        "<p>Open a production before filming to make a film or series for your service. Reserve returning talent through Contracts.</p>" +
-          go(1) +
-          table(
-            "Original|Audience|Attributed signups|Decision",
-            s.films
-              .filter((f) => f.original)
-              .map((f) => [
-                filmLink(f),
-                f.audienceScore ?? "—",
-                f.signups || 0,
-                series(f),
-              ]),
-          ),
-      ) +
-      panel(
-        "Streaming windows",
-        go(17, "Third-party offers") +
-          films
-            .filter((f) => !f.original)
-            .reverse()
-            .map((f) =>
-              details(
-                esc(f.title) +
-                  " · " +
-                  (f.onAir != null
-                    ? date(s, f.onAir) +
-                      (f.exclusiveHome ? " exclusive" : " shared")
-                    : "Available " + date(s, availableOn(s, f))),
-                form(
-                  "window",
-                  field(
-                    "Weeks until streaming",
-                    "wait",
-                    availableOn(s, f) - s.week,
-                    0,
-                  ) + select("Exclusive", "exclusive", yn),
-                  "Set window",
-                  f.id,
-                ) +
-                  (f.onAir != null
-                    ? btn("Remove window", "removeWindow", f.id)
-                    : ""),
-              ),
-            )
-            .join(""),
-      ) +
-      panel(
-        "License a film for 52 weeks",
-        p.leases
-          .map((x) => esc(x.title) + " until " + date(s, x.end))
-          .join(" · ") +
-          s.competition
-            .filter((f) => f.done && (f.rightsEnd || 0) <= s.week)
-            .slice(-12)
-            .map((f) =>
-              btn(
-                esc(f.title) +
-                  " · " +
-                  money(
-                    Math.ceil(
-                      f.power * 0.08 * (1 - 0.1 * skill(s, "Acquisitions")),
-                    ),
-                  ),
-                "lease",
-                f.id,
-              ),
-            )
-            .join(""),
-      ) +
-      ranks
+      ) + ranks
     );
+  }
+  function streaming() {
+    const body =
+      streamingTab === "catalog"
+        ? catalogPanel()
+        : streamingTab === "marketplace"
+          ? marketplacePanel()
+          : streamingTab === "originals"
+            ? originalsPanel()
+            : streamingTab === "subscriptions"
+              ? subscriptionsPanel()
+              : streamingTab === "agreements"
+                ? agreementsPanel()
+                : overviewPanel();
+    return streamingTabs() + body;
   }
   function series(f) {
     return !f.series

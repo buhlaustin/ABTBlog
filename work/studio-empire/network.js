@@ -3,13 +3,28 @@ import { acquiredLibraryFilms } from "./acquired-library.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { announce, skill } from "./empire.js";
 import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
+import {
+  applySubscriptionSettings,
+  blendedArpu,
+  canLaunchStreaming,
+  catalogDemandScore,
+  catalogMetrics,
+  chargeStreamingLicenses,
+  declineStreamingRenewal,
+  expireStreamingLicenses,
+  migrateStreamingLicenses,
+  recordLicenseViewership,
+  renewStreamingLicense,
+  signStreamingLicense,
+  streamingPnL,
+  syncServiceLeases,
+} from "./streaming-licenses.js";
 export const requirements = {
-  features: 25,
-  available: 15,
   cash: 100000,
   rep: 60,
   investment: 25000,
 };
+export { streamingPnL, catalogMetrics };
 export const availableOn = (s, f) =>
   Math.max(
     s.week,
@@ -31,6 +46,9 @@ export function eligibility(s) {
     cash: s.cash,
     rep: s.rep,
   };
+}
+export function launchReady(s) {
+  return canLaunchStreaming(s, requirements);
 }
 export const competition = (s) =>
   s.rules?.soloStreaming || s.rules?.noStudios
@@ -55,6 +73,12 @@ function settings(p, d) {
   p.marketing = num(d.marketing, 0, 10000);
   p.content = num(d.content, 0, 10000);
   p.territories = num(d.territories, 1, 3);
+  applySubscriptionSettings(p, {
+    standardPrice: p.price,
+    adsPrice: Math.max(1, p.price - 3),
+    premiumPrice: Math.min(100, p.price + 5),
+  });
+  p.price = num(d.price, 1, 100);
 }
 function place(s, f, start, exclusive) {
   check(
@@ -80,14 +104,7 @@ export function networkAction(s, f, a, d, pay) {
     p = e.service;
   switch (a) {
     case "launch": {
-      check(
-        !p &&
-          (s.rules?.openStreaming ||
-            Object.entries(eligibility(s)).every(
-              ([k, v]) => v >= requirements[k],
-            )),
-        "Meet all launch requirements first",
-      );
+      check(!p && canLaunchStreaming(s, requirements), "Meet all launch requirements first");
       pay(s, null, "Platform launch", -requirements.investment);
       const service = (e.service = {
         name: name(d.title),
@@ -108,6 +125,7 @@ export function networkAction(s, f, a, d, pay) {
         library: 0,
       });
       settings(service, d);
+      migrateStreamingLicenses(s);
       for (const film of library(s))
         if (
           d["include" + film.id] ||
@@ -166,35 +184,53 @@ export function networkAction(s, f, a, d, pay) {
       delete f.onAir;
       delete f.exclusiveHome;
       break;
-    case "lease": {
-      const film = s.competition.find((x) => x.id === +d.id);
-      check(
-        p &&
-          film?.done &&
-          (film.rightsEnd || 0) <= s.week &&
-          !film.acquiredByPlayer &&
-          !p.leases.some((x) => x.id === film.id && x.end > s.week),
-        "Rights unavailable",
+    case "lease":
+    case "signStreamLicense": {
+      const offerId = d.offerId || (d.id != null && d.id !== "" ? "film:" + d.id : "");
+      check(offerId, "Choose a title, franchise, or studio package");
+      const agreement = signStreamingLicense(
+        s,
+        {
+          offerId,
+          exclusive: d.exclusive ?? "Yes",
+          territory: d.territory || "worldwide",
+          weeks: d.weeks || 52,
+          payment: d.payment || "upfront",
+          renewalOption: d.renewalOption ?? "Yes",
+          fee: d.fee,
+        },
+        pay,
       );
-      const fee = Math.ceil(
-        film.power * 0.08 * (1 - 0.1 * skill(s, "Acquisitions")),
-      );
-      pay(s, null, "Streaming rights", -fee);
-      film.rightsEnd = s.week + 52;
-      p.leases.push({
-        id: film.id,
-        title: film.title,
-        quality: film.quality,
-        end: film.rightsEnd,
-      });
+      if (p) syncServiceLeases(s);
+      const fee = agreement.streaming.upfront || agreement.streaming.total;
       if (fee >= 1000)
         announce(
           s,
           "lease",
-          film.id,
-          p.name + " wins " + film.title,
-          "The exclusive streaming window lasts one year.",
+          agreement.id,
+          (p?.name || s.studio) + " licenses " + agreement.streaming.titles[0]?.title,
+          agreement.streaming.exclusive
+            ? "Exclusive streaming rights for " + agreement.streaming.titles.length + " title(s)."
+            : "Non-exclusive streaming rights for " + agreement.streaming.titles.length + " title(s).",
         );
+      break;
+    }
+    case "renewStreamLicense": {
+      renewStreamingLicense(s, d.id, pay, d);
+      break;
+    }
+    case "declineStreamRenewal": {
+      declineStreamingRenewal(s, d.id);
+      break;
+    }
+    case "configureSubscriptions": {
+      check(p);
+      applySubscriptionSettings(p, d);
+      p.tiered = true;
+      if (d.price != null) p.price = num(d.price, 1, 100);
+      if (d.marketing != null) p.marketing = num(d.marketing, 0, 10000);
+      if (d.content != null) p.content = num(d.content, 0, 10000);
+      if (d.territories != null) p.territories = num(d.territories, 1, 3);
       break;
     }
     case "format": {
@@ -387,11 +423,22 @@ export function networkWeek(s, pay) {
     compete(s, c);
     milestone(s, c);
   }
-  if (!p || s.week < p.launch) return;
-  p.leases = p.leases.filter((x) => x.end > s.week);
+  expireStreamingLicenses(s);
+  const preLaunchIncome = 0;
+  if (!p) {
+    chargeStreamingLicenses(s, pay, preLaunchIncome);
+    return;
+  }
+  if (s.week < p.launch) {
+    chargeStreamingLicenses(s, pay, preLaunchIncome);
+    return;
+  }
+  migrateStreamingLicenses(s);
   const films = library(s).filter((f) => f.onAir <= s.week),
-    count = films.length + p.leases.length;
+    metrics = catalogMetrics(s),
+    count = metrics.count;
   p.library = count;
+  p.leases = (p.leases || []).filter((x) => x.end > s.week);
   for (const f of films)
     if (f.series)
       f.aired =
@@ -399,9 +446,7 @@ export function networkWeek(s, pay) {
           ? Math.min(f.episodes, s.week - f.onAir + 1)
           : f.episodes;
 
-  const score =
-    (sum(films, (f) => f.audienceScore) + sum(p.leases, (x) => x.quality)) /
-    Math.max(count, 1);
+  const score = count ? metrics.quality : 20;
   const fresh = films.filter(
     (f) =>
       f.onAir + ((f.cadence === "Weekly" ? f.episodes : 1) - 1) >= s.week - 3,
@@ -429,25 +474,31 @@ export function networkWeek(s, pay) {
       Math.min(20, count * 0.7) +
       Math.min(15, fresh.length * 6) +
       Math.min(10, Math.sqrt(p.content)) +
-      Math.min(10, films.filter((f) => f.exclusiveHome).length) -
+      Math.min(10, metrics.exclusives) +
+      Math.min(8, metrics.genres) +
+      Math.min(10, metrics.franchises * 2) +
+      (metrics.originals ? Math.min(12, metrics.originalQuality / 8) : 0) -
       p.price,
   );
   p.satisfaction = satisfaction;
   p.reputation = clamp((p.reputation * 8 + satisfaction * 2) / 10);
   const max = p.territories * 20000000;
   const boost = skill(s, "Streaming");
-  const demand =
-    ((((((Math.sqrt(count) * 950 +
-      Math.sqrt(p.marketing) * 360 +
-      Math.sqrt(p.content) * 250 +
-      Math.max(0, pull) * 120) *
-      (p.reputation + 25)) /
-      100) *
-      10) /
-      p.price) *
-      (1 + boost * 0.08) *
-      Math.sqrt(p.territories)) /
-    (1 + pressure);
+  const catalogPull = catalogDemandScore(metrics);
+  const marketingPull = count ? Math.sqrt(p.marketing) * 360 + Math.sqrt(p.content) * 250 : Math.sqrt(p.marketing) * 8;
+  const demand = count
+    ? ((((((catalogPull * 18 +
+        marketingPull +
+        Math.max(0, pull) * 120) *
+        (p.reputation + 25)) /
+        100) *
+        10) /
+        Math.max(1, p.price)) *
+        (1 + boost * 0.08) *
+        Math.sqrt(p.territories) *
+        (p.ads?.enabled ? 1.06 : 1)) /
+      (1 + pressure)
+    : Math.round(Math.sqrt(p.marketing || 0) * 0.4);
   const churn =
     Math.min(
       0.35,
@@ -455,7 +506,7 @@ export function networkWeek(s, pay) {
         (100 - satisfaction) * 0.00022 +
         Math.max(0, p.price - 12) * 0.002 +
         pressure * 0.02 +
-        (fresh.length ? 0 : 0.006),
+        (count ? (fresh.length ? 0 : 0.006) : 0.04),
     ) *
     (1 - 0.08 * boost) *
     (1 - (streamFx.streamingChurnReduction || 0));
@@ -476,17 +527,25 @@ export function networkWeek(s, pay) {
   for (const f of fresh)
     if (f.original)
       f.signups = (f.signups || 0) + Math.floor(p.adds / fresh.length);
+  recordLicenseViewership(s, p.adds);
+  const arpu = p.tiered ? blendedArpu(p) || p.price : p.price;
   // Carry the fractional thousands forward to avoid weekly rounding drift.
-  const units = (p.carry || 0) + p.subs * p.price * 12;
+  const units = (p.carry || 0) + p.subs * arpu * 12;
   p.income = Math.floor(units / 52000);
   p.carry = units % 52000;
+  const adsOn = p.ads?.enabled && p.tiers?.ads?.enabled;
+  p.adIncome = adsOn
+    ? Math.round(p.subs * ((p.ads.load || 0) / 100) * (p.tiers.ads.mix || 0.3) * 0.012)
+    : 0;
   p.expense =
     p.base * p.territories +
     p.content +
     p.marketing +
     Math.ceil(p.subs * 0.0004);
   pay(s, null, "Subscriptions", p.income);
+  if (p.adIncome) pay(s, null, "Streaming advertising", p.adIncome);
   pay(s, null, "Streaming operations", -p.expense, true);
+  p.licenseSpend = chargeStreamingLicenses(s, pay, p.income + p.adIncome);
   if (s.week % 4 === 0) {
     p.history.push([s.week, p.subs, p.income - p.expense]);
     if (p.history.length > 130) p.history.shift();

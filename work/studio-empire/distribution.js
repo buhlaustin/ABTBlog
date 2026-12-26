@@ -49,6 +49,7 @@ export const AGREEMENT_KINDS = [
   "third-party",
   "exhibition",
   "co-distribution",
+  "streaming-license",
 ];
 
 export const EXCLUSIVITY_MODES = [
@@ -285,6 +286,7 @@ function backfillFilmDistribution(s, f) {
 export function listAgreements(s, filter = {}) {
   initDistribution(s);
   return s.distribution.agreements.filter((a) => {
+    if (!filter.kind && !filter.includeStreamingLicenses && a.kind === "streaming-license") return false;
     if (filter.status && a.status !== filter.status) return false;
     if (filter.kind && a.kind !== filter.kind) return false;
     if (filter.entityId !== undefined && String(a.entityId ?? "") !== String(filter.entityId ?? ""))

@@ -871,6 +871,8 @@ export function meeting(s, commitment) {
         [
           "Streaming operations",
           "Streaming rights",
+          "Streaming license payment",
+          "Streaming license revenue share",
           "Platform launch",
         ].includes(r[1])
           ? r[2]
