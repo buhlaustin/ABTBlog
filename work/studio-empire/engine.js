@@ -1,6 +1,7 @@
 import { acquiredLibraryFilm, acquiredLibraryFilms } from "./acquired-library.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
 import { detectHistoricalFranchise } from "./film-database.js";
+import { normalizeFranchiseName, franchiseKey } from "./franchise-names.js";
 import {
   pickStudioGenre,
   initRivalCapital,
@@ -2163,9 +2164,15 @@ function rivalsTick(s) {
     if (
       x.release === s.week &&
       n > 6500 &&
-      !c.brands.some((b) => x.title.startsWith(b.title))
+      !c.brands.some(
+        (b) =>
+          x.title.startsWith(b.title) ||
+          franchiseKey(b.title) === franchiseKey(normalizeFranchiseName(x.title)),
+      )
     ) {
-      c.brands.push({ title: x.title, n: 1 });
+      // Name the franchise after the series, not the installment that broke out
+      // ("Now You See Me", not "Now You See Me 2").
+      c.brands.push({ title: normalizeFranchiseName(x.title), n: 1 });
       if (n >= 15000)
         publish(
           s,

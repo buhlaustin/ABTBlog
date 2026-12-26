@@ -1,3 +1,4 @@
+import { franchiseDisplay } from "./franchise-names.js";
 import { brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
 import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
@@ -1809,7 +1810,7 @@ function tvLinkActions(scope, id, defaultFormat) {
       ? '<input type="hidden" name="brandId" value="' + id + '">'
       : '<input type="hidden" name="universeId" value="' + id + '">';
   const launch =
-    '<form class="compact-form" data-action="createTvSeries" data-id="">' +
+    '<form class="compact-form franchise-tv-launch" data-action="createTvSeries" data-id="">' +
     hidden +
     '<input type="hidden" name="format" value="' + defaultFormat + '">' +
     field("TV spin-off title", "title") +
@@ -1821,7 +1822,7 @@ function tvLinkActions(scope, id, defaultFormat) {
       select("Existing TV series", "seriesId", shows.map((x) => [x.id, x.title + (tvSeriesBrand(s, x) != null ? " · " + (s.brands[tvSeriesBrand(s, x)]?.title || "") : "")])) +
       '<button type="submit">Link TV series</button></form>'
     : "";
-  return '<div class="action-grid tv-link-actions">' + launch + link + "</div>";
+  return '<div class="tv-link-actions' + (scope === "brand" ? " franchise-tv-actions" : " action-grid") + '">' + launch + link + "</div>";
 }
 
 function franchiseLifecycleControls(b) {
@@ -1829,7 +1830,7 @@ function franchiseLifecycleControls(b) {
   if (b.archived) {
     return (
       '<div class="franchise-lifecycle">' +
-      form("restoreBrand", hidden, "Restore") +
+      '<form data-action="restoreBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Restore</button></form>' +
       "</div>"
     );
   }
@@ -1837,9 +1838,9 @@ function franchiseLifecycleControls(b) {
   const blockers = franchiseDeleteBlockers(s, b.id);
   return (
     '<div class="franchise-lifecycle">' +
-    form("archiveBrand", hidden, "Archive") +
+    '<form data-action="archiveBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Archive</button></form>' +
     (deletable
-      ? form("deleteBrand", hidden, "Delete")
+      ? '<form data-action="deleteBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-danger">Delete</button></form>'
       : '<p class="panel-hint">Delete unavailable · ' +
         esc(blockers.join(", ")) +
         ". Archive it instead to hide it from active dropdowns.</p>") +
@@ -1864,17 +1865,16 @@ function franchiseCard(b) {
             .join("<br>") +
             "<p>Owned by " +
             esc(s.studio) +
-            " · " +
-            esc(b.description) +
+            (franchiseDisplay(b.description) ? " · " + esc(franchiseDisplay(b.description)) : "") +
             "</p><p>Characters · " +
-            esc(b.characters) +
+            esc(franchiseDisplay(b.characters) || "—") +
             " / Canon · " +
-            esc(b.canon) +
+            esc(franchiseDisplay(b.canon) || "—") +
             "</p><details><summary>Edit continuity, universe & hiatus</summary>" +
             form(
               "editBrand",
-              field("Characters", "characters", b.characters) +
-                field("Canon", "canon", b.canon),
+              optField("Characters", "characters", franchiseDisplay(b.characters)) +
+                optField("Canon", "canon", franchiseDisplay(b.canon)),
               "Update",
               b.id,
             ) +
@@ -1902,9 +1902,9 @@ function franchiseCard(b) {
             ) +
             "</details>" +
             stats([
-              ["Recognition", b.recognition],
-              ["Loyalty", b.loyalty],
-              ["Fatigue", b.fatigue],
+              ["Recognition", franchiseDisplay(b.recognition) || "0"],
+              ["Loyalty", franchiseDisplay(b.loyalty) || "0"],
+              ["Fatigue", franchiseDisplay(b.fatigue) || "0"],
               ["Confidence", b.confidence ?? 50],
               ["Critics", b.critical ?? "—"],
               ["Momentum", b.momentum ?? 0],
@@ -1928,8 +1928,10 @@ function franchiseCard(b) {
                 fst.crossoverAppearances.map(filmLink).join(" ") +
                 "</p>"
               : "") +
-            (b.archived ? "" : btn("Plan installment", "original", b.id)) +
-            franchiseLifecycleControls(b),
+            '<div class="franchise-action-bar">' +
+            (b.archived ? "" : btn("Plan installment", "original", b.id, "gold franchise-btn-primary")) +
+            franchiseLifecycleControls(b) +
+            "</div>",
   );
 }
 function archivedFranchisesSection() {

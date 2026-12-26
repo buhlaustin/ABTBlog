@@ -2670,3 +2670,122 @@ aside .logo {
 .retro-number strong {
   white-space: nowrap;
 }
+
+/* Franchise card: TV spin-off row + action bar */
+.franchise-tv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+  margin: 14px 0 6px;
+}
+.franchise-tv-actions > form {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+form.franchise-tv-launch {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 10px 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(11, 18, 25, 0.45);
+}
+form.franchise-tv-launch label {
+  text-align: left !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+  text-align: left;
+}
+form.franchise-tv-launch label:nth-of-type(2) {
+  flex: 0 1 170px;
+}
+form.franchise-tv-launch input,
+form.franchise-tv-launch select {
+  width: 100%;
+  margin-top: 0;
+  padding: 8px 10px;
+}
+form.franchise-tv-launch button {
+  align-self: flex-end;
+  flex: 0 0 auto;
+  width: auto !important;
+  margin: 0;
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+.franchise-tv-actions form.compact-form:not(.franchise-tv-launch) {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.franchise-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.franchise-action-bar .franchise-lifecycle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.franchise-action-bar form.franchise-inline-form {
+  display: inline-flex;
+  margin: 0;
+  gap: 0;
+}
+.franchise-action-bar button {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 0.86rem;
+}
+.franchise-action-bar .panel-hint {
+  margin: 0;
+  flex-basis: 100%;
+}
+.franchise-btn-secondary {
+  background: transparent;
+  border-color: #405361;
+  color: #c9d4dc;
+}
+.franchise-btn-secondary:hover {
+  background: #243744;
+  color: #fff;
+}
+.franchise-btn-danger {
+  background: transparent;
+  border-color: rgba(245, 148, 133, 0.55);
+  color: #f5a294;
+}
+.franchise-btn-danger:hover {
+  background: rgba(245, 148, 133, 0.14);
+  color: #ffd2ca;
+}
+@media (max-width: 600px) {
+  form.franchise-tv-launch label,
+  form.franchise-tv-launch label:nth-of-type(2) {
+    flex: 1 1 100%;
+  }
+  form.franchise-tv-launch button {
+    width: 100% !important;
+  }
+}
