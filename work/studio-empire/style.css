@@ -3496,3 +3496,243 @@ input:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Film detail page */
+.film-detail {
+  margin-top: 8px;
+}
+.film-detail-header {
+  position: static;
+  display: block;
+  background: linear-gradient(180deg, rgba(26, 41, 54, 0.92), var(--panel) 58%);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px 22px 16px;
+  margin: 10px 0 12px;
+  z-index: auto;
+}
+.film-detail-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.film-detail-header h2 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -0.4px;
+}
+.film-detail .badge {
+  display: inline-block;
+}
+.film-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.film-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #1a2833;
+  color: #e8eef2;
+  font-size: 12px;
+  font-weight: 600;
+}
+.film-pill-genre,
+.film-pill-franchise {
+  border-color: rgba(243, 196, 119, 0.4);
+  background: #3d311c;
+  color: var(--gold);
+}
+.film-pill-rating,
+.film-pill-audience {
+  background: #1f2d38;
+}
+.film-detail-logline {
+  margin: 12px 0 0;
+  color: #d5dee4;
+  max-width: 72ch;
+}
+.film-detail-released {
+  margin: 8px 0 0;
+}
+.film-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.film-kpi {
+  background: rgba(13, 21, 29, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 10px 13px;
+}
+.film-kpi small {
+  display: block;
+  margin-bottom: 4px;
+}
+.film-kpi strong {
+  display: block;
+  font-size: 18px;
+  color: #fffaf0;
+  overflow-wrap: anywhere;
+}
+.film-detail-tabs {
+  margin-top: 4px;
+}
+.film-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.film-action-bar button {
+  margin: 0;
+}
+.film-credits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.film-credit-card {
+  background: rgba(13, 21, 29, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.film-credit-cast,
+.film-credit-president {
+  grid-column: 1 / -1;
+}
+.film-credit-person {
+  color: #f6f2e8;
+  font-weight: 600;
+}
+.film-credit-note,
+.film-credit-empty {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.film-cast-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.film-cast-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #14202a;
+}
+.film-cast-name {
+  font-weight: 600;
+}
+.film-role-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #243847;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.film-cast-character {
+  color: var(--muted);
+  font-size: 13px;
+}
+.film-booking-fields,
+.film-booking-formats,
+form[data-action="market"] output,
+form[data-action="market"] button {
+  grid-column: 1 / -1;
+}
+.film-booking-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.film-booking-assignment {
+  margin: 0 0 12px;
+}
+.film-booking-formats small {
+  display: block;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 450;
+  color: var(--muted);
+  line-height: 1.45;
+  margin: 2px 0 6px;
+}
+.film-nearby {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.film-nearby-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.film-nearby-head strong,
+.film-nearby-col strong {
+  display: block;
+  color: #fffaf0;
+}
+.film-nearby-summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.film-nearby-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.film-nearby-col {
+  background: rgba(13, 21, 29, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.film-nearby-col.is-selected {
+  border-color: rgba(243, 196, 119, 0.45);
+  background: #1c2a24;
+}
+.film-nearby-col ul {
+  margin: 8px 0 0;
+  padding-left: 16px;
+}
+.film-nearby-col li,
+.film-nearby-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0 0 4px;
+}
+.film-nearby-actions {
+  margin-top: 12px;
+}
+@media (max-width: 980px) {
+  .film-credits,
+  .film-nearby-grid,
+  .film-booking-fields {
+    grid-template-columns: 1fr;
+  }
+}
