@@ -779,7 +779,8 @@ function rankings(n) {
   );
 }
 import { catalog } from "./catalog.js";
-import { rememberEducationDraft } from "./personal-life-ui.js";
+import { rememberEducationDraft, quotedCollegeTuition } from "./personal-life-ui.js";
+import { personalMoney } from "./personal-wealth.js";
 import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
 let industry;
 const libraryScreen = () =>
@@ -5237,6 +5238,17 @@ const lists = new WeakMap();
 app.oninput = (e) => {
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
+    if (e.target.id === "pl-institution") {
+      const tuition = quotedCollegeTuition(e.target.value);
+      const label = personalMoney(tuition);
+      const tuitionEl = app.querySelector("[data-college-annual-tuition]");
+      if (tuitionEl) tuitionEl.textContent = label;
+      const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
+      const enrollBtn = enrollCard?.querySelector("button");
+      if (enrollBtn && !enrollBtn.disabled && /Enroll/.test(enrollBtn.textContent || "")) {
+        enrollBtn.textContent = "Enroll · " + label + " this year";
+      }
+    }
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-fest-search")) {
     festMarketState.q = e.target.value;

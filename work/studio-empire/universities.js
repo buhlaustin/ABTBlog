@@ -890,6 +890,190 @@ export function findUniversity(name) {
   return BY_LOWER.get(name.trim().replace(/\s+/g, " ").toLowerCase()) || null;
 }
 
+// Annual undergraduate tuition in $K ($1K = 1). Catalog schools fall in $10K–$50K;
+// custom / unlisted institutions use a mid-range default.
+export const MIN_ANNUAL_TUITION = 10;
+export const MAX_ANNUAL_TUITION = 50;
+export const CUSTOM_ANNUAL_TUITION = 28;
+export const COLLEGE_MAX_YEARS = 5;
+
+const TOP_PRIVATE_TUITION = {
+  "Harvard University": 50,
+  "Yale University": 50,
+  "Princeton University": 50,
+  "Columbia University": 50,
+  "Brown University": 49,
+  "Dartmouth College": 49,
+  "Cornell University": 49,
+  "University of Pennsylvania": 50,
+  "Stanford University": 50,
+  "Massachusetts Institute of Technology": 50,
+  "California Institute of Technology": 50,
+  "University of Chicago": 49,
+  "Northwestern University": 48,
+  "Duke University": 48,
+  "Johns Hopkins University": 48,
+  "Vanderbilt University": 48,
+  "Rice University": 47,
+  "Washington University in St. Louis": 48,
+  "University of Notre Dame": 47,
+  "Georgetown University": 48,
+  "Emory University": 47,
+  "Carnegie Mellon University": 48,
+  "University of Southern California": 48,
+  "New York University": 47,
+  "California Institute of the Arts": 46,
+  "American Film Institute Conservatory": 45,
+};
+
+const LIBERAL_ARTS_TUITION = {
+  "Maryville College": 40,
+  "Sewanee: The University of the South": 42,
+  "Rhodes College": 42,
+  "Pomona College": 48,
+  "Williams College": 48,
+  "Amherst College": 48,
+  "Swarthmore College": 48,
+  "Wellesley College": 47,
+  "Middlebury College": 47,
+  "Bowdoin College": 47,
+  "Carleton College": 46,
+  "Davidson College": 46,
+  "Claremont McKenna College": 47,
+  "Harvey Mudd College": 47,
+  "Scripps College": 46,
+  "Pitzer College": 45,
+  "Occidental College": 46,
+  "Colorado College": 46,
+  "Wesleyan University": 47,
+  "Trinity College": 46,
+  "Connecticut College": 45,
+  "Oberlin College": 47,
+  "Kenyon College": 46,
+  "Grinnell College": 45,
+  "Macalester College": 45,
+  "Vassar College": 47,
+  "Hamilton College": 47,
+  "Colgate University": 47,
+  "Bucknell University": 46,
+  "Lafayette College": 46,
+  "Colby College": 47,
+  "Bates College": 46,
+  "Smith College": 47,
+  "Mount Holyoke College": 46,
+  "Barnard College": 48,
+  "Haverford College": 48,
+  "Bryn Mawr College": 47,
+  "Whitman College": 44,
+  "Reed College": 46,
+};
+
+const PRIVATE_UNIVERSITY_OF = new Set(
+  [
+    "University of Southern California",
+    "University of Pennsylvania",
+    "University of Chicago",
+    "University of Miami",
+    "University of Denver",
+    "University of Rochester",
+    "University of Richmond",
+    "University of Tulsa",
+    "University of Notre Dame",
+    "University of San Francisco",
+    "University of San Diego",
+    "University of the Pacific",
+    "University of Portland",
+    "University of Dayton",
+    "University of Detroit Mercy",
+    "University of Scranton",
+    "University of Dallas",
+    "University of the Incarnate Word",
+    "University of Mary Hardin-Baylor",
+    "University of Sioux Falls",
+    "University of Tampa",
+    "University of Hartford",
+    "University of New Haven",
+    "University of New England",
+    "University of Evansville",
+    "University of Indianapolis",
+    "University of Pikeville",
+    "University of Charleston",
+    "University of Puget Sound",
+    "University of Lynchburg",
+    "University of Mount Union",
+    "University of Mary",
+    "University of St. Thomas",
+    "University of Redlands",
+    "University of La Verne",
+    "University of the Arts",
+  ].map((n) => n.toLowerCase()),
+);
+
+const PUBLIC_COLLEGES = new Set(
+  [
+    "College of Charleston",
+    "The College of New Jersey",
+    "College of New Jersey",
+    "Fort Lewis College",
+    "The Citadel",
+    "Virginia Military Institute",
+    "United States Military Academy",
+    "United States Naval Academy",
+    "United States Air Force Academy",
+    "United States Coast Guard Academy",
+    "United States Merchant Marine Academy",
+    "SUNY College of Environmental Science and Forestry",
+  ].map((n) => n.toLowerCase()),
+);
+
+function clampTuition(n) {
+  const v = Math.round(Number(n) || CUSTOM_ANNUAL_TUITION);
+  return Math.max(MIN_ANNUAL_TUITION, Math.min(MAX_ANNUAL_TUITION, v));
+}
+
+function looksPublic(name) {
+  const n = name.toLowerCase();
+  if (PRIVATE_UNIVERSITY_OF.has(n)) return false;
+  if (PUBLIC_COLLEGES.has(n)) return true;
+  if (/\bstate university\b/.test(n) || /\bstate college\b/.test(n)) return true;
+  if (n.startsWith("university of california")) return true;
+  if (n.startsWith("california state") || n.startsWith("california polytechnic")) return true;
+  if (n.startsWith("university of massachusetts") || n.startsWith("university of maryland")) return true;
+  if (n.startsWith("university of illinois") || n.startsWith("university of wisconsin")) return true;
+  if (n.startsWith("university of texas") || n.startsWith("university of tennessee")) return true;
+  if (n.startsWith("university of north carolina") || n.startsWith("university of colorado")) return true;
+  if (n.startsWith("university of minnesota") || n.startsWith("university of missouri")) return true;
+  if (n.startsWith("university of nebraska") || n.startsWith("university of nevada")) return true;
+  if (n.startsWith("university of alabama") || n.startsWith("university of alaska")) return true;
+  if (n.startsWith("university of arkansas") || n.startsWith("university of hawai")) return true;
+  if (n.startsWith("university of louisiana") || n.startsWith("university of michigan")) return true;
+  if (n.includes(" community college") || n.startsWith("suny ") || n.includes("cuny")) return true;
+  if (n.startsWith("university of ") && !PRIVATE_UNIVERSITY_OF.has(n)) {
+    // Remaining "University of X" catalog names are treated as public unless listed above.
+    if (!/\b(southern california|pennsylvania|chicago|miami|denver|rochester|richmond|tulsa|notre dame|san francisco|san diego|pacific|portland|dayton|dallas)\b/.test(n)) {
+      return true;
+    }
+  }
+  if (/\b(polytechnic institute|a&m university|a & m)\b/.test(n)) return true;
+  return false;
+}
+
+export function annualTuitionK(institution) {
+  const hit = findUniversity(institution);
+  if (!hit) return CUSTOM_ANNUAL_TUITION;
+  if (TOP_PRIVATE_TUITION[hit.name] != null) return clampTuition(TOP_PRIVATE_TUITION[hit.name]);
+  if (LIBERAL_ARTS_TUITION[hit.name] != null) return clampTuition(LIBERAL_ARTS_TUITION[hit.name]);
+  if (looksPublic(hit.name)) {
+    const n = hit.name.toLowerCase();
+    if (n.includes("community college")) return 10;
+    if (/flagship|berkeley|los angeles|ann arbor|austin|madison|chapel hill|champaign|seattle|ann arbor/.test(n)) return 18;
+    if (n.startsWith("university of ") && !n.includes(",")) return 16;
+    return 12;
+  }
+  if (/\bcollege\b/.test(hit.name.toLowerCase()) && !PUBLIC_COLLEGES.has(hit.name.toLowerCase())) return 40;
+  return 38;
+}
+
 // Common majors / fields of study. Players may also type any custom major.
 export const EDUCATION_MAJORS = [
   "Marketing",

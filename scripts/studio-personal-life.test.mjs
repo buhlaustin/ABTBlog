@@ -72,9 +72,14 @@ test("paying for college with no student loans records a credential and blocks d
   assert.equal(personalLifeActivityStatus(s, "college-graduate").available, false);
   assert.throws(() => act(s, "college-graduate"), /requires completing/);
   s = act(s, "college-tuition");
-  near(s.career.personalWealth, 1000 - 120);
+  near(s.career.personalWealth, 1000 - 28);
+  let enrolled = personalLifeJournalSummary(s);
+  assert.equal(enrolled.enrolled, true);
+  assert.equal(enrolled.earnedDegrees.length, 0);
+  assert.ok(enrolled.credentials.some((c) => /Currently Enrolled/.test(c)));
+  assert.ok(!enrolled.credentials.some((c) => /College Graduate|Bachelor's Degree/.test(c)));
   s = act(s, "college-graduate");
-  near(s.career.personalWealth, 1000 - 122);
+  near(s.career.personalWealth, 1000 - 30);
   s = act(s, "film-school-mfa");
   s = act(s, "executive-mba");
   const p = personalLifeJournalSummary(s);
@@ -120,7 +125,9 @@ test("save/load round trip keeps Personal Life; older saves load with defaults",
   const loaded = migrate(parseSaveFile(serializeSaveFile(s, 4), 4).state);
   const p = personalLifeJournalSummary(loaded);
   assert.equal(p.timeline.length, 2);
-  assert.deepEqual(p.credentials, ["College Graduate (Debt-Free)"]);
+  assert.equal(p.enrolled, true);
+  assert.ok(p.credentials.some((c) => /Currently Enrolled/.test(c)));
+  assert.ok(!p.credentials.some((c) => /College Graduate/.test(c)));
   near(loaded.career.personalWealth, s.career.personalWealth);
   assert.throws(() => act(loaded, "cruise"), /available again/);
   assert.ok(encode(s).length > 0);

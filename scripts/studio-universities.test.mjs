@@ -46,7 +46,7 @@ test("institution + major are recorded on degrees, credentials, timeline, and al
   let s = fresh(5000);
   const studioCash = s.cash;
   s = act(s, "college-tuition", { institution: "maryville college", major: "Marketing" });
-  near(s.career.personalWealth, 5000 - 120);
+  near(s.career.personalWealth, 5000 - 40);
   let p = personalLifeJournalSummary(s);
   assert.equal(p.degrees.length, 1);
   assert.equal(p.degrees[0].institution, "Maryville College");
@@ -54,7 +54,10 @@ test("institution + major are recorded on degrees, credentials, timeline, and al
   assert.equal(p.degrees[0].major, "Marketing");
   assert.equal(p.degrees[0].enrollmentYear, 2016);
   assert.equal(p.degrees[0].graduationYear, null);
-  assert.match(p.timeline[0].detail, /Paid off college tuition \(debt-free\) at Maryville College — Marketing/);
+  assert.equal(p.enrolled, true);
+  assert.equal(p.earnedDegrees.length, 0);
+  assert.match(p.enrollmentText, /Currently Enrolled — Maryville College — Marketing \(enrolled 2016, Year 1 of max 5\)/);
+  assert.match(p.timeline[0].detail, /Enrolled at Maryville College — Marketing/);
 
   // Graduate four simulated years later.
   s.week = 4 * 52 + 10;

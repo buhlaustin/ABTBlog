@@ -379,7 +379,10 @@ export function buildRetrospective(s) {
   const credentials = [];
   if (pl?.done && typeof pl.done === "object") {
     for (const [id, rec] of Object.entries(pl.done)) {
-      if (rec && CREDENTIAL_BY_ACTIVITY[id]) credentials.push(CREDENTIAL_BY_ACTIVITY[id]);
+      if (!rec || !CREDENTIAL_BY_ACTIVITY[id]) continue;
+      // Enrollment alone is not a completed college credential.
+      if (id === "college-tuition" && !pl.done["college-graduate"]) continue;
+      credentials.push(CREDENTIAL_BY_ACTIVITY[id]);
     }
   }
   for (const e of arr(pl?.timeline)) {

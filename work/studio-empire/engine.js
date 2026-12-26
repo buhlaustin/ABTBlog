@@ -186,7 +186,7 @@ import { assertBrandTargetable } from "./franchises.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
 import { personalWealthAction, personalLifeWeek } from "./personal-wealth.js";
-import { personalLifeAction } from "./personal-life.js";
+import { personalLifeAction, personalCollegeWeek } from "./personal-life.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -2797,6 +2797,7 @@ function advance(s, n) {
     opexWeek(s, pay);
     // Personal lifestyle + personal asset upkeep come strictly out of personal cash.
     personalLifeWeek(s);
+    personalCollegeWeek(s);
     corporateLifeWeek(s);
     ownershipWeek(s, pay);
     startupFinanceWeek(s);
