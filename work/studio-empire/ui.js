@@ -183,8 +183,8 @@ import {
 import { office, setStreamingTab, setStreamingMarket } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
-import { distributionPanel } from "./distribution-ui.js";
-import { initDistribution } from "./distribution.js";
+import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
+import { initDistribution, listAgreements } from "./distribution.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -2970,6 +2970,19 @@ function controls(f) {
                 1,
                 Number.MAX_SAFE_INTEGER,
               ) +
+              (f.original
+                ? ""
+                : select(
+                    "Distribution assignment",
+                    "agreementId",
+                    [
+                      ["", "Default Self-Distribution"],
+                      ...listAgreements(s, { status: "Active" })
+                        .filter((a) => String(a.entityId ?? "") === String(f.subsidiaryId ?? ""))
+                        .map((a) => [String(a.id), a.title]),
+                    ],
+                    f.distributionAgreementId ? String(f.distributionAgreementId) : "",
+                  )) +
               multiFormatSelectorHtml(s, f) +
               "<output></output>",
             "Book release",
@@ -3026,6 +3039,9 @@ function report(f) {
     chase(f) +
     scheduleForm(f) +
     filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
+    (["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage) || f.original
+      ? ""
+      : panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))) +
     coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
     founderRolesFilmPanel(s, f, { panel, form, esc }) +
     reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +
@@ -3531,6 +3547,7 @@ function renderInner() {
   applyIpMarketFilters();
   applyPersonalWealthFilters();
   applyFestivalMarketFilters();
+  syncDistributionDealForms(app);
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -4706,6 +4723,11 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "distTab") {
+            setDistributionTab(d.id || "overview");
+            render();
+            return;
+          }
           if (a === "corpLifeScale") {
             p4dState.corpLifeScale = d.id || "standard";
             render();
@@ -5260,6 +5282,20 @@ app.addEventListener("change", async (e) => {
   if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-dept-model") || e.target.hasAttribute("data-dept-arrangement"))) {
     updateDeptRowPreview(e.target.closest("tr[data-dept-row]"));
     return;
+  }
+  const dealForm = e.target instanceof HTMLElement
+    ? e.target.closest('form[data-action="distNegotiate"], form[data-action="distSandboxCreate"]')
+    : null;
+  if (dealForm) {
+    const name = e.target.name || "";
+    if (name === "kind" || name === "distributor" || name === "partner" || name.startsWith("chain_")) {
+      syncDistributionDealForm(dealForm);
+      return;
+    }
+    if (name.startsWith("format_")) {
+      syncFormatClauseFields(dealForm);
+      return;
+    }
   }
   const tvDist = e.target;
   if (

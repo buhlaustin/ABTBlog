@@ -52,6 +52,26 @@ export const AGREEMENT_KINDS = [
   "streaming-license",
 ];
 
+export const THEATRICAL_AGREEMENT_KINDS = [
+  "exhibition",
+  "third-party",
+  "co-distribution",
+];
+
+export const DEAL_TYPE_LABELS = {
+  self: "Self-Distribution",
+  exhibition: "Direct Exhibition (Cinema Chain / Multi-Chain)",
+  "third-party": "Third-Party Studio Distribution",
+  "co-distribution": "Co-Distribution",
+  "streaming-license": "Streaming license",
+};
+
+export const DEAL_TYPE_HINTS = {
+  exhibition: "Book one cinema chain or several chains together on a single exhibition deal. Distributor and co-distribution partner stay N/A.",
+  "third-party": "An outside studio distributes the film. Cinema chains and the co-distribution partner stay N/A.",
+  "co-distribution": "Share the release with a co-distribution partner. Cinema chains and a separate distributor stay N/A.",
+};
+
 export const EXCLUSIVITY_MODES = [
   "none",
   "first-release",
@@ -59,9 +79,28 @@ export const EXCLUSIVITY_MODES = [
   "term",
 ];
 
+export const EXCLUSIVITY_LABELS = {
+  none: "None",
+  "first-release": "First release only",
+  "per-release": "Each attached film",
+  term: "Entire agreement term",
+};
+
 export const MARKETING_RESPONSIBILITIES = ["studio", "distributor", "shared"];
 
+export const MARKETING_LABELS = {
+  studio: "Studio pays",
+  distributor: "Distributor pays",
+  shared: "Shared",
+};
+
 export const FORMAT_EXCLUSIVITY_MODES = ["none", "opening", "run"];
+
+export const FORMAT_EXCLUSIVITY_LABELS = {
+  none: "None",
+  opening: "Chain-Exclusive Opening Window",
+  run: "Entire theatrical run",
+};
 
 export const DEAL_FORMATS = [STANDARD_THEATRICAL_FORMAT, ...PREMIUM_FORMATS];
 
@@ -83,48 +122,72 @@ export const SLOT_STATUSES = [
   "expired",
 ];
 
-/** Real cinema chains with historical operating windows. */
+const TERRITORY_LABELS = {
+  domestic: "Domestic",
+  canada: "Canada",
+  uk: "UK",
+  europe: "Europe",
+  australia: "Australia",
+  latam: "Latin America",
+  japan: "Japan",
+  asia: "Asia",
+  international: "International",
+};
+
+export function territoryLabel(territories = []) {
+  const labels = [...new Set((territories || []).map((t) => TERRITORY_LABELS[t] || t).filter(Boolean))];
+  return labels.length ? labels.join(" / ") : "Domestic";
+}
+
+/** Real cinema chains with historical operating windows and market terms. */
 export const CINEMA_CHAINS = [
-  { id: "amc", name: "AMC Theatres", territories: ["domestic"], fromYear: 1920, screens: 8000, reach: 1.08 },
-  { id: "regal", name: "Regal Cinemas", territories: ["domestic"], fromYear: 1989, screens: 7000, reach: 1.06 },
-  { id: "cinemark", name: "Cinemark", territories: ["domestic"], fromYear: 1984, screens: 4500, reach: 1.02 },
-  { id: "cineplex", name: "Cineplex", territories: ["canada"], fromYear: 2003, screens: 1650, reach: 0.92 },
-  { id: "odeon", name: "Odeon Cinemas", territories: ["uk", "europe"], fromYear: 1930, screens: 2500, reach: 0.9 },
-  { id: "vue", name: "Vue International", territories: ["uk", "europe"], fromYear: 2003, screens: 1800, reach: 0.86 },
-  { id: "cineworld", name: "Cineworld", territories: ["uk", "europe"], fromYear: 1995, screens: 2200, reach: 0.88 },
-  { id: "pathe", name: "Pathé", territories: ["europe"], fromYear: 1896, screens: 1200, reach: 0.84 },
-  { id: "hoyts", name: "Hoyts", territories: ["australia"], fromYear: 1909, screens: 450, reach: 0.78 },
-  { id: "event", name: "Event Cinemas", territories: ["australia"], fromYear: 1913, screens: 600, reach: 0.8 },
-  { id: "alamo", name: "Alamo Drafthouse", territories: ["domestic"], fromYear: 1997, screens: 400, reach: 0.72 },
-  { id: "landmark", name: "Landmark Theatres", territories: ["domestic"], fromYear: 1974, screens: 220, reach: 0.68 },
-  { id: "marcus", name: "Marcus Theatres", territories: ["domestic"], fromYear: 1935, screens: 1100, reach: 0.8 },
-  { id: "showcase", name: "Showcase Cinemas", territories: ["domestic", "uk"], fromYear: 1968, screens: 900, reach: 0.78 },
-  { id: "cinemex", name: "Cinemex", territories: ["latam"], fromYear: 1995, screens: 3000, reach: 0.82 },
-  { id: "cinepolis", name: "Cinépolis", territories: ["latam", "domestic"], fromYear: 1971, screens: 4000, reach: 0.86 },
-  { id: "toho", name: "TOHO Cinemas", territories: ["japan"], fromYear: 1950, screens: 700, reach: 0.8 },
-  { id: "cgv", name: "CGV", territories: ["asia"], fromYear: 1998, screens: 3500, reach: 0.84 },
+  { id: "amc", name: "AMC Theatres", territories: ["domestic"], fromYear: 1920, screens: 8000, reach: 1.08, studioShare: 0.44, bookingNoticeWeeks: 10 },
+  { id: "regal", name: "Regal Cinemas", territories: ["domestic"], fromYear: 1989, screens: 7000, reach: 1.06, studioShare: 0.45, bookingNoticeWeeks: 12 },
+  { id: "cinemark", name: "Cinemark", territories: ["domestic"], fromYear: 1984, screens: 4500, reach: 1.02, studioShare: 0.47, bookingNoticeWeeks: 8 },
+  { id: "cineplex", name: "Cineplex", territories: ["canada"], fromYear: 2003, screens: 1650, reach: 0.92, studioShare: 0.43, bookingNoticeWeeks: 8 },
+  { id: "odeon", name: "Odeon Cinemas", territories: ["uk", "europe"], fromYear: 1930, screens: 2500, reach: 0.9, studioShare: 0.44, bookingNoticeWeeks: 6 },
+  { id: "vue", name: "Vue International", territories: ["uk", "europe"], fromYear: 2003, screens: 1800, reach: 0.86, studioShare: 0.46, bookingNoticeWeeks: 6 },
+  { id: "cineworld", name: "Cineworld", territories: ["uk", "europe"], fromYear: 1995, screens: 2200, reach: 0.88, studioShare: 0.45, bookingNoticeWeeks: 8 },
+  { id: "pathe", name: "Pathé", territories: ["europe"], fromYear: 1896, screens: 1200, reach: 0.84, studioShare: 0.42, bookingNoticeWeeks: 6 },
+  { id: "hoyts", name: "Hoyts", territories: ["australia"], fromYear: 1909, screens: 450, reach: 0.78, studioShare: 0.46, bookingNoticeWeeks: 5 },
+  { id: "event", name: "Event Cinemas", territories: ["australia"], fromYear: 1913, screens: 600, reach: 0.8, studioShare: 0.45, bookingNoticeWeeks: 5 },
+  { id: "alamo", name: "Alamo Drafthouse", territories: ["domestic"], fromYear: 1997, screens: 400, reach: 0.72, studioShare: 0.48, bookingNoticeWeeks: 4 },
+  { id: "landmark", name: "Landmark Theatres", territories: ["domestic"], fromYear: 1974, screens: 220, reach: 0.68, studioShare: 0.48, bookingNoticeWeeks: 4 },
+  { id: "marcus", name: "Marcus Theatres", territories: ["domestic"], fromYear: 1935, screens: 1100, reach: 0.8, studioShare: 0.47, bookingNoticeWeeks: 6 },
+  { id: "showcase", name: "Showcase Cinemas", territories: ["domestic", "uk"], fromYear: 1968, screens: 900, reach: 0.78, studioShare: 0.46, bookingNoticeWeeks: 6 },
+  { id: "cinemex", name: "Cinemex", territories: ["latam"], fromYear: 1995, screens: 3000, reach: 0.82, studioShare: 0.43, bookingNoticeWeeks: 7 },
+  { id: "cinepolis", name: "Cinépolis", territories: ["latam", "domestic"], fromYear: 1971, screens: 4000, reach: 0.86, studioShare: 0.44, bookingNoticeWeeks: 8 },
+  { id: "toho", name: "TOHO Cinemas", territories: ["japan"], fromYear: 1950, screens: 700, reach: 0.8, studioShare: 0.42, bookingNoticeWeeks: 8 },
+  { id: "cgv", name: "CGV", territories: ["asia"], fromYear: 1998, screens: 3500, reach: 0.84, studioShare: 0.43, bookingNoticeWeeks: 7 },
 ];
 
 const DISTRIBUTOR_META = {
-  "Walt Disney Pictures": { fromYear: 1923, fee: 12, territories: ["domestic", "international"] },
-  "Universal Pictures": { fromYear: 1912, fee: 12, territories: ["domestic", "international"] },
-  "Warner Bros. Pictures": { fromYear: 1923, fee: 12, territories: ["domestic", "international"] },
-  "Paramount Pictures": { fromYear: 1912, fee: 12, territories: ["domestic", "international"] },
-  "Columbia Pictures": { fromYear: 1924, fee: 12, territories: ["domestic", "international"] },
-  "20th Century Studios": { fromYear: 1935, fee: 13, territories: ["domestic", "international"] },
-  Lionsgate: { fromYear: 1997, fee: 15, territories: ["domestic", "international"] },
-  "Metro-Goldwyn-Mayer": { fromYear: 1924, fee: 15, territories: ["domestic", "international"] },
-  "Searchlight Pictures": { fromYear: 1994, fee: 18, territories: ["domestic", "international"] },
-  "Focus Features": { fromYear: 2002, fee: 18, territories: ["domestic", "international"] },
-  "New Line Cinema": { fromYear: 1967, fee: 16, territories: ["domestic", "international"] },
-  A24: { fromYear: 2012, fee: 20, territories: ["domestic", "international"] },
-  Neon: { fromYear: 2017, fee: 20, territories: ["domestic"] },
-  "Bleecker Street": { fromYear: 2014, fee: 22, territories: ["domestic"] },
-  "Roadside Attractions": { fromYear: 2003, fee: 22, territories: ["domestic"] },
-  "IFC Films": { fromYear: 2000, fee: 22, territories: ["domestic"] },
-  Magnolia: { fromYear: 2001, fee: 22, territories: ["domestic"] },
-  "Sony Pictures Classics": { fromYear: 1992, fee: 18, territories: ["domestic", "international"] },
-  "Amazon MGM Studios": { fromYear: 2023, fee: 14, territories: ["domestic", "international"] },
+  "Walt Disney Pictures": { fromYear: 1923, fee: 14, territories: ["domestic", "international"], studioShare: 0.37, bookingNoticeWeeks: 12, screens: 4200 },
+  "Marvel Studios": { fromYear: 2008, fee: 14, territories: ["domestic", "international"], studioShare: 0.38, bookingNoticeWeeks: 10, screens: 4000 },
+  "Pixar Animation Studios": { fromYear: 1986, fee: 13, territories: ["domestic", "international"], studioShare: 0.39, bookingNoticeWeeks: 9, screens: 3200 },
+  Lucasfilm: { fromYear: 1971, fee: 14, territories: ["domestic", "international"], studioShare: 0.38, bookingNoticeWeeks: 10, screens: 3600 },
+  "20th Century Studios": { fromYear: 1935, fee: 13, territories: ["domestic", "international"], studioShare: 0.39, bookingNoticeWeeks: 8, screens: 3700 },
+  "Searchlight Pictures": { fromYear: 1994, fee: 16, territories: ["domestic", "international"], studioShare: 0.41, bookingNoticeWeeks: 6, screens: 1400 },
+  "Universal Pictures": { fromYear: 1912, fee: 13, territories: ["domestic", "international"], studioShare: 0.38, bookingNoticeWeeks: 10, screens: 4000 },
+  Illumination: { fromYear: 2007, fee: 13, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 8, screens: 3400 },
+  "DreamWorks Animation": { fromYear: 1994, fee: 13, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 8, screens: 3300 },
+  "Focus Features": { fromYear: 2002, fee: 16, territories: ["domestic", "international"], studioShare: 0.41, bookingNoticeWeeks: 6, screens: 1300 },
+  "Warner Bros. Pictures": { fromYear: 1923, fee: 14, territories: ["domestic", "international"], studioShare: 0.36, bookingNoticeWeeks: 11, screens: 4100 },
+  "New Line Cinema": { fromYear: 1967, fee: 15, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 7, screens: 2600 },
+  "Columbia Pictures": { fromYear: 1924, fee: 13, territories: ["domestic", "international"], studioShare: 0.38, bookingNoticeWeeks: 10, screens: 3900 },
+  "Sony Pictures Animation": { fromYear: 2002, fee: 13, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 8, screens: 3000 },
+  "Paramount Pictures": { fromYear: 1912, fee: 13, territories: ["domestic", "international"], studioShare: 0.39, bookingNoticeWeeks: 9, screens: 3800 },
+  Lionsgate: { fromYear: 1997, fee: 15, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 7, screens: 2400 },
+  A24: { fromYear: 2012, fee: 14, territories: ["domestic", "international"], studioShare: 0.42, bookingNoticeWeeks: 5, screens: 1200 },
+  "Metro-Goldwyn-Mayer": { fromYear: 1924, fee: 15, territories: ["domestic", "international"], studioShare: 0.4, bookingNoticeWeeks: 7, screens: 2200 },
+  "Blumhouse Productions": { fromYear: 2000, fee: 14, territories: ["domestic", "international"], studioShare: 0.42, bookingNoticeWeeks: 5, screens: 1800 },
+  Neon: { fromYear: 2017, fee: 13, territories: ["domestic"], studioShare: 0.43, bookingNoticeWeeks: 4, screens: 800 },
+  "Bleecker Street": { fromYear: 2014, fee: 13, territories: ["domestic"], studioShare: 0.43, bookingNoticeWeeks: 4, screens: 600 },
+  "Roadside Attractions": { fromYear: 2003, fee: 13, territories: ["domestic"], studioShare: 0.43, bookingNoticeWeeks: 4, screens: 550 },
+  "IFC Films": { fromYear: 2000, fee: 13, territories: ["domestic"], studioShare: 0.43, bookingNoticeWeeks: 4, screens: 500 },
+  Magnolia: { fromYear: 2001, fee: 13, territories: ["domestic"], studioShare: 0.43, bookingNoticeWeeks: 4, screens: 500 },
+  "Sony Pictures Classics": { fromYear: 1992, fee: 15, territories: ["domestic", "international"], studioShare: 0.42, bookingNoticeWeeks: 5, screens: 900 },
+  "Amazon MGM Studios": { fromYear: 2023, fee: 14, territories: ["domestic", "international"], studioShare: 0.39, bookingNoticeWeeks: 8, screens: 2800 },
 };
 
 export const DISTRIBUTORS = [
@@ -135,6 +198,9 @@ export const DISTRIBUTORS = [
       fromYear: 1990,
       fee: 16,
       territories: ["domestic", "international"],
+      studioShare: 0.4,
+      bookingNoticeWeeks: 6,
+      screens: 2000,
     }),
   })),
   ...Object.entries(DISTRIBUTOR_META)
@@ -339,6 +405,261 @@ export function findDistributor(idOrName) {
   );
 }
 
+function blankPartner(v) {
+  if (v == null) return true;
+  const key = String(v).trim().toLowerCase();
+  return !key || key === "none" || key === "n/a" || key === "na";
+}
+
+function chainRecord(chain) {
+  return {
+    type: "exhibitor",
+    id: chain.id,
+    name: chain.name,
+    screens: chain.screens,
+    territories: chain.territories,
+    reach: chain.reach,
+    studioShare: chain.studioShare,
+    bookingNoticeWeeks: chain.bookingNoticeWeeks,
+  };
+}
+
+export function collectCinemaChains(raw = {}) {
+  const ids = [];
+  const push = (value) => {
+    if (blankPartner(value)) return;
+    const chain = findExhibitor(typeof value === "object" ? value.id || value.name : value);
+    if (chain && !ids.includes(chain.id)) ids.push(chain.id);
+  };
+  const list = (value) => {
+    if (Array.isArray(value)) value.forEach(push);
+    else if (typeof value === "string" && value.includes(",")) value.split(",").forEach((part) => push(part.trim()));
+    else push(value);
+  };
+  list(raw.exhibitors);
+  list(raw.cinemaChains);
+  list(raw.counterparties);
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith("chain_") && truthyFlag(value)) push(key.slice(6));
+  }
+  if (!blankPartner(raw.exhibitor)) push(raw.exhibitor);
+  if (!blankPartner(raw.counterpartyId) && findExhibitor(raw.counterpartyId)) push(raw.counterpartyId);
+  if (!blankPartner(raw.counterparty) && findExhibitor(raw.counterparty)) push(raw.counterparty);
+  return ids.map((id) => findExhibitor(id)).filter(Boolean);
+}
+
+function combineExhibitors(chains) {
+  const records = chains.map(chainRecord);
+  const screens = records.reduce((n, c) => n + (c.screens || 0), 0);
+  const territories = [...new Set(records.flatMap((c) => c.territories || []))];
+  const weight = screens || 1;
+  const studioShare = records.reduce((n, c) => n + (c.studioShare || 0.45) * (c.screens || 0), 0) / weight;
+  const reach = records.reduce((n, c) => n + (c.reach || 1) * (c.screens || 0), 0) / weight;
+  const bookingNoticeWeeks = Math.max(...records.map((c) => c.bookingNoticeWeeks || 0), 0);
+  return {
+    type: "exhibitor",
+    id: records[0].id,
+    name: records.map((c) => c.name).join(" + "),
+    screens,
+    territories,
+    reach,
+    studioShare,
+    bookingNoticeWeeks,
+    chains: records,
+  };
+}
+
+export function exhibitorMarketTerms(chainOrChains) {
+  const chains = Array.isArray(chainOrChains) ? chainOrChains : [chainOrChains].filter(Boolean);
+  if (!chains.length) {
+    return {
+      studioShare: 0.45,
+      exhibitorShare: 0.55,
+      distributionFee: 0,
+      guaranteedScreens: 3000,
+      guaranteedDomesticScreens: 1350,
+      guaranteedTheaters: 2500,
+      bookingNoticeWeeks: 8,
+      minRunWeeks: 4,
+    };
+  }
+  const combined = combineExhibitors(chains);
+  return {
+    studioShare: combined.studioShare,
+    exhibitorShare: clampShare(1 - combined.studioShare),
+    distributionFee: 0,
+    guaranteedScreens: combined.screens,
+    guaranteedDomesticScreens: Math.max(1, Math.round(combined.screens * 0.45)),
+    guaranteedTheaters: Math.max(1, Math.round(combined.screens / 8)),
+    bookingNoticeWeeks: combined.bookingNoticeWeeks,
+    minRunWeeks: 4,
+    territories: combined.territories,
+  };
+}
+
+export function distributorMarketTerms(dist) {
+  const studioShare = dist?.studioShare ?? 0.4;
+  return {
+    studioShare,
+    exhibitorShare: 0.55,
+    distributionFee: (dist?.fee || 15) / 100,
+    guaranteedScreens: dist?.screens || 3000,
+    guaranteedDomesticScreens: Math.max(1, Math.round((dist?.screens || 3000) * 0.55)),
+    guaranteedTheaters: Math.max(1, Math.round((dist?.screens || 3000) / 1.2)),
+    bookingNoticeWeeks: dist?.bookingNoticeWeeks ?? 6,
+    minRunWeeks: 3,
+    territories: dist?.territories || ["domestic", "international"],
+  };
+}
+
+export function selfDistributionReach(s) {
+  const films = s?.films || [];
+  const library = films.filter((f) => ["Library", "Streaming"].includes(f.stage)).length;
+  const released = films.filter((f) => f.actualRelease != null || ["In theaters", "Library", "Streaming"].includes(f.stage)).length;
+  const cash = Math.max(0, Number(s?.cash) || 0);
+  const rep = Math.max(0, Number(s?.rep) || 0);
+  const distHc = Math.max(0, Number(s?.opex?.departments?.distribution?.headcount) || 0);
+  const hod = s?.execSuite?.seats?.["Head of Distribution"];
+  const hodActive = Boolean(hod && hod.status === "Active");
+  const subsidiaries = (s?.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
+  const arms = subsidiaries.filter((sub) => sub.kind === "Distribution Arm").length;
+  const score = Math.max(
+    0,
+    Math.min(
+      100,
+      library * 1.6 +
+        released * 0.8 +
+        Math.min(18, Math.max(0, cash - 10000) / 18000) +
+        rep * 0.28 +
+        distHc * 0.12 +
+        (hodActive ? 8 : 0) +
+        arms * 14 +
+        Math.min(8, Math.max(0, subsidiaries.length - arms) * 1.5),
+    ),
+  );
+  const band = (lo, hi, t) => Math.round(lo + (hi - lo) * Math.max(0, Math.min(1, t)));
+  let domesticScreens;
+  let worldwideScreens;
+  let tier;
+  if (score < 16) {
+    domesticScreens = band(1, 50, score / 16);
+    worldwideScreens = band(2, 90, score / 16);
+    tier = "Unknown startup";
+  } else if (score < 34) {
+    domesticScreens = band(50, 500, (score - 16) / 18);
+    worldwideScreens = band(90, 1200, (score - 16) / 18);
+    tier = "Established independent";
+  } else if (score < 52) {
+    domesticScreens = band(500, 1500, (score - 34) / 18);
+    worldwideScreens = band(1200, 3500, (score - 34) / 18);
+    tier = "Successful independent";
+  } else if (score < 72) {
+    domesticScreens = band(1500, 3000, (score - 52) / 20);
+    worldwideScreens = band(3500, 9000, (score - 52) / 20);
+    tier = "Emerging major";
+  } else {
+    domesticScreens = band(3000, 4500, (score - 72) / 28);
+    worldwideScreens = band(10000, 15000, (score - 72) / 28);
+    tier = "Major studio / conglomerate";
+  }
+  domesticScreens = Math.max(1, domesticScreens);
+  worldwideScreens = Math.max(domesticScreens, worldwideScreens);
+  let nextGrowth = "Release more films and grow the library";
+  if (!hodActive) nextGrowth = "Hire a Head of Distribution";
+  else if (distHc < 20) nextGrowth = "Staff the Distribution department";
+  else if (!arms) nextGrowth = "Found a Distribution Arm";
+  else if (library < 12) nextGrowth = "Release more films and grow the library";
+  else if (rep < 70) nextGrowth = "Raise studio reputation";
+  else nextGrowth = "Keep expanding distribution staff, reputation, and owned labels";
+  return {
+    screens: worldwideScreens,
+    domesticScreens,
+    worldwideScreens,
+    internationalScreens: Math.max(0, worldwideScreens - domesticScreens),
+    theaters: Math.max(1, Math.round(worldwideScreens / 8)),
+    domesticTheaters: Math.max(1, Math.round(domesticScreens / 8)),
+    studioShare: 0.45,
+    exhibitorShare: 0.55,
+    distributionFee: 0,
+    bookingNoticeWeeks: 1,
+    minRunWeeks: 2,
+    tier,
+    nextGrowth,
+    capabilityScore: Math.round(score),
+    library,
+    distHc,
+    hodActive,
+    arms,
+  };
+}
+
+export function selfFilmBooking(s, f = null) {
+  const cap = selfDistributionReach(s);
+  const ads = Math.max(0, Number(f?.ads) || 0);
+  const rep = Math.max(0, Number(s?.rep) || 0);
+  const star = Math.max(
+    0,
+    ...((f?.cast || []).map((id) => {
+      const person = (s?.people || []).find((p) => p.id === id);
+      return Number(person?.pop || person?.skill || 0);
+    }) || [0]),
+  );
+  const competing = (s?.films || []).filter(
+    (other) => other.id !== f?.id && ["Scheduled", "In theaters"].includes(other.stage),
+  ).length;
+  const demand = Math.max(
+    0.18,
+    Math.min(
+      1,
+      0.34 +
+        rep / 220 +
+        Math.min(0.22, ads / 4000) +
+        Math.min(0.18, star / 280) +
+        Math.min(0.12, (cap.distHc || 0) / 200) +
+        (cap.hodActive ? 0.06 : 0) +
+        Math.min(0.1, (cap.arms || 0) * 0.05) -
+        Math.min(0.16, competing * 0.03),
+    ),
+  );
+  const limited = f?.strategy === "Limited";
+  const domesticScreens = Math.max(1, Math.min(cap.domesticScreens, Math.round(cap.domesticScreens * demand * (limited ? 0.35 : 1))));
+  const worldwideScreens = Math.max(
+    domesticScreens,
+    Math.min(cap.worldwideScreens, Math.round(cap.worldwideScreens * demand * (limited ? 0.35 : 1))),
+  );
+  return {
+    ...cap,
+    demand,
+    domesticScreens,
+    worldwideScreens,
+    internationalScreens: Math.max(0, worldwideScreens - domesticScreens),
+    screens: worldwideScreens,
+    theaters: Math.max(1, Math.round(worldwideScreens / 8)),
+    capabilityDomesticScreens: cap.domesticScreens,
+    capabilityWorldwideScreens: cap.worldwideScreens,
+  };
+}
+
+export function selfMarketTerms(s = null) {
+  const reach = s ? selfDistributionReach(s) : null;
+  return {
+    studioShare: 0.45,
+    exhibitorShare: 0.55,
+    distributionFee: 0,
+    guaranteedScreens: reach?.worldwideScreens || 40,
+    guaranteedDomesticScreens: reach?.domesticScreens || 20,
+    guaranteedTheaters: reach?.theaters || 100,
+    bookingNoticeWeeks: 1,
+    minRunWeeks: 2,
+  };
+}
+
+export function marketTermsForDeal({ kind, chains = [], distributor = null } = {}) {
+  if (kind === "exhibition") return exhibitorMarketTerms(chains);
+  if (kind === "third-party" || kind === "co-distribution") return distributorMarketTerms(distributor);
+  return selfMarketTerms();
+}
+
 function truthyFlag(v) {
   return v === true || v === "on" || v === "1" || v === 1 || v === "true";
 }
@@ -462,16 +783,18 @@ export function formatCommitmentSummary(a) {
   return bits.join(" · ");
 }
 
-function defaultTerms(kind, counterparty) {
+function defaultTerms(kind, counterparty, s = null) {
   if (kind === "exhibition") {
+    const market = exhibitorMarketTerms(counterparty?.chains || (counterparty?.id ? [findExhibitor(counterparty.id)] : []));
     return {
-      studioShare: 0.45,
-      exhibitorShare: 0.55,
+      studioShare: market.studioShare,
+      exhibitorShare: market.exhibitorShare,
       distributionFee: 0,
-      guaranteedTheaters: Math.round((counterparty?.screens || 3000) / 8),
-      guaranteedScreens: counterparty?.screens || 3000,
+      guaranteedTheaters: market.guaranteedTheaters,
+      guaranteedScreens: market.guaranteedScreens,
+      guaranteedDomesticScreens: market.guaranteedDomesticScreens,
       minRunWeeks: 4,
-      bookingNoticeWeeks: 8,
+      bookingNoticeWeeks: market.bookingNoticeWeeks,
       exclusivity: "none",
       marketing: "studio",
       marketingShare: 100,
@@ -481,15 +804,17 @@ function defaultTerms(kind, counterparty) {
     };
   }
   if (kind === "third-party" || kind === "co-distribution") {
-    const fee = (counterparty?.fee || 15) / 100;
+    const dist = findDistributor(counterparty?.id) || counterparty;
+    const market = distributorMarketTerms(dist);
     return {
-      studioShare: clampShare(0.45 * (1 - fee)),
-      exhibitorShare: 0.55,
-      distributionFee: fee,
-      guaranteedTheaters: 2500,
-      guaranteedScreens: 3000,
+      studioShare: market.studioShare,
+      exhibitorShare: market.exhibitorShare,
+      distributionFee: market.distributionFee,
+      guaranteedTheaters: market.guaranteedTheaters,
+      guaranteedScreens: market.guaranteedScreens,
+      guaranteedDomesticScreens: market.guaranteedDomesticScreens,
       minRunWeeks: 3,
-      bookingNoticeWeeks: 6,
+      bookingNoticeWeeks: market.bookingNoticeWeeks,
       exclusivity: "none",
       marketing: "shared",
       marketingShare: 50,
@@ -498,12 +823,14 @@ function defaultTerms(kind, counterparty) {
       international: true,
     };
   }
+  const market = selfMarketTerms(s);
   return {
-    studioShare: 0.45,
-    exhibitorShare: 0.55,
+    studioShare: market.studioShare,
+    exhibitorShare: market.exhibitorShare,
     distributionFee: 0,
-    guaranteedTheaters: 2500,
-    guaranteedScreens: 3000,
+    guaranteedTheaters: market.guaranteedTheaters,
+    guaranteedScreens: market.guaranteedScreens,
+    guaranteedDomesticScreens: market.guaranteedDomesticScreens,
     minRunWeeks: 2,
     bookingNoticeWeeks: 1,
     exclusivity: "none",
@@ -539,31 +866,53 @@ function normalizeSlots(guaranteed, options, optional) {
 function resolveCounterparty(kind, spec) {
   if (kind === "self") return { type: "self", id: "self", name: "Self-distribution" };
   if (kind === "exhibition") {
-    const chain = findExhibitor(spec.counterpartyId || spec.exhibitor || spec.counterparty);
-    check(chain, "Choose a cinema chain");
-    return { type: "exhibitor", id: chain.id, name: chain.name, screens: chain.screens, territories: chain.territories };
+    const chains = collectCinemaChains(spec);
+    check(chains.length, "Choose a cinema chain");
+    return combineExhibitors(chains);
   }
-  const dist = findDistributor(spec.counterpartyId || spec.distributor || spec.counterparty);
+  if (kind === "co-distribution") {
+    const partner = findDistributor(spec.partnerId || spec.partner);
+    const dist = blankPartner(spec.distributor) && blankPartner(spec.counterpartyId)
+      ? null
+      : findDistributor(spec.counterpartyId || spec.distributor || spec.counterparty);
+    if (dist && partner && partner.id !== dist.id) {
+      return {
+        type: "distributor",
+        id: dist.id,
+        name: dist.name,
+        fee: dist.fee,
+        territories: dist.territories,
+        partner: { id: partner.id, name: partner.name },
+      };
+    }
+    check(partner, "Choose a co-distribution partner");
+    return {
+      type: "distributor",
+      id: partner.id,
+      name: partner.name,
+      fee: partner.fee,
+      territories: partner.territories,
+      partner: { id: partner.id, name: partner.name },
+    };
+  }
+  const dist = findDistributor(
+    blankPartner(spec.distributor) ? spec.counterpartyId || spec.counterparty : spec.distributor,
+  );
   check(dist, "Choose a distributor");
-  const partner =
-    kind === "co-distribution"
-      ? findDistributor(spec.partnerId || spec.partner)
-      : null;
-  if (kind === "co-distribution") check(partner && partner.id !== dist.id, "Choose a co-distribution partner");
   return {
     type: "distributor",
     id: dist.id,
     name: dist.name,
     fee: dist.fee,
     territories: dist.territories,
-    partner: partner ? { id: partner.id, name: partner.name } : null,
+    partner: null,
   };
 }
 
 export function parseAgreementSpec(s, raw = {}) {
   const kind = AGREEMENT_KINDS.includes(raw.kind) ? raw.kind : "exhibition";
   const counterparty = resolveCounterparty(kind, raw);
-  const defaults = defaultTerms(kind, counterparty);
+  const defaults = defaultTerms(kind, counterparty, s);
   const guaranteed = Math.max(1, int(raw.guaranteedFilms ?? raw.guaranteed, 1));
   const options = Math.max(0, int(raw.optionFilms ?? raw.options, 0));
   const optional = Math.max(0, int(raw.optionalFilms ?? raw.optional, 0));
@@ -571,9 +920,9 @@ export function parseAgreementSpec(s, raw = {}) {
   const exhibitorShare = clampShare(
     pct(raw.exhibitorShare ?? raw.exhibitorSharePct, defaults.exhibitorShare),
   );
-  const distributionFee = clampShare(
-    pct(raw.distributionFee ?? raw.distributionFeePct, defaults.distributionFee),
-  );
+  const distributionFee = kind === "self"
+    ? 0
+    : clampShare(pct(raw.distributionFee ?? raw.distributionFeePct, defaults.distributionFee));
   const signedWeek =
     raw.signedWeek != null
       ? int(raw.signedWeek, s.week)
@@ -603,6 +952,7 @@ export function parseAgreementSpec(s, raw = {}) {
     title: String(raw.title || counterparty.name + " distribution agreement").slice(0, 80),
     entityId: raw.entityId === "" || raw.entityId == null ? null : raw.entityId,
     counterparty,
+    counterparties: counterparty?.chains || [counterparty],
     signedWeek,
     startWeek,
     endWeek,
@@ -619,6 +969,13 @@ export function parseAgreementSpec(s, raw = {}) {
       distributionFee,
       guaranteedTheaters: Math.max(1, int(raw.guaranteedTheaters, defaults.guaranteedTheaters)),
       guaranteedScreens: Math.max(1, int(raw.guaranteedScreens, defaults.guaranteedScreens)),
+      guaranteedDomesticScreens: Math.max(
+        1,
+        int(
+          raw.guaranteedDomesticScreens,
+          defaults.guaranteedDomesticScreens || Math.max(1, Math.round((defaults.guaranteedScreens || 3000) * 0.35)),
+        ),
+      ),
       minRunWeeks: Math.max(1, int(raw.minRunWeeks, defaults.minRunWeeks)),
       bookingNoticeWeeks: Math.max(0, int(raw.bookingNoticeWeeks, defaults.bookingNoticeWeeks)),
       exclusivity: EXCLUSIVITY_MODES.includes(raw.exclusivity) ? raw.exclusivity : defaults.exclusivity,
@@ -652,6 +1009,7 @@ function buildAgreement(s, spec) {
     status: "Draft",
     entityId: parsed.entityId ?? null,
     counterparty: parsed.counterparty,
+    counterparties: parsed.counterparty?.chains || parsed.counterparties || (parsed.counterparty ? [parsed.counterparty] : []),
     signedWeek: parsed.signedWeek,
     startWeek: parsed.startWeek,
     endWeek: parsed.endWeek,
@@ -823,6 +1181,7 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
   a.filmIds.push(f.id);
   f.distributionAgreementId = a.id;
   f.legacyDistribution = false;
+  f.preferSelfDistribution = false;
   a.history.push({ week: s.week, text: "Attached " + f.title });
   return a;
 }
@@ -831,21 +1190,48 @@ export function detachFilmFromAgreement(s, filmId) {
   const f = (s.films || []).find((x) => x.id === +filmId);
   check(f, "Choose a film");
   const a = attachedAgreement(s, f);
-  if (!a) return null;
+  f.preferSelfDistribution = true;
+  f.legacyDistribution = false;
+  if (!a) return { agreement: null, warning: "" };
   check(!["In theaters", "Library"].includes(f.stage), "Released films keep their distribution terms");
   const slot = (a.slots || []).find((x) => x.filmId === f.id);
+  const guaranteedBreach = Boolean(slot && slot.kind === "guaranteed");
   if (slot) {
     slot.filmId = null;
     slot.status = slot.kind === "option" ? "option-open" : slot.kind;
   }
   a.filmIds = (a.filmIds || []).filter((id) => id !== f.id);
   delete f.distributionAgreementId;
-  return a;
+  const warning = guaranteedBreach
+    ? f.title + " left a guaranteed slot open on " + a.title + ". The commitment is still owed."
+    : "";
+  if (warning) {
+    a.history.push({ week: s.week, text: warning });
+    news(s, warning);
+  } else {
+    a.history.push({ week: s.week, text: "Returned " + f.title + " to default self-distribution" });
+  }
+  return { agreement: a, warning };
+}
+
+export function assignFilmDistribution(s, filmId, agreementId) {
+  const f = (s.films || []).find((x) => x.id === +filmId);
+  check(f, "Choose a film");
+  check(!["In theaters", "Library", "Streaming", "Cancelled"].includes(f.stage), "Released films keep their distribution terms");
+  if (agreementId == null || agreementId === "" || agreementId === "self" || agreementId === "default-self") {
+    return detachFilmFromAgreement(s, f.id);
+  }
+  const current = attachedAgreement(s, f);
+  if (current && current.id !== +agreementId) detachFilmFromAgreement(s, f.id);
+  f.preferSelfDistribution = false;
+  attachFilmToAgreement(s, agreementId, f.id);
+  return { agreement: getAgreement(s, agreementId), warning: "" };
 }
 
 export function requiredAgreementForFilm(s, f) {
   const attached = attachedAgreement(s, f);
   if (attached) return attached;
+  if (f?.preferSelfDistribution) return null;
   const candidates = agreementsForFilm(s, f).filter((a) => remainingSlots(a).length);
   const exclusiveFirst = candidates.find(
     (a) => a.terms.exclusivity === "first-release" && filmsReleasedOn(a) === 0,
@@ -961,24 +1347,32 @@ export function bookTheatricalRelease(s, f, releaseWeek) {
   const eligibility = checkReleaseEligibility(s, f, releaseWeek, f.strategy);
   check(eligibility.ok, eligibility.reasons[0] || "This film cannot be booked");
   const a = attachedAgreement(s, f);
+  const selfBook = selfFilmBooking(s, f);
   const booking = {
     id: s.distribution.nextBookingId++,
     filmId: f.id,
     agreementId: a?.id ?? null,
     entityId: filmEntityId(f),
     releaseWeek,
-    theaters: a?.terms.guaranteedTheaters ?? (f.strategy === "Limited" ? 80 : 500),
-    screens: a?.terms.guaranteedScreens ?? (f.strategy === "Limited" ? 400 : 3000),
+    theaters: a?.terms.guaranteedTheaters ?? selfBook.theaters,
+    screens: a?.terms.guaranteedScreens ?? selfBook.worldwideScreens,
+    domesticScreens: a?.terms.guaranteedDomesticScreens ?? selfBook.domesticScreens,
+    worldwideScreens: a?.terms.guaranteedScreens ?? selfBook.worldwideScreens,
+    capabilityDomesticScreens: selfBook.capabilityDomesticScreens,
+    capabilityWorldwideScreens: selfBook.capabilityWorldwideScreens,
     territories: a?.territories || { domestic: true, international: true },
     status: "Booked",
-    legacy: !a,
+    legacy: Boolean(a?.legacy),
     formats: [STANDARD_THEATRICAL_FORMAT, ...(f.releaseFormats || [])],
     formatCommitments: agreementFormatTerms(a),
     formatSummary: formatCommitmentSummary(a),
   };
   s.distribution.bookings = s.distribution.bookings.filter((b) => b.filmId !== f.id || b.status === "Completed");
   s.distribution.bookings.push(booking);
-  if (!a) f.legacyDistribution = f.legacyDistribution !== false;
+  if (!a) {
+    f.preferSelfDistribution = true;
+    if (f.legacyDistribution !== true) f.legacyDistribution = false;
+  }
   return booking;
 }
 
@@ -995,7 +1389,13 @@ export function theatricalStudioShare(s, f, rentalLift = 0) {
 
 export function theatricalReachModifier(s, f) {
   const a = attachedAgreement(s, f);
-  if (!a || a.legacy || f.legacyDistribution) return 1;
+  if (a?.legacy || (f.legacyDistribution && a?.kind !== "self" && !f.preferSelfDistribution)) return 1;
+  if (!a || a.kind === "self") {
+    // Capability and per-film bookings are tracked separately. Self-distribution
+    // keeps the historical theatrical baseline so ordinary releases stay solvent,
+    // while formal exhibition agreements can still guarantee more screens.
+    return 1;
+  }
   const screens = a.terms.guaranteedScreens || 3000;
   const baseline = f.strategy === "Limited" ? 400 : 3000;
   let reach = Math.max(0.55, Math.min(1.28, screens / baseline));
@@ -1003,8 +1403,18 @@ export function theatricalReachModifier(s, f) {
   if (terr.domestic && !terr.international) reach *= 0.62;
   if (!terr.domestic && terr.international) reach *= 0.7;
   if (a.kind === "exhibition") {
-    const chain = findExhibitor(a.counterparty.id);
-    if (chain) reach *= chain.reach;
+    const chains = a.counterparty?.chains || a.counterparties || [];
+    if (chains.length) {
+      const screens = chains.reduce((n, c) => n + (c.screens || 0), 0) || 1;
+      const weighted = chains.reduce((n, c) => {
+        const live = findExhibitor(c.id);
+        return n + ((c.reach ?? live?.reach ?? 1) * (c.screens || live?.screens || 0));
+      }, 0) / screens;
+      reach *= weighted;
+    } else {
+      const chain = findExhibitor(a.counterparty.id);
+      if (chain) reach *= chain.reach;
+    }
     if (agreementIsExclusiveForFilm(a, filmsReleasedOn(a))) reach *= 0.92;
   }
   reach *= formatScreenReachModifier(s, f, a);
@@ -1355,68 +1765,56 @@ export function distributionWeek(s, pay) {
 
 export function negotiateOffers(s, film = null) {
   initDistribution(s);
-  const exhibitors = availableExhibitors(s).slice(0, 8).map((chain) => ({
-    kind: "exhibition",
-    counterpartyId: chain.id,
-    title: chain.name + " exhibition agreement",
-    studioShare: 45,
-    exhibitorShare: 55,
-    distributionFee: 0,
-    guaranteedScreens: chain.screens,
-    guaranteedTheaters: Math.round(chain.screens / 8),
-    minRunWeeks: 3,
-    bookingNoticeWeeks: 6,
-    exclusivity: "none",
-    marketing: "studio",
-    domestic: chain.territories.includes("domestic"),
-    international: chain.territories.some((t) => t !== "domestic"),
-    guaranteedFilms: 1,
-    optionFilms: 0,
-  }));
-  const distributors = availableDistributors(s)
-    .filter((d) => !film || (film.budget || 0) < 80000 || d.fee <= 16)
-    .slice(0, 8)
-    .map((dist) => ({
-      kind: "third-party",
-      counterpartyId: dist.id,
-      title: dist.name + " distribution agreement",
-      studioShare: Math.round(45 * (1 - dist.fee / 100)),
-      exhibitorShare: 55,
-      distributionFee: dist.fee,
-      guaranteedScreens: 3000,
-      guaranteedTheaters: 2500,
-      minRunWeeks: 3,
-      bookingNoticeWeeks: 6,
-      exclusivity: "none",
-      marketing: "shared",
-      marketingShare: 50,
-      domestic: true,
-      international: dist.territories.includes("international"),
-      guaranteedFilms: 1,
-      optionFilms: film?.brands?.length ? 1 : 0,
-    }));
-  return [
-    {
-      kind: "self",
-      counterpartyId: "self",
-      title: "Self-distribution",
-      studioShare: 45,
-      exhibitorShare: 55,
+  const exhibitors = availableExhibitors(s).map((chain) => {
+    const market = exhibitorMarketTerms(chain);
+    return {
+      kind: "exhibition",
+      typeLabel: DEAL_TYPE_LABELS.exhibition,
+      counterpartyId: chain.id,
+      title: chain.name + " exhibition agreement",
+      territory: territoryLabel(chain.territories),
+      studioShare: Math.round(market.studioShare * 100),
+      exhibitorShare: Math.round(market.exhibitorShare * 100),
       distributionFee: 0,
-      guaranteedScreens: 3000,
-      guaranteedTheaters: 2500,
-      minRunWeeks: 2,
-      bookingNoticeWeeks: 1,
+      guaranteedScreens: market.guaranteedScreens,
+      guaranteedTheaters: market.guaranteedTheaters,
+      minRunWeeks: 3,
+      bookingNoticeWeeks: market.bookingNoticeWeeks,
       exclusivity: "none",
       marketing: "studio",
-      domestic: true,
-      international: true,
+      domestic: chain.territories.includes("domestic"),
+      international: chain.territories.some((t) => t !== "domestic"),
       guaranteedFilms: 1,
       optionFilms: 0,
-    },
-    ...exhibitors,
-    ...distributors,
-  ];
+    };
+  });
+  const distributors = availableDistributors(s)
+    .filter((d) => !film || (film.budget || 0) < 80000 || d.fee <= 16)
+    .map((dist) => {
+      const market = distributorMarketTerms(dist);
+      return {
+        kind: "third-party",
+        typeLabel: DEAL_TYPE_LABELS["third-party"],
+        counterpartyId: dist.id,
+        title: dist.name + " distribution agreement",
+        territory: territoryLabel(dist.territories),
+        studioShare: Math.round(market.studioShare * 100),
+        exhibitorShare: 55,
+        distributionFee: dist.fee,
+        guaranteedScreens: market.guaranteedScreens,
+        guaranteedTheaters: market.guaranteedTheaters,
+        minRunWeeks: 3,
+        bookingNoticeWeeks: market.bookingNoticeWeeks,
+        exclusivity: "none",
+        marketing: "shared",
+        marketingShare: 50,
+        domestic: true,
+        international: dist.territories.includes("international"),
+        guaranteedFilms: 1,
+        optionFilms: film?.brands?.length ? 1 : 0,
+      };
+    });
+  return [...exhibitors, ...distributors];
 }
 
 export function distributionSummary(s) {
@@ -1443,17 +1841,14 @@ export function distributionAction(s, action, d, pay) {
       return true;
     }
     case "distSelf": {
-      const a = createAgreement(
-        s,
-        parseAgreementSpec(s, { ...d, kind: "self", title: d.title || "Self-distribution" }),
-        pay,
-        { sign: true },
-      );
-      if (d.filmId) attachFilmToAgreement(s, a.id, d.filmId);
+      if (d.filmId) assignFilmDistribution(s, d.filmId, "self");
       return true;
     }
     case "distAttach":
       attachFilmToAgreement(s, d.agreementId || d.id, d.filmId);
+      return true;
+    case "distAssign":
+      assignFilmDistribution(s, d.filmId || d.id, d.agreementId);
       return true;
     case "distDetach":
       detachFilmFromAgreement(s, d.filmId || d.id);
