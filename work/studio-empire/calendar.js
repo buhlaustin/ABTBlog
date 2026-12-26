@@ -10,6 +10,7 @@ import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
 import { initCorporate, sanitizeSubsidiaryTags } from "./corporate.js";
+import { migrateAcquiredFranchises } from "./franchise-names.js";
 import { initCareer } from "./career.js";
 import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
@@ -168,6 +169,7 @@ export function migrate(s) {
     initSandboxExpansion(s);
     initSlatePresentations(s);
     repairAgreements(s);
+    migrateAcquiredFranchises(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -228,5 +230,6 @@ export function migrate(s) {
   initSandboxExpansion(s);
   initSlatePresentations(s);
   repairAgreements(s);
+    migrateAcquiredFranchises(s);
   return s;
 }

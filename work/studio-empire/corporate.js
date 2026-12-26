@@ -20,6 +20,7 @@ import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
+import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 
 // Acquirable external IP publishers / catalogs (Top Cow Comics-style multi-property libraries)
 export const EXTERNAL_IP_CATALOGS = [
@@ -713,9 +714,15 @@ export function quoteRivalStudio(s, companyIndex) {
   const filmCount = simFilms.length + hist.count;
   const libraryGross = simGross + hist.lifetimeGross;
 
-  const franchiseNames = new Set((company.brands || []).map((b) => b.title));
-  for (const fn of hist.franchises) franchiseNames.add(fn);
-  const franchises = [...franchiseNames];
+  // Sequel titles that broke out for a rival ("Now You See Me 2") are listed
+  // under their parent franchise, deduplicated.
+  const franchiseNames = new Map();
+  for (const t of [...(company.brands || []).map((b) => b.title), ...hist.franchises]) {
+    const name = normalizeFranchiseName(t);
+    const k = franchiseKey(name);
+    if (name && !franchiseNames.has(k)) franchiseNames.set(k, name);
+  }
+  const franchises = [...franchiseNames.values()];
   const brandCount = franchises.length;
 
   const { year, month } = simDate(s);
@@ -844,6 +851,7 @@ export function acquireIpCatalog(s, catalogId, pay, financing = null) {
         gross: 0,
         subsidiaryId: subId,
       };
+      fillBrandProfileDefaults(brand);
       s.brands.push(brand);
     } else {
       brand.subsidiaryId ??= subId;
@@ -956,12 +964,17 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
   const allRivalBrands = [
     ...(company.brands || []),
     ...q.franchises
-      .filter((t) => !(company.brands || []).some((b) => b.title.toLowerCase() === t.toLowerCase()))
+      .filter((t) => !(company.brands || []).some((b) => franchiseKey(normalizeFranchiseName(b.title)) === franchiseKey(t)))
       .map((t) => ({ title: t, genre: "Action", recognition: 72 })),
   ];
-  for (const rb of allRivalBrands) {
+  const transferred = new Set();
+  for (const raw of allRivalBrands) {
+    const rb = { ...raw, title: normalizeFranchiseName(raw.title) };
+    const familyKey = franchiseKey(rb.title);
+    if (!rb.title || transferred.has(familyKey)) continue;
+    transferred.add(familyKey);
     let existing = s.brands.find(
-      (b) => !b.deleted && b.title.toLowerCase() === rb.title.toLowerCase(),
+      (b) => !b.deleted && franchiseKey(normalizeFranchiseName(b.title)) === familyKey,
     );
     if (!existing) {
       existing = {
@@ -974,8 +987,20 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
         gross: 0,
         subsidiaryId: subId,
         acquiredFrom: company.label,
+        description: "Acquired from " + company.label,
+        characters: "",
+        canon: "",
+        loyalty: 0,
+        confidence: 50,
+        universe: null,
+        hiatus: false,
+        hiatusSince: null,
+        rebootCount: 0,
       };
       s.brands.push(existing);
+    } else {
+      existing.subsidiaryId ??= subId;
+      fillBrandProfileDefaults(existing);
     }
     brandIds.push(existing.id);
   }
