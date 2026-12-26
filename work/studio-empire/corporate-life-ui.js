@@ -12,6 +12,7 @@ import {
   computeCorporateLifeSummary,
   quoteCorporateEvent,
   computeRestructuringCommMitigation,
+  cultureSimulationEffects,
 } from "./corporate-life.js";
 
 export function corporateLifePanel(s, state, h) {
@@ -83,14 +84,29 @@ export function corporateLifePanel(s, state, h) {
           hc.contractorsExcluded +
           " outsourced contractors excluded from benefits billing.</p>";
 
-    const traitRows = CULTURE_TRAITS.map((t) => {
+    const cultureFx = summary.cultureEffects || cultureSimulationEffects(s);
+    const traitCards = CULTURE_TRAITS.map((t) => {
       const val = Math.round(summary.culture[t.id] || 50);
-      return [
-        "<strong>" + esc(t.label) + "</strong>",
-        val + " / 100",
-        esc(t.description),
-      ];
-    });
+      const live = cultureFx.traits?.[t.id] || {};
+      return (
+        '<article class="culture-trait-card">' +
+        "<h4>" +
+        esc(t.label) +
+        " · " +
+        val +
+        " / 100</h4>" +
+        "<p>" +
+        esc(t.description) +
+        "</p>" +
+        "<p><strong>Current Active Effect:</strong> " +
+        esc(live.effectLabel || "No active modifier") +
+        "</p>" +
+        "<p><strong>How to Shape It:</strong> " +
+        esc(live.shapeHint || "Host events, issue communications, and keep benefits current.") +
+        "</p>" +
+        "</article>"
+      );
+    }).join("");
 
     const driversHtml =
       '<div class="grid">' +
@@ -116,14 +132,13 @@ export function corporateLifePanel(s, state, h) {
       '<p class="panel-hint">Applied automatically whenever you downsize staff or suspend/outsource departments (modifies morale impact once, scaled by HR &amp; executives).</p>' +
       form(
         "setDefaultRestructuringComm",
-        "",
-        "Save Default Protocol",
         select(
           "Communication Mode",
           "modeId",
           COMMUNICATION_MODES.map((m) => [m.id, m.label]),
           summary.pendingRestructuringComm,
         ),
+        "Save Default Protocol",
       ) +
       '<p class="panel-hint">Current protocol: <strong>' +
       esc(commPreview.mode.label) +
@@ -136,8 +151,6 @@ export function corporateLifePanel(s, state, h) {
       '<p class="panel-hint">Send an internal company announcement or host a briefing for studio milestones.</p>' +
       form(
         "issueCorporateCommunication",
-        "",
-        "Issue Communication",
         select(
           "Channel",
           "modeId",
@@ -145,6 +158,7 @@ export function corporateLifePanel(s, state, h) {
           "town_hall",
         ) +
           field("Topic / Announcement", "topic", "Quarterly Slate & Studio Update"),
+        "Issue Communication",
       ) +
       "</div></div>";
 
@@ -163,7 +177,10 @@ export function corporateLifePanel(s, state, h) {
       panel("Workforce Culture & Morale Overview", overviewStats + soloNote) +
       panel(
         "Company Culture Profile · " + esc(summary.profileLabel),
-        table("Culture Trait|Score|What It Shapes", traitRows),
+        '<p class="panel-hint">Each trait changes live studio outcomes. Scores move through events, internal communications, benefits, and day-to-day studio decisions.</p>' +
+        '<div class="culture-trait-grid">' +
+        traitCards +
+        "</div>",
       ) +
       panel("Drivers & HR Recommendations", driversHtml + recsHtml) +
       panel("Corporate Communications & Restructuring Protocol", commHtml) +

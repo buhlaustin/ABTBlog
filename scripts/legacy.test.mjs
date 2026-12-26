@@ -64,7 +64,7 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  // Seed 22 still beats Avatar after festival and rival casting eligibility shifted the slate.
+  // Seed 22 still beats Avatar after festival marketplace and Culture trait modifiers shifted production outcomes.
   const s = produce(22);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);

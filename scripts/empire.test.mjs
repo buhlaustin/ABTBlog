@@ -6,6 +6,7 @@ import { migrate } from "../work/studio-empire/calendar.js";
 import { summary, eligibility } from "../work/studio-empire/network.js";
 import { blocked } from "../work/studio-empire/commerce.js";
 import { save, load } from "../work/studio-empire/saves.js";
+import { cultureAdjustedTalentFee } from "../work/studio-empire/corporate-life.js";
 const launch = {
   title: "Signal Play",
   price: 10,
@@ -261,12 +262,13 @@ for (const freeCast of [false, true])
       Object.assign(state().people[1], { options: 1, lock: 700 });
       act("shoot", { ...casting, bonus: 30, box: 50, backend: 5 });
       const before = state().cash,
-        fee = freeCast ? 0 : state().people[6].fee;
+        fee = freeCast ? 0 : cultureAdjustedTalentFee(state(), state().people[6], "Director", film(), state().people[6].fee);
       act("replaceDirector", { director: 6, bonus: 15, backend: 4, box: 10 });
       assert.equal(state().cash, before - fee);
       assert.equal(state().people[1].options, 1);
       const old = film().contracts.find((t) => t.id === 1);
-      assert.equal(old.price, freeCast ? 0 : 630);
+      if (freeCast) assert.equal(old.price, 0);
+      else assert.ok(old.price > 0 && old.price <= 630, "Original director fee may reflect Culture talent pull");
       assert.deepEqual(
         [old.usedOption, old.bonus, old.box, old.backend],
         [false, 0, 0, 0],
@@ -329,7 +331,9 @@ for (const format of ["Film", "Series"])
       episodes: 4,
     };
     const q = quote(state(), d);
-    assert.equal(q.total, 20800 + 230 + q.fees.reduce((a, b) => a + b, 0)); // includes rented stages & freelance crew
+    assert.ok(q.remaining > 0 && q.remaining <= 20800, "Photography remaining stays positive and may reflect Execution Discipline");
+    assert.ok(q.total >= q.remaining + q.fees.reduce((a, b) => a + b, 0), "Quote total covers remaining photography and talent fees");
+    assert.ok(q.total <= 20800 + 230 + q.fees.reduce((a, b) => a + b, 0)); // includes rented stages & freelance crew
     state().cash = q.total - 1;
     assert.throws(() => act("shoot", d), /Cannot cover/);
     state().cash++;

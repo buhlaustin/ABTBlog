@@ -179,7 +179,15 @@ import { settlePresidentFilmComp } from "./president-comp.js";
 import { execSuiteAction, execSuiteWeek, reconcileSubsidiaryLeadership } from "./executives-p4c.js";
 import { startupFinanceAction, startupFinanceWeek, syncLifecycleStage, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
-import { corporateLifeAction, corporateLifeWeek } from "./corporate-life.js";
+import {
+  corporateLifeAction,
+  corporateLifeWeek,
+  cultureSimulationEffects,
+  cultureAdjustedTalentFee,
+  cultureAdjustedProductionCost,
+  cultureIncidentRiskMultiplier,
+  isOriginalNonSequelFilm,
+} from "./corporate-life.js";
 import { archiveWeek, captureAnnualArchive } from "./archives.js";
 import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { assertBrandTargetable } from "./franchises.js";
@@ -567,7 +575,7 @@ export function quote(s, d) {
     const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
     // Franchise sequels and tentpoles pay star premiums on top of the quote.
     const starPremium = assigned[i] || i === 0 ? 1 : tentpolePremium(p, film, d);
-    return Math.ceil(
+    const quoted = Math.ceil(
       baseFee *
         starPremium *
         roleScale *
@@ -580,6 +588,7 @@ export function quote(s, d) {
           (p.loyalty || 0) / 600 -
           Math.min(0.1, Number(d.backend || 0) * 0.02)),
     );
+    return cultureAdjustedTalentFee(s, p, slotRole, film, quoted);
   });
   const producers = initProducers(s);
   const producer =
@@ -599,7 +608,10 @@ export function quote(s, d) {
     budgetFrac = playerBudgetFraction(film),
     remaining = Math.max(
       100,
-      Math.round(shootCost(s, budget) * (1 - stageDiscount) * budgetFrac),
+      cultureAdjustedProductionCost(
+        s,
+        Math.round(shootCost(s, budget) * (1 - stageDiscount) * budgetFrac),
+      ),
     ),
     producerFee =
       producer && !s.rules?.freeCast ? Math.round(producer.fee * budgetFrac) : 0;
@@ -620,7 +632,7 @@ export function quote(s, d) {
       remaining +
       consultantFee(s, film, budget) +
       producerFee +
-      filmingRentalFee(s) +
+      cultureAdjustedProductionCost(s, filmingRentalFee(s)) +
       sum(fees, (n) => n),
   };
 }
@@ -1331,7 +1343,7 @@ function perform(state, action, d = {}) {
         if (d.coWriter !== "" && d.coWriter != null) {
           const co = s.people[+d.coWriter];
           check(hasRole(co, "Writer", s) && freeForFilm(s, co, f.id), "Choose an available co-writer");
-          const coFee = s.rules?.freeCast ? 0 : Math.ceil(fee(co, "Writer") * 0.65);
+          const coFee = s.rules?.freeCast ? 0 : cultureAdjustedTalentFee(s, co, "Writer", f, Math.ceil(fee(co, "Writer") * 0.65));
           pay(s, f, "Co-writer · " + co.name, -coFee);
           co.until = Math.max(co.until, s.week + weeks);
           f.coWriter = co.id;
@@ -1356,13 +1368,19 @@ function perform(state, action, d = {}) {
             s.rules?.accept ||
             s.rules?.freeCast ||
             price >=
-              Math.ceil(
-                fee(p, "Writer") *
-                  (0.85 -
-                    (p.loyalty || 0) / 600 +
-                    (d.exclusive ? 0.15 : 0) +
-                    s.level * 0.05 +
-                    (weeks < 5 ? 0.2 : 0)),
+              cultureAdjustedTalentFee(
+                s,
+                p,
+                "Writer",
+                f,
+                Math.ceil(
+                  fee(p, "Writer") *
+                    (0.85 -
+                      (p.loyalty || 0) / 600 +
+                      (d.exclusive ? 0.15 : 0) +
+                      s.level * 0.05 +
+                      (weeks < 5 ? 0.2 : 0)),
+                ),
               )),
         "Offer rejected. Try a higher fee or allow more time.",
       );
@@ -1394,7 +1412,7 @@ function perform(state, action, d = {}) {
           hasRole(co, "Writer", s) && co.id !== p.id && freeForFilm(s, co, f.id),
           "Choose an available co-writer",
         );
-        const coFee = s.rules?.freeCast ? 0 : Math.ceil(fee(co, "Writer") * 0.65);
+        const coFee = s.rules?.freeCast ? 0 : cultureAdjustedTalentFee(s, co, "Writer", f, Math.ceil(fee(co, "Writer") * 0.65));
         pay(s, f, "Co-writer · " + co.name, -coFee);
         co.until = Math.max(co.until, s.week + weeks);
         f.coWriter = co.id;
@@ -1569,7 +1587,7 @@ function perform(state, action, d = {}) {
         Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
       );
       const shootWeeks = Math.max(3, baseWeeks - weekReduction);
-      const rentalFilm = filmingRentalFee(s);
+      const rentalFilm = cultureAdjustedProductionCost(s, filmingRentalFee(s));
       if (rentalFilm > 0)
         pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
       stage(s, f, "Filming", shootWeeks);
@@ -1674,7 +1692,7 @@ function perform(state, action, d = {}) {
         f.directorIsPlayer = false;
       }
       const r = booking(s, f, p, 0, { commit: true });
-      const price = s.rules?.freeCast ? 0 : (r?.x.price ?? fee(p));
+      const price = s.rules?.freeCast ? 0 : (r?.x.price ?? cultureAdjustedTalentFee(s, p, "Director", f, fee(p, "Director")));
       hire(s, f, p, false, price, 0, r);
       signTerms(
         s,
@@ -1820,7 +1838,7 @@ function perform(state, action, d = {}) {
       const rePost = projectFacilityModifiers(s, { genre: f.genre, phase: "post" });
       const prodFx = departmentOperationalEffects(s);
       const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s) + (prodFx.productionCraftBonus || 0));
-      const rentalPost = postRentalFee(s);
+      const rentalPost = cultureAdjustedProductionCost(s, postRentalFee(s));
       if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
       f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
       const basePostWeeks = 2 + Math.ceil(total / 2000) + (f.reshoots ? 2 : 0);
@@ -2533,7 +2551,7 @@ function tick(s, f) {
           Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
         );
         const shootWeeks = Math.max(3, baseWeeks - weekReduction);
-        const rentalFilm = filmingRentalFee(s);
+        const rentalFilm = cultureAdjustedProductionCost(s, filmingRentalFee(s));
         if (rentalFilm > 0)
           pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
         stage(s, f, "Filming", shootWeeks);
@@ -2568,6 +2586,10 @@ function tick(s, f) {
           roll(s, 21) -
           7,
       );
+      if (isOriginalNonSequelFilm(f)) {
+        const scriptBonus = cultureSimulationEffects(s).originalScriptBonus || 0;
+        if (scriptBonus) f.script = clamp(Math.round(f.script + scriptBonus));
+      }
       f.draftComplete = true;
       stage(s, f, "Review");
       return true;
@@ -2657,16 +2679,17 @@ function tick(s, f) {
         stage(s, f, "Post");
         return true;
       }
+      const cultureRisk = cultureIncidentRiskMultiplier(s);
       if (
         !s.rules?.noIncident &&
-        scale(s, "frequency") > 0 &&
+        scale(s, "frequency") * cultureRisk > 0 &&
         !f.incident &&
         (!skill(s, "Production") ||
           roll(s.empire, 100) > skill(s, "Production") * 18) &&
         ((f.left === Math.floor(f.duration / 2) &&
-          (scale(s, "frequency") >= 1 || random(s) < scale(s, "frequency"))) ||
+          (scale(s, "frequency") * cultureRisk >= 1 || random(s) < scale(s, "frequency") * cultureRisk)) ||
           random(s) <
-            (castIncidentFactor(cast) * scale(s, "frequency")) / 500)
+            (castIncidentFactor(cast) * scale(s, "frequency") * cultureRisk) / 500)
       ) {
         f.incident = true;
         const nonPlayerCast = castEntries(f).filter((e) => e.personId !== "PLAYER");

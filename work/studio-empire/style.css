@@ -1948,6 +1948,27 @@ aside .logo {
   gap: 14px;
   margin-top: 10px;
 }
+.culture-trait-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.culture-trait-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #13202a;
+}
+.culture-trait-card h4 {
+  margin: 0 0 6px;
+}
+.culture-trait-card p {
+  margin: 0 0 8px;
+}
+.culture-trait-card p:last-child {
+  margin-bottom: 0;
+}
 .compact-form {
   display: flex;
   flex-direction: column;
