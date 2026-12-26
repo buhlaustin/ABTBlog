@@ -6,6 +6,7 @@ import { hasCompletedDraft, filmFounderRoles } from "./career.js";
 import { castEntries } from "./casting.js";
 import { initProducers, VIRTUAL_STAGES } from "./production.js";
 import { profit, gross } from "./engine.js";
+import { filmAudience } from "./audience.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -54,7 +55,7 @@ export function filmDetailHeaderHtml(s, f, h) {
     pill(esc(f.genre || ""), "film-pill-genre"),
     f.secondary ? pill(esc(f.secondary)) : "",
     f.rating ? pill(esc(f.rating), "film-pill-rating") : "",
-    f.audience ? pill(esc(f.audience), "film-pill-audience") : "",
+    pill(esc(filmAudience(f)), "film-pill-audience"),
     f.kind ? pill(esc(f.kind)) : "",
     f.original ? pill("Platform original") : "",
     ...brands.map((title) => pill(esc(title), "film-pill-franchise")),

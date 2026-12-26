@@ -5,6 +5,7 @@ import { simDate } from "./history.js";
 import { festivals, festivalCatalog, festivalByLabel, festivalsOpenInYear } from "./calendar.js";
 import { eligibleTalentPool, calendarYear, feeFitsBudget } from "./talent-eligibility.js";
 import { recordFestivalAcquisitionRights } from "./distribution.js";
+import { resolveAudience } from "./audience.js";
 
 export const FESTIVAL_MARKET_VERSION = 1;
 export const FESTIVAL_PAGE_SIZE = 12;
@@ -347,6 +348,8 @@ export function generateFestivalListing(s, fest, prestige, genre, maxBudget, rng
     end: s.week + 4,
     title: marketTitle(s, rng, filmGenre),
     genre: filmGenre,
+    audience: resolveAudience({ genre: filmGenre }),
+    rating: filmGenre === "Animation" ? "PG" : "PG-13",
     seller,
     origin: originFor(seller, filmGenre),
     indie: true,
@@ -448,8 +451,8 @@ export function acquireFestivalFilm(s, listing, rightsName, pay) {
     revenue: 0,
     script: listing.quality,
     chemistry: 0,
-    rating: "PG",
-    audience: "Adults",
+    rating: listing.rating || (listing.genre === "Animation" ? "PG" : "PG-13"),
+    audience: resolveAudience(listing),
     kind: "Original",
     premise: listing.genre === DOCUMENTARY ? "Festival documentary" : "Festival premiere",
     premiere: listing.label,

@@ -5,6 +5,7 @@ const normalizeName = (value) =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 import { date, sum } from "./world.js";
 import { money } from "./currency.js";
+import { filmAudience } from "./audience.js";
 
 const released = (f) => f.actualRelease ?? f.release ?? -1;
 const gross = (f) => (f.dom || 0) + (f.int || 0);
@@ -124,6 +125,7 @@ export function catalog(
     const selected = compare.includes(f.id);
     const details = [
       f.genre,
+      filmAudience(f),
       ...brands(s, f),
       f.cast && (f.cast[0] === "PLAYER" ? (s.producer || "President") : s.people[f.cast[0]]?.name),
     ].filter(Boolean);

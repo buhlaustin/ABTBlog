@@ -9,6 +9,7 @@ import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { slateBuilderPanel, slateArchiveSection } from "./slate-presentation-ui.js";
 import { all, studio, participants, credit } from "./season.js";
 import { MAX_CAST, castEntries } from "./casting.js";
+import { AUDIENCES, filmAudience } from "./audience.js";
 import { rankings, recordValue } from "./records.js";
 import { exclusiveUntil } from "./agreements.js";
 import {
@@ -176,7 +177,7 @@ export function screens(s, h) {
           ? form(
               "spot",
               select("Activity", "kind", media) +
-                select("Target", "target", ["Adults", "Families", "Teens"]) +
+                select("Target", "target", AUDIENCES, filmAudience(f)) +
                 select("FYC Focus (Awards campaign)", "fycFocus", FYC_FOCUSES) +
                 field("Spend ($K, thousands)", "cost", 100, 10) +
                 field(

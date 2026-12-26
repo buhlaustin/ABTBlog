@@ -99,6 +99,7 @@ import { isTalentEligibleForNewWork } from "./talent-eligibility.js";
 import { filmProducerShare, theatricalReceiptsForRights } from "./festival.js";
 import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
+import { canonicalAudience, resolveAudience } from "./audience.js";
 import {
   check,
   num,
@@ -663,9 +664,9 @@ function releasePower(s, f) {
   const reach =
     f.strategy === "Limited" ? 0.88 : f.strategy === "Streaming" ? 1.65 : 1.55;
   const fit =
-    f.rating === "R" && f.audience === "Families"
+    f.rating === "R" && canonicalAudience(f.audience) === "Families"
       ? 0.45
-      : f.audience === "Teens" && ["Horror", "Action"].includes(f.genre)
+      : canonicalAudience(f.audience) === "Teens" && ["Horror", "Action"].includes(f.genre)
         ? 1.15
         : 1;
   // Global distribution needs both production scale and a marketing campaign.
@@ -1323,8 +1324,12 @@ function perform(state, action, d = {}) {
         title: name(item.title),
         genre: item.genre,
         secondary: d.secondary || "",
-        audience: d.audience || "Adults",
-        rating: d.rating || "PG-13",
+        audience: resolveAudience({
+          audience: d.audience ?? (purchased ? item.audience : null),
+          genre: item.genre,
+          rating: d.rating || item.rating || "PG-13",
+        }),
+        rating: d.rating || item.rating || "PG-13",
         premise: name(item.premise),
         budget: num(item.budget, 200, s.rules ? 100000000 : 750000),
         target: +item.budget,

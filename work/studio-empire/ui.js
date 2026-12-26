@@ -88,6 +88,7 @@ import {
   studioIdentityPanel,
 } from "./corporate-ui.js";
 import { journal } from "./press-ui.js";
+import { AUDIENCES, filmAudience } from "./audience.js";
 let paper = {};
 const publication = () => journal(s, paper, { btn, esc, select });
 import {
@@ -706,9 +707,10 @@ const stats = (items) =>
   "</div>";
 const list = (films) =>
   table(
-    "Production|Stage|Progress|Spent|Receipts",
+    "Production|Audience|Stage|Progress|Spent|Receipts",
     films.map((f) => [
       filmLink(f),
+      filmAudience(f),
       f.event ? "⚠ Decision" : f.hold ? "On hold" : f.stage,
       f.left
         ? '<progress max="' +
@@ -1081,8 +1083,8 @@ function newFilm() {
         select("Genre", "genre", genres) +
         select("Secondary", "secondary", ["", ...genres]) +
         field("Premise", "premise") +
-        select("Audience", "audience", ["Adults", "Teens", "Families"]) +
-        select("Rating", "rating", ["G", "PG", "PG-13", "R"]) +
+        select("Audience", "audience", AUDIENCES, "Adults") +
+        select("Rating", "rating", ["G", "PG", "PG-13", "R"], "PG-13") +
         field(
           "Budget ($K, thousands)",
           "budget",
@@ -1118,11 +1120,12 @@ function market() {
   return panel(
     "Screenplays · refresh in " + (8 - (s.week % 8)) + " weeks",
     table(
-      "Script / premise|Writer|Genre|Potential|Budget|Rights",
+      "Script / premise|Writer|Genre|Audience|Potential|Budget|Rights",
       s.market.map((x) => [
         "<b>" + esc(x.title) + "</b><p>" + esc(x.premise) + "</p>",
         person(x.writer),
         x.genre,
+        filmAudience(x),
         x.potential + "/100",
         money(x.budget),
         btn("Buy " + money(x.price), "buy", x.id),

@@ -9,6 +9,7 @@ import { eraConditions } from "./production.js";
 import { FYC_FOCUSES, filmUniverse, getUniverse } from "./universes.js";
 import { playerMarketingFraction } from "./corporate.js";
 import { canCollectChannel } from "./festival.js";
+import { canonicalAudience } from "./audience.js";
 import { processAutoLicensingWeek } from "./qol.js";
 export const media = [
   "Teaser trailer",
@@ -143,7 +144,8 @@ export function commerce(s, f, a, d, pay) {
       d.kind !== "Convention appearance" || [14, 28, 40].includes(week % 52),
       "Choose a convention week",
     );
-    check(["Adults", "Teens", "Families"].includes(d.target));
+    const target = canonicalAudience(d.target);
+    check(target, "Choose Adults, Teens, or Families");
     const playerCost = Math.max(1, Math.round(cost * playerMarketingFraction(f)));
     pay(s, f, d.kind, -playerCost);
     const channelScale =
@@ -197,7 +199,7 @@ export function commerce(s, f, a, d, pay) {
       week,
       cost,
       paid: s.rules?.freeAds ? 0 : cost,
-      target: d.target,
+      target,
       reach,
       gain,
       timingFactor: Math.round(timingFactor * 100) / 100,
@@ -278,7 +280,10 @@ export function commerceWeek(s, f, pay, opts = {}) {
           appeal +
           x.reach * 0.2 -
           (f.anticipation || 0) * 0.16 +
-          (x.target === f.audience ? 7 : -4) +
+          (canonicalAudience(x.target) &&
+          canonicalAudience(x.target) === canonicalAudience(f.audience)
+            ? 7
+            : -4) +
           (["Action", "Fantasy"].includes(f.genre) ? 5 : 0) +
           (f.reshoots ? 3 : 0),
       );
