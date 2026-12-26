@@ -296,7 +296,7 @@ export function televisionPanel(s, h) {
       '<label>Showrunner<select name="showrunnerId">' + optList(showrunnerOptions, esc) + "</select></label>" +
       '<label>Link to IP<select name="ipId">' + optList(ipOptions, esc) + "</select></label>" +
       linkSelects(s, esc, null) +
-      subsidiaryPickerField(s, select),
+      subsidiaryPickerField(s, select, "Subsidiary / Label", { tvLabel: true }),
     "Greenlight TV Series",
   );
 

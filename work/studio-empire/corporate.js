@@ -19,6 +19,7 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
+import { initDistribution } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 
@@ -883,6 +884,8 @@ export function acquireIpCatalog(s, catalogId, pay, financing = null) {
     id: subId,
     name: cat.name,
     kind: "IP Publisher",
+    canBeFilmLabel: true,
+    canBeTvLabel: true,
     acquiredWeek: s.week,
     purchasePrice: price,
     companyIndex: null,
@@ -1020,6 +1023,8 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
     id: subId,
     name: company.label,
     kind: "Rival Studio",
+    canBeFilmLabel: true,
+    canBeTvLabel: true,
     acquiredWeek: s.week,
     purchasePrice: q.price,
     companyIndex: idx,
@@ -1055,6 +1060,77 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
   return sub;
 }
 
+// Founded-label kinds. Legacy IDs stay valid so existing saves keep loading.
+export const LEGACY_FOUNDED_SUBSIDIARY_KINDS = [
+  "Imprint",
+  "Specialty Label",
+  "Animation Division",
+  "Genre Label",
+];
+export const FILM_LABEL_SUBSIDIARY_KINDS = [
+  ...LEGACY_FOUNDED_SUBSIDIARY_KINDS,
+  "Distribution Arm",
+  "Animation Studio",
+  "Prestige / Arthouse Label",
+  "Genre / Horror Label",
+  "Documentary & Non-Fiction Label",
+  "International / Co-Production Arm",
+  "Streaming & Digital Studio",
+];
+export const OPERATING_DIVISION_SUBSIDIARY_KINDS = [
+  "Television Studio",
+  "IP, Licensing & Consumer Products Arm",
+  "Entertainment & Venues Division",
+  "Technology & R&D Division",
+  "Studio Facilities & Lots Division",
+  "Interactive & Gaming Division",
+];
+export const FOUNDED_SUBSIDIARY_KINDS = [
+  ...FILM_LABEL_SUBSIDIARY_KINDS,
+  ...OPERATING_DIVISION_SUBSIDIARY_KINDS,
+];
+export const SUBSIDIARY_TYPE_DEFS = Object.fromEntries([
+  ...FILM_LABEL_SUBSIDIARY_KINDS.map((kind) => [kind, { kind, canBeFilmLabel: true, canBeTvLabel: true }]),
+  ["Television Studio", { kind: "Television Studio", canBeFilmLabel: false, canBeTvLabel: true }],
+  ...OPERATING_DIVISION_SUBSIDIARY_KINDS.filter((kind) => kind !== "Television Studio").map((kind) => [
+    kind,
+    { kind, canBeFilmLabel: false, canBeTvLabel: false },
+  ]),
+  ["Animation", { kind: "Animation", canBeFilmLabel: true, canBeTvLabel: true }],
+  ["Rival Studio", { kind: "Rival Studio", canBeFilmLabel: true, canBeTvLabel: true }],
+  ["IP Publisher", { kind: "IP Publisher", canBeFilmLabel: true, canBeTvLabel: true }],
+]);
+const FOUNDED_SUBSIDIARY_KIND_SET = new Set([...FOUNDED_SUBSIDIARY_KINDS, "Animation"]);
+
+export function resolveFoundedSubsidiaryKind(kindInput) {
+  const raw = String(kindInput || "").trim();
+  return FOUNDED_SUBSIDIARY_KIND_SET.has(raw) ? raw : "Imprint";
+}
+
+export function subsidiaryTypeDef(kind) {
+  return SUBSIDIARY_TYPE_DEFS[kind] || { kind: kind || "Imprint", canBeFilmLabel: true, canBeTvLabel: true };
+}
+
+export function subsidiaryCanBeFilmLabel(sub) {
+  if (!sub) return false;
+  if (typeof sub.canBeFilmLabel === "boolean") return sub.canBeFilmLabel;
+  return subsidiaryTypeDef(sub.kind).canBeFilmLabel;
+}
+
+export function subsidiaryCanBeTvLabel(sub) {
+  if (!sub) return false;
+  if (typeof sub.canBeTvLabel === "boolean") return sub.canBeTvLabel;
+  return subsidiaryTypeDef(sub.kind).canBeTvLabel;
+}
+
+export function stampSubsidiaryLabelFlags(sub) {
+  if (!sub) return sub;
+  const def = subsidiaryTypeDef(sub.kind);
+  if (typeof sub.canBeFilmLabel !== "boolean") sub.canBeFilmLabel = def.canBeFilmLabel;
+  if (typeof sub.canBeTvLabel !== "boolean") sub.canBeTvLabel = def.canBeTvLabel;
+  return sub;
+}
+
 export function createSubsidiary(s, nameInput, kindInput, pay) {
   const c = initCorporate(s);
   const label = String(nameInput || "").trim();
@@ -1063,17 +1139,16 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
     !c.subsidiaries.some((x) => x.name.toLowerCase() === label.toLowerCase()),
     "Subsidiary already exists",
   );
-  const kind = ["Imprint", "Specialty Label", "Animation Division", "Genre Label"].includes(
-    kindInput,
-  )
-    ? kindInput
-    : "Imprint";
+  const kind = resolveFoundedSubsidiaryKind(kindInput);
   const setupCost = 250;
   pay(s, null, "Subsidiary formation · " + label, -setupCost);
+  const def = subsidiaryTypeDef(kind);
   const sub = {
     id: ++c.seq,
     name: label,
     kind,
+    canBeFilmLabel: def.canBeFilmLabel,
+    canBeTvLabel: def.canBeTvLabel,
     acquiredWeek: s.week,
     purchasePrice: setupCost,
     companyIndex: null,
@@ -1087,6 +1162,7 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
     totalCosts: setupCost,
   };
   c.subsidiaries.push(sub);
+  if (kind === "Distribution Arm") initDistribution(s);
   news(s, s.studio + " launches subsidiary label " + label + " (" + kind + ")");
   return sub;
 }
@@ -1108,17 +1184,20 @@ export function subsidiaryNameFor(s, subsidiaryId) {
   return sub.name + (sub.active === false ? " (divested)" : "");
 }
 
-function resolveSubsidiaryTarget(s, raw) {
+function resolveSubsidiaryTarget(s, raw, { filmLabel = false, tvLabel = false } = {}) {
   if (raw === "" || raw == null || raw === "null" || raw === "parent") return null;
   const sub = subsidiaryFor(s, raw);
   check(sub, "Invalid subsidiary");
   check(sub.active !== false, "That subsidiary has been divested");
+  stampSubsidiaryLabelFlags(sub);
+  if (filmLabel) check(subsidiaryCanBeFilmLabel(sub), "That subsidiary is an operating division, not a film release label");
+  if (tvLabel) check(subsidiaryCanBeTvLabel(sub), "That subsidiary cannot be used as a TV label");
   return sub.id;
 }
 
 export function assignFilmSubsidiary(s, f, subsidiaryId) {
   check(f, "Select a film");
-  const id = resolveSubsidiaryTarget(s, subsidiaryId);
+  const id = resolveSubsidiaryTarget(s, subsidiaryId, { filmLabel: true });
   if (id == null) delete f.subsidiaryId;
   else f.subsidiaryId = id;
   return f;
@@ -1127,7 +1206,7 @@ export function assignFilmSubsidiary(s, f, subsidiaryId) {
 export function assignTvSubsidiary(s, seriesId, subsidiaryId) {
   const show = (s.television?.series || []).find((x) => String(x.id) === String(seriesId));
   check(show, "TV series not found");
-  const id = resolveSubsidiaryTarget(s, subsidiaryId);
+  const id = resolveSubsidiaryTarget(s, subsidiaryId, { tvLabel: true });
   show.subsidiaryId = id;
   return show;
 }
@@ -1161,6 +1240,7 @@ export function tvSubsidiaryIdForLedgerType(s, type) {
 // and normalize older TV saves where show.subsidiaryId is undefined.
 export function sanitizeSubsidiaryTags(s) {
   if (!s) return s;
+  for (const sub of s.corporate?.subsidiaries || []) stampSubsidiaryLabelFlags(sub);
   const ids = new Set((s.corporate?.subsidiaries || []).filter(Boolean).map((x) => String(x.id)));
   for (const f of s.films || []) {
     if (f && f.subsidiaryId != null && !ids.has(String(f.subsidiaryId))) delete f.subsidiaryId;

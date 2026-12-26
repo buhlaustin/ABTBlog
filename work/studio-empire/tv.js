@@ -19,6 +19,7 @@ import {
   allTvPartnerNames,
 } from "./tv-partners.js";
 import { getUniverse, allPhases, filmUniverse, primaryBrandOf } from "./universes.js";
+import { subsidiaryCanBeTvLabel, stampSubsidiaryLabelFlags } from "./corporate.js";
 
 // All 7 Television & Episodic Formats
 export const TV_FORMATS = {
@@ -680,6 +681,8 @@ export function createTvSeries(s, d, pay, availableCash) {
     const sub = (s.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(d.subsidiaryId));
     check(sub, "Invalid subsidiary");
     check(sub.active !== false, "That subsidiary has been divested");
+    stampSubsidiaryLabelFlags(sub);
+    check(subsidiaryCanBeTvLabel(sub), "That subsidiary cannot be used as a TV label");
     show.subsidiaryId = sub.id;
   }
 

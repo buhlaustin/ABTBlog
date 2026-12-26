@@ -16,6 +16,10 @@ import {
   EXEC_ROLE_TO_DEPARTMENT,
   computeExecEffectiveness,
   execEfficiencyModifiers,
+  subsidiaryLeadershipRows,
+  usesPortfolioPresident,
+  PORTFOLIO_PRESIDENT_ROLE,
+  SUBSIDIARY_PRESIDENT_ROLE,
 } from "./executives-p4c.js";
 import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 import {
@@ -580,10 +584,55 @@ export function office(
       { id: "Streaming", roleId: "Head of Streaming", title: "Head of Streaming", fullTitle: "Head of Streaming", deptLabel: "Streaming", desc: roles.Streaming },
     ];
 
-    const selectedSeat = ORG_SEATS.find((x) => x.id === department || x.roleId === department) || ORG_SEATS[0];
+    const portfolioMode = usesPortfolioPresident(s);
+    const extraSeats = portfolioMode
+      ? [{
+          id: PORTFOLIO_PRESIDENT_ROLE,
+          roleId: PORTFOLIO_PRESIDENT_ROLE,
+          poolRole: PORTFOLIO_PRESIDENT_ROLE,
+          title: "President, Portfolio Companies",
+          fullTitle: "President, Portfolio Companies",
+          deptLabel: "Portfolio",
+          desc: "Oversees subsidiary studio leadership across the portfolio",
+          extra: "portfolio",
+        }]
+      : subsidiaryLeadershipRows(s).map((row) => ({
+          id: row.roleId,
+          roleId: row.roleId,
+          poolRole: SUBSIDIARY_PRESIDENT_ROLE,
+          title: row.label,
+          fullTitle: row.label,
+          deptLabel: row.kind || "Subsidiary",
+          desc: "Leads " + row.name + " and reports to the studio President",
+          extra: "subsidiary",
+          subsidiaryId: row.subsidiaryId,
+        }));
+    const ALL_SEATS = [...ORG_SEATS, ...extraSeats];
+
+    const selectedSeat = ALL_SEATS.find((x) => x.id === department || x.roleId === department) || ORG_SEATS[0];
     const isDeptMapped = Object.prototype.hasOwnProperty.call(roles, selectedSeat.id);
 
+    const seatFromRecord = (seat) => {
+      if (!seat || seat.status === "Departed") return null;
+      return {
+        ...seat,
+        id: seat.role,
+        unifiedSeat: true,
+        salary: seat.deferredComp ? 0 : seat.baseSalary || 0,
+        rep: seat.rep ?? seat.satisfaction ?? 80,
+        started: seat.contractStart ?? 0,
+        history: [seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
+      };
+    };
+
     const headForSeat = (seatDef) => {
+      if (seatDef.extra === "subsidiary") {
+        const seat = ex.subsidiarySeats?.[String(seatDef.subsidiaryId)] ?? ex.subsidiarySeats?.[seatDef.subsidiaryId] ?? null;
+        return seatFromRecord(seat);
+      }
+      if (seatDef.extra === "portfolio") {
+        return seatFromRecord(ex.seats?.[PORTFOLIO_PRESIDENT_ROLE]);
+      }
       if (Object.prototype.hasOwnProperty.call(roles, seatDef.id)) {
         const holder = chief(s, seatDef.id);
         if (!holder) return null;
@@ -599,15 +648,7 @@ export function office(
       }
       const seat = ex.seats?.[seatDef.roleId];
       if (!seat || seat.status !== "Active") return null;
-      return {
-        ...seat,
-        id: seat.role,
-        unifiedSeat: true,
-        salary: seat.deferredComp ? 0 : seat.baseSalary || 0,
-        rep: seat.rep ?? seat.satisfaction ?? 80,
-        started: seat.contractStart ?? 0,
-        history: [seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
-      };
+      return seatFromRecord(seat);
     };
 
     const filledCount = EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length;
@@ -626,7 +667,7 @@ export function office(
       "Lowest salary": (a, b) => a.salary - b.salary,
     };
 
-    const seatsHtml = ORG_SEATS.map((seatDef) => {
+    const seatButton = (seatDef) => {
       const leader = headForSeat(seatDef);
       const isSelected = seatDef.id === selectedSeat.id;
       const statusText = leader
@@ -634,11 +675,13 @@ export function office(
         : seatDef.id === "Streaming" && !p
           ? "Requires service"
           : "Vacant";
-      return `<button type="button" data-action="department" data-id="${esc(seatDef.id)}" aria-pressed="${isSelected}">
+      return `<button type="button" data-action="department" data-id="${esc(seatDef.id)}" data-org-seat="${esc(seatDef.extra || "csuite")}" aria-pressed="${isSelected}">
         <span class="exec-seat-top"><strong>${esc(seatDef.title)}</strong><small class="exec-seat-dept">${esc(seatDef.deptLabel)}</small></span>
         <span class="exec-seat-holder"><i class="seat-dot ${leader ? "is-filled" : "is-vacant"}"></i>${statusText}</span>
       </button>`;
-    }).join("");
+    };
+    const seatsHtml = ORG_SEATS.map(seatButton).join("");
+    const extraSeatsHtml = extraSeats.map(seatButton).join("");
 
     // Unified candidate pool for the selected seat
     const size = 5;
@@ -677,7 +720,8 @@ export function office(
         `<div class="exec-tools">${pageIdx ? btn("Previous", "execPage", pageIdx - 1) : ""}<span>Page ${pageIdx + 1} of ${pagesCount}</span>${pageIdx + 1 < pagesCount ? btn("Next", "execPage", pageIdx + 1) : ""}</div>` +
         editStaff();
     } else {
-      const roleCands = (ex.candidates || []).filter((c) => c.role === selectedSeat.roleId);
+      const poolRole = selectedSeat.poolRole || selectedSeat.roleId;
+      const roleCands = (ex.candidates || []).filter((c) => c.role === poolRole);
       const sortedCands = [...roleCands].sort((a, b) =>
         order === "Experience" ? b.experience - a.experience :
         order === "Lowest salary" ? a.askSalary - b.askSalary :
@@ -703,13 +747,13 @@ export function office(
         <span>${c.experience} yrs exp · Age ${c.age} · Ask ${c.askEquityPct.toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
         ${c.specialty ? "<span>Specialty: " + esc(c.specialty) + "</span>" : ""}</div>
         <div class="exec-pay"><span class="exec-pay-amt">${money(c.askSalary)} / yr</span>
-        ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(c.role)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
+        ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(selectedSeat.roleId)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
       </div>`).join("");
 
       inspectorBody =
         `<p class="panel-lead">${esc(selectedSeat.desc)}.</p>` +
         currentHtml +
-        `<div class="exec-tools"><strong>${sortedCands.length} candidates</strong><div class="exec-tools-right">${btn("Refresh " + selectedSeat.title, "refreshExecutiveCandidates", selectedSeat.roleId)}${select("Sort by", "execSort", Object.keys(sorts), order)}</div></div>` +
+        `<div class="exec-tools"><strong>${sortedCands.length} candidates</strong><div class="exec-tools-right">${btn("Refresh " + selectedSeat.title, "refreshExecutiveCandidates", selectedSeat.poolRole || selectedSeat.roleId)}${select("Sort by", "execSort", Object.keys(sorts), order)}</div></div>` +
         (candCards || "<p>No candidates available — refresh to recruit a new slate.</p>") +
         (pagesCount > 1 ? `<div class="exec-tools">${pageIdx ? btn("Previous", "execPage", pageIdx - 1) : ""}<span>Page ${pageIdx + 1} of ${pagesCount}</span>${pageIdx + 1 < pagesCount ? btn("Next", "execPage", pageIdx + 1) : ""}</div>` : "");
     }
@@ -821,9 +865,10 @@ export function office(
           <small class="exec-pres-comp">${pres?.deferredComp ? "Deferred Comp (" + money(pres.deferredAccrued || 0) + ")" : pres?.baseSalary ? money(pres.baseSalary) + "/yr" : "Founder · $0 salary"}</small>
         </div>
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
+        ${extraSeatsHtml ? `<div class="exec-seats exec-sub-seats" role="group" aria-label="${portfolioMode ? "Portfolio companies president" : "Subsidiary presidents reporting to the president"}">${extraSeatsHtml}</div>` : ""}
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
-      subsidiaryLeadershipPanel(s, { panel, table, esc, money }) +
+      subsidiaryLeadershipPanel(s, { panel, table, esc, money }, { hideDirectReports: true, portfolioListOnly: true }) +
 
       panel(
         selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
