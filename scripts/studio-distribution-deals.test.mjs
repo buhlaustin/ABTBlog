@@ -18,8 +18,10 @@ import {
   detachFilmFromAgreement,
   attachedAgreement,
   migrateDistribution,
+  distributorMarketTerms,
+  exhibitorMarketTerms,
 } from "../work/studio-empire/distribution.js";
-import { distributionPanel, sandboxDistributionBuilder, setDistributionTab } from "../work/studio-empire/distribution-ui.js";
+import { distributionPanel, sandboxDistributionBuilder, setDistributionTab, setSelectedAgreement } from "../work/studio-empire/distribution-ui.js";
 
 function career(opts = {}, seed = 2016) {
   return create(
@@ -163,13 +165,25 @@ test("available partners table and custom builder hide raw slug IDs and self-dis
   assert.match(overview, /Available Partners/);
   assert.match(overview, /Negotiate Agreement/);
   assert.match(overview, /Custom Agreement/);
+  assert.match(overview, /Distribution Credit/);
+  assert.match(overview, /Self-Distribution/);
   assert.match(overview, /Default Self-Distribution Reach/);
+  assert.doesNotMatch(overview, /<h3>Release bookings<\/h3>/);
+  assert.doesNotMatch(overview, /<h3>Distribution credit<\/h3>/);
   setDistributionTab("partners");
   const html = distributionPanel(s, helpers);
   const builder = sandboxDistributionBuilder(s, helpers);
   setDistributionTab("negotiate");
   const negotiate = distributionPanel(s, helpers);
   assert.match(html, /Available partners this year/);
+  assert.match(html, /Network capacity/);
+  assert.match(html, /Guaranteed screens/);
+  assert.match(html, /Domestic reach/);
+  assert.match(html, /International reach/);
+  assert.match(html, /Exhibitor share/);
+  assert.match(html, /Distributor fee/);
+  assert.match(html, /Studio receipts/);
+  assert.match(html, /partner-offer/);
   assert.doesNotMatch(html, /<th>Partner<\/th>/);
   assert.doesNotMatch(html, />walt-disney-pictures</);
   assert.doesNotMatch(html, />regal</);
@@ -213,9 +227,10 @@ test("available partners table and custom builder hide raw slug IDs and self-dis
   ]);
   assert.ok(!dealTypeLabels.some((label) => /streaming-license|^self$|third-party|co-distribution/.test(label)));
   assert.match(overview, /Default Self-Distribution Reach/);
-  assert.match(overview, /domestic screens/);
-  assert.match(overview, /worldwide screens/);
+  assert.match(overview, /domestic screen/);
+  assert.match(overview, /worldwide screen/);
   setDistributionTab("overview");
+  setSelectedAgreement(null);
 });
 
 test("partner market terms differentiate studio share and booking notice, including Regal at 12 weeks", () => {
@@ -235,7 +250,15 @@ test("partner market terms differentiate studio share and booking notice, includ
   assert.ok(shares.size > 3);
   assert.ok(notices.size > 3);
   assert.equal(CINEMA_CHAINS.find((c) => c.id === "regal").bookingNoticeWeeks, 12);
-  assert.ok(DISTRIBUTORS.find((d) => d.id === "walt-disney-pictures").studioShare < 0.42);
+  const disneyTerms = distributorMarketTerms(DISTRIBUTORS.find((d) => d.id === "walt-disney-pictures"), s);
+  assert.ok(disneyTerms.distributionFee >= 0.15 && disneyTerms.distributionFee <= 0.25);
+  assert.ok(disneyTerms.studioShare > 0.36);
+  assert.ok(disneyTerms.typicalDomesticScreens >= 3000 && disneyTerms.typicalDomesticScreens <= 4200);
+  assert.ok(disneyTerms.typicalInternationalScreens > disneyTerms.typicalDomesticScreens);
+  const amcTerms = exhibitorMarketTerms(CINEMA_CHAINS.find((c) => c.id === "amc"), s);
+  assert.ok(amcTerms.studioShare >= 0.5 && amcTerms.studioShare <= 0.6);
+  assert.ok(amcTerms.guaranteedScreens < amcTerms.networkCapacity);
+  assert.equal(amcTerms.networkCapacity, 8000);
 });
 
 test("existing signed agreements keep recorded terms after market-term updates", () => {
@@ -341,6 +364,7 @@ test("unreleased films can return to default self-distribution and guaranteed-sl
   const f = marketingFilm(s, { title: "Slot Film" });
   s = command(s, "distAssign", { filmId: f.id, agreementId: a.id });
   setDistributionTab("overview");
+  setSelectedAgreement(null);
   const html = distributionPanel(s, helpers);
   assert.match(html, /Default Self-Distribution/);
   assert.match(html, /Return to Self-Distribution/);

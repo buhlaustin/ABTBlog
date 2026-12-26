@@ -3405,6 +3405,85 @@ input:disabled {
   margin: 6px 0 0;
   color: var(--muted);
 }
+.agreement-profile {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 20px;
+  border-radius: 9px;
+  margin: 14px 0;
+}
+.agreement-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.agreement-profile-title h3 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+.agreement-profile-title p {
+  margin: 0;
+  color: var(--muted);
+}
+.outlook-drivers {
+  margin: 10px 0;
+  padding-left: 18px;
+}
+.booking-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+.partner-offer-list,
+.agreement-list {
+  display: grid;
+  gap: 12px;
+}
+.agreement-list-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #101a22;
+}
+.agreement-list-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.partner-offer {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #101a22;
+}
+.partner-offer h4 {
+  margin: 0 0 4px;
+}
+.partner-offer p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.partner-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 0;
+}
+.partner-offer-grid dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.partner-offer-grid dd {
+  margin: 2px 0 0;
+}
+@media (max-width: 800px) {
+  .partner-offer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 800px) {
   .deal-section-grid,
   .deal-section-grid-3,

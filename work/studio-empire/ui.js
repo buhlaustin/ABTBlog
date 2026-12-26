@@ -183,7 +183,7 @@ import {
 import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
-import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
+import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
 import { initDistribution, listAgreements } from "./distribution.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
@@ -4752,6 +4752,27 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "distAgreement") {
+            setSelectedAgreement(d.id);
+            render();
+            if (typeof window !== "undefined") window.scrollTo(0, 0);
+            return;
+          }
+          if (a === "distAgreementBack") {
+            setSelectedAgreement(null);
+            render();
+            return;
+          }
+          if (a === "distBookingPage") {
+            setAgreementBookingPage(d.id);
+            render();
+            return;
+          }
+          if (a === "distSelfBookingPage") {
+            setSelfBookingPage(d.id);
+            render();
+            return;
+          }
           if (a === "corpLifeScale") {
             p4dState.corpLifeScale = d.id || "standard";
             render();
@@ -4768,6 +4789,10 @@ async function handle(a, d) {
           if (a === "terminateExecutive" && !d.role) d = { ...d, role: d.id };
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           s = command(s, a, d);
+          if (a === "distNegotiate") {
+            setDistributionTab("overview");
+            notify("Distribution agreement signed");
+          }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {
             const out = s.startup.lastOutcome;
             notify(
