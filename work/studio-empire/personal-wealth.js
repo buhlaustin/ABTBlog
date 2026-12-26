@@ -43,21 +43,45 @@ const perWeek = (monthlyDollars) => roundCents(monthlyDollars / 4 / 1000);
 
 // Lifestyle tiers, modeled on the office selector in Finances. Monthly rent is
 // billed as 4 weekly payments (Austin: "Apartment - $750/4 per week").
+// Existing IDs and monthly costs stay unchanged so old saves keep the same home.
 export const LIFESTYLE_TIERS = [
   { id: "home", label: "Home / Dorm", monthly: 0, blurb: "Crash at home or in a dorm room. Free, humble, and perfectly fine while you build." },
+  { id: "roommates", label: "Shared House / Roommates", monthly: 400, blurb: "Split a house with roommates. Shared kitchen, thin walls, and a shorter commute." },
+  { id: "studio-apartment", label: "Studio Apartment", monthly: 550, blurb: "A compact studio of your own. One room, a kitchenette, and a door that locks." },
   { id: "apartment", label: "Apartment", monthly: 750, blurb: "A one-bedroom near the studios. Your own kitchen and a parking spot." },
+  { id: "valley-one-bed", label: "Valley 1-BR", monthly: 1200, blurb: "A one-bedroom over the hill. More space, a quieter street, and a longer drive in." },
+  { id: "suburban-starter", label: "Suburban Starter Home", monthly: 1800, blurb: "A small house with a yard, a garage, and room to host a table read." },
   { id: "condo", label: "Condo / Townhouse", monthly: 2400, blurb: "A Westside condo with a doorman and a view of the hills." },
+  { id: "eastside-bungalow", label: "Silver Lake / Eastside Bungalow", monthly: 3600, blurb: "A bungalow with a porch, a lemon tree, and neighbors who work in the business." },
   { id: "hills", label: "Hollywood Hills Home", monthly: 8000, blurb: "A hillside house with a pool, a screening room, and city lights below." },
+  { id: "santa-monica", label: "Santa Monica Beach Condo", monthly: 14000, blurb: "A beach condo with ocean air, a bike to the pier, and a guest parking pass." },
+  { id: "brentwood", label: "Brentwood Family Residence", monthly: 18000, blurb: "A family house with a garden, a pool, and quiet streets west of the 405." },
   { id: "beverly", label: "Beverly Hills Mansion", monthly: 25000, blurb: "Gated grounds, guest house, and a driveway built for premieres." },
+  { id: "bel-air", label: "Bel Air Villa", monthly: 55000, blurb: "A gated villa with staff quarters, a tennis court, and canyon privacy." },
   { id: "malibu", label: "Malibu Compound / Mogul Estate", monthly: 80000, blurb: "Oceanfront acreage, staff quarters, and room for the whole slate party." },
+  { id: "holmby-estate", label: "Holmby Hills Historic Estate", monthly: 160000, blurb: "A historic estate with formal gardens, a screening wing, and a full household staff." },
   { id: "jetset", label: "Global Jet-Set Lifestyle", monthly: 250000, blurb: "Residences in LA, New York, London, and Cannes, kept ready year-round." },
+  { id: "multi-continent", label: "Multi-Continent Residence Portfolio", monthly: 400000, blurb: "Staffed homes across several continents, each kept ready for a same-week arrival." },
+  { id: "sovereign-compound", label: "Sovereign Private Compound & Full Household Staff", monthly: 650000, blurb: "A private compound with full household staff, security, and residences that travel with you." },
 ].map((t, index) => ({ ...t, index, weekly: perWeek(t.monthly) }));
 
 export const LIFESTYLE_BY_ID = Object.fromEntries(LIFESTYLE_TIERS.map((t) => [t.id, t]));
 
 import { ownedPersonalAssetsValue } from "./personal-assets-catalog.js";
-import { PERSONAL_ASSET_CATEGORIES, PERSONAL_ASSETS, PERSONAL_ASSET_BY_ID } from "./personal-assets-catalog.js";
-export { PERSONAL_ASSET_CATEGORIES, PERSONAL_ASSETS, PERSONAL_ASSET_BY_ID };
+import {
+  PERSONAL_ASSET_CATEGORIES,
+  PERSONAL_ASSETS,
+  PERSONAL_ASSET_BY_ID,
+  PERSONAL_ASSET_PRICE_BANDS,
+  personalAssetPriceBand,
+} from "./personal-assets-catalog.js";
+export {
+  PERSONAL_ASSET_CATEGORIES,
+  PERSONAL_ASSETS,
+  PERSONAL_ASSET_BY_ID,
+  PERSONAL_ASSET_PRICE_BANDS,
+  personalAssetPriceBand,
+};
 
 const LOG_LIMIT = 120;
 

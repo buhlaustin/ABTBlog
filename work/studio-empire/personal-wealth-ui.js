@@ -2,6 +2,8 @@ import {
   LIFESTYLE_TIERS,
   PERSONAL_ASSETS,
   PERSONAL_ASSET_CATEGORIES,
+  PERSONAL_ASSET_PRICE_BANDS,
+  personalAssetPriceBand,
   personalLifeSummary,
   personalMoney,
   personalKpiMoney,
@@ -14,10 +16,16 @@ const escHtml = (x) =>
 
 const monthly = (tier) => (tier.monthly ? "$" + tier.monthly.toLocaleString("en-US") + "/mo" : "$0");
 
-export function personalLifestylePanel(s, h) {
+const catalogMoney = (n) => '<span class="personal-money">' + personalKpiMoney(n) + "</span>";
+
+export function personalLifestylePanel(s, h, uiState = {}) {
   const p = personalLifeSummary(s);
   const cs = computeCareerStats(s);
   const ownedIds = new Set(p.owned.map((o) => o.id));
+  const catFilter = uiState.personalWealthCat || "all";
+  const priceFilter = uiState.personalWealthPrice || "all";
+  const affordableOnly = !!uiState.personalWealthAffordable;
+  const query = String(uiState.personalWealthQuery || "");
 
   const kpis = h.stats([
     ["Personal Cash (Liquid)", personalKpiMoney(p.cash)],
@@ -55,40 +63,78 @@ export function personalLifestylePanel(s, h) {
     '<div class="form-actions"><button>Change Lifestyle</button></div></form>' +
     h.table("Lifestyle|Monthly|Weekly (from personal cash)|Notes", tierRows);
 
+  const catPills =
+    '<div class="personal-wealth-pills" data-pw-cats>' +
+    '<button type="button" class="personal-wealth-pill' + (catFilter === "all" ? " selected" : "") + '" data-pw-cat="all">All categories</button>' +
+    PERSONAL_ASSET_CATEGORIES.map(
+      ([id, label]) =>
+        '<button type="button" class="personal-wealth-pill' + (catFilter === id ? " selected" : "") + '" data-pw-cat="' + id + '">' +
+        escHtml(label) +
+        "</button>",
+    ).join("") +
+    "</div>";
+
+  const pricePills =
+    '<div class="personal-wealth-pills" data-pw-prices>' +
+    PERSONAL_ASSET_PRICE_BANDS.map(
+      ([id, label]) =>
+        '<button type="button" class="personal-wealth-pill' + (priceFilter === id ? " selected" : "") + '" data-pw-price="' + id + '">' +
+        escHtml(label) +
+        "</button>",
+    ).join("") +
+    '<button type="button" class="personal-wealth-pill' + (affordableOnly ? " selected" : "") + '" data-pw-affordable-toggle="1">Affordable only</button>' +
+    "</div>";
+
+  const filters =
+    '<div class="personal-wealth-filters" data-personal-wealth-filters>' +
+    '<label class="personal-wealth-search">Search<input type="search" name="personalWealthQuery" data-pw-search value="' +
+    escHtml(query) +
+    '" placeholder="Car, condo, watch, island…"></label>' +
+    catPills +
+    pricePills +
+    '<p class="panel-hint" data-pw-count></p>' +
+    "</div>";
+
   const catalog = PERSONAL_ASSET_CATEGORIES.map(([cat, label]) => {
     const cards = PERSONAL_ASSETS.filter((a) => a.category === cat)
+      .slice()
+      .sort((a, b) => a.cost - b.cost || a.label.localeCompare(b.label))
       .map((a) => {
         const owned = ownedIds.has(a.id);
         const afford = p.cash + 1e-9 >= a.cost;
+        const band = personalAssetPriceBand(a.cost);
+        const search = (a.label + " " + a.blurb + " " + label).toLowerCase();
         const action = owned
           ? a.resale > 0
-            ? '<button type="button" data-action="sellPersonalAsset" data-id="' + a.id + '">Sell for ' + personalMoney(a.cost * a.resale) + "</button>"
+            ? '<button type="button" data-action="sellPersonalAsset" data-id="' + a.id + '">Sell for ' + catalogMoney(a.cost * a.resale) + "</button>"
             : '<span class="badge-muted">Funded</span>'
           : '<button type="button" data-action="buyPersonalAsset" data-id="' + a.id + '"' + (afford ? "" : " disabled") + ">" +
-            (a.resale > 0 ? "Buy" : "Fund") + " · " + personalMoney(a.cost) + "</button>";
+            (a.resale > 0 ? "Buy" : "Fund") + " · " + catalogMoney(a.cost) + "</button>";
         return (
-          '<div class="action-card" data-personal-item="' + a.id + '">' +
+          '<div class="action-card" data-personal-item="' + a.id + '" data-pw-category="' + cat +
+          '" data-pw-band="' + band + '" data-pw-cost="' + a.cost + '" data-pw-affordable="' + (afford ? "1" : "0") +
+          '" data-pw-owned="' + (owned ? "1" : "0") + '" data-pw-search="' + escHtml(search) + '">' +
           "<h4>" + escHtml(a.label) + (owned ? ' <span class="badge-gold">Owned</span>' : "") + "</h4>" +
           '<p class="action-card-desc">' + escHtml(a.blurb) + "</p>" +
-          "<p>" + personalMoney(a.cost) +
-          (a.resale > 0 ? " · resale " + personalMoney(a.cost * a.resale) : " · gift") +
-          (a.upkeep ? " · upkeep " + personalMoney(a.upkeep) + "/wk" : "") +
+          '<p class="personal-wealth-price">' + catalogMoney(a.cost) +
+          (a.resale > 0 ? " · resale " + catalogMoney(a.cost * a.resale) : " · gift") +
+          (a.upkeep ? " · upkeep " + catalogMoney(a.upkeep) + "/wk" : "") +
           "</p>" +
           action +
           "</div>"
         );
       })
       .join("");
-    return "<h3>" + escHtml(label) + '</h3><div class="action-grid">' + cards + "</div>";
+    return '<div class="personal-wealth-category" data-pw-category-block="' + cat + '"><h3>' + escHtml(label) + '</h3><div class="action-grid">' + cards + "</div></div>";
   }).join("");
 
   const ownedRows = p.owned.map((o) => [
     escHtml(o.spec.label),
     escHtml((PERSONAL_ASSET_CATEGORIES.find(([id]) => id === o.spec.category) || [])[1] || ""),
     date(s, o.week),
-    personalMoney(o.paid ?? o.spec.cost),
-    o.spec.resale > 0 ? personalMoney((o.paid ?? o.spec.cost) * o.spec.resale) : "Gift (no resale)",
-    o.spec.upkeep ? personalMoney(o.spec.upkeep) + "/wk" : "—",
+    catalogMoney(o.paid ?? o.spec.cost),
+    o.spec.resale > 0 ? catalogMoney((o.paid ?? o.spec.cost) * o.spec.resale) : "Gift (no resale)",
+    o.spec.upkeep ? catalogMoney(o.spec.upkeep) + "/wk" : "—",
   ]);
 
   const kindLabel = {
@@ -113,7 +159,13 @@ export function personalLifestylePanel(s, h) {
       '<p class="panel-lead">Spend your personal wealth on a lifestyle, toys, homes, collections, and legacy gifts. Every cost here comes out of <strong>personal cash</strong>. Studio cash, studio P&amp;L, and weekly studio finances are never touched.</p>' + kpis,
     ) +
     h.panel("Personal Lifestyle", lifestyle) +
-    h.panel("Personal Wealth Spending", '<p class="panel-hint">Owned asset value uses resale value. Big assets carry weekly upkeep, also paid from personal cash.</p>' + catalog) +
+    h.panel(
+      "Personal Wealth Spending",
+      '<p class="panel-hint">Owned asset value uses resale value. Big assets carry weekly upkeep, also paid from personal cash.</p>' +
+        filters +
+        catalog +
+        '<p class="panel-hint" data-pw-empty hidden>No purchases match these filters.</p>',
+    ) +
     h.panel(
       "Owned Personal Assets (" + p.owned.length + ")",
       ownedRows.length

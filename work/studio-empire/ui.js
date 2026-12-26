@@ -186,7 +186,7 @@ import { distributionPanel } from "./distribution-ui.js";
 import { initDistribution } from "./distribution.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All" };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
 const pages = [
   "Dashboard",
@@ -3260,6 +3260,9 @@ function render() {
   const lbSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "careerLbQuery";
   const lbSearchCaret = lbSearchActive ? document.activeElement.selectionStart : null;
+  const pwSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-pw-search");
+  const pwSearchCaret = pwSearchActive ? document.activeElement.selectionStart : null;
   renderInner();
   if (lbSearchActive) {
     const box = app.querySelector('input[name="careerLbQuery"]');
@@ -3267,6 +3270,15 @@ function render() {
       box.focus();
       try {
         if (lbSearchCaret != null) box.setSelectionRange(lbSearchCaret, lbSearchCaret);
+      } catch {}
+    }
+  }
+  if (pwSearchActive) {
+    const box = app.querySelector("[data-pw-search]");
+    if (box) {
+      box.focus();
+      try {
+        if (pwSearchCaret != null) box.setSelectionRange(pwSearchCaret, pwSearchCaret);
       } catch {}
     }
   }
@@ -3513,6 +3525,7 @@ function renderInner() {
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
   applyIpMarketFilters();
+  applyPersonalWealthFilters();
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -4886,7 +4899,48 @@ function updateDeptRowPreview(row) {
     '<button type="button" data-dept-reset="' + deptId + '">Reset</button>' +
     "</div>";
 }
+const applyPersonalWealthFilters = () => {
+  const root = app.querySelector("[data-personal-wealth-filters]");
+  if (!root) return;
+  const cat = p4aState.personalWealthCat || "all";
+  const price = p4aState.personalWealthPrice || "all";
+  const affordableOnly = !!p4aState.personalWealthAffordable;
+  const q = String(p4aState.personalWealthQuery || "").trim().toLowerCase();
+  const search = root.querySelector("[data-pw-search]");
+  if (search && search.value !== (p4aState.personalWealthQuery || "")) search.value = p4aState.personalWealthQuery || "";
+  for (const btn of root.querySelectorAll("[data-pw-cat]")) btn.classList.toggle("selected", (btn.dataset.pwCat || "all") === cat);
+  for (const btn of root.querySelectorAll("[data-pw-price]")) btn.classList.toggle("selected", (btn.dataset.pwPrice || "all") === price);
+  const affordBtn = root.querySelector("[data-pw-affordable-toggle]");
+  if (affordBtn) affordBtn.classList.toggle("selected", affordableOnly);
+  let shown = 0;
+  let total = 0;
+  for (const card of app.querySelectorAll("[data-personal-item]")) {
+    total += 1;
+    const matchCat = cat === "all" || card.dataset.pwCategory === cat;
+    const matchPrice = price === "all" || card.dataset.pwBand === price;
+    const matchAfford = !affordableOnly || card.dataset.pwAffordable === "1" || card.dataset.pwOwned === "1";
+    const matchQuery = !q || (card.dataset.pwSearch || "").includes(q);
+    const visible = matchCat && matchPrice && matchAfford && matchQuery;
+    card.hidden = !visible;
+    if (visible) shown += 1;
+  }
+  for (const block of app.querySelectorAll("[data-pw-category-block]")) {
+    block.hidden = !block.querySelector("[data-personal-item]:not([hidden])");
+  }
+  const count = root.querySelector("[data-pw-count]");
+  if (count) count.textContent = shown + " of " + total + " purchases";
+  const empty = app.querySelector("[data-pw-empty]");
+  if (empty) empty.hidden = shown > 0;
+};
 app.onclick = (e) => {
+  const pwBtn = e.target instanceof Element ? e.target.closest("[data-pw-cat],[data-pw-price],[data-pw-affordable-toggle]") : null;
+  if (pwBtn) {
+    if (pwBtn.hasAttribute("data-pw-cat")) p4aState.personalWealthCat = pwBtn.dataset.pwCat || "all";
+    if (pwBtn.hasAttribute("data-pw-price")) p4aState.personalWealthPrice = pwBtn.dataset.pwPrice || "all";
+    if (pwBtn.hasAttribute("data-pw-affordable-toggle")) p4aState.personalWealthAffordable = !p4aState.personalWealthAffordable;
+    applyPersonalWealthFilters();
+    return;
+  }
   const ipmBtn = e.target instanceof Element ? e.target.closest("[data-ipm-tab],[data-ipm-cat],[data-ipm-page]") : null;
   if (ipmBtn) {
     if (ipmBtn.dataset.ipmTab) {
@@ -5159,6 +5213,11 @@ const lists = new WeakMap();
 app.oninput = (e) => {
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
+  }
+  if (e.target instanceof HTMLElement && e.target.hasAttribute("data-pw-search")) {
+    p4aState.personalWealthQuery = e.target.value;
+    applyPersonalWealthFilters();
+    return;
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-ip-market-search")) {
     ipmState.q = e.target.value;

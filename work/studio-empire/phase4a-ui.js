@@ -512,7 +512,7 @@ export function personalCareerPanel(s, uiState, h) {
   }
 
   if (activeSub === "lifestyle") {
-    return headerPanel + personalLifestylePanel(s, h);
+    return headerPanel + personalLifestylePanel(s, h, uiState);
   }
 
   if (activeSub === "personal-life") {

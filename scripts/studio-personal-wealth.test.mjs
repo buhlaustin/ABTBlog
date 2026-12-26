@@ -7,10 +7,15 @@ import { migrate } from "../work/studio-empire/calendar.js";
 import { computeCareerStats } from "../work/studio-empire/career.js";
 import {
   LIFESTYLE_BY_ID,
+  LIFESTYLE_TIERS,
+  PERSONAL_ASSETS,
   PERSONAL_ASSET_BY_ID,
+  PERSONAL_ASSET_CATEGORIES,
+  personalAssetPriceBand,
   personalLifeSummary,
   personalMoney,
 } from "../work/studio-empire/personal-wealth.js";
+import { personalLifestylePanel } from "../work/studio-empire/personal-wealth-ui.js";
 
 function fresh(personal = 0) {
   const s = create(
@@ -166,4 +171,172 @@ test("net worth includes owned assets and studio equity, matching Personal Caree
   near(p.cash + p.assetsValue + st.unrealizedEquityValue, st.estimatedNetWorth, "Lifestyle tab total equals Personal Career");
   s = command(s, "sellPersonalAsset", { id: "classic-sports-car" });
   near(computeCareerStats(s).estimatedNetWorth, st.estimatedNetWorth, "selling at resale value keeps net worth");
+});
+
+const EXISTING_LIFESTYLE = {
+  home: { monthly: 0, weekly: 0 },
+  apartment: { monthly: 750, weekly: 0.1875 },
+  condo: { monthly: 2400, weekly: 0.6 },
+  hills: { monthly: 8000, weekly: 2 },
+  beverly: { monthly: 25000, weekly: 6.25 },
+  malibu: { monthly: 80000, weekly: 20 },
+  jetset: { monthly: 250000, weekly: 62.5 },
+};
+
+const EXISTING_ASSETS = {
+  "classic-sports-car": { cost: 185, resale: 0.7, upkeep: 0.1 },
+  "exotic-supercar": { cost: 450, resale: 0.6, upkeep: 0.4 },
+  "custom-yacht": { cost: 12000, resale: 0.65, upkeep: 12 },
+  "private-jet": { cost: 25000, resale: 0.6, upkeep: 30 },
+  "lakefront-cabin": { cost: 850, resale: 0.9, upkeep: 0.3 },
+  "aspen-ski-chalet": { cost: 6500, resale: 0.9, upkeep: 2.5 },
+  "manhattan-penthouse": { cost: 18000, resale: 0.9, upkeep: 6 },
+  "private-island": { cost: 60000, resale: 0.85, upkeep: 25 },
+  "vintage-watches": { cost: 250, resale: 0.8, upkeep: 0 },
+  "cinema-memorabilia": { cost: 600, resale: 0.75, upkeep: 0 },
+  "fine-art-portfolio": { cost: 3000, resale: 0.85, upkeep: 0.5 },
+  "film-school-scholarship": { cost: 100, resale: 0, upkeep: 0 },
+  "indie-cinema-grant": { cost: 500, resale: 0, upkeep: 0 },
+  "studio-museum-wing": { cost: 10000, resale: 0, upkeep: 0 },
+};
+
+test("expanded housing keeps the original seven lifestyle IDs and costs", () => {
+  assert.ok(LIFESTYLE_TIERS.length >= 14 && LIFESTYLE_TIERS.length <= 18, "housing ladder should have 14–18 tiers");
+  const ids = LIFESTYLE_TIERS.map((t) => t.id);
+  assert.equal(new Set(ids).size, ids.length, "lifestyle IDs must be unique");
+  for (const [id, spec] of Object.entries(EXISTING_LIFESTYLE)) {
+    assert.equal(LIFESTYLE_BY_ID[id].monthly, spec.monthly, id + " monthly");
+    assert.equal(LIFESTYLE_BY_ID[id].weekly, spec.weekly, id + " weekly");
+  }
+  for (let i = 1; i < LIFESTYLE_TIERS.length; i++) {
+    const prev = LIFESTYLE_TIERS[i - 1];
+    const cur = LIFESTYLE_TIERS[i];
+    assert.equal(cur.index, i);
+    assert.ok(cur.monthly > prev.monthly, cur.id + " should cost more than " + prev.id);
+    near(cur.weekly, Math.round((cur.monthly / 4 / 1000) * 100000) / 100000, cur.id + " weekly math");
+  }
+  assert.ok(LIFESTYLE_BY_ID.roommates.monthly < LIFESTYLE_BY_ID.apartment.monthly);
+  assert.ok(LIFESTYLE_BY_ID["sovereign-compound"].monthly > LIFESTYLE_BY_ID.jetset.monthly);
+});
+
+test("auto-downgrade walks the expanded housing ladder", () => {
+  let s = fresh(1);
+  if (s.execSuite?.seats?.President) s.execSuite.seats.President.baseSalary = 0;
+  s = command(s, "setPersonalLifestyle", { tier: "sovereign-compound" });
+  s = command(s, "advance", { weeks: 1 });
+  // $1,000 personal cash covers the $900/wk Eastside bungalow, not the $2,000/wk hills house.
+  assert.equal(s.career.lifestyle, "eastside-bungalow");
+  near(s.career.personalWealth, 0.1);
+  assert.match(s.career.personalLifestyleNotice.text, /Eastside Bungalow/);
+
+  s = fresh(0.5);
+  if (s.execSuite?.seats?.President) s.execSuite.seats.President.baseSalary = 0;
+  s = command(s, "setPersonalLifestyle", { tier: "beverly" });
+  s = command(s, "advance", { weeks: 1 });
+  // $500 covers the $450/wk suburban starter, not the $600/wk condo.
+  assert.equal(s.career.lifestyle, "suburban-starter");
+  near(s.career.personalWealth, 0.05);
+});
+
+test("expanded catalog keeps existing asset IDs, prices, and adds cheaper and mogul items", () => {
+  const ids = PERSONAL_ASSETS.map((a) => a.id);
+  assert.equal(new Set(ids).size, ids.length, "asset IDs must be unique");
+  for (const [id, spec] of Object.entries(EXISTING_ASSETS)) {
+    const item = PERSONAL_ASSET_BY_ID[id];
+    assert.ok(item, "missing existing asset " + id);
+    assert.equal(item.cost, spec.cost, id + " cost");
+    assert.equal(item.resale, spec.resale, id + " resale");
+    assert.equal(item.upkeep, spec.upkeep, id + " upkeep");
+  }
+  assert.ok(PERSONAL_ASSETS.some((a) => a.cost > 0 && a.cost < 50), "need items under $50K");
+  assert.ok(PERSONAL_ASSETS.some((a) => a.cost >= 1.5 && a.cost <= 150), "need early-career items");
+  assert.ok(PERSONAL_ASSETS.some((a) => a.cost >= 50000), "need mogul items at $50M+");
+  assert.ok(PERSONAL_ASSET_CATEGORIES.some(([id]) => id === "passion"));
+  assert.equal(personalAssetPriceBand(8), "starter");
+  assert.equal(personalAssetPriceBand(95), "enthusiast");
+  assert.equal(personalAssetPriceBand(185), "luxury");
+  assert.equal(personalAssetPriceBand(500000), "mogul");
+  const cats = new Set(PERSONAL_ASSETS.map((a) => a.category));
+  for (const [id] of PERSONAL_ASSET_CATEGORIES) assert.ok(cats.has(id), "empty category " + id);
+});
+
+test("cheap and mogul purchases use personal cash, resale, upkeep, and net worth", () => {
+  let s = fresh(600000);
+  const studioCash = s.cash;
+  s = command(s, "buyPersonalAsset", { id: "used-daily-driver" });
+  near(s.career.personalWealth, 600000 - 8);
+  near(personalLifeSummary(s).assetsValue, 8 * 0.55);
+  s = command(s, "buyPersonalAsset", { id: "sports-team-control" });
+  near(s.career.personalWealth, 600000 - 8 - 500000);
+  const p = personalLifeSummary(s);
+  near(p.assetsValue, 8 * 0.55 + 500000 * 0.7);
+  const st = computeCareerStats(s);
+  near(st.estimatedNetWorth, st.personalCash + p.assetsValue + st.unrealizedEquityValue);
+  near(p.cash + p.assetsValue + st.unrealizedEquityValue, st.estimatedNetWorth);
+  assert.equal(s.cash, studioCash, "purchases never touch studio cash");
+
+  if (s.execSuite?.seats?.President) s.execSuite.seats.President.baseSalary = 0;
+  const beforeUpkeep = s.career.personalWealth;
+  s = command(s, "advance", { weeks: 1 });
+  near(
+    s.career.personalWealth,
+    beforeUpkeep - PERSONAL_ASSET_BY_ID["used-daily-driver"].upkeep - PERSONAL_ASSET_BY_ID["sports-team-control"].upkeep,
+  );
+
+  const studioAfterWeek = s.cash;
+  const beforeSell = s.career.personalWealth;
+  s = command(s, "sellPersonalAsset", { id: "used-daily-driver" });
+  near(s.career.personalWealth, beforeSell + 8 * 0.55);
+  s = command(s, "sellPersonalAsset", { id: "sports-team-control" });
+  near(personalLifeSummary(s).assetsValue, 0);
+  assert.equal(s.cash, studioAfterWeek, "sales never touch studio cash");
+});
+
+test("old saves keep existing lifestyle and owned assets after the catalog expansion", () => {
+  let s = fresh(70000);
+  s = command(s, "setPersonalLifestyle", { tier: "malibu" });
+  s = command(s, "buyPersonalAsset", { id: "classic-sports-car" });
+  s = command(s, "buyPersonalAsset", { id: "private-island" });
+  const loaded = migrate(parseSaveFile(serializeSaveFile(s, 4), 4).state);
+  assert.equal(loaded.career.lifestyle, "malibu");
+  assert.deepEqual(
+    loaded.career.personalAssets.map((o) => o.id).sort(),
+    ["classic-sports-car", "private-island"],
+  );
+  near(loaded.career.personalAssets[0].paid, 185);
+  near(personalLifeSummary(loaded).assetsValue, 185 * 0.7 + 60000 * 0.85);
+  near(loaded.career.personalWealth, s.career.personalWealth);
+
+  const legacy = fresh(12);
+  legacy.career.lifestyle = "apartment";
+  legacy.career.personalAssets = [{ id: "exotic-supercar", week: 3, paid: 450 }];
+  const revived = migrate(legacy);
+  const summary = personalLifeSummary(revived);
+  assert.equal(summary.tier.id, "apartment");
+  assert.equal(summary.tier.weekly, 0.1875);
+  assert.equal(summary.owned[0].id, "exotic-supercar");
+  near(summary.assetsValue, 450 * 0.6);
+});
+
+test("lifestyle panel lists the expanded housing ladder and catalog filters", () => {
+  const s = fresh(20);
+  const helpers = {
+    stats: (items) => items.map(([a, b]) => a + ":" + b).join("|"),
+    table: (_h, rows) => rows.map((r) => r.join(" ")).join("\n"),
+    panel: (title, body) => title + "\n" + body,
+  };
+  const html = personalLifestylePanel(s, helpers);
+  assert.match(html, /Shared House \/ Roommates/);
+  assert.match(html, /Sovereign Private Compound/);
+  assert.match(html, /data-personal-lifestyle-select/);
+  assert.equal((html.match(/<option /g) || []).length, LIFESTYLE_TIERS.length);
+  assert.match(html, /data-personal-wealth-filters/);
+  assert.match(html, /Affordable only/);
+  assert.match(html, /Under \$50K/);
+  assert.match(html, /data-personal-item="used-daily-driver"/);
+  assert.match(html, /data-personal-item="sports-team-control"/);
+  assert.match(html, /data-personal-item="classic-sports-car"/);
+  assert.match(html, /data-pw-band="starter"/);
+  assert.match(html, /data-pw-band="mogul"/);
+  assert.match(html, /personal-wealth-price/);
 });
