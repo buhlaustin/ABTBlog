@@ -3526,6 +3526,7 @@ function renderInner() {
   decorateInputs(app);
   applyIpMarketFilters();
   applyPersonalWealthFilters();
+  applyFestivalMarketFilters();
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -4941,6 +4942,12 @@ app.onclick = (e) => {
     applyPersonalWealthFilters();
     return;
   }
+  const festBtn = e.target instanceof Element ? e.target.closest("[data-fest-page]") : null;
+  if (festBtn) {
+    festMarketState.page += festBtn.dataset.festPage === "next" ? 1 : -1;
+    applyFestivalMarketFilters();
+    return;
+  }
   const ipmBtn = e.target instanceof Element ? e.target.closest("[data-ipm-tab],[data-ipm-cat],[data-ipm-page]") : null;
   if (ipmBtn) {
     if (ipmBtn.dataset.ipmTab) {
@@ -5035,6 +5042,70 @@ app.onclick = (e) => {
   dispatch(b.dataset.action, { ...b.dataset, weeks: b.dataset.id });
 };
 // Screenplay form: show the freelance offer only for hired writers; the President is paid via executive compensation.
+const festMarketState = {
+  q: "",
+  festival: "",
+  genre: "",
+  price: "",
+  budget: "",
+  review: "",
+  potential: "",
+  honors: "",
+  rights: "",
+  deadline: "",
+  affordable: false,
+  page: 1,
+};
+const FEST_PAGE_SIZE = 12;
+const applyFestivalMarketFilters = () => {
+  const root = app.querySelector("[data-fest-market]");
+  if (!root) return;
+  const st = festMarketState;
+  const search = root.querySelector("[data-fest-search]");
+  if (search && search.value !== st.q) search.value = st.q;
+  for (const sel of root.querySelectorAll("[data-fest-filter]")) {
+    const key = sel.dataset.festFilter;
+    if (st[key] != null) sel.value = st[key];
+  }
+  const afford = root.querySelector("[data-fest-affordable]");
+  if (afford) afford.checked = !!st.affordable;
+  const items = [...root.querySelectorAll("[data-fest-item]")];
+  const q = st.q.trim().toLowerCase();
+  const matches = items.filter((el) => {
+    const d = el.dataset;
+    if (q && !(d.search || "").includes(q)) return false;
+    if (st.festival && d.festival !== st.festival) return false;
+    if (st.genre && d.genre !== st.genre) return false;
+    if (st.price && d.price !== st.price) return false;
+    if (st.budget && d.budget !== st.budget) return false;
+    if (st.review && d.review !== st.review) return false;
+    if (st.potential && d.potential !== st.potential) return false;
+    if (st.honors && d.honors !== st.honors) return false;
+    if (st.rights && !(d.rights || "").includes("|" + st.rights + "|")) return false;
+    if (st.deadline === "soon" && Number(d.deadline) > s.week + 1) return false;
+    if (st.affordable && d.affordable !== "1") return false;
+    return true;
+  });
+  const pages = Math.max(1, Math.ceil(matches.length / FEST_PAGE_SIZE));
+  if (st.page > pages) st.page = pages;
+  if (st.page < 1) st.page = 1;
+  const from = (st.page - 1) * FEST_PAGE_SIZE;
+  const visible = new Set(matches.slice(from, from + FEST_PAGE_SIZE));
+  for (const el of items) el.hidden = !visible.has(el);
+  const empty = root.querySelector("[data-fest-empty]");
+  if (empty) empty.hidden = matches.length > 0 || items.length === 0;
+  const info = root.querySelector("[data-fest-pageinfo]");
+  if (info)
+    info.textContent = matches.length
+      ? "Page " + st.page + " of " + pages + " · " + matches.length + " films"
+      : "";
+  const prev = root.querySelector('[data-fest-page="prev"]');
+  const next = root.querySelector('[data-fest-page="next"]');
+  if (prev) prev.disabled = st.page <= 1;
+  if (next) next.disabled = st.page >= pages;
+  const pager = root.querySelector(".fest-pager");
+  if (pager) pager.hidden = matches.length <= FEST_PAGE_SIZE;
+};
 const ipmState = { tab: "featured", cat: "", genre: "", q: "", price: "", sort: "prestige", status: "all", page: 1 };
 const IPM_PAGE_SIZE = 24;
 const applyIpMarketFilters = () => {
@@ -5145,6 +5216,13 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
+  if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-fest-filter") || e.target.hasAttribute("data-fest-affordable"))) {
+    if (e.target.hasAttribute("data-fest-affordable")) festMarketState.affordable = e.target.checked;
+    else festMarketState[e.target.dataset.festFilter] = e.target.value;
+    festMarketState.page = 1;
+    applyFestivalMarketFilters();
+    return;
+  }
   if (e.target instanceof HTMLElement && (e.target.hasAttribute("data-ip-market-category") || e.target.hasAttribute("data-ipm-genre") || e.target.hasAttribute("data-ip-market-price") || e.target.hasAttribute("data-ipm-sort") || e.target.hasAttribute("data-ipm-status"))) {
     if (e.target.hasAttribute("data-ipm-genre")) ipmState.genre = e.target.value;
     if (e.target.hasAttribute("data-ip-market-price")) ipmState.price = e.target.value;
@@ -5217,6 +5295,12 @@ app.oninput = (e) => {
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-pw-search")) {
     p4aState.personalWealthQuery = e.target.value;
     applyPersonalWealthFilters();
+    return;
+  }
+  if (e.target instanceof HTMLElement && e.target.hasAttribute("data-fest-search")) {
+    festMarketState.q = e.target.value;
+    festMarketState.page = 1;
+    applyFestivalMarketFilters();
     return;
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-ip-market-search")) {

@@ -2,12 +2,16 @@ import { initProducers } from "./production.js";
 import { recordFounderAward } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
-import { news, num, check, roll, clamp, genres, generatedGenres, title, isDocumentary, documentaryProfile } from "./world.js";
-import { festivals, shows, showWeek } from "./calendar.js";
+import { news, num, check, roll, clamp, isDocumentary, documentaryProfile } from "./world.js";
+import { festivals, shows, showWeek, festivalOpenInYear } from "./calendar.js";
 import { castEntries } from "./casting.js";
 import { recordActorGenreAffinities } from "./talent.js";
-import { studioDisplayNameAt } from "./history.js";
-import { recordFestivalAcquisitionRights } from "./distribution.js";
+import { studioDisplayNameAt, simDate } from "./history.js";
+import {
+  acquireFestivalFilm,
+  openFestivalMarket,
+  rivalBuyFestivalFilm,
+} from "./festival.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
   s.companies[f.company]?.label
@@ -20,6 +24,7 @@ export function seasonCommand(s, f, a, d, pay) {
       const fest = festivals[d.fest];
       check(
         fest &&
+          festivalOpenInYear(fest[0], simDate(s).year) &&
           f?.stage === "Marketing" &&
           !f.series &&
           !f.premiere &&
@@ -35,38 +40,8 @@ export function seasonCommand(s, f, a, d, pay) {
     case "acquire": {
       const x = s.markets.find((m) => m.id === +d.id);
       check(x && !x.sold && s.week < x.end, "Market closed");
-      const distributionOnly = d.rights === "Distribution";
-      const film = {
-        ...x,
-        id: ++s.seq,
-        distributionOnly,
-        stage: "Marketing",
-        history: [x.label + " acquisition"],
-        contracts: [],
-        brands: [],
-        weekly: [],
-        dom: 0,
-        int: 0,
-        cost: 0,
-        revenue: 0,
-        script: x.quality,
-        chemistry: 0,
-        rating: "PG",
-        audience: "Adults",
-        kind: "Original",
-        premise: "Festival premiere",
-        premiere: x.label,
-      };
-      pay(
-        s,
-        film,
-        distributionOnly ? "Distribution rights" : "Ownership",
-        -Math.round(x.price * (distributionOnly ? 1 : 2)),
-      );
-      s.films.push(film);
-      x.sold = s.studio;
+      const film = acquireFestivalFilm(s, x, d.rights || "Worldwide theatrical", pay);
       acquisition(s, film, x.label);
-      recordFestivalAcquisitionRights(s, film);
       news(s, s.studio + " acquires " + x.title);
       break;
     }
@@ -170,55 +145,10 @@ function festival(s, [label, , prestige, genre, max], pay) {
       f.power += review * 10;
     }
   }
-  for (let i = 0; i < 3; i++) {
-    const talent = (role) =>
-      s.people.filter(
-        (p) =>
-          p.role === role &&
-          !p.options &&
-          !p.retired &&
-          !(p.exclusive > s.week) &&
-          !p.job &&
-          p.until <= s.week,
-      );
-    const actors = talent("Actor"),
-      directors = talent("Director"),
-      writers = talent("Writer");
-    if (actors.length < 2 || !writers.length || !directors.length) continue;
-    const lead = actors.splice(roll(s, actors.length), 1)[0];
-    const quality = 42 + roll(s, 56),
-      review = clamp(quality + roll(s, 35) - 17);
-    const x = {
-      id: ++s.seq,
-      label,
-      end: s.week + 4,
-      title: title(s),
-      genre: i === 0 ? genre : generatedGenres[roll(s, generatedGenres.length)],
-      seller:
-        i === 1 && !s.rules?.noStudios
-          ? (s.companies[1]?.label ?? "Independent")
-          : "Independent",
-      budget: 250 + roll(s, Math.min(max, 4800) - 249),
-      quality,
-      review,
-      festival: Math.round(prestige / 12),
-      honors: review > 90 ? 1 : 0,
-      cast: [
-        directors[roll(s, directors.length)].id,
-        lead.id,
-        actors[roll(s, actors.length)].id,
-      ],
-      writer: writers[roll(s, writers.length)].id,
-      price: Math.round((review + roll(s, 35)) * 16),
-      potential: clamp(quality + roll(s, 41) - 20),
-    };
-    s.markets.push(x);
-  }
-  const x = s.markets.at(-3);
-  if (!x || x.end !== s.week + 4) return stop;
+  const created = openFestivalMarket(s, [label, , prestige, genre, max]);
+  const x = rivalBuyFestivalFilm(s, created, label);
+  if (!x) return stop;
   const buyer = s.companies[0];
-  if (!buyer || s.rules?.noStudios || s.rules?.noReleases) return stop;
-  x.sold = buyer.label;
   s.competition.push({
     id: -1 - s.competition.length,
     title: x.title,
@@ -546,8 +476,10 @@ function nominate(s, i, label) {
 export function seasonWeek(s, pay) {
   s.markets = s.markets.filter((m) => m.end > s.week);
   let stop = false;
+  const year = simDate(s).year;
   for (const fest of festivals)
-    if (s.week % 52 === fest[1]) stop = festival(s, fest, pay) || stop;
+    if (s.week % 52 === fest[1] && festivalOpenInYear(fest[0], year))
+      stop = festival(s, fest, pay) || stop;
   if (s.week >= 52)
     for (const [i, [label]] of shows.entries()) {
       const w = showWeek(Math.floor(s.week / 52), i);

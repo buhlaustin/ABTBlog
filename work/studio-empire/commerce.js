@@ -8,6 +8,7 @@ import { check, clamp, num, news, roll, sum } from "./world.js";
 import { eraConditions } from "./production.js";
 import { FYC_FOCUSES, filmUniverse, getUniverse } from "./universes.js";
 import { playerMarketingFraction } from "./corporate.js";
+import { canCollectChannel } from "./festival.js";
 import { processAutoLicensingWeek } from "./qol.js";
 export const media = [
   "Teaser trailer",
@@ -126,7 +127,7 @@ export function offers(s, f) {
     .filter(
       (o) =>
         !blocked(s, f, o.channel) &&
-        (!f.distributionOnly || [channels[2], channels[3]].includes(o.channel)),
+        canCollectChannel(f, o.channel),
     );
 }
 export function commerce(s, f, a, d, pay) {

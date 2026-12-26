@@ -123,12 +123,17 @@ async function runViewport(viewport, label) {
   );
   await p.locator("[data-pw-affordable-toggle]").click();
 
-  await p.locator('[data-personal-item="used-daily-driver"] button[data-action="buyPersonalAsset"]').click();
+  const buyCheap = p.locator('[data-personal-item="used-daily-driver"] button[data-action="buyPersonalAsset"]');
+  await buyCheap.scrollIntoViewIfNeeded();
+  await buyCheap.click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Reliable Daily Driver/, label + " bought cheap item");
   assert.match(body, /Owned Personal Assets \(1\)/, label + " owned count after buy");
 
-  await p.locator('[data-personal-item="used-daily-driver"] button[data-action="sellPersonalAsset"]').click();
+  const sellCheap = p.locator('[data-personal-item="used-daily-driver"] button[data-action="sellPersonalAsset"]');
+  await sellCheap.scrollIntoViewIfNeeded();
+  await sellCheap.click();
+  await p.getByText("No personal assets yet").waitFor();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /No personal assets yet/, label + " sold cheap item");
 
@@ -136,11 +141,16 @@ async function runViewport(viewport, label) {
   await click("Personal Career");
   await p.locator('button[data-action="careerSubTab"][data-id="lifestyle"]').click();
   await p.locator('[data-pw-price="mogul"]').click();
-  await p.locator('[data-personal-item="sports-team-minority"] button[data-action="buyPersonalAsset"]').click();
+  const buyMogul = p.locator('[data-personal-item="sports-team-minority"] button[data-action="buyPersonalAsset"]');
+  await buyMogul.scrollIntoViewIfNeeded();
+  await buyMogul.click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Minority Pro Sports Team Stake/, label + " bought mogul item");
   assert.match(body, /Owned Personal Assets \(1\)/, label + " owned mogul item");
-  await p.locator('[data-personal-item="sports-team-minority"] button[data-action="sellPersonalAsset"]').click();
+  const sellMogul = p.locator('[data-personal-item="sports-team-minority"] button[data-action="sellPersonalAsset"]');
+  await sellMogul.scrollIntoViewIfNeeded();
+  await sellMogul.click();
+  await p.getByText("No personal assets yet").waitFor();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /No personal assets yet/, label + " sold mogul item");
 

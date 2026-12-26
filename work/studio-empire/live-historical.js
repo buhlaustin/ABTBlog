@@ -450,6 +450,15 @@ function buildCandidateTitle(s, genre, rollFn) {
 }
 
 const RECENT_TITLES_BY_STATE = new WeakMap();
+function recentTitleBuffer(s) {
+  if (!s || typeof s !== "object") return [];
+  if (!Array.isArray(s.recentGeneratedTitles)) {
+    const existing = RECENT_TITLES_BY_STATE.get(s);
+    s.recentGeneratedTitles = existing ? existing.slice() : [];
+  }
+  RECENT_TITLES_BY_STATE.set(s, s.recentGeneratedTitles);
+  return s.recentGeneratedTitles;
+}
 
 export function generateGenreTitle(s, genre, rollFn) {
   // Consume exactly 2 rolls from s.seed (matching legacy title(s)) and derive a local PRNG
@@ -474,7 +483,7 @@ export function generateGenreTitle(s, genre, rollFn) {
   for (let i = Math.max(0, comp.length - 30); i < comp.length; i++) {
     if (comp[i]?.title) recentTitles.push(comp[i].title);
   }
-  const recentBuf = s && typeof s === "object" ? RECENT_TITLES_BY_STATE.get(s) : null;
+  const recentBuf = recentTitleBuffer(s);
   if (Array.isArray(recentBuf)) {
     for (const t of recentBuf) {
       existing.add(normTitle(t));
@@ -531,15 +540,9 @@ export function generateGenreTitle(s, genre, rollFn) {
   }
 
   if (s && typeof s === "object") {
-    let buf = RECENT_TITLES_BY_STATE.get(s);
-    if (!buf) {
-      buf = [];
-      RECENT_TITLES_BY_STATE.set(s, buf);
-    }
+    const buf = recentTitleBuffer(s);
     buf.push(chosen);
-    if (buf.length > 60) {
-      buf.splice(0, buf.length - 60);
-    }
+    if (buf.length > 60) buf.splice(0, buf.length - 60);
   }
   return chosen;
 }

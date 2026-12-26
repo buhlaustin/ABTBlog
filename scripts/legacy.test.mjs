@@ -64,8 +64,8 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  // Seed 14 still beats Avatar after the expanded roster shifted rival simulation (seed 9 no longer does).
-  const s = produce(14);
+  // Seed 22 still beats Avatar after festival and rival casting eligibility shifted the slate.
+  const s = produce(22);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");

@@ -18,7 +18,7 @@ test("old slots migrate without consuming the seed or dropping history", () => {
   assert.deepEqual(s.ledger, old.ledger);
   assert.equal(s.seed, old.seed);
   assert.equal(s.version, 2);
-  assert.equal(agenda(s).filter((x) => x.type === "Festival").length, 10);
+  assert.equal(agenda(s).filter((x) => x.type === "Festival").length, 18);
 });
 function sample() {
   const s = start();
@@ -68,7 +68,7 @@ test("spots precede opening and exclusive licenses block conflicts", () => {
 test("festival sale, acquisition, release and recurring awards", () => {
   let s = until(act(sample(), "submit", { fest: 0 }), 3);
   assert.ok(s.films[0].reviews.length);
-  s = act(s, "acquire", { id: s.markets[1].id, rights: "Ownership" });
+  s = act(s, "acquire", { id: s.markets.find((m) => !m.sold).id, rights: "Ownership" });
   assert.equal(s.films[1].stage, "Marketing");
   s = until(act(s, "market", { wait: 1, ads: 100, strategy: "Limited" }), 5);
   s = act(s, "consider", { cost: 500 });
@@ -173,7 +173,7 @@ test("creative control, exclusivity and the ledger survive concurrent rival book
 });
 test("distribution-only rights remit every week and exclude ownership privileges", () => {
   let s = until(start(), 3);
-  s = act(s, "acquire", { id: s.markets[1].id, rights: "Distribution" });
+  s = act(s, "acquire", { id: s.markets.find((m) => !m.sold).id, rights: "Distribution" });
   s = act(s, "brand", {
     title: "House",
     description: "Stories",
