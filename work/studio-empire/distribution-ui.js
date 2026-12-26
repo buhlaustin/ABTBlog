@@ -8,7 +8,18 @@ import {
   AGREEMENT_KINDS,
   EXCLUSIVITY_MODES,
   MARKETING_RESPONSIBILITIES,
+  FORMAT_EXCLUSIVITY_MODES,
+  formatCommitmentSummary,
 } from "./distribution.js";
+import {
+  PREMIUM_FORMATS,
+  THIRD_PARTY_FORMATS,
+  NOVUX_FORMATS,
+  FORMAT_CATALOG,
+  FORMAT_FIELD_NAMES,
+  STANDARD_THEATRICAL_FORMAT,
+  formatAvailability,
+} from "./novux.js";
 import { date } from "./world.js";
 
 const moneyShare = (n) => Math.round((n || 0) * 100) + "%";
@@ -24,7 +35,81 @@ function agreementRows(s, h) {
     (a.filmIds || []).length + " / " + ((a.slots || []).length || 0),
     date(s, a.endWeek),
     a.financing?.grant?.amount ? money(a.financing.grant.amount) : "—",
+    esc(formatCommitmentSummary(a) || "Standard 2D"),
   ]);
+}
+
+function formatClauseFields(s, { sandbox = false } = {}) {
+  const boxes = [
+    '<label><input type="checkbox" name="format_standard" checked> ' + STANDARD_THEATRICAL_FORMAT + "</label>",
+  ];
+  for (const fmt of THIRD_PARTY_FORMATS) {
+    const avail = formatAvailability(s, fmt);
+    if (!avail.available && !sandbox) {
+      boxes.push(
+        '<label style="opacity:.7"><input type="checkbox" disabled> ' +
+          fmt +
+          " · theaters from " +
+          FORMAT_CATALOG[fmt].fromYear +
+          "</label>",
+      );
+      continue;
+    }
+    boxes.push(
+      '<label><input type="checkbox" name="' +
+        FORMAT_FIELD_NAMES[fmt] +
+        '"> ' +
+        fmt +
+        (avail.available ? "" : " · opens in " + FORMAT_CATALOG[fmt].fromYear) +
+        "</label>",
+    );
+  }
+  for (const fmt of NOVUX_FORMATS) {
+    const avail = formatAvailability(s, fmt);
+    if (!avail.available && !sandbox) {
+      boxes.push(
+        '<label style="opacity:.7"><input type="checkbox" disabled> ' +
+          fmt +
+          " · unlock in Research &amp; Development</label>",
+      );
+      continue;
+    }
+    boxes.push(
+      '<label><input type="checkbox" name="' +
+        FORMAT_FIELD_NAMES[fmt] +
+        '"> ' +
+        fmt +
+        (avail.available ? "" : " · not unlocked yet") +
+        "</label>",
+    );
+  }
+  const screens = PREMIUM_FORMATS.map((fmt) => {
+    const spec = FORMAT_CATALOG[fmt];
+    return (
+      '<label>' +
+      fmt +
+      ' guaranteed screens <input type="number" name="' +
+      spec.screenKey +
+      '" value="0" min="0" max="5000"></label>'
+    );
+  }).join("");
+  return (
+    '<div class="format-clauses"><p><strong>Premium format clauses</strong></p>' +
+    "<p>Include IMAX, Dolby Cinema, 3D, 4DX, and any unlocked Novux formats on this deal. Standard 2D can stay wide while a premium format has an exclusive opening window.</p>" +
+    boxes.join(" ") +
+    "<div>" +
+    screens +
+    "</div>" +
+    '<label>Premium format studio share % <input type="number" name="premiumStudioShare" value="" min="0" max="100" placeholder="Same as studio share"></label>' +
+    '<label>Format exclusivity <select name="formatExclusivity">' +
+    FORMAT_EXCLUSIVITY_MODES.map((m) => '<option value="' + m + '">' + m + "</option>").join("") +
+    "</select></label>" +
+    '<label>Exclusive format window (weeks) <input type="number" name="formatExclusivityWeeks" value="2" min="0" max="12"></label>' +
+    (sandbox
+      ? "<p><small>Sandbox can write Novux format clauses before R&amp;D is finished. Films still need the matching unlock, or a theater format such as IMAX, before those screens can play.</small></p>"
+      : "<p><small>IMAX, Dolby Cinema, 3D, and 4DX can be booked without Novux R&amp;D. Unlock NovuxVision, Novux VR, or Novux Immersion to add those proprietary formats.</small></p>") +
+    "</div>"
+  );
 }
 
 function filmChoices(s) {
@@ -61,22 +146,24 @@ export function distributionPanel(s, h) {
 
   const deals = listAgreements(s).length
     ? table(
-        "Agreement|Partner|Type|Status|Studio share|Films|Expires|Grant",
+        "Agreement|Partner|Type|Status|Studio share|Films|Expires|Grant|Formats",
         agreementRows(s, h),
       )
     : "<p>No theatrical distribution agreements yet. Self-distribution remains available for every finished film.</p>";
 
   const bookings = (s.distribution.bookings || []).length
     ? table(
-        "Film|Partner|Release|Screens|Status",
+        "Film|Partner|Release|Screens|Formats|Status",
         s.distribution.bookings.map((b) => {
           const film = (s.films || []).find((f) => f.id === b.filmId);
           const a = listAgreements(s).find((x) => x.id === b.agreementId);
+          const formats = (b.formats || film?.releaseFormats || []).filter(Boolean);
           return [
             esc(film?.title || "Film " + b.filmId),
             esc(a?.counterparty?.name || (b.legacy ? "Existing arrangement" : "Self-distribution")),
             date(s, b.releaseWeek),
             b.screens,
+            esc((formats.length ? formats.join(" + ") : "Standard 2D") + (b.formatSummary ? " · " + b.formatSummary : "")),
             esc(b.status),
           ];
         }),
@@ -148,6 +235,7 @@ export function distributionPanel(s, h) {
       field("Box office threshold to open options ($K)", "performanceThreshold", 0, 0, 10000000) +
       '<label><input type="checkbox" name="domestic" checked> Domestic rights</label>' +
       '<label><input type="checkbox" name="international" checked> International rights</label>' +
+      formatClauseFields(s) +
       (films.length ? select("Attach film", "filmId", [["", "None"], ...films]) : ""),
     "Sign agreement",
   );
@@ -181,7 +269,7 @@ export function distributionPanel(s, h) {
   return (
     panel(
       "Theatrical distribution",
-      "<p>Book cinema chains, outside distributors, or release films yourself. Signed terms set the studio’s ticket share, screen count, minimum run, and how far ahead a date must be booked.</p>" +
+      "<p>Book cinema chains, outside distributors, or release films yourself. Signed terms set the studio’s ticket share, screen count, minimum run, how far ahead a date must be booked, and any IMAX, Dolby Cinema, 3D, 4DX, or Novux format commitments.</p>" +
         overview,
     ) +
     panel("Current agreements", deals + attach) +
@@ -233,6 +321,7 @@ export function sandboxDistributionBuilder(s, h) {
           field("Worldwide threshold to open options ($K)", "performanceThreshold", 50000, 0, 10000000) +
           '<label><input type="checkbox" name="domestic" checked> Domestic rights</label>' +
           '<label><input type="checkbox" name="international" checked> International rights</label>' +
+          formatClauseFields(s, { sandbox: true }) +
           '<input type="hidden" name="custom" value="1">' +
           '<input type="hidden" name="sign" value="1">',
         "Create custom agreement",

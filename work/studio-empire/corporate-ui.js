@@ -730,6 +730,7 @@ export function visualReleaseCalendarPanel(
                       (pf) =>
                         '<div class="cal-item cal-player">★ ' +
                         esc(pf.title) +
+                        (pf.formats?.length ? " · " + esc(pf.formats.filter((fmt) => fmt !== "Standard 2D").join(" + ")) : "") +
                         (pf.window && pf.window !== "Domestic" ? " · " + esc(pf.window) : "") +
                         (pf.studio && pf.subsidiaryId != null ? " · " + esc(pf.studio) : "") +
                         (pf.franchise ? " · " + esc(pf.franchise) : "") +
@@ -745,7 +746,9 @@ export function visualReleaseCalendarPanel(
                       (c) =>
                         '<div class="cal-item cal-commit">' +
                         esc(c.partner || c.title) +
-                        " window</div>",
+                        " window" +
+                        (c.formatSummary ? " · " + esc(c.formatSummary) : "") +
+                        "</div>",
                     )
                     .join("")
                 : "") +

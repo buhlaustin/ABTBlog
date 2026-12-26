@@ -31,6 +31,16 @@ import { check, news, date } from "./world.js";
 import { studios } from "./studios.js";
 import { simDate } from "./history.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
+import {
+  PREMIUM_FORMATS,
+  STANDARD_THEATRICAL_FORMAT,
+  FORMAT_CATALOG,
+  FORMAT_FIELD_NAMES,
+  calculateMultiFormatLift,
+  formatAvailability,
+  isFormatAvailable,
+  studioCalendarYear,
+} from "./novux.js";
 
 export const DISTRIBUTION_MODEL_VERSION = 1;
 
@@ -49,6 +59,10 @@ export const EXCLUSIVITY_MODES = [
 ];
 
 export const MARKETING_RESPONSIBILITIES = ["studio", "distributor", "shared"];
+
+export const FORMAT_EXCLUSIVITY_MODES = ["none", "opening", "run"];
+
+export const DEAL_FORMATS = [STANDARD_THEATRICAL_FORMAT, ...PREMIUM_FORMATS];
 
 export const AGREEMENT_STATUSES = [
   "Draft",
@@ -323,6 +337,129 @@ export function findDistributor(idOrName) {
   );
 }
 
+function truthyFlag(v) {
+  return v === true || v === "on" || v === "1" || v === 1 || v === "true";
+}
+
+function collectDealFormats(raw = {}) {
+  const listed = [];
+  const push = (fmt) => {
+    if (fmt && DEAL_FORMATS.includes(fmt) && !listed.includes(fmt)) listed.push(fmt);
+  };
+  if (Array.isArray(raw.formats)) raw.formats.forEach(push);
+  if (Array.isArray(raw.includedFormats)) raw.includedFormats.forEach(push);
+  if (typeof raw.formats === "string" && raw.formats) raw.formats.split(",").forEach((x) => push(x.trim()));
+  if (truthyFlag(raw.format_standard) || truthyFlag(raw.standard2d)) push(STANDARD_THEATRICAL_FORMAT);
+  for (const fmt of PREMIUM_FORMATS) {
+    const key = FORMAT_FIELD_NAMES[fmt];
+    if (truthyFlag(raw[key]) || truthyFlag(raw[fmt])) push(fmt);
+  }
+  return listed;
+}
+
+function formatFieldsPresent(raw = {}) {
+  if (raw.formatTerms && typeof raw.formatTerms === "object") return true;
+  if (Array.isArray(raw.formats) || Array.isArray(raw.includedFormats)) return true;
+  if (raw.premiumStudioShare != null || raw.premiumStudioSharePct != null) return true;
+  if (raw.formatExclusivity != null || raw.formatExclusivityWeeks != null) return true;
+  if (raw.format_standard != null || raw.standard2d != null) return true;
+  for (const fmt of PREMIUM_FORMATS) {
+    if (raw[FORMAT_FIELD_NAMES[fmt]] != null || raw[fmt] != null) return true;
+    const screenKey = FORMAT_CATALOG[fmt]?.screenKey;
+    if (screenKey && raw[screenKey] != null) return true;
+  }
+  return false;
+}
+
+export function parseFormatTerms(s, raw = {}) {
+  if (raw.formatTerms && typeof raw.formatTerms === "object" && raw.formatTerms.active === false) {
+    return { active: false, formats: [STANDARD_THEATRICAL_FORMAT], guaranteedScreens: {}, premiumStudioShare: null, exclusivity: "none", exclusivityWeeks: 0, exclusivityFormats: [], notes: [] };
+  }
+  if (!formatFieldsPresent(raw) && !(raw.formatTerms && typeof raw.formatTerms === "object")) {
+    return null;
+  }
+  const source = raw.formatTerms && typeof raw.formatTerms === "object" ? { ...raw, ...raw.formatTerms } : raw;
+  const selected = collectDealFormats(source);
+  const guaranteedScreens = {};
+  for (const fmt of PREMIUM_FORMATS) {
+    const spec = FORMAT_CATALOG[fmt];
+    const fromMap = source.guaranteedScreens?.[fmt];
+    const n = Math.max(0, int(fromMap ?? source[spec.screenKey], 0));
+    if (n > 0) guaranteedScreens[fmt] = n;
+  }
+  const premiumRaw = source.premiumStudioShare ?? source.premiumStudioSharePct;
+  const premiumStudioShare =
+    premiumRaw == null || premiumRaw === ""
+      ? null
+      : clampShare(pct(premiumRaw, 0.5));
+  const exclusivity = FORMAT_EXCLUSIVITY_MODES.includes(source.formatExclusivity)
+    ? source.formatExclusivity
+    : "none";
+  const exclusivityWeeks = Math.max(0, int(source.formatExclusivityWeeks ?? source.exclusivityWeeks, exclusivity === "opening" ? 2 : 0));
+  const exclusivityFormats = PREMIUM_FORMATS.filter((fmt) => {
+    if (Array.isArray(source.exclusivityFormats) && source.exclusivityFormats.includes(fmt)) return true;
+    if (Array.isArray(source.formatExclusivityFormats) && source.formatExclusivityFormats.includes(fmt)) return true;
+    return selected.includes(fmt);
+  });
+  const premiumSelected = selected.filter((fmt) => PREMIUM_FORMATS.includes(fmt));
+  const notes = [];
+  const custom = Boolean(raw.custom);
+  for (const fmt of premiumSelected) {
+    const avail = formatAvailability(s, fmt);
+    if (!avail.available) {
+      if (!custom && FORMAT_CATALOG[fmt]?.kind === "novux") {
+        check(false, avail.reason);
+      }
+      notes.push(avail.reason || fmt + " is not available yet");
+    }
+  }
+  const active =
+    premiumSelected.length > 0 ||
+    Object.keys(guaranteedScreens).length > 0 ||
+    premiumStudioShare != null ||
+    exclusivity !== "none";
+  if (!active) return null;
+  const formats = selected.includes(STANDARD_THEATRICAL_FORMAT) || !selected.length
+    ? [STANDARD_THEATRICAL_FORMAT, ...premiumSelected]
+    : premiumSelected;
+  return {
+    active: true,
+    formats,
+    guaranteedScreens,
+    premiumStudioShare,
+    exclusivity,
+    exclusivityWeeks,
+    exclusivityFormats: exclusivity === "none" ? [] : exclusivityFormats.filter((fmt) => premiumSelected.includes(fmt) || !premiumSelected.length),
+    notes,
+    year: studioCalendarYear(s),
+  };
+}
+
+export function agreementFormatTerms(a) {
+  const ft = a?.terms?.formatTerms;
+  return ft && ft.active ? ft : null;
+}
+
+export function formatCommitmentSummary(a) {
+  const ft = agreementFormatTerms(a);
+  if (!ft) return "";
+  const bits = [];
+  const premium = (ft.formats || []).filter((fmt) => PREMIUM_FORMATS.includes(fmt));
+  if (premium.length) bits.push(premium.join(" + "));
+  const screens = Object.entries(ft.guaranteedScreens || {})
+    .filter(([, n]) => n > 0)
+    .map(([fmt, n]) => n + " " + fmt + " screens");
+  if (screens.length) bits.push(screens.join(", "));
+  if (ft.premiumStudioShare != null) bits.push(Math.round(ft.premiumStudioShare * 100) + "% premium share");
+  if (ft.exclusivity && ft.exclusivity !== "none") {
+    bits.push(
+      (ft.exclusivity === "opening" ? ft.exclusivityWeeks + "-week opening " : "run ") +
+        "format exclusivity",
+    );
+  }
+  return bits.join(" · ");
+}
+
 function defaultTerms(kind, counterparty) {
   if (kind === "exhibition") {
     return {
@@ -488,6 +625,7 @@ export function parseAgreementSpec(s, raw = {}) {
       advance: Math.max(0, int(raw.advance, defaults.advance)),
       domestic: formFlag(raw, "domestic", defaults.domestic),
       international: formFlag(raw, "international", defaults.international),
+      formatTerms: parseFormatTerms(s, raw),
     },
     performanceOptions: performance,
     financing: {
@@ -787,7 +925,7 @@ export function checkRescheduleEligibility(s, f, releaseWeek, strategy = f?.stra
   const a = notice.agreement || commit.agreement;
   if (a && a.terms.domestic === false && a.terms.international === false)
     reasons.push("This agreement grants no theatrical territories");
-  return { ok: reasons.length === 0, reasons, agreement: a, notice, commit };
+  return { ok: reasons.length === 0, reasons, agreement: a, notice, commit, formatNotes: formatReleaseNotes(s, f, a) };
 }
 
 export function updateBookingReleaseWeek(s, filmId, releaseWeek, status) {
@@ -810,7 +948,8 @@ export function checkReleaseEligibility(s, f, releaseWeek, strategy = f?.strateg
   const a = notice.agreement || commit.agreement;
   if (a && a.terms.domestic === false && a.terms.international === false)
     reasons.push("This agreement grants no theatrical territories");
-  return { ok: reasons.length === 0, reasons, agreement: a };
+  const formatNotes = formatReleaseNotes(s, f, a);
+  return { ok: reasons.length === 0, reasons, agreement: a, formatNotes };
 }
 
 export function bookTheatricalRelease(s, f, releaseWeek) {
@@ -831,6 +970,9 @@ export function bookTheatricalRelease(s, f, releaseWeek) {
     territories: a?.territories || { domestic: true, international: true },
     status: "Booked",
     legacy: !a,
+    formats: [STANDARD_THEATRICAL_FORMAT, ...(f.releaseFormats || [])],
+    formatCommitments: agreementFormatTerms(a),
+    formatSummary: formatCommitmentSummary(a),
   };
   s.distribution.bookings = s.distribution.bookings.filter((b) => b.filmId !== f.id || b.status === "Completed");
   s.distribution.bookings.push(booking);
@@ -863,7 +1005,109 @@ export function theatricalReachModifier(s, f) {
     if (chain) reach *= chain.reach;
     if (agreementIsExclusiveForFilm(a, filmsReleasedOn(a))) reach *= 0.92;
   }
+  reach *= formatScreenReachModifier(s, f, a);
   return reach;
+}
+
+function formatScreenReachModifier(s, f, a) {
+  const ft = agreementFormatTerms(a);
+  if (!ft) return 1;
+  const formats = f.releaseFormats || [];
+  let extra = 0;
+  for (const fmt of formats) extra += ft.guaranteedScreens?.[fmt] || 0;
+  let boost = extra > 0 ? Math.min(0.08, extra / 2500) : 0;
+  const weekIndex = Math.max(1, (f.weekly || []).length || 1);
+  if (formatExclusivityActive(ft, f, weekIndex)) boost += 0.02;
+  return 1 + boost;
+}
+
+function formatExclusivityActive(ft, f, weekIndex) {
+  if (!ft || ft.exclusivity === "none") return false;
+  const formats = f.releaseFormats || [];
+  const exclusive = (ft.exclusivityFormats || []).filter((fmt) => formats.includes(fmt));
+  if (!exclusive.length) return false;
+  if (ft.exclusivity === "run") return true;
+  return weekIndex <= Math.max(1, ft.exclusivityWeeks || 2);
+}
+
+export function formatReleaseNotes(s, f, agreement = attachedAgreement(s, f)) {
+  const notes = [];
+  const formats = f?.releaseFormats || [];
+  for (const fmt of formats) {
+    if (!isFormatAvailable(s, fmt)) notes.push(formatAvailability(s, fmt).reason);
+  }
+  const ft = agreementFormatTerms(agreement);
+  if (ft) {
+    const uncovered = formats.filter((fmt) => !(ft.formats || []).includes(fmt));
+    if (uncovered.length)
+      notes.push(
+        (agreement.counterparty?.name || "This partner") +
+          " did not commit " +
+          uncovered.join(", ") +
+          " screens on this deal",
+      );
+    const summary = formatCommitmentSummary(agreement);
+    if (summary) notes.push(summary);
+  }
+  return notes;
+}
+
+export function theatricalFormatEconomics(s, f, weeklyGross, baseShare) {
+  const formats = f.releaseFormats || [];
+  const multi = calculateMultiFormatLift(s, f.strategy || "Wide", formats, f.genre);
+  const a = attachedAgreement(s, f);
+  const ft = agreementFormatTerms(a);
+  const gross = Math.max(0, Number(weeklyGross) || 0);
+  let license = 0;
+  if (multi.multiplier > 1 && multi.breakdown?.length) {
+    const liftGross = gross - gross / multi.multiplier;
+    const netTotal = multi.breakdown.reduce((n, b) => n + (b.netLift || 0), 0) || 1;
+    for (const row of multi.breakdown) {
+      if (row.kind === "third-party" && row.licenseShare)
+        license += liftGross * (row.netLift / netTotal) * row.licenseShare;
+    }
+  }
+  license = Math.round(license);
+
+  if (!ft || multi.multiplier <= 1) {
+    return {
+      studioReceipts: Math.max(0, Math.round(gross * baseShare) - license),
+      license,
+      multiplier: multi.multiplier,
+      formats: multi.formats,
+      baseShare,
+      premiumShare: baseShare,
+      liftGross: 0,
+    };
+  }
+
+  const included = new Set((ft.formats || []).filter((fmt) => PREMIUM_FORMATS.includes(fmt)));
+  const coveredLift = (multi.breakdown || [])
+    .filter((b) => included.has(b.format))
+    .reduce((n, b) => n + (b.netLift || 0), 0);
+  const totalLift = (multi.breakdown || []).reduce((n, b) => n + (b.netLift || 0), 0) || 1;
+  const coveredShareOfLift = Math.max(0, Math.min(1, coveredLift / totalLift));
+  const liftGross = gross - gross / multi.multiplier;
+  const coveredLiftGross = liftGross * coveredShareOfLift;
+  const uncoveredLiftGross = liftGross - coveredLiftGross;
+  const baseGross = gross - liftGross;
+  let premiumShare = ft.premiumStudioShare ?? baseShare;
+  const weekIndex = Math.max(1, (f.weekly || []).length || 1);
+  if (formatExclusivityActive(ft, f, weekIndex)) premiumShare = Math.min(1, premiumShare + 0.03);
+  const studioReceipts = Math.max(
+    0,
+    Math.round(baseGross * baseShare + coveredLiftGross * premiumShare + uncoveredLiftGross * baseShare) - license,
+  );
+  return {
+    studioReceipts,
+    license,
+    multiplier: multi.multiplier,
+    formats: multi.formats,
+    baseShare,
+    premiumShare,
+    liftGross: Math.round(liftGross),
+    coveredLiftGross: Math.round(coveredLiftGross),
+  };
 }
 
 export function minTheatricalRunWeeks(s, f) {
@@ -883,7 +1127,8 @@ export function marketingCostShare(s, f) {
 export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift = 0) {
   const share = theatricalStudioShare(s, f, rentalLift);
   const a = attachedAgreement(s, f);
-  let receipts = Math.round(weeklyGross * share);
+  const economics = theatricalFormatEconomics(s, f, weeklyGross, share);
+  let receipts = economics.studioReceipts;
   if (a && a.financing?.advance?.disbursed) {
     const remaining = Math.max(0, a.financing.advance.amount - (a.financing.advance.recouped || 0));
     const recoup = Math.min(remaining, receipts);
@@ -907,6 +1152,10 @@ export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift =
         studioReceipts: receipts,
         distributorFee: fee,
         exhibitorShare: Math.round(weeklyGross * (a.terms.exhibitorShare || 0)),
+        formats: economics.formats,
+        formatLicense: economics.license,
+        formatMultiplier: economics.multiplier,
+        premiumShare: economics.premiumShare,
       });
     }
   } else if (a) {
@@ -920,6 +1169,10 @@ export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift =
       studioReceipts: receipts,
       distributorFee: 0,
       exhibitorShare: Math.round(weeklyGross * (a.terms.exhibitorShare || 0)),
+      formats: economics.formats,
+      formatLicense: economics.license,
+      formatMultiplier: economics.multiplier,
+      premiumShare: economics.premiumShare,
     });
   }
   return receipts;

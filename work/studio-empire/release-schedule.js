@@ -459,6 +459,7 @@ export function listCalendarEntries(s, filters = {}) {
       festival: Boolean(f.distributionOnly || f.premiere),
       heldBooking: Boolean(f.heldBooking),
       status,
+      formats: f.releaseFormats || getBookingForFilm(s, f.id)?.formats || [],
     };
     if (domestic != null) {
       entries.push({
@@ -530,6 +531,18 @@ export function listCalendarEntries(s, filters = {}) {
       endWeek: a.endWeek,
       window: "Contract window",
       status: "commitment",
+      formats: a.terms?.formatTerms?.formats || [],
+      formatSummary: a.terms?.formatTerms?.active
+        ? [
+            (a.terms.formatTerms.formats || []).filter((fmt) => fmt !== "Standard 2D").join(" + "),
+            Object.entries(a.terms.formatTerms.guaranteedScreens || {})
+              .filter(([, n]) => n > 0)
+              .map(([fmt, n]) => n + " " + fmt)
+              .join(", "),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "",
     });
   }
   for (const plan of s.plans || []) {

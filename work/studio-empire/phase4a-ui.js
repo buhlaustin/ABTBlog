@@ -35,10 +35,14 @@ import {
 } from "./realestate.js";
 import {
   NOVUX_TECHS,
-  PREMIUM_FORMATS,
+  THIRD_PARTY_FORMATS,
+  NOVUX_FORMATS,
+  FORMAT_CATALOG,
+  FORMAT_FIELD_NAMES,
   RERELEASE_EDITIONS,
   initNovux,
   isTechUnlocked,
+  formatAvailability,
   canLicenseTechToRivals,
   quoteReRelease,
   reReleaseLabel,
@@ -1047,30 +1051,51 @@ export function novuxPanel(s, h) {
 
 export function multiFormatSelectorHtml(s, f) {
   if (f?.original) return "";
-  const unlocked = PREMIUM_FORMATS.filter((fmt) => {
-    if (fmt === "NovuxVision") return isTechUnlocked(s, "novux_vision");
-    if (fmt === "Novux VR") return isTechUnlocked(s, "novux_vr");
-    if (fmt === "Novux Immersion") return isTechUnlocked(s, "novux_immersion");
-    return false;
-  });
-  if (!unlocked.length) {
-    return "<p><small>Unlock NovuxVision, Novux VR, or Novux Immersion in Novux R&amp;D to enable multi-format premium releases.</small></p>";
-  }
-  const boxes = PREMIUM_FORMATS.map((fmt, i) => {
-    const ok = unlocked.includes(fmt);
-    if (!ok) return "";
+  const thirdParty = THIRD_PARTY_FORMATS.map((fmt) => {
+    const avail = formatAvailability(s, fmt);
+    if (!avail.available) {
+      return (
+        '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px;opacity:.65"><input type="checkbox" disabled> ' +
+        fmt +
+        " · from " +
+        FORMAT_CATALOG[fmt].fromYear +
+        "</label>"
+      );
+    }
     return (
-      '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><input type="checkbox" name="fmt_' +
-      i +
+      '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><input type="checkbox" name="' +
+      FORMAT_FIELD_NAMES[fmt] +
+      '" value="1"> ' +
+      fmt +
+      "</label>"
+    );
+  }).join("");
+  const novuxBoxes = NOVUX_FORMATS.map((fmt) => {
+    const avail = formatAvailability(s, fmt);
+    if (!avail.available) {
+      return (
+        '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px;opacity:.65"><input type="checkbox" disabled> ' +
+        fmt +
+        " · unlock in Research &amp; Development</label>"
+      );
+    }
+    return (
+      '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><input type="checkbox" name="' +
+      FORMAT_FIELD_NAMES[fmt] +
       '" value="1"> ' +
       fmt +
       "</label>"
     );
   }).join("");
   return (
-    '<div style="margin:8px 0"><strong>Multi-Format Premium Release Add-Ons</strong> (realistic cannibalization lift, capped for box office realism):<br>' +
-    boxes +
-    "</div>"
+    '<div style="margin:8px 0"><strong>Premium formats</strong><br>' +
+    "<small>IMAX, Dolby Cinema, 3D, and 4DX are available without Novux R&amp;D. NovuxVision, Novux VR, and Novux Immersion unlock in Research &amp; Development and keep more of the premium ticket.</small><br>" +
+    "<div style=\"margin-top:6px\"><strong>Theater formats</strong><br>" +
+    thirdParty +
+    "</div>" +
+    "<div style=\"margin-top:6px\"><strong>Novux formats</strong><br>" +
+    novuxBoxes +
+    "</div></div>"
   );
 }
 
