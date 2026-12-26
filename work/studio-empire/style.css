@@ -2664,3 +2664,9 @@ aside .logo {
 .retro-finance { border-left-color: #34d399; } .retro-badge-finance { color: #6ee7b7; border-color: #047857; }
 .retro-detail { color: #cbd5e1; font-size: 0.9rem; }
 .retro-date { color: var(--muted); font-size: 0.78rem; }
+
+/* Personal Career KPI money: compact values stay on one line, never split mid-number. */
+.stats b .stat-money,
+.retro-number strong {
+  white-space: nowrap;
+}

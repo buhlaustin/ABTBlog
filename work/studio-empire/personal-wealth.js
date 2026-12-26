@@ -6,6 +6,7 @@
 // Units: every internal amount is in thousands of dollars ($K), so
 // $750/mo = $187.50/wk = 0.1875. Personal cash keeps cent precision.
 import { check, news } from "./world.js";
+import { money } from "./currency.js";
 import { initCareer } from "./career.js";
 
 // Round to the nearest cent ($0.01 = 0.00001 $K) to avoid float drift.
@@ -22,6 +23,20 @@ export function personalMoney(n) {
   // Always exact dollars so a $187.50 weekly cost is visible even on a multi-million balance.
   const frac = Math.abs(dollars - Math.round(dollars)) > 0.001;
   return sign + "$" + dollars.toLocaleString("en-US", { minimumFractionDigits: frac ? 2 : 0, maximumFractionDigits: 2 });
+}
+
+// Compact display for Personal Career KPI stat cards. Large balances shown as
+// exact dollars (e.g. $10,549,596,300) overflow narrow cards and wrap
+// mid-number, so $1M+ balances use the game's compact money() format
+// ($10.55B), matching Career Box Office. Smaller amounts keep exact dollars
+// (and cents). The exact value stays available in the title tooltip.
+// Internal unit is $K, same as money() and personalMoney().
+export function personalKpiMoney(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "$0";
+  const exactText = personalMoney(v);
+  if (Math.abs(v) * 1000 < 1e6) return exactText;
+  return '<span class="stat-money" title="' + exactText + '">' + money(v) + "</span>";
 }
 
 const perWeek = (monthlyDollars) => roundCents(monthlyDollars / 4 / 1000);
