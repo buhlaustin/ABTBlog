@@ -2695,8 +2695,54 @@ aside .logo {
 
 /* Personal Career KPI money: compact values stay on one line, never split mid-number. */
 .stats b .stat-money,
-.retro-number strong {
+.retro-number strong,
+.personal-money,
+.personal-money .stat-money,
+.personal-wealth-price {
   white-space: nowrap;
+}
+
+.personal-wealth-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.personal-wealth-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+}
+.personal-wealth-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.personal-wealth-pill {
+  margin: 0;
+  border-radius: 999px;
+  padding: 0.28rem 0.75rem;
+  font-size: 0.82rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.personal-wealth-pill:hover {
+  color: #fff;
+  border-color: var(--line-strong);
+}
+.personal-wealth-pill.selected {
+  background: #3d311c;
+  color: var(--gold);
+  border-color: #785d2d;
+}
+.personal-wealth-category h3 {
+  margin: 16px 0 6px;
+}
+.action-card .personal-wealth-price {
+  margin: 0;
+  overflow-x: auto;
 }
 
 /* Franchise card: TV spin-off row + action bar */
