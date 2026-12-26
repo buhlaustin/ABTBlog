@@ -163,9 +163,10 @@ test("negotiated exhibition terms change studio share, notice, and booking eligi
   assert.equal(ok.ok, true);
 });
 
-test("third-party, self-distribution, and co-distribution agreements can be signed", () => {
+test("third-party and co-distribution agreements can be signed without a self-distribution contract", () => {
   let s = career();
   s = command(s, "distSelf", { kind: "self" });
+  assert.equal(listAgreements(s, { status: "Active" }).length, 0);
   s = command(s, "distNegotiate", {
     kind: "third-party",
     distributor: "universal-pictures",
@@ -197,7 +198,7 @@ test("third-party, self-distribution, and co-distribution agreements can be sign
     international: true,
   });
   const kinds = listAgreements(s, { status: "Active" }).map((a) => a.kind).sort();
-  assert.deepEqual(kinds, ["co-distribution", "self", "third-party"]);
+  assert.deepEqual(kinds, ["co-distribution", "third-party"]);
 });
 
 test("performance threshold automatically opens remaining options", () => {
