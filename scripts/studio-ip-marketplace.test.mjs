@@ -441,3 +441,55 @@ test("redesigned marketplace renders deal cards, tabs, pills, sorting and pagina
   assert.ok(ui.includes("IPM_PAGE_SIZE = 24"));
   assert.ok(ui.includes("applyIpMarketFilters();"));
 });
+
+test("The 100 is a Dormant franchise in the IP Marketplace, era-gated to 2013 and purchasable or licensable", () => {
+  const r = REAL_ADAPTATION_RIGHTS.find((x) => x.title === "The 100");
+  assert.ok(r, "The 100 missing from the IP Marketplace catalog");
+  assert.equal(r.key, "the-100");
+  assert.equal(r.type, "Dormant franchise");
+  assert.equal(r.hero, "Clarke Griffin");
+  assert.equal(r.genre, "Sci-Fi");
+  assert.equal(r.year, 2013);
+  assert.equal(r.category, "Television");
+  assert.equal(r.tier, "mid");
+  assert.ok(r.price >= 250, "The 100 should be a paid right");
+
+  // Not listed before the 2013 novel; listed for 2016+ and modern starts.
+  const early = studio({ timeline: "historical", year: 2012 });
+  assert.ok(!early.empire.ips.some((x) => x.title === "The 100" && !x.retired), "The 100 listed before 2013");
+  for (const year of [2016, 2026]) {
+    const s = studio({ timeline: "historical", year, cash: "1000000" });
+    const ip = s.empire.ips.find((x) => x.title === "The 100" && !x.retired);
+    assert.ok(ip, "The 100 missing from a " + year + " start");
+    assert.equal(ip.type, "Dormant franchise");
+    assert.ok(!ip.deal, "The 100 should start available");
+    for (const t of ["Purchase", "Exclusive", "Option"]) {
+      const q = quoteIP(s, ip, t);
+      assert.ok(Number.isSafeInteger(q) && q > 0, "The 100 " + t + " quote " + q);
+    }
+  }
+
+  // An existing save created before The 100 was added picks it up on load without shifting other listings.
+  const fresh = studio({ timeline: "historical", year: 2016, cash: "1000000" });
+  const old = JSON.parse(JSON.stringify(fresh));
+  old.empire.ips = old.empire.ips.filter((x) => x.title !== "The 100");
+  const idsBefore = old.empire.ips.map((x) => [x.id, x.title]);
+  const loaded = migrate(old);
+  const added = loaded.empire.ips.filter((x) => x.title === "The 100" && !x.retired);
+  assert.equal(added.length, 1, "existing save should gain exactly one The 100 listing");
+  for (const [id, title] of idsBefore) assert.equal(loaded.empire.ips.find((x) => x.id === id)?.title, title, "listing id " + id + " shifted");
+
+  let bought = studio({ timeline: "historical", year: 2016, cash: "1000000" });
+  const target = bought.empire.ips.find((x) => x.title === "The 100");
+  bought = command(bought, "secure", { id: target.id, term: "Purchase" });
+  assert.equal(bought.empire.ips[target.id].deal, "Purchase");
+  assert.ok(bought.brands.some((b) => b.title === "The 100"));
+
+  let licensed = studio({ timeline: "historical", year: 2026, cash: "1000000" });
+  const lt = licensed.empire.ips.find((x) => x.title === "The 100");
+  licensed = command(licensed, "secure", { id: lt.id, term: "Exclusive" });
+  assert.equal(licensed.empire.ips[lt.id].deal, "Exclusive");
+
+  const fictional = studio({ timeline: "fictional", year: 2026 });
+  assert.ok(!fictional.empire.ips.some((x) => x.title === "The 100"), "The 100 should not appear in fictional timelines");
+});

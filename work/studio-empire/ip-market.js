@@ -1026,6 +1026,7 @@ const RAW = [
   "An Ideal Husband|Stage play|Sir Robert Chiltern|A political scandal threatens a marriage|1895|0|Comedy|Public domain|Stage|pd",
   "Lady Windermere's Fan|Stage play|Lady Windermere|A wife suspects her husband of infidelity|1892|0|Comedy|Public domain|Stage|pd",
   "The Playboy of the Western World|Stage play|Christy Mahon|A young man claims to have killed his father|1907|0|Comedy|Public domain|Stage|pd",
+  "The 100|Dormant franchise|Clarke Griffin|One hundred juvenile delinquents are sent from a dying space station to test if post-apocalyptic Earth is survivable|2013|9000|Sci-Fi|Alloy Entertainment / Warner Bros. Television|Television|mid",
 ];
 
 const slug = (t) =>
