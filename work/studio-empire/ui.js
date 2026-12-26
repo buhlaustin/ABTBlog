@@ -1474,15 +1474,20 @@ function castingDeals(f) {
 function scheduleSummary(f) {
   const t = target(s, f);
   return (
-    (f.release <= s.week
+    (f.release != null && f.release <= s.week
       ? "Released"
-      : f.release
-        ? "Confirmed"
-        : t.public
-          ? "Announced"
-          : "Tentative") +
+      : f.unscheduled
+        ? "Unscheduled"
+        : f.release
+          ? "Confirmed"
+          : t.public
+            ? "Announced"
+            : "Tentative") +
     " · " +
-    (t.week == null ? "Undated" : date(s, t.week))
+    (f.unscheduled || t.week == null ? "Undated" : date(s, t.week)) +
+    (f.intlRelease != null && f.release != null && f.intlRelease !== f.release
+      ? " · International " + date(s, f.intlRelease)
+      : "")
   );
 }
 function scheduleForm(f) {
@@ -1515,11 +1520,51 @@ function scheduleForm(f) {
             [["", "None"], "Christmas", "Family", "Romance"],
             f.theme,
           ) +
+          field(
+            "International opening in weeks",
+            "intlWait",
+            Math.max(1, ((f.intlRelease ?? t.week ?? s.week + 26) - s.week)),
+            1,
+            Number.MAX_SAFE_INTEGER,
+          ) +
+          select("If a contract conflicts", "resolution", [
+            ["review", "Show the conflict first"],
+            ["accept", "Accept the contractual consequences"],
+            ["resolve", "Use another eligible agreement"],
+            ["renegotiate", "Ask to renegotiate the deal"],
+          ]) +
           (t.public ? "" : checkbox("announce", "Announce publicly")) +
           "<output></output>",
         f.release ? "Move booking" : "Save release plan",
         f.id,
-      ),
+      ) +
+      (f.stage === "Marketing" || f.stage === "Scheduled" || f.release
+        ? form(
+            "delayRelease",
+            select("If a contract conflicts", "resolution", [
+              ["review", "Show the conflict first"],
+              ["accept", "Accept the contractual consequences"],
+              ["resolve", "Use another eligible agreement"],
+              ["renegotiate", "Ask to renegotiate the deal"],
+            ]),
+            "Hold without a date",
+            f.id,
+          )
+        : "") +
+      (f.unscheduled
+        ? form(
+            "restoreRelease",
+            field("Return in weeks", "wait", 8, 1, Number.MAX_SAFE_INTEGER) +
+              select("If a contract conflicts", "resolution", [
+                ["review", "Show the conflict first"],
+                ["accept", "Accept the contractual consequences"],
+                ["resolve", "Use another eligible agreement"],
+                ["renegotiate", "Ask to renegotiate the deal"],
+              ]),
+            "Place on calendar",
+            f.id,
+          )
+        : ""),
   );
 }
 function longSlate() {
@@ -2971,7 +3016,7 @@ function controls(f) {
 }
 function report(f) {
   return (
-    (f.release <= s.week
+    (f.release != null && f.release <= s.week
       ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
       : "") +
     (f.release ? btn("Open marketing campaign", "openCampaign", f.id) : "") +
@@ -3197,6 +3242,7 @@ let licenses = {};
 let finReportPeriod = null;
 let finReportCopied = false;
 let calSelectedYear = null;
+let calFilters = { studio: "all", subsidiary: "all", genre: "all", franchise: "all", partner: "all", status: "all" };
 let slateBuilder = null;
 let slateModal = null;
 let slateBuilderStudioKey = null;
@@ -3346,7 +3392,7 @@ function renderInner() {
     talent,
     brands,
     () =>
-      visualReleaseCalendarPanel(s, { panel, stats, btn, esc }, calSelectedYear) +
+      visualReleaseCalendarPanel(s, { panel, stats, btn, esc, form, field, select, table }, calSelectedYear, calFilters) +
       longSlate() +
       industry.calendar() +
       panel("Release calendar", calendar()) +
@@ -5233,6 +5279,12 @@ app.oninput = (e) => {
   if (name === "filter") {
     for (const row of app.querySelectorAll("#schedule tbody tr"))
       row.hidden = value !== "All" && row.cells[0].textContent !== value;
+    return;
+  }
+  if (name === "calStudio" || name === "calSubsidiary" || name === "calGenre" || name === "calFranchise" || name === "calPartner" || name === "calStatus") {
+    const key = { calStudio: "studio", calSubsidiary: "subsidiary", calGenre: "genre", calFranchise: "franchise", calPartner: "partner", calStatus: "status" }[name];
+    calFilters[key] = value;
+    render();
     return;
   }
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-slate-toggle")) {

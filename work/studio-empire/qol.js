@@ -4,6 +4,12 @@ import { loans, interest, installment, due } from "./finance.js";
 import { facilityWeeklyUpkeep, filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { skill } from "./empire.js";
 import { initCorporate } from "./corporate.js";
+import {
+  listCalendarEntries,
+  unscheduledCompletedFilms,
+  inspectReschedule,
+  filmDomesticWeek,
+} from "./release-schedule.js";
 import { blocked, offers } from "./commerce.js";
 import { competition } from "./network.js";
 
@@ -145,18 +151,8 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
   const yearOffset = targetYear - (s.year || 2026);
   const startWeek = yearOffset * 52;
   const endWeek = startWeek + 52;
-
-  const playerFilms = (s.films || []).filter(
-    (f) =>
-      f.release != null &&
-      f.stage !== "Cancelled" &&
-      f.stage !== "Shelved" &&
-      f.release >= startWeek &&
-      f.release < endWeek,
-  );
-  const rivalFilms = (s.rules?.noStudios ? [] : s.competition || []).filter(
-    (x) => x.release != null && x.release >= startWeek && x.release < endWeek,
-  );
+  const filters = opts.filters || {};
+  const entries = listCalendarEntries(s, filters);
 
   const months = MONTHS.map((label, m) => ({
     monthIndex: m,
@@ -164,36 +160,85 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
     quarter: Math.floor(m / 3) + 1,
     playerReleases: [],
     rivalReleases: [],
+    commitments: [],
+    extras: [],
     totalCount: 0,
     density: "Low",
     hasConflict: false,
     conflicts: [],
   }));
 
-  for (const f of playerFilms) {
-    const m = Math.min(11, Math.max(0, monthIndex(f.release)));
-    months[m].playerReleases.push({
-      id: f.id,
-      title: f.title,
-      week: f.release,
-      date: date(s, f.release),
-      genre: f.genre,
-      stage: f.stage,
-      coProd: f.coProduction ? f.coProduction.partnerName : null,
-    });
+  const inYear = (week) => week != null && week >= startWeek && week < endWeek;
+
+  for (const entry of entries) {
+    if (entry.kind === "unscheduled") continue;
+    if (entry.kind === "commitment") {
+      const overlaps = entry.week < endWeek && (entry.endWeek ?? entry.week) >= startWeek;
+      if (!overlaps) continue;
+      const mark = Math.min(11, Math.max(0, monthIndex(Math.max(entry.week, startWeek))));
+      months[mark].commitments.push({
+        id: entry.id,
+        title: entry.title,
+        partner: entry.partner,
+        week: entry.week,
+        endWeek: entry.endWeek,
+        date: date(s, entry.week),
+      });
+      continue;
+    }
+    if (!inYear(entry.week)) continue;
+    const m = Math.min(11, Math.max(0, monthIndex(entry.week)));
+    if (entry.side === "rival") {
+      months[m].rivalReleases.push({
+        id: entry.id,
+        title: entry.title,
+        week: entry.week,
+        date: date(s, entry.week),
+        studio: entry.studio,
+        genre: entry.genre,
+        major: false,
+      });
+    } else if (entry.kind === "franchise") {
+      months[m].extras.push(entry);
+      months[m].playerReleases.push({
+        id: entry.id,
+        title: entry.title,
+        week: entry.week,
+        date: date(s, entry.week),
+        genre: entry.genre,
+        stage: entry.stage,
+        franchise: entry.franchise,
+        kind: entry.kind,
+        window: entry.window,
+        subsidiaryId: entry.subsidiaryId,
+        festival: entry.festival,
+        partner: entry.partner,
+        status: entry.status,
+      });
+    } else {
+      months[m].playerReleases.push({
+        id: entry.id,
+        title: entry.title,
+        week: entry.week,
+        date: date(s, entry.week),
+        genre: entry.genre,
+        stage: entry.stage,
+        coProd: null,
+        franchise: entry.franchise,
+        kind: entry.kind,
+        window: entry.window,
+        subsidiaryId: entry.subsidiaryId,
+        studio: entry.studio,
+        festival: entry.festival,
+        partner: entry.partner,
+        status: entry.status,
+      });
+    }
   }
-  for (const x of rivalFilms) {
-    const m = Math.min(11, Math.max(0, monthIndex(x.release)));
-    months[m].rivalReleases.push({
-      id: x.id,
-      title: x.title,
-      week: x.release,
-      date: date(s, x.release),
-      studio: s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival",
-      genre: x.genre,
-      major: (x.budget || 0) >= 50000 || (x.power || 0) >= 60000,
-    });
-  }
+
+  const rivalFilms = (s.rules?.noStudios ? [] : s.competition || []).filter(
+    (x) => x.release != null && x.release >= startWeek && x.release < endWeek,
+  );
 
   for (const cell of months) {
     cell.totalCount = cell.playerReleases.length + cell.rivalReleases.length;
@@ -206,7 +251,6 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
             ? "Moderate"
             : "Low";
 
-    // Check same-week or adjacent-week conflicts for each player release
     for (const pf of cell.playerReleases) {
       const sameWeekPlayer = cell.playerReleases.filter(
         (other) => other.id !== pf.id && Math.abs(other.week - pf.week) <= 1,
@@ -231,6 +275,16 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
             " rival release(s) within ±1 wk",
         );
       }
+      if (typeof pf.id === "number") {
+        const film = (s.films || []).find((f) => f.id === pf.id);
+        if (film && film.release != null && film.release > s.week) {
+          const inspection = inspectReschedule(s, film, { week: film.release });
+          if (!inspection.ok && inspection.reasons?.length) {
+            cell.hasConflict = true;
+            cell.conflicts.push(pf.title + " · " + inspection.reasons[0]);
+          }
+        }
+      }
     }
   }
 
@@ -246,13 +300,34 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
     };
   });
 
+  const playerFilms = (s.films || []).filter((f) => {
+    const week = filmDomesticWeek(f);
+    return week != null && f.stage !== "Cancelled" && f.stage !== "Shelved" && week >= startWeek && week < endWeek;
+  });
+
+  const unscheduled = unscheduledCompletedFilms(s).filter((f) => {
+    if (filters.genre && filters.genre !== "all" && f.genre !== filters.genre) return false;
+    if (filters.subsidiary && filters.subsidiary !== "all") {
+      if (filters.subsidiary === "parent" && f.subsidiaryId != null) return false;
+      if (filters.subsidiary !== "parent" && String(f.subsidiaryId ?? "") !== String(filters.subsidiary))
+        return false;
+    }
+    if (filters.status && !["all", "unscheduled"].includes(filters.status)) return false;
+    if (filters.studio === "rivals") return false;
+    return true;
+  });
+
   return {
     year: targetYear,
     months,
     quarters,
     totalPlayerReleases: playerFilms.length,
-    totalRivalReleases: rivalFilms.length,
+    totalRivalReleases: months.reduce((n, m) => n + m.rivalReleases.length, 0),
     totalConflicts: months.filter((m) => m.hasConflict).length,
+    unscheduled,
+    commitments: entries.filter((e) => e.kind === "commitment"),
+    entries,
+    filters,
   };
 }
 

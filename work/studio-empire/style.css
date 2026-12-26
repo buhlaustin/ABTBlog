@@ -998,6 +998,16 @@ label.is-locked {
 .cal-rival { color: #c7d4dc; }
 .cal-empty, .cal-more { font-size: 11px; color: var(--muted); }
 .cal-warn { font-size: 11px; color: #f69c8f; margin-top: 6px; }
+.cal-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.cal-commit { color: #9fd0c0; font-size: 11px; }
+@media (max-width: 900px) {
+  .cal-filters { grid-template-columns: 1fr; }
+}
 .fin-modal-backdrop {
   position: fixed;
   inset: 0;
