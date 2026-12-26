@@ -660,6 +660,31 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     ["Distribution & Exhibition Ops", money(b.categories.distributionOps), "Operating Expenses"],
     ["Public Company Compliance", money(b.categories.publicCompliance), "Public Companies"],
   ];
+  // Visible rows must reconcile exactly to Weekly OpEx (b.totalStructuralWeekly).
+  const legacyFinanceDiscount = b.categories.legacyFinanceDiscount || 0;
+  if (legacyFinanceDiscount > 0) {
+    catRows.splice(2, 0, ["Legacy Finance Executive Savings", money(-legacyFinanceDiscount), "Operating Expenses"]);
+  }
+  if (s.rules?.noOpex) {
+    const c = b.categories;
+    const grossWeekly =
+      (c.departmentStaff || 0) +
+      (c.departmentVps || 0) +
+      (c.execSuite || 0) +
+      (c.employeeBenefits || 0) +
+      (c.legacyStaff || 0) +
+      (c.offices || 0) +
+      (c.facilities || 0) +
+      (c.techInfra || 0) +
+      (c.legalCompliance || 0) +
+      (c.insurance || 0) +
+      (c.subsidiaries || 0) +
+      (c.streamingOps || 0) +
+      (c.distributionOps || 0) +
+      (c.publicCompliance || 0) -
+      legacyFinanceDiscount;
+    if (grossWeekly !== 0) catRows.push(["Sandbox · Structural OpEx Disabled", money(-grossWeekly), "Sandbox"]);
+  }
 
   const modelOpts = Object.values(STAFFING_MODELS);
   const arrOpts = Object.values(WORK_ARRANGEMENTS);
