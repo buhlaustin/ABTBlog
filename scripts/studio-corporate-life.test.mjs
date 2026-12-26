@@ -18,6 +18,12 @@ import {
   checkEventEligibility,
   quoteCorporateEvent,
   isCorporateLifeEnabled,
+  cultureSimulationEffects,
+  cultureAdjustedTalentFee,
+  cultureAdjustedProductionCost,
+  cultureIncidentRiskMultiplier,
+  cultureAwardsScoreBonus,
+  cultureTalentFeeMultiplier,
 } from "../work/studio-empire/corporate-life.js";
 import { corporateLifePanel } from "../work/studio-empire/corporate-life-ui.js";
 
@@ -37,16 +43,72 @@ const makeStudio = (opts = {}) =>
   );
 
 function makeUiHelpers() {
-  const esc = (x) => String(x ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  // Match the live Studio Empire helpers in work/studio-empire/ui.js so tests
+  // catch argument-order bugs that previously dumped <select> markup as text.
+  const esc = (x) =>
+    String(x)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll('"', "&quot;");
   const money = (v) => "$" + Math.round(Number(v) || 0) + "K";
   const panel = (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>";
-  const stats = (rows) => "<div>" + rows.map(([k, v]) => k + ":" + v).join(" | ") + "</div>";
-  const table = (hdr, rows) => "<table>" + hdr + rows.map((r) => r.join("|")).join("\n") + "</table>";
-  const form = (a, id, label, html) => "<form data-action=" + a + ">" + html + "<button>" + label + "</button></form>";
-  const field = (label, name, val) => "<label>" + label + "<input name=" + name + " value=" + val + "></label>";
-  const select = (label, name, opts, val) => "<label>" + label + "<select name=" + name + " data-v=" + val + ">" + opts.length + "</select></label>";
-  const btn = (label, a, id) => "<button data-action=" + a + " data-id=" + id + ">" + label + "</button>";
+  const stats = (items) =>
+    '<div class="stats">' +
+    items.map(([a, b]) => "<div><small>" + a + "</small><b>" + b + "</b></div>").join("") +
+    "</div>";
+  const table = (cols, rows) =>
+    rows.length
+      ? '<div class="scroll"><table><thead><tr>' +
+        cols.split("|").map((c) => "<th>" + c + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows.map((row) => "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div>"
+      : "<p>No entries yet.</p>";
+  const form = (action, html, label, id = "") =>
+    `<form data-action="${action}" data-id="${id}">${html}<button class="gold">${label}</button></form>`;
+  const field = (label, key, value = "") =>
+    `<label>${label}<input required name="${key}" value="${esc(value)}" maxlength="150"></label>`;
+  const select = (label, key, opts, v) =>
+    `<label>${label}<select name="${key}">${opts
+      .map((x) => {
+        const [id, t] = Array.isArray(x) ? x : [x, x];
+        return (
+          '<option value="' +
+          esc(id) +
+          '" ' +
+          (id === v ? "selected" : "") +
+          ">" +
+          esc(t) +
+          "</option>"
+        );
+      })
+      .join("")}</select></label>`;
+  const btn = (label, action, id = "", cls = "") =>
+    `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
   return { panel, stats, table, form, field, select, btn, esc, money };
+}
+
+function visibleText(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"');
+}
+
+function assertCleanCorporateLifeHtml(html, label) {
+  assert.ok(html.length > 100, label + " must render non-empty HTML");
+  assert.equal((html.match(/<select\b/g) || []).length, (html.match(/<\/select>/g) || []).length, label + " must close every <select>");
+  assert.equal((html.match(/<form\b/g) || []).length, (html.match(/<\/form>/g) || []).length, label + " must close every <form>");
+  assert.equal((html.match(/<option\b/g) || []).length, (html.match(/<\/option>/g) || []).length, label + " must close every <option>");
+  assert.ok(!/data-id="[^"]*</.test(html), label + " must not dump HTML into data-id");
+  const text = visibleText(html);
+  assert.ok(!text.includes('">'), label + ' must not leak stray "> characters into visible text');
+  assert.ok(!/<\/?(select|option|form|label|input)\b/i.test(text), label + " must not leak raw control tags into visible text");
 }
 
 test("1. $0 solo founder with 0 direct employees pays $0 benefits and renders clean empty-state UI", () => {
@@ -79,7 +141,7 @@ test("1. $0 solo founder with 0 direct employees pays $0 benefits and renders cl
   const h = makeUiHelpers();
   for (const tab of ["culture", "events", "benefits", "history"]) {
     const html = corporateLifePanel(s, { corpLifeTab: tab, corpLifeScale: "standard", corpLifeHistPage: 1 }, h);
-    assert.ok(html.length > 100, "Sub-view " + tab + " must render non-empty HTML");
+    assertCleanCorporateLifeHtml(html, "Sub-view " + tab);
   }
   const benHtml = corporateLifePanel(s, { corpLifeTab: "benefits" }, h);
   assert.ok(benHtml.includes("$0/wk"), "Benefits UI must clearly display $0/wk for solo founder");
@@ -335,4 +397,215 @@ test("7. Save/reload migration compatibility & Sandbox Corporate Life disable to
   assert.equal(sum.morale, 92);
   assert.equal(sum.employerReputation, 88);
   assert.equal(sum.leadershipConfidence, 90);
+});
+
+test("8. Corporate Life HTML renders working selects with zero stray broken tags", () => {
+  let s = makeStudio({ cash: 400000 });
+  s = command(s, "setDepartmentStaffing", { departmentId: "production", headcount: 8, staffingModel: "in_house", workArrangement: "in_office" });
+  s = command(s, "create", { title: "Glass Horizon", genre: "Drama", premise: "A quiet coastal thriller", budget: 15000 });
+  s.films[0].stage = "Post";
+
+  const h = makeUiHelpers();
+  for (const tab of ["culture", "events", "benefits", "history"]) {
+    const html = corporateLifePanel(s, { corpLifeTab: tab, corpLifeScale: "standard", corpLifeHistPage: 1 }, h);
+    assertCleanCorporateLifeHtml(html, "Corporate Life " + tab);
+  }
+
+  const cultureHtml = corporateLifePanel(s, { corpLifeTab: "culture" }, h);
+  assert.match(cultureHtml, /<select name="modeId">/);
+  assert.match(cultureHtml, /<option value="town_hall"/);
+  assert.match(cultureHtml, /Town Hall/);
+  assert.match(cultureHtml, /Save Default Protocol/);
+  assert.match(cultureHtml, /Issue Communication/);
+  assert.match(cultureHtml, /Current Active Effect/);
+  assert.match(cultureHtml, /How to Shape It/);
+  assert.match(cultureHtml, /original\/non-sequel script/);
+  assert.match(cultureHtml, /overrun risk/);
+  assert.match(cultureHtml, /retention/);
+  assert.match(cultureHtml, /tentpole\/awards prestige/);
+  const cultureText = visibleText(cultureHtml);
+  assert.ok(!cultureText.includes('">'), "Culture visible text must not contain stray quotes from broken tags");
+  assert.match(cultureText, /Town Hall/);
+  assert.match(cultureText, /Departmental Meetings/);
+
+  const eventsHtml = corporateLifePanel(s, { corpLifeTab: "events" }, h);
+  assert.match(eventsHtml, /<select name="filmId">/);
+  const benefitsHtml = corporateLifePanel(s, { corpLifeTab: "benefits" }, h);
+  assert.match(benefitsHtml, /<select name="tierId">/);
+});
+
+test("9. Culture traits produce bounded live effects, and Sandbox disable is neutral", () => {
+  const high = makeStudio({ cash: 500000 });
+  const low = makeStudio({ cash: 500000 });
+  high.corporateLife.culture = { creativeAutonomy: 100, executionDiscipline: 100, collaborativeWarmth: 100, highStakesAmbition: 100 };
+  low.corporateLife.culture = { creativeAutonomy: 10, executionDiscipline: 10, collaborativeWarmth: 10, highStakesAmbition: 10 };
+
+  const hiFx = cultureSimulationEffects(high);
+  const loFx = cultureSimulationEffects(low);
+  assert.equal(hiFx.enabled, true);
+  assert.ok(hiFx.originalScriptBonus > loFx.originalScriptBonus, "Creative Autonomy must raise original script upside");
+  assert.ok(hiFx.auteurFeeDiscount > loFx.auteurFeeDiscount, "Creative Autonomy must improve auteur pull");
+  assert.ok(hiFx.overrunRiskReduction > loFx.overrunRiskReduction, "Execution Discipline must reduce overrun risk");
+  assert.ok(hiFx.productionCostDiscount > loFx.productionCostDiscount, "Execution Discipline must improve production cost");
+  assert.ok(hiFx.operationalEfficiency > loFx.operationalEfficiency, "Execution Discipline must improve operational efficiency");
+  assert.ok(hiFx.moraleRecoveryBonus > loFx.moraleRecoveryBonus, "Collaborative Warmth must improve morale recovery");
+  assert.ok(hiFx.satisfactionBonus > loFx.satisfactionBonus, "Collaborative Warmth must improve satisfaction");
+  assert.ok(hiFx.retentionLiftPct > loFx.retentionLiftPct, "Collaborative Warmth must improve retention");
+  assert.ok(hiFx.awardsPrestigeBonus > loFx.awardsPrestigeBonus, "High-Stakes Ambition must improve awards prestige");
+  assert.ok(hiFx.starFeeDiscount > loFx.starFeeDiscount, "High-Stakes Ambition must improve star pull");
+
+  for (const fx of [hiFx, loFx]) {
+    assert.ok(Math.abs(fx.originalScriptBonus) <= 4);
+    assert.ok(Math.abs(fx.auteurFeeDiscount) <= 0.08);
+    assert.ok(Math.abs(fx.overrunRiskReduction) <= 0.18);
+    assert.ok(Math.abs(fx.productionCostDiscount) <= 0.06);
+    assert.ok(Math.abs(fx.operationalEfficiency) <= 0.05);
+    assert.ok(Math.abs(fx.moraleRecoveryBonus) <= 0.6);
+    assert.ok(Math.abs(fx.satisfactionBonus) <= 6);
+    assert.ok(Math.abs(fx.retentionLiftPct) <= 4);
+    assert.ok(Math.abs(fx.awardsPrestigeBonus) <= 5);
+    assert.ok(Math.abs(fx.starFeeDiscount) <= 0.07);
+    assert.ok(fx.incidentRiskMultiplier >= 0.82 && fx.incidentRiskMultiplier <= 1.1);
+  }
+
+  const auteur = high.people.find((p) => (p.role === "Director" || p.roles?.includes("Director")) && (p.skill || 0) >= 78) || high.people.find((p) => p.role === "Writer");
+  const originalFilm = { kind: "Original", brands: [], budget: 12000 };
+  const sequelFilm = { kind: "Sequel", brands: [0], budget: 120000 };
+  if (auteur) {
+    const hiFee = cultureAdjustedTalentFee(high, auteur, auteur.role === "Writer" ? "Writer" : "Director", originalFilm, 1000);
+    const loFee = cultureAdjustedTalentFee(low, auteur, auteur.role === "Writer" ? "Writer" : "Director", originalFilm, 1000);
+    assert.ok(hiFee < loFee, "High Creative Autonomy must lower auteur fees on original films");
+  }
+  const star = high.people.find((p) => p.role === "Actor" && ((p.pop || 0) >= 80 || (p.skill || 0) >= 85));
+  if (star) {
+    const hiStar = cultureAdjustedTalentFee(high, star, "Actor", sequelFilm, 5000);
+    const loStar = cultureAdjustedTalentFee(low, star, "Actor", sequelFilm, 5000);
+    assert.ok(hiStar < loStar, "High High-Stakes Ambition must lower top-tier star fees on tentpoles");
+  }
+
+  assert.ok(cultureAdjustedProductionCost(high, 10000) < cultureAdjustedProductionCost(low, 10000));
+  assert.ok(cultureIncidentRiskMultiplier(high) < cultureIncidentRiskMultiplier(low));
+  assert.ok(
+    cultureAwardsScoreBonus(high, { budget: 120000, brands: [0], entered: true, campaign: 400 }) >
+      cultureAwardsScoreBonus(low, { budget: 120000, brands: [0], entered: true, campaign: 400 }),
+  );
+  assert.equal(cultureAwardsScoreBonus(high, { budget: 120000, company: 1, entered: true }), 0, "Rival films must not receive player culture awards bonuses");
+
+  // Original script completion should reflect Creative Autonomy.
+  let hiWrite = makeStudio({ cash: 400000, mode: "Sandbox" });
+  let loWrite = makeStudio({ cash: 400000, mode: "Sandbox" });
+  hiWrite.corporateLife.culture.creativeAutonomy = 100;
+  loWrite.corporateLife.culture.creativeAutonomy = 10;
+  hiWrite = command(hiWrite, "create", { title: "Open Water", genre: "Drama", premise: "An original drama", budget: 8000, kind: "Original" });
+  loWrite = command(loWrite, "create", { title: "Open Water", genre: "Drama", premise: "An original drama", budget: 8000, kind: "Original" });
+  hiWrite = command(hiWrite, "write", { id: hiWrite.films[0].id, writer: "PLAYER", weeks: 2 });
+  loWrite = command(loWrite, "write", { id: loWrite.films[0].id, writer: "PLAYER", weeks: 2 });
+  hiWrite = command(hiWrite, "advance", { weeks: 2 });
+  loWrite = command(loWrite, "advance", { weeks: 2 });
+  assert.ok(hiWrite.films[0].script > loWrite.films[0].script, "High Creative Autonomy must lift original script scores");
+
+  // Warmth should change morale recovery and retention after a week of operations.
+  let hiWarm = makeStudio({ cash: 400000 });
+  let loWarm = makeStudio({ cash: 400000 });
+  hiWarm = command(hiWarm, "setDepartmentStaffing", { departmentId: "production", headcount: 10, staffingModel: "in_house", workArrangement: "in_office" });
+  loWarm = command(loWarm, "setDepartmentStaffing", { departmentId: "production", headcount: 10, staffingModel: "in_house", workArrangement: "in_office" });
+  hiWarm.corporateLife.culture.collaborativeWarmth = 100;
+  loWarm.corporateLife.culture.collaborativeWarmth = 10;
+  hiWarm.opex.morale = 60;
+  loWarm.opex.morale = 60;
+  hiWarm.corporateLife.workforceSatisfaction = 60;
+  loWarm.corporateLife.workforceSatisfaction = 60;
+  hiWarm.corporateLife.annualizedTurnoverPct = 18;
+  loWarm.corporateLife.annualizedTurnoverPct = 18;
+  hiWarm = command(hiWarm, "advance", { weeks: 1 });
+  loWarm = command(loWarm, "advance", { weeks: 1 });
+  assert.ok(hiWarm.opex.morale > loWarm.opex.morale, "High Collaborative Warmth must recover morale faster");
+  assert.ok(hiWarm.corporateLife.workforceSatisfaction > loWarm.corporateLife.workforceSatisfaction, "High Collaborative Warmth must lift satisfaction");
+  assert.ok(hiWarm.corporateLife.annualizedTurnoverPct < loWarm.corporateLife.annualizedTurnoverPct, "High Collaborative Warmth must lower turnover");
+
+  // Execution Discipline should change office efficiency when an office lease exists.
+  let hiDisc = makeStudio({ cash: 400000 });
+  let loDisc = makeStudio({ cash: 400000 });
+  hiDisc = command(hiDisc, "setOfficeTier", { targetTier: "studio_hq" });
+  loDisc = command(loDisc, "setOfficeTier", { targetTier: "studio_hq" });
+  hiDisc.corporateLife.culture.executionDiscipline = 100;
+  loDisc.corporateLife.culture.executionDiscipline = 10;
+  const hiOffice = computeOpexBreakdown(hiDisc).categories.offices;
+  const loOffice = computeOpexBreakdown(loDisc).categories.offices;
+  assert.ok(hiOffice > 0 && loOffice > 0, "Studio HQ office lease must have a weekly cost");
+  assert.ok(hiOffice < loOffice, "High Execution Discipline must reduce office overhead");
+
+  // Sandbox disable: every modifier is neutral / zero.
+  let disabled = makeStudio({ cash: 400000 });
+  disabled.corporateLife.culture = { creativeAutonomy: 100, executionDiscipline: 100, collaborativeWarmth: 100, highStakesAmbition: 100 };
+  disabled = command(disabled, "configureSandboxCorporateLife", { enabled: false });
+  const off = cultureSimulationEffects(disabled);
+  assert.equal(off.enabled, false);
+  assert.equal(off.originalScriptBonus, 0);
+  assert.equal(off.auteurFeeDiscount, 0);
+  assert.equal(off.overrunRiskReduction, 0);
+  assert.equal(off.productionCostDiscount, 0);
+  assert.equal(off.operationalEfficiency, 0);
+  assert.equal(off.moraleRecoveryBonus, 0);
+  assert.equal(off.satisfactionBonus, 0);
+  assert.equal(off.retentionLiftPct, 0);
+  assert.equal(off.awardsPrestigeBonus, 0);
+  assert.equal(off.starFeeDiscount, 0);
+  assert.equal(off.incidentRiskMultiplier, 1);
+  assert.equal(cultureAdjustedProductionCost(disabled, 10000), 10000);
+  assert.equal(cultureIncidentRiskMultiplier(disabled), 1);
+  assert.equal(cultureAwardsScoreBonus(disabled, { budget: 120000, entered: true }), 0);
+  if (auteur) {
+    assert.equal(cultureTalentFeeMultiplier(disabled, auteur, "Director", originalFilm), 1);
+  }
+});
+
+test("10. Default restructuring protocol and milestone communications work end-to-end", () => {
+  let s = makeStudio({ cash: 400000 });
+  s = command(s, "setDepartmentStaffing", { departmentId: "production", headcount: 12, staffingModel: "in_house", workArrangement: "in_office" });
+  s = command(s, "setDepartmentStaffing", { departmentId: "hr", headcount: 6, staffingModel: "in_house", workArrangement: "in_office" });
+
+  s = command(s, "setDefaultRestructuringComm", { modeId: "town_hall" });
+  assert.equal(s.corporateLife.pendingRestructuringComm, "town_hall");
+  const preview = computeCorporateLifeSummary(s);
+  assert.equal(preview.pendingRestructuringComm, "town_hall");
+
+  const beforeWarmth = s.corporateLife.culture.collaborativeWarmth;
+  const beforeMorale = s.opex.morale;
+  s = command(s, "issueCorporateCommunication", { modeId: "town_hall", topic: "Quarterly Slate & Studio Update" });
+  const commLogs = s.corporateLife.history.filter((h) => h.kind === "communication");
+  assert.equal(commLogs.length, 1, "Issuing a milestone communication must log exactly once");
+  assert.match(commLogs[0].title, /Town Hall/);
+  assert.match(commLogs[0].title, /Quarterly Slate/);
+  assert.ok(s.opex.morale >= beforeMorale, "Milestone communication must not reduce morale");
+  assert.ok(s.corporateLife.culture.collaborativeWarmth >= beforeWarmth, "Town Hall communication should support Collaborative Warmth");
+
+  s.opex.morale = 80;
+  s = command(s, "executeLayoffs", { departmentId: "production", headcountToCut: 4 });
+  const restrLogs = s.corporateLife.history.filter((h) => h.kind === "restructuring");
+  assert.equal(restrLogs.length, 1, "Default restructuring protocol must apply once during layoffs");
+  assert.equal(restrLogs[0].communication, "Town Hall");
+
+  const h = makeUiHelpers();
+  const html = corporateLifePanel(s, { corpLifeTab: "culture" }, h);
+  assertCleanCorporateLifeHtml(html, "Culture after communications");
+  assert.match(html, /Current protocol: <strong>Town Hall<\/strong>/);
+});
+
+test("11. Culture trait effects remain backward compatible with existing saves", () => {
+  let legacy = makeStudio({ cash: 300000 });
+  delete legacy.corporateLife;
+  const migrated = migrate(legacy);
+  assert.ok(migrated.corporateLife?.culture, "Older saves must receive culture traits");
+  const fx = cultureSimulationEffects(migrated);
+  assert.equal(fx.enabled, true);
+  assert.ok(Number.isFinite(fx.originalScriptBonus));
+  const summary = computeCorporateLifeSummary(migrated);
+  assert.ok(summary.cultureEffects);
+  assert.ok(summary.retentionPct > 0);
+
+  const h = makeUiHelpers();
+  const html = corporateLifePanel(migrated, { corpLifeTab: "culture" }, h);
+  assertCleanCorporateLifeHtml(html, "Migrated culture page");
+  assert.match(html, /Current Active Effect/);
 });

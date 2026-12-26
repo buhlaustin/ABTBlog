@@ -12,6 +12,7 @@ import {
   openFestivalMarket,
   rivalBuyFestivalFilm,
 } from "./festival.js";
+import { cultureAwardsScoreBonus } from "./corporate-life.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
   s.companies[f.company]?.label
@@ -328,6 +329,7 @@ function voteOne(s, f, cat, i, person) {
         fit +
         Math.min(7, (craft || 0) / 40) +
         (p?.loyalty || 0) * 0.035) +
+    cultureAwardsScoreBonus(s, f) +
     roll(s, cat === "Audience Choice" ? 9 : 27);
   const override = f.ballot?.[i + "-" + cat];
   if (override === "Exclude") return;

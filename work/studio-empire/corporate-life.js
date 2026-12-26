@@ -387,6 +387,224 @@ export function isCorporateLifeEnabled(s) {
   return true;
 }
 
+const SEQUEL_KINDS = new Set(["Sequel", "Prequel", "Spin-off", "Reboot", "Crossover", "Franchise Sequel"]);
+const AUTEUR_SKILL_FLOOR = 78;
+const TOP_TIER_POP_FLOOR = 80;
+const TOP_TIER_SKILL_FLOOR = 85;
+
+const signedPct = (ratio, digits = 1) => {
+  const n = Math.round((Number(ratio) || 0) * 10 ** (digits + 2)) / 10 ** digits;
+  return (n > 0 ? "+" : "") + n.toFixed(digits) + "%";
+};
+const signedPts = (value, digits = 1) => {
+  const n = Math.round((Number(value) || 0) * 10 ** digits) / 10 ** digits;
+  return (n > 0 ? "+" : "") + n.toFixed(digits);
+};
+
+export function isOriginalNonSequelFilm(f) {
+  if (!f) return false;
+  const kind = String(f.kind || "Original");
+  if (SEQUEL_KINDS.has(kind)) return false;
+  return kind === "Original" || kind === "Adaptation" || !(f.brands && f.brands.length);
+}
+
+export function isTentpoleFilm(f) {
+  if (!f) return false;
+  const budget = Number(f.budget ?? f.target ?? 0);
+  if (budget >= 100000) return true;
+  if (Array.isArray(f.brands) && f.brands.length > 0) return true;
+  return SEQUEL_KINDS.has(String(f.kind || ""));
+}
+
+function centeredTrait(value) {
+  return (clampNum(value, 10, 100) - 50) / 50;
+}
+
+function neutralCultureEffects() {
+  return {
+    enabled: false,
+    originalScriptBonus: 0,
+    auteurFeeDiscount: 0,
+    overrunRiskReduction: 0,
+    productionCostDiscount: 0,
+    operationalEfficiency: 0,
+    moraleRecoveryBonus: 0,
+    satisfactionBonus: 0,
+    retentionLiftPct: 0,
+    awardsPrestigeBonus: 0,
+    starFeeDiscount: 0,
+    incidentRiskMultiplier: 1,
+    traits: {
+      creativeAutonomy: {
+        id: "creativeAutonomy",
+        effectLabel: "Paused in Sandbox · no script or auteur pull modifier",
+        shapeHint: "Re-enable Corporate Life, then host private screenings, wrap parties, and open houses while developing original films.",
+      },
+      executionDiscipline: {
+        id: "executionDiscipline",
+        effectLabel: "Paused in Sandbox · no schedule or efficiency modifier",
+        shapeHint: "Re-enable Corporate Life, then host executive retreats, town halls, and internal awards.",
+      },
+      collaborativeWarmth: {
+        id: "collaborativeWarmth",
+        effectLabel: "Paused in Sandbox · no morale, satisfaction, or retention modifier",
+        shapeHint: "Re-enable Corporate Life, then host appreciation events and keep benefits active.",
+      },
+      highStakesAmbition: {
+        id: "highStakesAmbition",
+        effectLabel: "Paused in Sandbox · no awards or star-pull modifier",
+        shapeHint: "Re-enable Corporate Life, then host premiere celebrations and pursue tentpole or awards campaigns.",
+      },
+    },
+  };
+}
+
+// Bounded Culture trait modifiers. Centered at 50 so a typical starting studio
+// already shows a small lean, extremes stay within a few points / percent, and
+// Sandbox-disabled Corporate Life is strictly neutral.
+export function cultureSimulationEffects(s) {
+  if (!isCorporateLifeEnabled(s)) return neutralCultureEffects();
+  const cl = initCorporateLife(s);
+  const autonomy = centeredTrait(cl.culture.creativeAutonomy);
+  const discipline = centeredTrait(cl.culture.executionDiscipline);
+  const warmth = centeredTrait(cl.culture.collaborativeWarmth);
+  const ambition = centeredTrait(cl.culture.highStakesAmbition);
+
+  const originalScriptBonus = clampNum(autonomy * 4, -2.5, 4);
+  const auteurFeeDiscount = clampNum(autonomy * 0.08, -0.04, 0.08);
+  const overrunRiskReduction = clampNum(discipline * 0.18, -0.1, 0.18);
+  const productionCostDiscount = clampNum(discipline * 0.06, -0.03, 0.06);
+  const operationalEfficiency = clampNum(discipline * 0.05, -0.025, 0.05);
+  const moraleRecoveryBonus = clampNum(warmth * 0.6, -0.3, 0.6);
+  const satisfactionBonus = clampNum(warmth * 6, -4, 6);
+  const retentionLiftPct = clampNum(warmth * 4, -2.5, 4);
+  const awardsPrestigeBonus = clampNum(ambition * 5, -3, 5);
+  const starFeeDiscount = clampNum(ambition * 0.07, -0.035, 0.07);
+  const incidentRiskMultiplier = clampNum(1 - overrunRiskReduction, 0.82, 1.1);
+
+  return {
+    enabled: true,
+    originalScriptBonus: round1(originalScriptBonus),
+    auteurFeeDiscount: Math.round(auteurFeeDiscount * 1000) / 1000,
+    overrunRiskReduction: Math.round(overrunRiskReduction * 1000) / 1000,
+    productionCostDiscount: Math.round(productionCostDiscount * 1000) / 1000,
+    operationalEfficiency: Math.round(operationalEfficiency * 1000) / 1000,
+    moraleRecoveryBonus: round1(moraleRecoveryBonus),
+    satisfactionBonus: round1(satisfactionBonus),
+    retentionLiftPct: round1(retentionLiftPct),
+    awardsPrestigeBonus: round1(awardsPrestigeBonus),
+    starFeeDiscount: Math.round(starFeeDiscount * 1000) / 1000,
+    incidentRiskMultiplier: Math.round(incidentRiskMultiplier * 1000) / 1000,
+    traits: {
+      creativeAutonomy: {
+        id: "creativeAutonomy",
+        effectLabel:
+          signedPts(originalScriptBonus) +
+          " original/non-sequel script · " +
+          signedPct(auteurFeeDiscount) +
+          " auteur director/writer fee pull",
+        shapeHint:
+          "Host Private Film Screenings, Wrap Parties, and Studio Open Houses. Greenlight original films and give writers/directors room on the page.",
+      },
+      executionDiscipline: {
+        id: "executionDiscipline",
+        effectLabel:
+          signedPct(-overrunRiskReduction) +
+          " overrun risk · " +
+          signedPct(productionCostDiscount) +
+          " production rental cost · " +
+          signedPct(operationalEfficiency) +
+          " office efficiency",
+        shapeHint:
+          "Host Executive Retreats, Town Halls, and Internal Company Awards. Keep department VPs in place and finish shoots on the planned calendar.",
+      },
+      collaborativeWarmth: {
+        id: "collaborativeWarmth",
+        effectLabel:
+          signedPts(moraleRecoveryBonus, 1) +
+          " morale recovery/wk · " +
+          signedPts(satisfactionBonus) +
+          " satisfaction · " +
+          signedPts(retentionLiftPct) +
+          "% retention",
+        shapeHint:
+          "Host Holiday Parties, Employee Appreciation Day, Family Day, and Charity Events. Keep core benefits active and avoid overcrowding the office.",
+      },
+      highStakesAmbition: {
+        id: "highStakesAmbition",
+        effectLabel:
+          signedPts(awardsPrestigeBonus) +
+          " tentpole/awards prestige · " +
+          signedPct(starFeeDiscount) +
+          " top-tier star/director pull",
+        shapeHint:
+          "Host Premiere Celebrations and Executive Retreats. Campaign tentpoles in awards season and keep a high-profile slate in motion.",
+      },
+    },
+  };
+}
+
+export function cultureTalentFeeMultiplier(s, person, role, film) {
+  const fx = cultureSimulationEffects(s);
+  if (!fx.enabled || !person) return 1;
+  const skill = Number(person.skill) || 50;
+  const pop = Number(person.pop) || 50;
+  let mult = 1;
+  const auteur = (role === "Director" || role === "Writer") && skill >= AUTEUR_SKILL_FLOOR;
+  if (auteur && isOriginalNonSequelFilm(film)) {
+    mult *= 1 - fx.auteurFeeDiscount;
+  }
+  const topTier = pop >= TOP_TIER_POP_FLOOR || skill >= TOP_TIER_SKILL_FLOOR;
+  if (topTier && isTentpoleFilm(film) && (role === "Actor" || role === "Director")) {
+    mult *= 1 - fx.starFeeDiscount;
+  }
+  return clampNum(mult, 0.88, 1.08);
+}
+
+export function cultureAdjustedTalentFee(s, person, role, film, baseFee) {
+  const fee = Number(baseFee) || 0;
+  if (fee <= 0) return 0;
+  return Math.max(1, Math.ceil(fee * cultureTalentFeeMultiplier(s, person, role, film)));
+}
+
+export function cultureAdjustedProductionCost(s, baseCost) {
+  const cost = Number(baseCost) || 0;
+  if (cost <= 0) return 0;
+  const fx = cultureSimulationEffects(s);
+  if (!fx.enabled) return Math.round(cost);
+  return Math.max(0, Math.round(cost * (1 - fx.productionCostDiscount)));
+}
+
+export function cultureIncidentRiskMultiplier(s) {
+  return cultureSimulationEffects(s).incidentRiskMultiplier;
+}
+
+export function cultureAwardsScoreBonus(s, film) {
+  const fx = cultureSimulationEffects(s);
+  if (!fx.enabled || !film || film.company != null) return 0;
+  const tentpole = isTentpoleFilm(film);
+  const campaigning = Boolean(film.entered || film.campaign || film.fycSpend);
+  if (!tentpole && !campaigning) return 0;
+  const scale = tentpole && campaigning ? 1 : tentpole ? 0.7 : 0.55;
+  return round1(fx.awardsPrestigeBonus * scale);
+}
+
+const COMMUNICATION_CULTURE_DELTA = {
+  town_hall: { collaborativeWarmth: 1.2, executionDiscipline: 0.4 },
+  dept_meetings: { collaborativeWarmth: 1.0, executionDiscipline: 0.3 },
+  exec_briefing: { executionDiscipline: 1.0, highStakesAmbition: 0.6 },
+  written: { executionDiscipline: 0.4 },
+  none: {},
+};
+
+function applyCultureDelta(cl, delta, scale = 1) {
+  for (const [trait, amount] of Object.entries(delta || {})) {
+    if (typeof cl.culture[trait] === "number") {
+      cl.culture[trait] = clampNum(round1(cl.culture[trait] + amount * scale), 10, 100);
+    }
+  }
+}
+
 export function initCorporateLife(s) {
   if (!s) return null;
   if (!s.corporateLife || typeof s.corporateLife !== "object") {
@@ -1004,6 +1222,7 @@ export function issueCorporateCommunication(s, { modeId = "town_hall", topic = "
     op.morale = clampNum(round1(op.morale + moraleBoost), 20, 100);
   }
   cl.leadershipConfidence = clampNum(round1(cl.leadershipConfidence + (mode.leadershipDelta || 0)), 10, 100);
+  applyCultureDelta(cl, COMMUNICATION_CULTURE_DELTA[mode.id] || {});
 
   const entry = recordCorporateLifeHistory(s, {
     kind: "communication",
@@ -1053,6 +1272,7 @@ export function computeCorporateLifeSummary(s) {
   const dr = getEventDiminishingReturns(s);
   const mods = getVenueAndHrModifiers(s);
 
+  const cultureFx = cultureSimulationEffects(s);
   const morale = round1(op.morale ?? 85);
   const satisfaction = round1(cl.workforceSatisfaction);
   const employerReputation = round1(cl.employerReputation);
@@ -1069,6 +1289,11 @@ export function computeCorporateLifeSummary(s) {
 
   if (ben.activeCount >= 3) positiveDrivers.push(ben.activeCount + " active benefit programs (+" + ben.retentionBonus + "% retention lift)");
   else if (hc.eligibleEmployees >= 5 && ben.activeCount === 0) negativeDrivers.push("No employee benefit policies configured for " + hc.eligibleEmployees + " direct staff");
+  if (cultureFx.enabled && cultureFx.retentionLiftPct > 0.4) {
+    positiveDrivers.push("Collaborative Warmth is lifting retention by " + signedPts(cultureFx.retentionLiftPct) + "%");
+  } else if (cultureFx.enabled && cultureFx.retentionLiftPct < -0.4) {
+    negativeDrivers.push("Low Collaborative Warmth is weighing on retention (" + signedPts(cultureFx.retentionLiftPct) + "%)");
+  }
 
   if (hrEff >= 0.45) positiveDrivers.push("Effective HR department (" + Math.round(hrEff * 100) + "% effectiveness, -" + Math.round(mods.hrDiscount * 100) + "% event overhead)");
   else if (hc.eligibleEmployees >= 15 && hrEff < 0.2) negativeDrivers.push("Understaffed HR department relative to " + hc.eligibleEmployees + " direct employees");
@@ -1115,6 +1340,7 @@ export function computeCorporateLifeSummary(s) {
     pendingRestructuringComm: cl.pendingRestructuringComm,
     trendSnapshots: cl.trendSnapshots,
     historyCount: cl.history.length,
+    cultureEffects: cultureSimulationEffects(s),
   };
 }
 
@@ -1129,6 +1355,7 @@ export function corporateLifeWeek(s) {
   const hc = ben.headcount;
   const deptFx = departmentOperationalEffects(s);
   const hrEff = deptFx.byDept?.hr?.effectiveness || 0;
+  const cultureFx = cultureSimulationEffects(s);
 
   // Prune old event timestamps beyond 26 weeks
   const now = s.week || 0;
@@ -1141,7 +1368,7 @@ export function corporateLifeWeek(s) {
   // Target satisfaction & employer reputation driven organically by authoritative morale, benefits, workspace, and HR
   const crowdPenalty = hc.overcrowded ? 10 : 0;
   const targetSatisfaction = clampNum(
-    op.morale * 0.65 + 22 + ben.moraleTargetBonus * 0.8 + hrEff * 8 - crowdPenalty,
+    op.morale * 0.65 + 22 + ben.moraleTargetBonus * 0.8 + hrEff * 8 - crowdPenalty + (cultureFx.satisfactionBonus || 0),
     15,
     99,
   );
@@ -1163,7 +1390,7 @@ export function corporateLifeWeek(s) {
 
   // Annualized turnover rate (lower is better; 3%..42%)
   const targetTurnover = clampNum(
-    22 - (op.morale - 50) * 0.18 - ben.retentionBonus * 0.55 - hrEff * 3.5 + (hc.overcrowded ? 4.5 : 0),
+    22 - (op.morale - 50) * 0.18 - ben.retentionBonus * 0.55 - hrEff * 3.5 + (hc.overcrowded ? 4.5 : 0) - (cultureFx.retentionLiftPct || 0),
     3.0,
     42.0,
   );
@@ -1174,6 +1401,13 @@ export function corporateLifeWeek(s) {
     const softCap = Math.min(96, 85 + Math.round(ben.moraleTargetBonus * 0.5));
     if (op.morale < softCap) {
       op.morale = clampNum(round1(op.morale + 0.25), 20, 100);
+    }
+  }
+  if (hc.eligibleEmployees > 0 && cultureFx.moraleRecoveryBonus) {
+    if (cultureFx.moraleRecoveryBonus > 0 && op.morale < 92) {
+      op.morale = clampNum(round1(op.morale + cultureFx.moraleRecoveryBonus * 0.35), 20, 100);
+    } else if (cultureFx.moraleRecoveryBonus < 0 && op.morale > 40) {
+      op.morale = clampNum(round1(op.morale + cultureFx.moraleRecoveryBonus * 0.2), 20, 100);
     }
   }
 

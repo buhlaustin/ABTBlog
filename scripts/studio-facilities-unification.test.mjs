@@ -29,7 +29,7 @@ import {
   realEstateWeeklyUpkeep,
   reservedRivalFilmingSlots,
 } from "../work/studio-empire/realestate.js";
-import { getVenueAndHrModifiers } from "../work/studio-empire/corporate-life.js";
+import { getVenueAndHrModifiers, cultureAdjustedProductionCost } from "../work/studio-empire/corporate-life.js";
 
 function freshStudio(opts = {}, seed = 101) {
   return create(
@@ -151,7 +151,7 @@ test("2. Consistent crew-gated capacity: Day-1 indie studio unblocked; owned/lea
   assert.equal(activeFilming(s), 2);
   assert.equal(cashBefore2 - s.cash, q2.total - q2.remaining);
   assert.ok(
-    s.ledger.some(([, label, amount, filmId]) => filmId === r2.filmId && /Contracted production crew/i.test(label) && amount === -RENTAL_FEES.crew),
+    s.ledger.some(([, label, amount, filmId]) => filmId === r2.filmId && /Contracted production crew/i.test(label) && amount === -cultureAdjustedProductionCost(s, RENTAL_FEES.crew)),
     "Ledger must record contracted production crew fee for unstaffed 2nd lot shoot",
   );
 });

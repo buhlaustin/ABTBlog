@@ -9,7 +9,7 @@ import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
 import { skill as empireExecSkill } from "./empire.js";
 import { interest as loanInterestFn } from "./finance.js";
-import { computeBenefitsSummary, applyRestructuringCommunication } from "./corporate-life.js";
+import { computeBenefitsSummary, applyRestructuringCommunication, cultureSimulationEffects } from "./corporate-life.js";
 import {
   MAX_DEPT_HEADCOUNT,
   AUTO_VP_THRESHOLD,
@@ -166,8 +166,9 @@ export function computeOpexBreakdown(s) {
 
   // 3. Office lease (Garage = $0/wk; reduced by COO + Corporate Admin effectiveness)
   const officeSpec = OFFICE_TIERS[op.officeTier] || OFFICE_TIERS.shared;
+  const cultureFx = cultureSimulationEffects(s);
   const officeWeekly = Math.round(
-    officeSpec.weeklyCost * (1 - eff.adminOverheadDiscount * 0.3) * (1 - deptFx.adminEfficiency * 0.5),
+    officeSpec.weeklyCost * (1 - eff.adminOverheadDiscount * 0.3) * (1 - deptFx.adminEfficiency * 0.5) * (1 - (cultureFx.operationalEfficiency || 0)),
   );
 
   // 4. Owned & leased facilities (paid by production.js & realestate.js -> reported for visibility, NOT double-charged!)
@@ -690,7 +691,7 @@ export function opexWeek(s, pay) {
   }
 
   // Gradual morale recovery (accelerated by HR department effectiveness)
-  const moraleStep = 1 + (breakdown.departmentEffects?.moraleRecoveryBonus || 0);
+  const moraleStep = 1 + (breakdown.departmentEffects?.moraleRecoveryBonus || 0) + (cultureSimulationEffects(s).moraleRecoveryBonus || 0);
   if (op.morale < 85) op.morale = Math.min(85, op.morale + moraleStep);
 
   const wf = breakdown.workforce;
