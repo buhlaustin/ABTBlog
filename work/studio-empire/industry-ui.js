@@ -24,6 +24,50 @@ import {
   participatingBrandsOf,
 } from "./universes.js";
 
+export const FEST_CIRCUIT_SORT_KEYS = ["name", "week", "preference", "budget", "fee"];
+
+const FEST_CIRCUIT_COLUMNS = [
+  ["name", "Festival"],
+  ["week", "Week"],
+  ["preference", "Preference"],
+  ["budget", "Budget ceiling"],
+  ["fee", "Entry / attendance"],
+];
+
+function festivalBudgetValue(max) {
+  return Number.isFinite(max) ? max : Infinity;
+}
+
+export function sortFestivalCircuit(items, sortBy = "week", sortDir = "asc") {
+  const key = FEST_CIRCUIT_SORT_KEYS.includes(sortBy) ? sortBy : "week";
+  const dir = sortDir === "desc" ? -1 : 1;
+  return [...items].sort((a, b) => {
+    const ar = a.row || a;
+    const br = b.row || b;
+    let cmp = 0;
+    if (key === "name") cmp = String(ar[0]).localeCompare(String(br[0]));
+    else if (key === "week") cmp = ar[1] - br[1];
+    else if (key === "preference") cmp = String(ar[3]).localeCompare(String(br[3]));
+    else if (key === "budget") {
+      const av = festivalBudgetValue(ar[4]);
+      const bv = festivalBudgetValue(br[4]);
+      cmp = av === bv ? 0 : av < bv ? -1 : 1;
+    } else if (key === "fee") cmp = ar[2] - br[2];
+    if (cmp) return cmp * dir;
+    return String(ar[0]).localeCompare(String(br[0]));
+  });
+}
+
+export function nextFestCircuitSort(sortBy, sortDir, clicked) {
+  const key = FEST_CIRCUIT_SORT_KEYS.includes(clicked) ? clicked : "week";
+  if (sortBy === key) return { sortBy: key, sortDir: sortDir === "desc" ? "asc" : "desc" };
+  return { sortBy: key, sortDir: "asc" };
+}
+
+function festivalWeekOf(label) {
+  return festivalCatalog.find((f) => f.label === label)?.week ?? 999;
+}
+
 export function screens(s, h) {
   const {
     esc,
@@ -277,9 +321,56 @@ export function screens(s, h) {
     const openFests = festivals
       .map((row, i) => ({ row, i, meta: festivalCatalog[i] }))
       .filter(({ row }) => festivalOpenInYear(row[0], year));
+    const festSort = FEST_CIRCUIT_SORT_KEYS.includes(h.festSort) ? h.festSort : "week";
+    const festDir = h.festDir === "desc" ? "desc" : "asc";
+    const chronologicalFests = sortFestivalCircuit(openFests, "week", "asc");
+    const tableFests = sortFestivalCircuit(openFests, festSort, festDir);
     const listings = s.markets.filter((x) => s.week < x.end);
     const genres = [...new Set(listings.map((x) => x.genre).filter(Boolean))].sort();
-    const festNames = [...new Set(listings.map((x) => x.label).filter(Boolean))];
+    const festNames = [...new Set(listings.map((x) => x.label).filter(Boolean))].sort(
+      (a, b) => festivalWeekOf(a) - festivalWeekOf(b) || a.localeCompare(b),
+    );
+    const circuitTable = tableFests.length
+      ? '<div class="scroll"><table data-fest-circuit><thead><tr>' +
+        FEST_CIRCUIT_COLUMNS.map(([key, label]) => {
+          const active = key === festSort;
+          const aria = active ? (festDir === "desc" ? "descending" : "ascending") : "none";
+          const ind = active
+            ? ' <span class="fest-sort-ind" aria-hidden="true">' + (festDir === "desc" ? "▼" : "▲") + "</span>"
+            : "";
+          return (
+            '<th scope="col" aria-sort="' +
+            aria +
+            '"><button type="button" class="fest-sort" data-action="festCircuitSort" data-id="' +
+            key +
+            '">' +
+            label +
+            ind +
+            "</button></th>"
+          );
+        }).join("") +
+        "</tr></thead><tbody>" +
+        tableFests
+          .map(({ row: [n, w, p, g, max] }) => {
+            return (
+              "<tr><td>" +
+              esc(n) +
+              "</td><td>" +
+              (w + 1) +
+              "</td><td>" +
+              esc(g) +
+              "</td><td>" +
+              (Number.isFinite(max) ? money(max) : "Open") +
+              "</td><td>" +
+              money(Math.round(p / 4)) +
+              " / " +
+              money(p) +
+              "</td></tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table></div>"
+      : "<p>No entries yet.</p>";
     const priceBand = (p) =>
       p < 500 ? "u500" : p < 1500 ? "500to1500" : p < 4000 ? "1500to4000" : "4000plus";
     const budgetBand = (p) =>
@@ -368,16 +459,7 @@ export function screens(s, h) {
     return (
       panel(
         "Festival circuit",
-        table(
-          "Festival|Week|Preference|Budget ceiling|Entry / attendance",
-          openFests.map(({ row: [n, w, p, g, max] }) => [
-            n,
-            w + 1,
-            g,
-            isFinite(max) ? money(max) : "Open",
-            money(Math.round(p / 4)) + " / " + money(p),
-          ]),
-        ) +
+        circuitTable +
           "<p>Submit a finished cut before booking release. Selection commits the attendance fee. An advance gives the distributor 25% of initial receipts.</p>" +
           s.films
             .filter((f) => f.stage === "Marketing" && !f.series)
@@ -392,7 +474,7 @@ export function screens(s, h) {
                         select(
                           "Submit to",
                           "fest",
-                          openFests
+                          chronologicalFests
                             .filter(({ row }) => row[4] >= f.budget)
                             .map(({ i, row }) => [i, row[0]]),
                         ),

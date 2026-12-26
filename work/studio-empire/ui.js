@@ -126,7 +126,7 @@ import { convert } from "./sandbox.js";
 let sandboxSetup = false;
 const boxUI = () => sandboxUI(s, { esc, field, select, btn, panel, form, go });
 const auto = () => (s?.rules ? 4 : 0);
-import { screens } from "./industry-ui.js";
+import { screens, nextFestCircuitSort } from "./industry-ui.js";
 import { create, date, genres, sum } from "./world.js";
 import {
   scheduleRivals,
@@ -198,7 +198,7 @@ import {
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1 };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -3351,6 +3351,8 @@ function renderInner() {
     person,
     filmLink,
     getSlateBuilder,
+    festSort: p4dState.festSort || "week",
+    festDir: p4dState.festDir || "asc",
   });
   suite = office(s, {
     filters,
@@ -4232,6 +4234,13 @@ async function handle(a, d) {
         p4dState.prodPage = Math.max(1, +d.id || 1);
         render();
         return;
+      case "festCircuitSort": {
+        const next = nextFestCircuitSort(p4dState.festSort || "week", p4dState.festDir || "asc", String(d.id || "week"));
+        p4dState.festSort = next.sortBy;
+        p4dState.festDir = next.sortDir;
+        render();
+        return;
+      }
       case "calYear":
         calSelectedYear = +d.id;
         break;
