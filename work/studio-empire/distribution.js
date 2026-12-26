@@ -929,9 +929,29 @@ export function recordFestivalAcquisitionRights(s, film) {
     entityId: film.subsidiaryId ?? null,
     source: "festival-acquisition",
     distributionOnly: Boolean(film.distributionOnly),
-    territories: { domestic: true, international: true },
+    package: film.rightsPackage || (film.distributionOnly ? "Worldwide theatrical" : "Full film ownership"),
+    packageId: film.rightsPackageId || (film.distributionOnly ? "worldwide-theatrical" : "full-ownership"),
+    territories: {
+      domestic: film.rightsTerritories?.domestic ?? true,
+      international: film.rightsTerritories?.international ?? true,
+    },
+    theatrical: film.theatricalRights ?? true,
+    streaming: Boolean(film.streamingRights || film.ipRights?.ownership || !film.distributionOnly),
+    homeEntertainment: Boolean(film.homeEntertainmentRights || film.ipRights?.ownership || !film.distributionOnly),
+    ipRights: film.ipRights || {
+      sequel: !film.distributionOnly,
+      remake: !film.distributionOnly,
+      television: !film.distributionOnly,
+      merchandise: !film.distributionOnly,
+      ownership: !film.distributionOnly,
+    },
+    acquisitionCost: film.acquisitionCost ?? null,
+    producerShare: typeof film.producerShare === "number" ? film.producerShare : film.distributionOnly ? 0.5 : 0,
+    marketingObligation: film.marketingObligation ?? 0,
+    expireWeek: film.rightsExpireWeek ?? null,
     acquiredWeek: s.week,
     theatricalAgreementId: film.distributionAgreementId ?? null,
+    revenueCollected: 0,
   };
   s.distribution.rights.push(rec);
   film.distributionRightsId = rec.id;

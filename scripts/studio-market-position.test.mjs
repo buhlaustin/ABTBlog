@@ -112,8 +112,8 @@ test("Market Position: 2016 Sandbox advanced to July 2018 (W29) with $0 player g
 test("Market Position: player with released films — WW gross, operating revenue, shares and rank accurate and separated", () => {
   let s = create({ studio: "Novux Studios", producer: "Austin", year: 2016, level: 1, cash: 500000 }, 2016);
   s = advance(s, 132);
-  s.films.push({ id: 9001, title: "Test Hit", release: s.week - 5, stage: "Library", brands: [], dom: 60000, int: 40000, revenue: 45000, cost: 20000, genre: "Drama" });
-  s.ledger.push([s.week - 4, "Theatrical", 45000, 1]);
+  s.films.push({ id: 9001, title: "Test Hit", release: s.week - 5, stage: "Library", brands: [], dom: 150000, int: 100000, revenue: 112500, cost: 20000, genre: "Drama" });
+  s.ledger.push([s.week - 4, "Theatrical", 112500, 1]);
 
   const data = buildExecutiveOverviewData(s);
   const mkt = data.market;
@@ -121,10 +121,10 @@ test("Market Position: player with released films — WW gross, operating revenu
   assert.equal(mkt.totalStudios, 21, "Career: 20 rivals + player");
 
   const player = mkt.competitors.find((c) => c.isPlayer);
-  assert.equal(mkt.playerWwGross, 100000);
-  assert.equal(player.annualGross, 100000);
-  assert.equal(player.rolling52WeekGross, 100000);
-  assert.equal(player.lifetimeBoxOffice, 100000);
+  assert.equal(mkt.playerWwGross, 250000);
+  assert.equal(player.annualGross, 250000);
+  assert.equal(player.rolling52WeekGross, 250000);
+  assert.equal(player.lifetimeBoxOffice, 250000);
   assert.equal(mkt.playerRank, 1);
   assert.ok(mkt.annualMarketShare > 0);
   assert.ok(mkt.rollingShare > 0);
