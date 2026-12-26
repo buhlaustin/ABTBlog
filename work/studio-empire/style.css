@@ -1867,6 +1867,36 @@ td button {
   font-size: 12.5px;
   margin: 1px 2px;
 }
+th .fest-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  font-weight: inherit;
+}
+th .fest-sort:hover,
+th[aria-sort="ascending"] .fest-sort,
+th[aria-sort="descending"] .fest-sort {
+  background: transparent;
+  color: #f6f2e8;
+}
+th[aria-sort="ascending"] .fest-sort,
+th[aria-sort="descending"] .fest-sort {
+  color: var(--gold);
+}
+.fest-sort-ind {
+  font-size: 9px;
+  letter-spacing: 0;
+  line-height: 1;
+}
 
 /* Unified Leadership Org Chart & Seat Inspector */
 .exec-president {
