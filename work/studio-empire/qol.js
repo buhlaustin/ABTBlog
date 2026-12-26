@@ -183,6 +183,8 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
         week: entry.week,
         endWeek: entry.endWeek,
         date: date(s, entry.week),
+        formats: entry.formats || [],
+        formatSummary: entry.formatSummary || "",
       });
       continue;
     }
@@ -232,6 +234,7 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
         festival: entry.festival,
         partner: entry.partner,
         status: entry.status,
+        formats: entry.formats || [],
       });
     }
   }

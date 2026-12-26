@@ -10,6 +10,7 @@ import {
   settleTheatricalWeek,
   completeTheatricalRun,
   attachedAgreement,
+  theatricalFormatEconomics,
 } from "./distribution.js";
 import { releaseScheduleAction } from "./release-schedule.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
@@ -168,7 +169,7 @@ import {
   calculateMultiFormatLift,
   recordNovuxSphereProof,
   novuxWeek,
-  PREMIUM_FORMATS,
+  collectReleaseFormats,
   isActiveReRelease,
   tickReRelease,
 } from "./novux.js";
@@ -749,9 +750,7 @@ export function forecast(s, f, d) {
     release = future(s, d.wait),
     strategy = d.strategy;
   check(["Wide", "Limited", "Streaming"].includes(strategy));
-  const rawFormats = Array.isArray(d.releaseFormats)
-    ? d.releaseFormats
-    : PREMIUM_FORMATS.filter((_, i) => d["fmt_" + i]);
+  const rawFormats = collectReleaseFormats(d);
   const multiFmt = calculateMultiFormatLift(s, strategy, rawFormats, f.genre);
   const distribution =
     (s.rules?.theaters && strategy !== "Streaming"
@@ -2409,12 +2408,14 @@ function run(s, f) {
     const week = f.weekly.at(-1);
     if (!booked || booked.legacy || f.legacyDistribution) {
       const rentalShare = 0.45 + rentalLift;
-      remit(
-        s,
-        f,
-        "Theatrical rentals",
-        theatricalReceiptsForRights(f, n, week?.dom, week?.int, rentalShare),
-      );
+      const baseReceipts = theatricalReceiptsForRights(f, n, week?.dom, week?.int, rentalShare);
+      const economics = theatricalFormatEconomics(s, f, n, rentalShare);
+      const unadjusted = Math.round(n * rentalShare);
+      const receipts =
+        (f.releaseFormats || []).length && unadjusted > 0
+          ? Math.round(baseReceipts * (economics.studioReceipts / unadjusted))
+          : baseReceipts;
+      remit(s, f, "Theatrical rentals", receipts);
     } else {
       settleTheatricalWeek(s, f, n, pay, remit, rentalLift);
     }

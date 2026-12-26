@@ -196,7 +196,159 @@ export const NOVUX_TECHS = [
 
 export const NOVUX_TECH_MAP = Object.fromEntries(NOVUX_TECHS.map((t) => [t.id, t]));
 
-export const PREMIUM_FORMATS = ["NovuxVision", "Novux VR", "Novux Immersion"];
+export const NOVUX_FORMATS = ["NovuxVision", "Novux VR", "Novux Immersion"];
+export const THIRD_PARTY_FORMATS = ["IMAX", "Dolby Cinema", "3D", "4DX"];
+export const PREMIUM_FORMATS = [...THIRD_PARTY_FORMATS, ...NOVUX_FORMATS];
+export const STANDARD_THEATRICAL_FORMAT = "Standard 2D";
+
+export const FORMAT_FIELD_NAMES = {
+  IMAX: "format_imax",
+  "Dolby Cinema": "format_dolby",
+  "3D": "format_3d",
+  "4DX": "format_4dx",
+  NovuxVision: "format_novux_vision",
+  "Novux VR": "format_novux_vr",
+  "Novux Immersion": "format_novux_immersion",
+};
+
+export const FORMAT_CATALOG = {
+  IMAX: {
+    id: "IMAX",
+    label: "IMAX",
+    kind: "third-party",
+    fromYear: 2002,
+    raw: 0.12,
+    spectacleScale: 0.8,
+    masteringCost: 380,
+    licenseShare: 0.12,
+    screenKey: "guaranteedImaxScreens",
+  },
+  "Dolby Cinema": {
+    id: "Dolby Cinema",
+    label: "Dolby Cinema",
+    kind: "third-party",
+    fromYear: 2015,
+    raw: 0.1,
+    spectacleScale: 0.6,
+    masteringCost: 320,
+    licenseShare: 0.1,
+    screenKey: "guaranteedDolbyScreens",
+  },
+  "3D": {
+    id: "3D",
+    label: "3D",
+    kind: "third-party",
+    fromYear: 2005,
+    raw: 0.07,
+    spectacleScale: 0.4,
+    masteringCost: 160,
+    licenseShare: 0.08,
+    screenKey: "guaranteed3dScreens",
+  },
+  "4DX": {
+    id: "4DX",
+    label: "4DX",
+    kind: "third-party",
+    fromYear: 2009,
+    raw: 0.06,
+    spectacleScale: 0.3,
+    masteringCost: 140,
+    licenseShare: 0.09,
+    screenKey: "guaranteed4dxScreens",
+  },
+  NovuxVision: {
+    id: "NovuxVision",
+    label: "NovuxVision",
+    kind: "novux",
+    tech: "novux_vision",
+    raw: 0.16,
+    spectacleScale: 1,
+    masteringCost: 450,
+    licenseShare: 0,
+    screenKey: "guaranteedNovuxVisionScreens",
+    proprietarySynergy: true,
+  },
+  "Novux VR": {
+    id: "Novux VR",
+    label: "Novux VR",
+    kind: "novux",
+    tech: "novux_vr",
+    raw: 0.11,
+    spectacleScale: 0.5,
+    masteringCost: 280,
+    licenseShare: 0,
+    screenKey: "guaranteedNovuxVrScreens",
+  },
+  "Novux Immersion": {
+    id: "Novux Immersion",
+    label: "Novux Immersion",
+    kind: "novux",
+    tech: "novux_immersion",
+    raw: 0.13,
+    spectacleScale: 0.7,
+    masteringCost: 600,
+    licenseShare: 0,
+    screenKey: "guaranteedNovuxImmersionScreens",
+  },
+};
+
+export function studioCalendarYear(s, week = s?.week) {
+  return (s?.year || 2016) + Math.floor((week || 0) / 52);
+}
+
+export function formatCatalogEntry(fmt) {
+  return FORMAT_CATALOG[fmt] || null;
+}
+
+export function isThirdPartyFormat(fmt) {
+  return FORMAT_CATALOG[fmt]?.kind === "third-party";
+}
+
+export function isNovuxFormat(fmt) {
+  return FORMAT_CATALOG[fmt]?.kind === "novux";
+}
+
+export function formatAvailability(s, fmt, week = s?.week) {
+  const spec = FORMAT_CATALOG[fmt];
+  if (!spec) return { available: false, reason: "Unknown format" };
+  if (spec.kind === "novux") {
+    const unlocked = Boolean(initNovux(s).techs[spec.tech]?.unlocked);
+    return {
+      available: unlocked,
+      locked: !unlocked,
+      reason: unlocked ? "" : "Unlock " + spec.label + " in Research & Development",
+      kind: spec.kind,
+    };
+  }
+  const year = studioCalendarYear(s, week);
+  const available = year >= spec.fromYear;
+  return {
+    available,
+    locked: !available,
+    reason: available ? "" : spec.label + " screens open in " + spec.fromYear,
+    kind: spec.kind,
+    fromYear: spec.fromYear,
+  };
+}
+
+export function isFormatAvailable(s, fmt, week = s?.week) {
+  return formatAvailability(s, fmt, week).available;
+}
+
+export function availableReleaseFormats(s, week = s?.week) {
+  return PREMIUM_FORMATS.filter((fmt) => isFormatAvailable(s, fmt, week));
+}
+
+export function collectReleaseFormats(d = {}) {
+  if (Array.isArray(d.releaseFormats)) return d.releaseFormats.filter((fmt) => PREMIUM_FORMATS.includes(fmt));
+  if (Array.isArray(d.formats)) return d.formats.filter((fmt) => PREMIUM_FORMATS.includes(fmt));
+  const named = PREMIUM_FORMATS.filter((fmt) => {
+    const key = FORMAT_FIELD_NAMES[fmt];
+    return d[key] === true || d[key] === "on" || d[key] === "1" || d[key] === 1 || d[fmt];
+  });
+  const indexed = PREMIUM_FORMATS.filter((_, i) => d["fmt_" + i]);
+  return [...new Set([...named, ...indexed])];
+}
 
 export const RERELEASE_EDITIONS = [
   { id: "Standard", label: "Standard Theatrical Re-Release", lift: 1.0, masteringCost: 120 },
@@ -360,12 +512,7 @@ export function novuxProductionModifiers(s, f = {}) {
 export function calculateMultiFormatLift(s, baseStrategy, formatsInput = [], genre = "") {
   const n = initNovux(s);
   const formats = [...new Set((formatsInput || []).filter((fmt) => PREMIUM_FORMATS.includes(fmt)))];
-  const validFormats = formats.filter((fmt) => {
-    if (fmt === "NovuxVision") return Boolean(n.techs.novux_vision?.unlocked);
-    if (fmt === "Novux VR") return Boolean(n.techs.novux_vr?.unlocked);
-    if (fmt === "Novux Immersion") return Boolean(n.techs.novux_immersion?.unlocked);
-    return false;
-  });
+  const validFormats = formats.filter((fmt) => isFormatAvailable(s, fmt));
 
   if (!validFormats.length || baseStrategy === "Streaming") {
     return {
@@ -373,6 +520,7 @@ export function calculateMultiFormatLift(s, baseStrategy, formatsInput = [], gen
       formats: [],
       masteringCost: 0,
       breakdown: [],
+      thirdPartyLicenseShare: 0,
     };
   }
 
@@ -381,37 +529,58 @@ export function calculateMultiFormatLift(s, baseStrategy, formatsInput = [], gen
   const audioSynergy = n.techs.novux_audio?.unlocked ? 0.015 : 0;
   const sphereSynergy = n.techs.novux_sphere?.unlocked ? 0.015 : 0;
 
-  // Individual gross incremental lifts before cannibalization overlap
+  // Individual gross incremental lifts before cannibalization overlap.
+  // NovuxVision keeps its original proprietary synergy; third-party PLF uses catalog lifts.
   const rawLifts = validFormats.map((fmt) => {
+    const spec = FORMAT_CATALOG[fmt];
     if (fmt === "NovuxVision") {
       return { format: fmt, raw: 0.16 + spectacleBonus + audioSynergy + sphereSynergy, cost: 450 };
     }
     if (fmt === "Novux VR") {
       return { format: fmt, raw: 0.11 + spectacleBonus * 0.5, cost: 280 };
     }
-    // Novux Immersion
-    return { format: fmt, raw: 0.13 + spectacleBonus * 0.7, cost: 600 };
+    if (fmt === "Novux Immersion") {
+      return { format: fmt, raw: 0.13 + spectacleBonus * 0.7, cost: 600 };
+    }
+    return {
+      format: fmt,
+      raw: spec.raw + spectacleBonus * (spec.spectacleScale || 0),
+      cost: spec.masteringCost,
+    };
   });
 
-  // Sort strongest first, then apply realistic cannibalization decay (1.0, 0.62, 0.42)
+  // Sort strongest first, then apply realistic cannibalization decay
   rawLifts.sort((a, b) => b.raw - a.raw);
-  const overlapWeights = [1.0, 0.62, 0.42];
+  const overlapWeights = [1.0, 0.62, 0.42, 0.3, 0.22, 0.16, 0.12];
   let totalLift = 0;
   const breakdown = rawLifts.map((item, idx) => {
-    const netLift = Math.round(item.raw * (overlapWeights[idx] ?? 0.3) * 1000) / 1000;
+    const netLift = Math.round(item.raw * (overlapWeights[idx] ?? 0.1) * 1000) / 1000;
     totalLift += netLift;
-    return { format: item.format, netLift, masteringCost: item.cost };
+    const spec = FORMAT_CATALOG[item.format];
+    return {
+      format: item.format,
+      netLift,
+      masteringCost: item.cost,
+      kind: spec?.kind || "third-party",
+      licenseShare: spec?.licenseShare || 0,
+    };
   });
 
   // Smooth diminishing-returns compression capped strictly at +36% (1.36x)
   const compressedLift = Math.min(0.36, Math.round((0.4 * Math.tanh(totalLift / 0.4)) * 1000) / 1000);
   const masteringCost = sum(breakdown, (b) => b.masteringCost);
+  const netTotal = sum(breakdown, (b) => b.netLift) || 1;
+  const thirdPartyLicenseShare =
+    Math.round(
+      breakdown.reduce((nShare, b) => nShare + (b.licenseShare || 0) * (b.netLift / netTotal), 0) * 1000,
+    ) / 1000;
 
   return {
     multiplier: Math.round((1 + compressedLift) * 1000) / 1000,
     formats: validFormats,
     masteringCost,
     breakdown,
+    thirdPartyLicenseShare,
   };
 }
 
@@ -874,7 +1043,7 @@ export function novuxAction(s, f, a, d, pay, availableCash) {
       return true;
     case "reReleaseFilm": {
       check(f, "Select a library film to re-release");
-      const formats = PREMIUM_FORMATS.filter((fmt, i) => d["fmt_" + i] || (Array.isArray(d.formats) && d.formats.includes(fmt)));
+      const formats = collectReleaseFormats(d);
       launchReRelease(
         s,
         f,

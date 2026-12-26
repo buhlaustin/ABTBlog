@@ -133,6 +133,7 @@ export function moveDate(s, f, w, strict = false, opts = {}) {
   ) {
     const eligibility = checkReleaseEligibility(s, f, w, f.strategy);
     check(eligibility.ok, eligibility.reasons?.[0] || "This date conflicts with a distribution agreement");
+    if (eligibility.formatNotes?.length) f.formatBookingNotes = eligibility.formatNotes;
   }
   const previous = f.release ?? f.targetWeek ?? w;
   const syncedIntl = f.intlRelease == null || f.intlRelease === f.release;
