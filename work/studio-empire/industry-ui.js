@@ -1,8 +1,9 @@
+import { acquiredLibraryFilms } from "./acquired-library.js";
 import { brandOptions, listedBrands } from "./franchises.js";
 import { date, sum } from "./world.js";
 import { agenda, festivals } from "./calendar.js";
 import { studioDisplayNameAt } from "./history.js";
-import { media, value } from "./commerce.js";
+import { media, value, seedAcquiredLibraryOffers } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { slateBuilderPanel, slateArchiveSection } from "./slate-presentation-ui.js";
 import { all, studio, participants, credit } from "./season.js";
@@ -210,6 +211,7 @@ export function screens(s, h) {
   }
   function licensing() {
     const { view = "Offers", query = "", offset = 0 } = h.licenses || {};
+    seedAcquiredLibraryOffers(s);
     const { groups, items, start } = licenseBook(s, view, query, offset);
     return panel(
       "Film Licensing",
@@ -1082,7 +1084,7 @@ export function licenseBook(s, view, query, offset) {
       .join(" ")
       .toLowerCase()
       .includes(query.toLowerCase().trim());
-  for (const f of s.films) {
+  for (const f of [...s.films, ...acquiredLibraryFilms(s)]) {
     if (f.stage !== "Library") continue;
     f.offers?.forEach((x, i) => {
       if (match(f, x)) groups.Offers.push({ f, x, i });
