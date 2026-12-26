@@ -897,6 +897,92 @@ export const MAX_ANNUAL_TUITION = 50;
 export const CUSTOM_ANNUAL_TUITION = 28;
 export const COLLEGE_MAX_YEARS = 5;
 
+// Every Personal Life degree uses the same enroll → annual tuition → graduate path.
+export const DEGREE_TYPES = [
+  "Bachelor's Degree",
+  "Associate's Degree",
+  "Master's Degree",
+  "Film School / MFA",
+  "Executive MBA",
+  "MBA",
+  "JD / Law Degree",
+  "PhD / Doctorate",
+  "Certificate",
+];
+
+export const DEGREE_PROGRAMS = {
+  "Bachelor's Degree": { maxYears: 5, factor: 1, min: 10, max: 50, short: "B.A.", graduate: false },
+  "Associate's Degree": { maxYears: 3, factor: 0.45, min: 8, max: 22, short: "A.A.", graduate: false },
+  "Master's Degree": { maxYears: 3, factor: 1.2, min: 16, max: 62, short: "M.A.", graduate: true },
+  "Film School / MFA": { maxYears: 3, factor: 1.35, min: 22, max: 70, short: "MFA", graduate: true },
+  "MBA": { maxYears: 3, factor: 1.55, min: 24, max: 80, short: "MBA", graduate: true },
+  "Executive MBA": { maxYears: 3, factor: 1.85, min: 30, max: 95, short: "EMBA", graduate: true },
+  "JD / Law Degree": { maxYears: 3, factor: 1.45, min: 22, max: 75, short: "JD", graduate: true },
+  "PhD / Doctorate": { maxYears: 6, factor: 1.15, min: 14, max: 60, short: "PhD", graduate: true },
+  "Certificate": { maxYears: 2, factor: 0.55, min: 8, max: 28, short: "Cert.", graduate: false },
+};
+
+const DEGREE_ALIASES = {
+  "bachelor's degree": "Bachelor's Degree",
+  "bachelors degree": "Bachelor's Degree",
+  bachelor: "Bachelor's Degree",
+  "b.a.": "Bachelor's Degree",
+  ba: "Bachelor's Degree",
+  "associate's degree": "Associate's Degree",
+  "associates degree": "Associate's Degree",
+  associate: "Associate's Degree",
+  "master's degree": "Master's Degree",
+  "masters degree": "Master's Degree",
+  master: "Master's Degree",
+  mfa: "Film School / MFA",
+  "mfa, film": "Film School / MFA",
+  "film school / mfa": "Film School / MFA",
+  "film school": "Film School / MFA",
+  mba: "MBA",
+  "executive mba": "Executive MBA",
+  emba: "Executive MBA",
+  jd: "JD / Law Degree",
+  "jd / law degree": "JD / Law Degree",
+  "law degree": "JD / Law Degree",
+  phd: "PhD / Doctorate",
+  "phd / doctorate": "PhD / Doctorate",
+  doctorate: "PhD / Doctorate",
+  certificate: "Certificate",
+};
+
+export function canonicalDegreeType(v) {
+  const t = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (!t) return "Bachelor's Degree";
+  const hit = DEGREE_TYPES.find((d) => d.toLowerCase() === t.toLowerCase());
+  if (hit) return hit;
+  return DEGREE_ALIASES[t.toLowerCase()] || "Bachelor's Degree";
+}
+
+export function degreeProgram(degreeType) {
+  return DEGREE_PROGRAMS[canonicalDegreeType(degreeType)] || DEGREE_PROGRAMS["Bachelor's Degree"];
+}
+
+export function degreeMaxYears(degreeType) {
+  return degreeProgram(degreeType).maxYears;
+}
+
+export function isGraduateDegree(degreeType) {
+  return !!degreeProgram(degreeType).graduate;
+}
+
+export function degreeShortLabel(degreeType) {
+  const raw = String(degreeType ?? "").replace(/\s+/g, " ").trim();
+  if (!raw) return "Degree";
+  const canonical = DEGREE_TYPES.find((d) => d.toLowerCase() === raw.toLowerCase()) || DEGREE_ALIASES[raw.toLowerCase()];
+  if (canonical) return DEGREE_PROGRAMS[canonical].short;
+  if (/^mfa\b/i.test(raw)) return "MFA";
+  if (/executive mba/i.test(raw)) return "EMBA";
+  if (/^mba\b/i.test(raw)) return "MBA";
+  if (/^phd\b/i.test(raw)) return "PhD";
+  if (/^jd\b/i.test(raw)) return "JD";
+  return raw.length > 18 ? raw.slice(0, 16) + "…" : raw;
+}
+
 const TOP_PRIVATE_TUITION = {
   "Harvard University": 50,
   "Yale University": 50,
@@ -1058,7 +1144,7 @@ function looksPublic(name) {
   return false;
 }
 
-export function annualTuitionK(institution) {
+export function undergradAnnualTuitionK(institution) {
   const hit = findUniversity(institution);
   if (!hit) return CUSTOM_ANNUAL_TUITION;
   if (TOP_PRIVATE_TUITION[hit.name] != null) return clampTuition(TOP_PRIVATE_TUITION[hit.name]);
@@ -1072,6 +1158,14 @@ export function annualTuitionK(institution) {
   }
   if (/\bcollege\b/.test(hit.name.toLowerCase()) && !PUBLIC_COLLEGES.has(hit.name.toLowerCase())) return 40;
   return 38;
+}
+
+export function annualTuitionK(institution, degreeType = "Bachelor's Degree") {
+  const undergrad = undergradAnnualTuitionK(institution);
+  const program = degreeProgram(degreeType);
+  if (canonicalDegreeType(degreeType) === "Bachelor's Degree") return undergrad;
+  const raw = Math.round(undergrad * program.factor);
+  return Math.max(program.min, Math.min(program.max, raw));
 }
 
 // Common majors / fields of study. Players may also type any custom major.

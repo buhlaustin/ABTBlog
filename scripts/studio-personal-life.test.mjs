@@ -66,7 +66,7 @@ test("other repeatable experiences work and respect cooldowns", () => {
   assert.equal(s.cash, studioCash);
 });
 
-test("paying for college with no student loans records a credential and blocks duplicates", () => {
+test("paying for college with no student loans records a credential and allows later degrees", () => {
   let s = fresh(1000);
   const studioCash = s.cash;
   assert.equal(personalLifeActivityStatus(s, "college-graduate").available, false);
@@ -77,15 +77,23 @@ test("paying for college with no student loans records a credential and blocks d
   assert.equal(enrolled.enrolled, true);
   assert.equal(enrolled.earnedDegrees.length, 0);
   assert.ok(enrolled.credentials.some((c) => /Currently Enrolled/.test(c)));
-  assert.ok(!enrolled.credentials.some((c) => /College Graduate|Bachelor's Degree/.test(c)));
+  assert.ok(!enrolled.credentials.some((c) => /College Graduate/.test(c) || c === "Bachelor's Degree"));
   s = act(s, "college-graduate");
   near(s.career.personalWealth, 1000 - 30);
-  s = act(s, "film-school-mfa");
-  s = act(s, "executive-mba");
+  s = command(s, "doPersonalLifeActivity", { id: "college-tuition", degree: "Film School / MFA" });
+  s = act(s, "college-graduate");
+  s = command(s, "doPersonalLifeActivity", { id: "college-tuition", degree: "Executive MBA" });
+  s = act(s, "college-graduate");
   const p = personalLifeJournalSummary(s);
-  assert.deepEqual(p.credentials, ["College Graduate (Debt-Free)", "Bachelor's Degree", "MFA, Film", "Executive MBA"]);
-  assert.equal(p.milestones, 4);
-  assert.throws(() => act(s, "college-tuition"), /already completed/);
+  assert.ok(p.credentials.includes("College Graduate (Debt-Free)"));
+  assert.ok(p.credentials.includes("Bachelor's Degree"));
+  assert.ok(p.credentials.some((c) => /Film School \/ MFA/.test(c)));
+  assert.ok(p.credentials.some((c) => /Executive MBA/.test(c)));
+  assert.equal(p.earnedDegrees.length, 3);
+  assert.equal(p.credentialSummary, "3 Degrees · B.A., MFA, EMBA");
+  s = act(s, "college-tuition");
+  assert.equal(personalLifeJournalSummary(s).enrolled, true);
+  assert.equal(personalLifeJournalSummary(s).earnedDegrees.length, 3);
   assert.equal(s.cash, studioCash);
 });
 
