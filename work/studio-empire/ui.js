@@ -184,7 +184,16 @@ import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreeme
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
-import { initDistribution, listAgreements } from "./distribution.js";
+import { initDistribution, listAgreements, attachedAgreement, selfDistributionReach } from "./distribution.js";
+import {
+  filmDetailTabsHtml,
+  filmDetailHeaderHtml,
+  filmFinanceKpisHtml,
+  filmReleaseMetricsHtml,
+  filmCreditsHtml,
+  nearbyCompetitionHtml,
+  normalizeFilmDetailTab,
+} from "./film-detail-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -1501,7 +1510,7 @@ function scheduleForm(f) {
     wait = Math.max(1, (t.week ?? s.week + 26) - s.week);
   return panel(
     "Release plan · " + scheduleSummary(f),
-    "<p>Compare any two weeks. Before marketing, estimates assume a wide opening with $500K promotion. Book distribution in Marketing to confirm.</p>" +
+    "<p>Compare any two weeks. Before a booking, estimates assume a wide opening with $500K promotion. Confirm the first-run booking on this tab when the film is ready.</p>" +
       form(
         "planDate",
         field(
@@ -2911,93 +2920,44 @@ function controls(f) {
         ),
       );
     case "Marketing":
-      return (
-        panel(
-          "Test screenings & reshoots",
-          (f.testScreening
-            ? "<p><strong>Test Screening #" +
-              f.testScreening.count +
-              ":</strong> Audience estimate " +
-              f.testScreening.score +
-              "/100 · Critic estimate " +
-              f.testScreening.criticEstimate +
-              "/100 · Flagged area: <strong>" +
-              esc(f.testScreening.weakestArea) +
-              "</strong> — " +
-              esc(f.testScreening.notes) +
-              "</p>"
-            : "<p>Run a pre-release test screening to diagnose audience reaction and unlock targeted reshoots.</p>") +
-            ((f.testScreening?.count || 0) < 2
-              ? submit(
-                  "testScreen",
-                  field("Screening budget ($K, thousands)", "cost", 150, 50, 2000),
-                  "Run test screening",
-                )
-              : "") +
-            ((f.reshootCount || (f.extra ? 1 : 0)) < 2
-              ? submit(
-                  "reshoot",
-                  select("Reshoot scale", "scale", [
-                    ["Targeted", "Targeted · 2 weeks / " + money(Math.ceil(f.budget * 0.08))],
-                    ["Extensive", "Extensive · 3 weeks / " + money(Math.ceil(f.budget * 0.15))],
-                  ]) +
-                    select(
-                      "Creative focus",
-                      "focus",
-                      ["Script", "Performances", "Visuals", "Pacing"],
-                      f.testScreening?.weakestArea || "Pacing",
-                    ),
-                  "Order reshoots",
-                )
-              : "<p>Maximum reshoots completed.</p>"),
-        ) +
-        panel(
-          "Distribution" +
-            (f.feedback != null
-              ? " · test audience estimate " + f.feedback + "/100"
-              : ""),
-          submit(
-            "market",
-            select(
-              "Strategy",
-              "strategy",
-              f.original ? ["Streaming"] : ["Wide", "Limited", "Streaming"],
-            ) +
-              field("Marketing ($K, thousands)", "ads", 500, 0) +
-              field(
-                "Weeks to release",
-                "wait",
-                Math.max(1, (target(s, f).week ?? s.week + 2) - s.week),
-                1,
-                Number.MAX_SAFE_INTEGER,
-              ) +
-              (f.original
-                ? ""
-                : select(
-                    "Distribution assignment",
-                    "agreementId",
-                    [
-                      ["", "Default Self-Distribution"],
-                      ...listAgreements(s, { status: "Active" })
-                        .filter((a) => String(a.entityId ?? "") === String(f.subsidiaryId ?? ""))
-                        .map((a) => [String(a.id), a.title]),
-                    ],
-                    f.distributionAgreementId ? String(f.distributionAgreementId) : "",
-                  )) +
-              multiFormatSelectorHtml(s, f) +
-              "<output></output>",
-            "Book release",
-          ) +
-            calendar() +
-            detailBox(
-              "Shelve completed film",
-              submit(
-                "shelveFilm",
-                '<label><input type="checkbox" name="writeOff"> Take 22% tax write-off (permanently vaults film; reputation &amp; loyalty penalty)</label>',
-                "Shelve film",
-              ),
-            ),
-        )
+      return panel(
+        "Test screenings & reshoots",
+        (f.testScreening
+          ? "<p><strong>Test Screening #" +
+            f.testScreening.count +
+            ":</strong> Audience estimate " +
+            f.testScreening.score +
+            "/100 · Critic estimate " +
+            f.testScreening.criticEstimate +
+            "/100 · Flagged area: <strong>" +
+            esc(f.testScreening.weakestArea) +
+            "</strong> — " +
+            esc(f.testScreening.notes) +
+            "</p>"
+          : "<p>Run a pre-release test screening to diagnose audience reaction and unlock targeted reshoots.</p>") +
+          ((f.testScreening?.count || 0) < 2
+            ? submit(
+                "testScreen",
+                field("Screening budget ($K, thousands)", "cost", 150, 50, 2000),
+                "Run test screening",
+              )
+            : "") +
+          ((f.reshootCount || (f.extra ? 1 : 0)) < 2
+            ? submit(
+                "reshoot",
+                select("Reshoot scale", "scale", [
+                  ["Targeted", "Targeted · 2 weeks / " + money(Math.ceil(f.budget * 0.08))],
+                  ["Extensive", "Extensive · 3 weeks / " + money(Math.ceil(f.budget * 0.15))],
+                ]) +
+                  select(
+                    "Creative focus",
+                    "focus",
+                    ["Script", "Performances", "Visuals", "Pacing"],
+                    f.testScreening?.weakestArea || "Pacing",
+                  ),
+                "Order reshoots",
+              )
+            : "<p>Maximum reshoots completed.</p>"),
       );
     case "Shelved":
       return panel(
@@ -3030,237 +2990,280 @@ function controls(f) {
         : "";
   }
 }
-function report(f) {
+function filmDetailHelpers() {
+  return { esc, btn, person, money, filmLink, panel, stats, table, go };
+}
+function filmNearbyWeek(f, wait) {
+  if (wait != null && wait !== "") return future(s, wait);
+  return target(s, f).week ?? s.week + 2;
+}
+function firstRunBookingPanel(f) {
+  if (f.stage !== "Marketing" || f.hold || f.event) return "";
+  const wait = Math.max(1, (target(s, f).week ?? s.week + 2) - s.week);
+  const week = filmNearbyWeek(f, wait);
+  const attached = attachedAgreement(s, f);
+  const reach = selfDistributionReach(s);
+  const current = attached
+    ? attached.title + " · " + (attached.counterparty?.name || "Partner")
+    : "Default Self-Distribution · up to " +
+      reach.domesticScreens.toLocaleString() +
+      " domestic / " +
+      reach.worldwideScreens.toLocaleString() +
+      " worldwide screens";
+  return panel(
+    "First-run distribution" +
+      (f.feedback != null ? " · test audience estimate " + f.feedback + "/100" : ""),
+    '<p class="panel-lead">Choose the opening week, partner, release pattern, and formats. Nearby competition updates with the week you pick.</p>' +
+      '<p class="film-booking-assignment">Current assignment: <strong>' +
+      esc(current) +
+      "</strong></p>" +
+      form(
+        "market",
+        '<div class="film-booking-fields">' +
+          select(
+            "Release pattern",
+            "strategy",
+            f.original ? ["Streaming"] : ["Wide", "Limited", "Streaming"],
+          ) +
+          field("Marketing ($K, thousands)", "ads", 500, 0) +
+          field("Weeks to release", "wait", wait, 1, Number.MAX_SAFE_INTEGER) +
+          (f.original
+            ? ""
+            : select(
+                "Distribution assignment",
+                "agreementId",
+                [
+                  ["", "Default Self-Distribution"],
+                  ...listAgreements(s, { status: "Active" })
+                    .filter((a) => String(a.entityId ?? "") === String(f.subsidiaryId ?? ""))
+                    .map((a) => [String(a.id), a.title]),
+                ],
+                f.distributionAgreementId ? String(f.distributionAgreementId) : "",
+              )) +
+          "</div>" +
+          '<div class="film-booking-formats">' +
+          multiFormatSelectorHtml(s, f) +
+          "</div>" +
+          "<output></output>",
+        "Book release",
+        f.id,
+      ) +
+      nearbyCompetitionHtml(s, f, week, filmDetailHelpers()),
+  );
+}
+function shelveCompletedFilmPanel(f) {
+  if (f.stage !== "Marketing" || f.hold || f.event) return "";
+  return detailBox(
+    "Shelve completed film",
+    form(
+      "shelveFilm",
+      '<label><input type="checkbox" name="writeOff"> Take 22% tax write-off (permanently vaults film; reputation &amp; loyalty penalty)</label>',
+      "Shelve film",
+      f.id,
+    ),
+  );
+}
+function filmFranchiseMetaHtml(f) {
+  const pb = primaryBrandOf(f);
+  const parts = participatingBrandsOf(f);
+  const uid = filmUniverse(s, f);
+  const u = getUniverse(s, uid);
+  const phInfo = u && f.phaseId != null ? getPhase(u, f.phaseId) : null;
+  const metaBits = [
+    pb != null ? "Primary franchise: " + esc(s.brands[pb]?.title || "") : "",
+    f.crossoverType && f.crossoverType !== "None" ? "Crossover: " + esc(f.crossoverType) : "",
+    parts.length ? "Tagged franchises: " + parts.map((id) => esc(s.brands[id]?.title || "")).join(", ") : "",
+    u ? "Shared Universe: " + esc(u.title) : "",
+    phInfo ? (phInfo.saga ? esc(phInfo.saga.title) + " / " : "") + esc(phInfo.phase.title) : "",
+    f.castingReception ? "Casting reception: " + esc(f.castingReception.sentiment) + " (" + f.castingReception.score + "/100)" : "",
+    f.fycFocus ? "FYC Focus: " + esc(f.fycFocus) : "",
+  ].filter(Boolean);
+  const pcList = (f.postCredits || [])
+    .map((pc) => "<li>" + esc(pc.teaseType) + ": " + esc(pc.targetLabel) + (pc.note ? " — " + esc(pc.note) : "") + (pc.applied ? " (aired)" : " (queued)") + "</li>")
+    .join("");
+  const canPostCredit = !["Library", "In theaters", "Streaming", "Cancelled"].includes(f.stage);
+  const pcTargets = [
+    ...s.plans.filter((r) => !r.closed).map((r) => [r.id, "Plan: " + r.title]),
+  ];
   return (
-    (f.release != null && f.release <= s.week
-      ? "<p>Released · " + date(s, f.actualRelease ?? f.release) + "</p>"
-      : "") +
-    (f.release ? btn("Open marketing campaign", "openCampaign", f.id) : "") +
-    suite.project(f) +
-    chase(f) +
-    scheduleForm(f) +
-    filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
-    (["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage) || f.original
-      ? ""
-      : panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))) +
-    coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
-    founderRolesFilmPanel(s, f, { panel, form, esc }) +
-    reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +
-    reReleasePanel(s, f, { panel, form, field, select, table, esc, money }) +
-    castingDeals(f) +
-    panel(
-      esc(f.title) + " · " + f.stage,
-      "<p>" +
-        esc(
-          [
-            f.genre,
-            f.secondary,
-            f.rating,
-            f.audience,
-            ...f.brands.map((id) => s.brands[id].title),
-            f.kind,
-          ]
-            .filter(Boolean)
-            .join(" · "),
+    (metaBits.length ? "<p>" + metaBits.join(" · ") + "</p>" : "") +
+    (pcList ? "<p><strong>Post-credit scenes:</strong></p><ul>" + pcList + "</ul>" : "") +
+    (canPostCredit && pcTargets.length
+      ? "<details><summary>Add post-credit scene</summary>" +
+        form(
+          "addPostCredit",
+          '<input type="hidden" name="film" value="' + f.id + '">' +
+            '<input type="hidden" name="teaseType" value="plan">' +
+            select("Tease roadmap project", "targetId", pcTargets) +
+            optField("Scene note", "note"),
+          "Attach post-credit scene",
         ) +
-        "</p>" +
-        esc(f.premise) +
-        "<p>" +
-        (f.writer != null
-          ? (hasCompletedDraft(f)
-              ? "Written by " +
-                person(f.writer) +
-                (f.coWriter != null ? " & " + person(f.coWriter) : "") +
-                " · Draft " +
-                f.script +
-                "/100"
-              : "Assigned writer: " +
-                person(f.writer) +
-                (f.stage === "Writing" ? " · Screenplay in progress" : " · No draft yet"))
-          : "") +
-        (f.producer != null
-          ? " · Produced by " +
-            esc(
-              initProducers(s).find((pr) => pr.id === f.producer)?.name ||
-                "Producer",
-            )
-          : "") +
-        (f.virtualTier
-          ? " · Shot on " + esc(VIRTUAL_STAGES[f.virtualTier]?.name || "")
-          : "") +
-        (f.cast
-          ? " · Directed by " +
-            person(f.cast[0]) +
-            " · Cast (" +
-            (f.cast.length - 1) +
-            "): " +
-            castEntries(f)
-              .map(
-                (e) =>
-                  person(e.id) +
-                  " (" +
-                  esc(e.role) +
-                  (e.character ? " — " + esc(e.character) : "") +
-                  ")",
-              )
-              .join(", ")
-          : "") +
-        (f.founderCastEntry
-          ? " · President Cast: " +
-            esc(f.founderCastEntry.name) +
-            " (" +
-            esc(f.founderCastEntry.role) +
-            ")"
-          : "") +
-        (filmFounderRoles(f).length
-          ? " · President Credits: " + esc(filmFounderRoles(f).join(", "))
-          : "") +
-        "</p>" +
-        stats([
-          ["Cost", money(f.cost)],
-          ["Studio receipts", money(f.revenue)],
-          ["Profit", money(profit(f))],
-          ["Budget", money(f.budget)],
-        ]) +
-        controls(f) +
-        (active(f) && !f.release
-          ? btn(
-              f.partner
-                ? "Cancel and repay " + money(f.offer)
-                : "Cancel project",
-              "cancel",
-              f.id,
-              "danger",
-            )
-          : "") +
-        attach(f) +
-        (() => {
-          const pb = primaryBrandOf(f);
-          const parts = participatingBrandsOf(f);
-          const uid = filmUniverse(s, f);
-          const u = getUniverse(s, uid);
-          const phInfo = u && f.phaseId != null ? getPhase(u, f.phaseId) : null;
-          const metaBits = [
-            pb != null ? "Primary franchise: " + esc(s.brands[pb]?.title || "") : "",
-            f.crossoverType && f.crossoverType !== "None" ? "Crossover: " + esc(f.crossoverType) : "",
-            parts.length ? "Tagged franchises: " + parts.map((id) => esc(s.brands[id]?.title || "")).join(", ") : "",
-            u ? "Shared Universe: " + esc(u.title) : "",
-            phInfo ? (phInfo.saga ? esc(phInfo.saga.title) + " / " : "") + esc(phInfo.phase.title) : "",
-            f.castingReception ? "Casting reception: " + esc(f.castingReception.sentiment) + " (" + f.castingReception.score + "/100)" : "",
-            f.trailerViews ? "Trailer views: " + f.trailerViews + "M" : "",
-            f.socialEngagement ? "Social engagement: " + f.socialEngagement + "/100" : "",
-            f.advanceTickets ? "Advance tickets: " + money(f.advanceTickets) : "",
-            f.fycFocus ? "FYC Focus: " + esc(f.fycFocus) : "",
-          ].filter(Boolean);
-          const pcList = (f.postCredits || [])
-            .map((pc) => "<li>" + esc(pc.teaseType) + ": " + esc(pc.targetLabel) + (pc.note ? " — " + esc(pc.note) : "") + (pc.applied ? " (aired)" : " (queued)") + "</li>")
-            .join("");
-          const canPostCredit = !["Library", "In theaters", "Streaming", "Cancelled"].includes(f.stage);
-          const pcTargets = [
-            ...s.plans.filter((r) => !r.closed).map((r) => [r.id, "Plan: " + r.title]),
-          ];
-          return (
-            (metaBits.length ? "<p>" + metaBits.join(" · ") + "</p>" : "") +
-            (pcList ? "<p><strong>Post-credit scenes:</strong></p><ul>" + pcList + "</ul>" : "") +
-            (canPostCredit && pcTargets.length
-              ? "<details><summary>Add post-credit scene</summary>" +
-                form(
-                  "addPostCredit",
-                  '<input type="hidden" name="film" value="' + f.id + '">' +
-                    '<input type="hidden" name="teaseType" value="plan">' +
-                    select("Tease roadmap project", "targetId", pcTargets) +
-                    optField("Scene note", "note"),
-                  "Attach post-credit scene",
-                ) +
-                "</details>"
-              : "")
-          );
-        })(),
-    ) +
-    (f.release
-      ? panel(
-          f.strategy +
-            " · " +
-            date(s, f.release) +
-            " · Awareness " +
-            f.awareness +
-            "%",
-          stats([
-            ["Projected", money(f.estimate)],
-            ["Critics", f.critics ?? "—"],
-            ["Audience", f.audienceScore ?? "—"],
-            ["Opening", money(f.weekly[0]?.total || 0)],
-            ["Domestic", money(f.dom)],
-            ["International", money(f.int)],
-            ["Worldwide", money(gross(f))],
-          ]) +
-            (f.release <= s.week
-              ? '<div style="margin:8px 0">' + btn("View Film Database Profile", "openFilmDb", filmDbIdForSim(f.id), "gold") + "</div>"
-              : "") +
-            (f.weekly.length
-              ? table(
-                  "Week|Domestic|International|Gross|Change",
-                  f.weekly.map((w, i) => [
-                    date(s, f.release + i),
-                    money(w.dom),
-                    money(w.int),
-                    money(w.total),
-                    w.change + "%",
-                  ]),
-                )
-              : ""),
-        )
-      : "") +
-    (f.contracts.length
-      ? panel(
-          "Signed terms",
-          table(
-            "Talent|Fee|Performance|Box bonus|Backend|Provisions",
-            f.contracts.map((t) => [
-              person(t.id),
-              money(t.price),
-              money(t.bonus || 0),
-              money(t.box || 0),
-              (t.backend || 0) + "%",
-              [
+        "</details>"
+      : "")
+  );
+}
+function filmSignedTermsHtml(f) {
+  if (!f.contracts.length) return "";
+  return panel(
+    "Signed terms",
+    table(
+      "Talent|Fee|Performance|Box bonus|Backend|Provisions",
+      f.contracts.map((t) => [
+        person(t.id),
+        money(t.price),
+        money(t.bonus || 0),
+        money(t.box || 0),
+        (t.backend || 0) + "%",
+        [
+          t.deal
+            ? (t.revision
+                ? "Contract revision · #"
+                : "Agreement · " + t.role + " #") + t.appearance
+            : t.multi
+              ? "Three pictures"
+              : "Single picture",
+          t.control ? "Creative control" : "",
+          t.exclusive
+            ? "Exclusive until " +
+              date(
+                s,
                 t.deal
-                  ? (t.revision
-                      ? "Contract revision · #"
-                      : "Agreement · " + t.role + " #") + t.appearance
-                  : t.multi
-                    ? "Three pictures"
-                    : "Single picture",
-                t.control ? "Creative control" : "",
-                t.exclusive
-                  ? "Exclusive until " +
-                    date(
-                      s,
-                      t.deal
-                        ? (deals(s).find((a) => a.id === t.deal)?.end ??
-                            t.week + 52)
-                        : t.week + 52,
-                    )
-                  : "",
-                t.sequel ? "Sequel option" : "",
-              ]
-                .filter(Boolean)
-                .join(" · "),
+                  ? (deals(s).find((a) => a.id === t.deal)?.end ??
+                      t.week + 52)
+                  : t.week + 52,
+              )
+            : "",
+          t.sequel ? "Sequel option" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ]),
+    ),
+  );
+}
+function filmBoxOfficePanel(f) {
+  if (!f.release) return "";
+  return panel(
+    (f.strategy || "Release") +
+      " · " +
+      date(s, f.release) +
+      " · Awareness " +
+      (f.awareness ?? 0) +
+      "%",
+    filmReleaseMetricsHtml(s, f, { money }) +
+      (f.release <= s.week
+        ? '<div class="film-action-bar">' + btn("View Film Database Profile", "openFilmDb", filmDbIdForSim(f.id), "gold") + "</div>"
+        : "") +
+      (f.weekly.length
+        ? table(
+            "Week|Domestic|International|Gross|Change",
+            f.weekly.map((w, i) => [
+              date(s, f.release + i),
+              money(w.dom),
+              money(w.int),
+              money(w.total),
+              w.change + "%",
             ]),
-          ),
+          )
+        : ""),
+  );
+}
+function filmCancelAttachHtml(f) {
+  return (
+    (active(f) && !f.release
+      ? btn(
+          f.partner
+            ? "Cancel and repay " + money(f.offer)
+            : "Cancel project",
+          "cancel",
+          f.id,
+          "danger",
         )
-      : "") +
-    industry.publicity(f) +
-    industry.menu() +
-    panel(
-      "Production history",
-      f.history.map((t) => '<div class="line">' + esc(t) + "</div>").join(""),
-    )
+      : "") + attach(f)
+  );
+}
+function report(f) {
+  const tab = normalizeFilmDetailTab(filmDetailTab);
+  const helpers = filmDetailHelpers();
+  const nearbyWeek = filmNearbyWeek(f);
+  const assignment =
+    ["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage) || f.original
+      ? ""
+      : panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }));
+  const stageControls = f.event ? "" : controls(f);
+  let body = "";
+  if (tab === "overview") {
+    body =
+      (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
+      panel("Release & marketing", filmReleaseMetricsHtml(s, f, { money })) +
+      (f.hold ? panel("On hold", controls(f)) : "") +
+      chase(f) +
+      panel("Franchise & extras", filmFranchiseMetaHtml(f) || "<p>No franchise tags or extras on this title yet.</p>") +
+      filmCancelAttachHtml(f) +
+      industry.menu();
+  } else if (tab === "creative") {
+    body =
+      panel("Credits", filmCreditsHtml(s, f, helpers)) +
+      founderRolesFilmPanel(s, f, { panel, form, esc }) +
+      castingDeals(f) +
+      filmSignedTermsHtml(f);
+  } else if (tab === "production") {
+    body =
+      (f.stage === "Marketing"
+        ? panel("Production status", "<p>Principal photography and post-production are complete. Marketing and release booking are on the Marketing and Distribution tabs.</p>")
+        : "") +
+      (f.stage === "Marketing"
+        ? ""
+        : ["Development", "Review", "Writing", "Casting", "Queued", "Filming", "Post", "Shelved"].includes(f.stage) || f.hold || (!f.event && f.left)
+          ? panel("Current production work", stageControls || "<p>No production actions right now.</p>")
+          : stageControls) +
+      suite.project(f) +
+      filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
+      coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
+      shelveCompletedFilmPanel(f) +
+      panel(
+        "Production history",
+        f.history.map((t) => '<div class="line">' + esc(t) + "</div>").join(""),
+      );
+  } else if (tab === "marketing") {
+    body =
+      (f.stage === "Marketing" ? controls(f) : "") +
+      (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
+      panel("Campaign metrics", filmReleaseMetricsHtml(s, f, { money })) +
+      industry.publicity(f);
+  } else if (tab === "distribution") {
+    body =
+      scheduleForm(f) +
+      (() => {
+        const booking = firstRunBookingPanel(f);
+        return booking + (booking ? "" : assignment + nearbyCompetitionHtml(s, f, nearbyWeek, helpers));
+      })() +
+      (f.stage === "Library" ? panel("Film licensing", controls(f)) : "") +
+      reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +
+      reReleasePanel(s, f, { panel, form, field, select, table, esc, money });
+  } else {
+    body =
+      (f.release
+        ? filmBoxOfficePanel(f)
+        : panel("Release performance", filmReleaseMetricsHtml(s, f, { money }) + "<p>Box office weeks appear here after the film opens.</p>")) +
+      filmSignedTermsHtml(f);
+  }
+  return (
+    '<div class="film-detail">' +
+    filmDetailHeaderHtml(s, f, helpers) +
+    filmFinanceKpisHtml(f, { money }) +
+    (f.event ? controls(f) : "") +
+    filmDetailTabsHtml(tab, helpers) +
+    '<div class="film-detail-body" role="tabpanel">' +
+    body +
+    "</div></div>"
   );
 }
 let licenses = {};
 let finReportPeriod = null;
 let finReportCopied = false;
 let calSelectedYear = null;
+let filmDetailTab = "overview";
 let calFilters = { studio: "all", subsidiary: "all", genre: "all", franchise: "all", partner: "all", status: "all" };
 let slateBuilder = null;
 let slateModal = null;
@@ -3865,6 +3868,13 @@ function preview(form) {
         .join("\n");
       return;
     }
+    if (form.dataset.action === "market" || form.dataset.action === "planDate") {
+      const nearby = app.querySelector("[data-film-nearby]");
+      const waitVal = form.elements.wait?.value ?? form.elements.targetWait?.value;
+      if (nearby && f && waitVal != null && waitVal !== "") {
+        nearby.outerHTML = nearbyCompetitionHtml(s, f, future(s, waitVal), filmDetailHelpers());
+      }
+    }
     if (form.dataset.action === "planDate") {
       out.innerText = [d.targetWait, d.compare]
         .map((wait) => {
@@ -4421,6 +4431,7 @@ async function handle(a, d) {
         if (page !== 7) navigate(1);
         else window.scrollTo(0, 0);
         focus = id;
+        filmDetailTab = "overview";
         break;
       case "original":
         navigate(1);
@@ -4749,6 +4760,11 @@ async function handle(a, d) {
           }
           if (a === "distTab") {
             setDistributionTab(d.id || "overview");
+            render();
+            return;
+          }
+          if (a === "filmDetailTab") {
+            filmDetailTab = normalizeFilmDetailTab(d.id);
             render();
             return;
           }
