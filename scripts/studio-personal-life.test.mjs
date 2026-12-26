@@ -22,7 +22,7 @@ function fresh(personal = 0) {
   return s;
 }
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, (msg || "") + ` expected ${b}, got ${a}`);
-const act = (s, id) => command(s, "doPersonalLifeActivity", { id });
+const act = (s, id, extra = {}) => command(s, "doPersonalLifeActivity", { id, ...extra });
 
 test("Personal Life covers the seven approved categories", () => {
   assert.deepEqual(
@@ -70,22 +70,27 @@ test("paying for college with no student loans records a credential and blocks d
   let s = fresh(1000);
   const studioCash = s.cash;
   assert.equal(personalLifeActivityStatus(s, "college-graduate").available, false);
-  assert.throws(() => act(s, "college-graduate"), /requires completing/);
+  assert.throws(() => act(s, "college-graduate"), /Enroll first/);
   s = act(s, "college-tuition");
   near(s.career.personalWealth, 1000 - 28);
   let enrolled = personalLifeJournalSummary(s);
   assert.equal(enrolled.enrolled, true);
   assert.equal(enrolled.earnedDegrees.length, 0);
   assert.ok(enrolled.credentials.some((c) => /Currently Enrolled/.test(c)));
-  assert.ok(!enrolled.credentials.some((c) => /College Graduate|Bachelor's Degree/.test(c)));
+  assert.ok(!enrolled.credentials.some((c) => /College Graduate \(Debt-Free\)|^Bachelor's Degree/.test(c)));
   s = act(s, "college-graduate");
   near(s.career.personalWealth, 1000 - 30);
-  s = act(s, "film-school-mfa");
-  s = act(s, "executive-mba");
+  s = act(s, "college-tuition", { degree: "Film School / MFA" });
+  s = act(s, "college-graduate");
+  s = act(s, "college-tuition", { degree: "Executive MBA" });
+  s = act(s, "college-graduate");
   const p = personalLifeJournalSummary(s);
-  assert.deepEqual(p.credentials, ["College Graduate (Debt-Free)", "Bachelor's Degree", "MFA, Film", "Executive MBA"]);
-  assert.equal(p.milestones, 4);
-  assert.throws(() => act(s, "college-tuition"), /already completed/);
+  assert.ok(p.credentials.includes("College Graduate (Debt-Free)"), p.credentials.join(" | "));
+  assert.ok(p.credentials.includes("Bachelor's Degree"), p.credentials.join(" | "));
+  assert.ok(p.credentials.some((c) => /Film School \/ MFA/.test(c)), p.credentials.join(" | "));
+  assert.ok(p.credentials.some((c) => /Executive MBA/.test(c)), p.credentials.join(" | "));
+  assert.equal(p.earnedDegrees.length, 3);
+  assert.throws(() => act(s, "film-school-mfa"), /Enroll in this degree/);
   assert.equal(s.cash, studioCash);
 });
 

@@ -70,14 +70,18 @@ test("enrolling in Maryville College charges year-1 tuition and does not award a
   assert.equal(currentlyEnrolled(s.career.personalLife), true);
   assert.equal(p.earnedDegrees.length, 0);
   assert.equal(p.degrees[0].graduationYear, null);
-  assert.match(p.enrollmentText, /Currently Enrolled — Maryville College — Business Administration \(enrolled 2016, Year 1 of max 5\)/);
-  assert.ok(p.credentials.some((c) => /Currently Enrolled — Maryville College/.test(c)), p.credentials.join(" | "));
-  assert.ok(!p.credentials.some((c) => /College Graduate|Bachelor's Degree/.test(c)), p.credentials.join(" | "));
+  assert.match(p.enrollmentText, /Currently Enrolled: Bachelor's Degree — Maryville College — Business Administration · Year 1 of max 5/);
+  assert.ok(p.credentials.some((c) => /Currently Enrolled: Bachelor's Degree — Maryville College/.test(c)), p.credentials.join(" | "));
+  assert.ok(!p.credentials.some((c) => /College Graduate \(Debt-Free\)|^Bachelor's Degree/.test(c)), p.credentials.join(" | "));
   assert.equal(p.college.annualTuition, 40);
   assert.equal(p.college.yearsBilled, 1);
   assert.equal(personalLifeActivityStatus(s, "college-graduate").available, true);
   const html = personalLifeJournalPanel(s, helpers);
-  assert.match(html, /Currently Enrolled — Maryville College/);
+  assert.match(html, /Currently Enrolled: Bachelor(?:'|&#39;)s Degree — Maryville College/);
+  assert.doesNotMatch(html, /Earn an Additional Degree/);
+  assert.doesNotMatch(html, /data-personal-life-item="executive-mba"/);
+  assert.doesNotMatch(html, /data-personal-life-item="film-school-mfa"/);
+  assert.doesNotMatch(html, /data-personal-life-item="additional-degree"/);
   assert.match(html, /Degrees Earned \(0\)/);
   assert.doesNotMatch(html, /College Graduate/);
 });
@@ -97,7 +101,7 @@ test("subsequent academic years bill tuition once per 52 weeks until graduation"
   near(s.career.personalWealth, 380, "year 3 tuition");
   p = personalLifeJournalSummary(s);
   assert.equal(p.college.yearsBilled, 3);
-  const tuitionRows = p.timeline.filter((e) => e.label === "College Tuition");
+  const tuitionRows = p.timeline.filter((e) => e.label === "Tuition");
   assert.equal(tuitionRows.length, 2);
 });
 
@@ -211,8 +215,8 @@ test("legacy $120K attend-college saves migrate to enrollment and credit prepaid
   let p = personalLifeJournalSummary(loaded);
   assert.equal(p.enrolled, true);
   assert.equal(p.earnedDegrees.length, 0);
-  assert.ok(!p.credentials.some((c) => /College Graduate|Bachelor's Degree/.test(c)), p.credentials.join(" | "));
-  assert.match(p.enrollmentText, /Currently Enrolled — Maryville College/);
+  assert.ok(!p.credentials.some((c) => /College Graduate \(Debt-Free\)|^Bachelor's Degree/.test(c)), p.credentials.join(" | "));
+  assert.match(p.enrollmentText, /Currently Enrolled: Bachelor's Degree — Maryville College/);
   assert.equal(p.college.annualTuition, 40);
   near(p.college.prepaidCredit, 80, "remaining $80K of the original $120K covers later years");
   assert.equal(p.almaMater, "Maryville College");
@@ -234,16 +238,17 @@ test("legacy $120K attend-college saves migrate to enrollment and credit prepaid
   near(s.career.personalWealth, 40, "year 4 charges annual tuition after prepaid credit is used");
 });
 
-test("film school, executive MBA, and additional degrees stay complete-on-finish without duplicate credentials", () => {
+test("legacy one-time degree shortcuts are rejected so every degree uses enrollment", () => {
   let s = fresh(2000);
-  s = act(s, "film-school-mfa", { institution: "University of Southern California", major: "Film Production" });
-  s = act(s, "executive-mba", { institution: "University of Tennessee, Knoxville", major: "Business Administration" });
-  s.week += 30;
-  s = act(s, "additional-degree", { institution: "Maryville College", major: "Screenwriting", degree: "MFA" });
-  const p = personalLifeJournalSummary(s);
-  assert.equal(p.earnedDegrees.length, 3);
-  assert.equal(p.credentials.filter((c) => /MFA, Film/.test(c)).length, 1);
-  assert.equal(p.credentials.filter((c) => /Executive MBA/.test(c)).length, 1);
-  assert.equal(p.credentials.filter((c) => /Screenwriting/.test(c)).length, 1);
-  assert.ok(!p.credentials.some((c) => /Currently Enrolled/.test(c)));
+  assert.throws(() => act(s, "film-school-mfa", { institution: "University of Southern California", major: "Film Production" }), /Enroll in this degree/);
+  assert.throws(() => act(s, "executive-mba", { institution: "University of Tennessee, Knoxville", major: "Business Administration" }), /Enroll in this degree/);
+  assert.throws(() => act(s, "additional-degree", { institution: "Maryville College", major: "Screenwriting", degree: "MFA" }), /Enroll in this degree/);
+  const html = personalLifeJournalPanel(s, helpers);
+  assert.doesNotMatch(html, /data-personal-life-item="film-school-mfa"/);
+  assert.doesNotMatch(html, /data-personal-life-item="executive-mba"/);
+  assert.doesNotMatch(html, /data-personal-life-item="additional-degree"/);
+  assert.match(html, /Degree Type/);
+  assert.match(html, /Bachelor&#39;s Degree/);
+  assert.match(html, /Film School \/ MFA/);
+  assert.match(html, /Executive MBA/);
 });
