@@ -5,6 +5,7 @@ import { configure } from "./sandbox.js";
 import { migrate } from "./calendar.js";
 import { applyStartPreset, START_PRESETS } from "./startup-finance.js";
 import { generateGenreTitle } from "./live-historical.js";
+import { resolveAudience } from "./audience.js";
 export const genres = [
   "Drama",
   "Horror",
@@ -121,6 +122,8 @@ export function refresh(s) {
       title: title(s, genre),
       writer,
       genre,
+      audience: resolveAudience({ genre }),
+      rating: genre === "Animation" ? "PG" : "PG-13",
       budget,
       script,
       price: 40 + script * 2 + roll(s, 95),

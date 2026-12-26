@@ -1,6 +1,7 @@
 import { releases } from "./calendar.js";
 import { check, num, date, monthIndex, news, clamp } from "./world.js";
 import { checkReleaseEligibility, updateBookingReleaseWeek } from "./distribution.js";
+import { canonicalAudience } from "./audience.js";
 export const profiles = {
   Horror: [90, 88, 85, 95, 95, 100, 100, 105, 118, 145, 105, 90],
   Drama: [106, 104, 97, 94, 94, 96, 98, 96, 108, 112, 117, 124],
@@ -50,7 +51,7 @@ export function seasonal(s, f, w) {
   };
   let value = factor(f.genre);
   if (profiles[f.secondary]) value = value * 0.7 + factor(f.secondary) * 0.3;
-  if (f.audience === "Families") value = value * 0.75 + factor("Family") * 0.25;
+  if (canonicalAudience(f.audience) === "Families") value = value * 0.75 + factor("Family") * 0.25;
   if (profiles[f.theme]) value = value * 0.45 + factor(f.theme) * 0.55;
   return { event, season: s.rules?.noSeasons ? 1 : value };
 }
@@ -85,7 +86,9 @@ export function windowInfo(s, f, w) {
       continue;
     const match =
       x.genre === f.genre || x.secondary === f.genre || x.genre === f.secondary;
-    const same = x.audience && x.audience === f.audience;
+    const same =
+      canonicalAudience(x.audience) &&
+      canonicalAudience(x.audience) === canonicalAudience(f.audience);
     const strength = Math.min(
       1,
       ((x.ads || x.campaign || 0) +

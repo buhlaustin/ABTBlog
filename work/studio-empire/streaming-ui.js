@@ -577,6 +577,8 @@ export function renderStreamingHub(s, h) {
             field("Title", "title", "Untitled Original") +
               field("Premise", "premise", "A streaming original.") +
               select("Genre", "genre", genres, "Drama") +
+              select("Audience", "audience", ["Adults", "Teens", "Families"], "Adults") +
+              select("Rating", "rating", ["G", "PG", "PG-13", "R"], "PG-13") +
               field("Budget ($K, thousands)", "budget", 800, 200) +
               '<input type="hidden" name="streamingOriginal" value="1">' +
               '<input type="hidden" name="streamFormat" value="Film">',
