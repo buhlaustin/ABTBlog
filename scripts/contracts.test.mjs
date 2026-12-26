@@ -18,6 +18,7 @@ import {
 import { windowInfo, seasonal, target } from "../work/studio-empire/windows.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { save, load } from "../work/studio-empire/saves.js";
+import { cultureAdjustedProductionCost } from "../work/studio-empire/corporate-life.js";
 const start = (opts = {}) => {
   const s = create(
     {
@@ -147,7 +148,7 @@ test("waived salary, signing and termination do not create phantom expenses", ()
   s = run(prep(s), "shoot", cast);
   assert.equal(payments(s, s.agreements[0]).paid, 0);
   s = run(run(s, "cancel"), "endDeal", { id: s.agreements[0].id });
-  assert.equal(s.cash, 100000 - 230); // $230K rented stages & freelance crew (zero owned facilities)
+  assert.equal(s.cash, 100000 - cultureAdjustedProductionCost(s, 230)); // rented stages & freelance crew, adjusted by Execution Discipline
 });
 test("counteroffer, rejection and future commencement", () => {
   let s = start({ mode: "Career" });

@@ -46,7 +46,7 @@ test("unlimited funds finance a $500M flop without guaranteeing returns", () => 
   let s = act(start(presets["Unlimited Hollywood"]), "create", project);
   s = act(s, "sbSkip", { target: "Marketing" });
   assert.equal(s.films[0].cast.length, 3);
-  assert.ok(s.films[0].cost >= 500000);
+  assert.ok(s.films[0].cost >= 490000); // $500M-scale shoot after bounded Culture discipline
   s = until(act(s, "market", { ads: 0, strategy: "Wide", wait: 1 }), 34);
   assert.ok(s.films[0].revenue < s.films[0].cost);
   assert.equal(

@@ -212,7 +212,7 @@ test("all spending waivers remain independent of the movie's audience", () => {
   assert.equal(s.films[0].left, 12);
   assert.equal(s.films[0].cost, 0);
   s = act(s, "sbSkip", { target: "Marketing" });
-  assert.equal(s.films[0].cost, 920 + 305); // plus $230K filming rental and $75K outside post house (zero owned facilities)
+  assert.equal(s.films[0].cost, 1215); // photography + filming rental + outside post, after bounded Execution Discipline
   s = act(s, "market", { wait: 6, ads: 3000, strategy: "Wide" });
   s = act(s, "spot", {
     before: 1,
@@ -220,12 +220,12 @@ test("all spending waivers remain independent of the movie's audience", () => {
     target: "Adults",
     cost: 500,
   });
-  assert.equal(s.films[0].cost, 1420 + 305);
+  assert.equal(s.films[0].cost, 1715);
   assert.throws(() =>
     act(s, "sbFilm", { ...project, brand: "keep", anticipation: 50, wait: 7 }),
   );
   s = advance(s, 42);
-  assert.equal(s.films[0].cost, 1420 + 305);
+  assert.equal(s.films[0].cost, 1715);
   verify(s);
 });
 test("each numbered weekly override posts exactly one set of receipts and awards", () => {

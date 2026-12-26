@@ -1,14 +1,19 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+
+const artifactDir = process.env.CORP_LIFE_ARTIFACT_DIR || "";
+if (artifactDir) mkdirSync(artifactDir, { recursive: true });
 
 const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH,
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/google-chrome",
 });
 
 const baseUrl = process.argv[2] || "http://localhost:3000";
 
 async function runCheck(viewport, label) {
-  const p = await browser.newPage({ viewport });
+  const context = await browser.newContext({ viewport });
+  const p = await context.newPage();
   p.setDefaultTimeout(15000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
@@ -51,12 +56,38 @@ async function runCheck(viewport, label) {
   assert.match(cultureText, /Workforce Culture & Morale Overview/);
   assert.match(cultureText, /Company Culture Profile/);
   assert.match(cultureText, /Corporate Communications & Restructuring Protocol/);
+  assert.match(cultureText, /Current Active Effect/i);
+  assert.match(cultureText, /How to Shape It/i);
+  assert.match(cultureText, /auteur director\/writer fee pull/i);
+  assert.match(cultureText, /top-tier star\/director pull/i);
+  assert.ok(!cultureText.includes('">'), label + ': Culture page must not show stray "> text');
+  const protocolSelect = p.locator('form[data-action="setDefaultRestructuringComm"] select[name="modeId"]');
+  const channelSelect = p.locator('form[data-action="issueCorporateCommunication"] select[name="modeId"]');
+  assert.equal(await protocolSelect.count(), 1, label + ": Default protocol must render a working select");
+  assert.equal(await channelSelect.count(), 1, label + ": Milestone communication must render a working select");
+  await protocolSelect.selectOption("town_hall");
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_culture_dropdown_open.png", fullPage: true });
+  }
+  await p.locator('form[data-action="setDefaultRestructuringComm"] button').click();
+  const afterProtocol = await p.locator("main.desk").innerText();
+  assert.match(afterProtocol, /Current protocol:\s*Town Hall/);
+  await channelSelect.selectOption("dept_meetings");
+  await p.locator('form[data-action="issueCorporateCommunication"] input[name="topic"]').fill("Quarterly Slate & Studio Update");
+  await p.locator('form[data-action="issueCorporateCommunication"] button').click();
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_culture_after_comms.png", fullPage: true });
+  }
 
   // 2. Events sub-view -> preview Premium scale & host Town Hall
   await click("Events");
   const eventsText = await p.locator("main.desk").innerText();
   assert.match(eventsText, /Private Film Screening/);
   assert.match(eventsText, /Holiday Party/);
+  assert.ok(!eventsText.includes('">'), label + ': Events page must not show stray "> text');
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_events.png", fullPage: true });
+  }
   await click("Premium");
   const townHallForm = p.locator('form[data-action="hostCorporateEvent"][data-id="town_hall"]');
   await townHallForm.locator("button").click();
@@ -66,6 +97,11 @@ async function runCheck(viewport, label) {
   const benText = await p.locator("main.desk").innerText();
   assert.match(benText, /Company-Wide Employee Benefits/);
   assert.match(benText, /Equity Incentives/);
+  assert.ok(!benText.includes('">'), label + ': Benefits page must not show stray "> text');
+  assert.ok(await p.locator('form[data-action="setBenefitPolicy"] select[name="tierId"]').count() >= 1, label + ": Benefits must render working selects");
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_benefits.png", fullPage: true });
+  }
   const healthForm = p.locator('form[data-action="setBenefitPolicy"][data-id="healthInsurance"]');
   await healthForm.locator('select[name="tierId"]').selectOption("standard");
   await healthForm.locator("button").click();
@@ -75,6 +111,11 @@ async function runCheck(viewport, label) {
   const histText = await p.locator("main.desk").innerText();
   assert.match(histText, /Town Hall/);
   assert.match(histText, /Health Insurance/);
+  assert.match(histText, /Departmental Meetings|Quarterly Slate/);
+  assert.ok(!histText.includes('">'), label + ': History page must not show stray "> text');
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_history_log.png", fullPage: true });
+  }
 
   // 5. Sandbox Controls -> disable Corporate Life, verify disabled panel, then re-enable
   await click("Sandbox Controls");
@@ -89,7 +130,11 @@ async function runCheck(viewport, label) {
   assert.match(reenabledText, /Workforce Culture & Morale Overview/);
 
   assert.deepEqual(errors, [], label + ": Zero console/page errors");
+  if (artifactDir) {
+    await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_history.png", fullPage: true });
+  }
   await p.close();
+  await context.close();
   console.log("PASS:", label);
 }
 
