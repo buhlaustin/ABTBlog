@@ -56,8 +56,8 @@ test("institution + major are recorded on degrees, credentials, timeline, and al
   assert.equal(p.degrees[0].graduationYear, null);
   assert.equal(p.enrolled, true);
   assert.equal(p.earnedDegrees.length, 0);
-  assert.match(p.enrollmentText, /Currently Enrolled — Maryville College — Marketing \(enrolled 2016, Year 1 of max 5\)/);
-  assert.match(p.timeline[0].detail, /Enrolled at Maryville College — Marketing/);
+  assert.match(p.enrollmentText, /Currently Enrolled: Bachelor's Degree — Maryville College — Marketing · Year 1 of max 5/);
+  assert.match(p.timeline[0].detail, /Enrolled in Bachelor's Degree at Maryville College — Marketing/);
 
   // Graduate four simulated years later.
   s.week = 4 * 52 + 10;
@@ -69,19 +69,22 @@ test("institution + major are recorded on degrees, credentials, timeline, and al
   assert.equal(p.timeline[0].detail, "Graduated from Maryville College — Marketing (2016–2020)");
   assert.ok(p.credentials.includes("Bachelor's Degree — Maryville College — Marketing (2016–2020)"), p.credentials.join(" | "));
 
-  // Later degrees are separate records, not overwrites.
-  s = act(s, "film-school-mfa", { institution: "University of Southern California", major: "Film Production" });
-  s = act(s, "executive-mba", { institution: "University of Tennessee, Knoxville", major: "Business Administration" });
+  // Later degrees are separate records, not overwrites, and use the same enrollment path.
+  s = act(s, "college-tuition", { institution: "University of Southern California", major: "Film Production", degree: "Film School / MFA" });
+  s = act(s, "college-graduate");
+  s = act(s, "college-tuition", { institution: "University of Tennessee, Knoxville", major: "Business Administration", degree: "Executive MBA" });
+  s = act(s, "college-graduate");
   s.week += 30;
-  s = act(s, "additional-degree", { institution: "Novux School of Story <b>", major: "Screenwriting", degree: "MFA" });
+  s = act(s, "college-tuition", { institution: "Novux School of Story <b>", major: "Screenwriting", degree: "Film School / MFA" });
+  s = act(s, "college-graduate");
   p = personalLifeJournalSummary(s);
   assert.equal(p.degrees.length, 4);
   assert.deepEqual(p.degrees.map((d) => d.institution), ["Maryville College", "University of Southern California", "University of Tennessee, Knoxville", "Novux School of Story b"]);
-  assert.equal(p.degrees[3].degree, "MFA");
+  assert.equal(p.degrees[3].degree, "Film School / MFA");
   assert.equal(p.degrees[3].major, "Screenwriting");
-  assert.ok(p.credentials.some((c) => c.startsWith("MFA, Film — University of Southern California — Film Production")), p.credentials.join(" | "));
+  assert.ok(p.credentials.some((c) => c.startsWith("Film School / MFA — University of Southern California — Film Production")), p.credentials.join(" | "));
   assert.ok(p.credentials.some((c) => c.startsWith("Executive MBA — University of Tennessee, Knoxville")), p.credentials.join(" | "));
-  assert.ok(p.credentials.some((c) => c.startsWith("MFA — Novux School of Story b — Screenwriting")), p.credentials.join(" | "));
+  assert.ok(p.credentials.some((c) => c.startsWith("Film School / MFA — Novux School of Story b — Screenwriting")), p.credentials.join(" | "));
   assert.equal(p.almaMater, "Maryville College");
 
   s.week += 60;
@@ -101,12 +104,17 @@ test("blank institution/major keeps generic education, and older saves backfill 
   let s = fresh(5000);
   s = act(s, "college-tuition");
   s = act(s, "college-graduate");
-  s = act(s, "film-school-mfa");
-  s = act(s, "executive-mba");
+  s = act(s, "college-tuition", { degree: "Film School / MFA" });
+  s = act(s, "college-graduate");
+  s = act(s, "college-tuition", { degree: "Executive MBA" });
+  s = act(s, "college-graduate");
   let p = personalLifeJournalSummary(s);
-  assert.deepEqual(p.credentials, ["College Graduate (Debt-Free)", "Bachelor's Degree", "MFA, Film", "Executive MBA"]);
+  assert.ok(p.credentials.includes("College Graduate (Debt-Free)"));
+  assert.ok(p.credentials.includes("Bachelor's Degree"));
+  assert.ok(p.credentials.some((c) => c.startsWith("Film School / MFA")), p.credentials.join(" | "));
+  assert.ok(p.credentials.some((c) => c.startsWith("Executive MBA")), p.credentials.join(" | "));
   assert.equal(p.degrees.length, 3);
-  assert.equal(p.timeline.find((e) => e.id === "college-graduate").detail, "Earned credential: Bachelor's Degree");
+  assert.ok(p.timeline.some((e) => e.id === "college-graduate" && e.detail === "Earned credential: Bachelor's Degree"));
   s = act(s, "support-alma-mater");
   assert.equal(personalLifeJournalSummary(s).timeline[0].detail, "Supported your alma mater");
 
@@ -124,7 +132,8 @@ test("blank institution/major keeps generic education, and older saves backfill 
   assert.equal(b.graduationYear, 2018);
   assert.equal(b.institution, "");
   assert.deepEqual(op.credentials, ["College Graduate (Debt-Free)", "Bachelor's Degree", "Executive MBA"]);
-  assert.equal(personalLifeActivityStatus(old, "film-school-mfa").available, true);
+  assert.equal(personalLifeActivityStatus(old, "film-school-mfa").available, false);
+  assert.equal(personalLifeActivityStatus(old, "college-tuition").available, true);
 
   const corrupt = fresh(5);
   corrupt.career.personalLife = { done: {}, timeline: [], spent: 0, degrees: "nope", almaMater: 42 };

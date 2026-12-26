@@ -390,6 +390,12 @@ export function buildRetrospective(s) {
     const norm = (x) => String(x).replace(/[\u2018\u2019]/g, "'").trim().toLowerCase();
     if (m && !credentials.some((x) => norm(x) === norm(m[1]))) credentials.push(m[1].replace(/[\u2018\u2019]/g, "'"));
   }
+  for (const d of arr(pl?.degrees)) {
+    if (!d || d.graduationYear == null) continue;
+    const label = String(d.degree || "Degree").replace(/[\u2018\u2019]/g, "'");
+    const norm = (x) => String(x).replace(/[\u2018\u2019]/g, "'").trim().toLowerCase();
+    if (!credentials.some((x) => norm(x) === norm(label) || norm(x).startsWith(norm(label)))) credentials.push(label);
+  }
   const header = {
     founder,
     studio,

@@ -780,7 +780,7 @@ function rankings(n) {
   );
 }
 import { catalog } from "./catalog.js";
-import { rememberEducationDraft, quotedCollegeTuition } from "./personal-life-ui.js";
+import { rememberEducationDraft, quotedCollegeTuition, quotedDegreeMaxYears } from "./personal-life-ui.js";
 import { personalMoney } from "./personal-wealth.js";
 import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
 let industry;
@@ -5211,7 +5211,25 @@ app.addEventListener("change", async (e) => {
     }
     return;
   }
-  if (e.target instanceof HTMLElement && e.target.id === "pl-degree") rememberEducationDraft("degree", e.target.value);
+  if (e.target instanceof HTMLElement && e.target.id === "pl-degree") {
+    rememberEducationDraft("degree", e.target.value);
+    const inst = app.querySelector("#pl-institution");
+    const tuition = quotedCollegeTuition(inst?.value || "", e.target.value);
+    const label = personalMoney(tuition);
+    const tuitionEl = app.querySelector("[data-college-annual-tuition]");
+    if (tuitionEl) tuitionEl.textContent = label;
+    const maxEl = app.querySelector("[data-college-max-years]");
+    if (maxEl) maxEl.textContent = String(quotedDegreeMaxYears(e.target.value));
+    const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
+    const enrollBtn = enrollCard?.querySelector("button");
+    if (enrollBtn && !enrollBtn.disabled && /Enroll/.test(enrollBtn.textContent || "")) {
+      enrollBtn.textContent = "Enroll · " + label + " this year";
+    }
+    const costLine = enrollCard?.querySelector("p:last-of-type");
+    if (costLine && /annual tuition/.test(costLine.textContent || "") && maxEl) {
+      costLine.textContent = label + " annual tuition from personal cash · billed each year while enrolled (max " + maxEl.textContent + " years)";
+    }
+  }
   if (e.target instanceof HTMLInputElement && e.target.hasAttribute("data-import-file")) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -5300,9 +5318,12 @@ app.onsubmit = (e) => {
     const inst = app.querySelector("#pl-institution");
     const major = app.querySelector("#pl-major");
     const degree = app.querySelector("#pl-degree");
-    if (inst) payload.institution = inst.value;
-    if (major) payload.major = major.value;
-    if (degree && (payload.activity || payload.id) === "additional-degree") payload.degree = degree.value;
+    const activity = payload.activity || payload.id;
+    if (activity === "college-tuition" || activity === "college-graduate") {
+      if (inst) payload.institution = inst.value;
+      if (major) payload.major = major.value;
+      if (degree) payload.degree = degree.value;
+    }
   }
   if (e.target.dataset.action === "bulkProduction") {
     payload.filmIds = Array.from(
@@ -5315,15 +5336,23 @@ const lists = new WeakMap();
 app.oninput = (e) => {
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
-    if (e.target.id === "pl-institution") {
-      const tuition = quotedCollegeTuition(e.target.value);
+    if (e.target.id === "pl-institution" || e.target.id === "pl-degree") {
+      const inst = app.querySelector("#pl-institution");
+      const degree = app.querySelector("#pl-degree");
+      const tuition = quotedCollegeTuition(inst?.value || "", degree?.value || "Bachelor's Degree");
       const label = personalMoney(tuition);
       const tuitionEl = app.querySelector("[data-college-annual-tuition]");
       if (tuitionEl) tuitionEl.textContent = label;
+      const maxEl = app.querySelector("[data-college-max-years]");
+      if (maxEl && degree) maxEl.textContent = String(quotedDegreeMaxYears(degree.value));
       const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
       const enrollBtn = enrollCard?.querySelector("button");
       if (enrollBtn && !enrollBtn.disabled && /Enroll/.test(enrollBtn.textContent || "")) {
         enrollBtn.textContent = "Enroll · " + label + " this year";
+      }
+      const costLine = enrollCard?.querySelector("p:last-of-type");
+      if (costLine && /annual tuition/.test(costLine.textContent || "") && maxEl) {
+        costLine.textContent = label + " annual tuition from personal cash · billed each year while enrolled (max " + maxEl.textContent + " years)";
       }
     }
   }

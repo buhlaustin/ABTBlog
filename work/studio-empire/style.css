@@ -1645,6 +1645,26 @@ form > .form-actions {
 .action-card:hover {
   border-color: var(--line-strong);
 }
+.personal-life-education-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.personal-life-education-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+.personal-life-degrees {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+@media (max-width: 860px) {
+  .personal-life-education-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .action-card h4 {
   margin: 0;
   font-size: 15px;

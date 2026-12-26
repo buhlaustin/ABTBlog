@@ -897,6 +897,45 @@ export const MAX_ANNUAL_TUITION = 50;
 export const CUSTOM_ANNUAL_TUITION = 28;
 export const COLLEGE_MAX_YEARS = 5;
 
+// Every degree uses the same enrollment → annual tuition → graduation path.
+// factor scales the school's undergraduate sticker price; maxYears is the
+// automatic-graduation cap if the player stays enrolled.
+export const DEGREE_PROGRAMS = [
+  { type: "Bachelor's Degree", maxYears: 5, factor: 1, undergrad: true, aliases: ["bachelor's", "bachelors", "ba", "bs"] },
+  { type: "Associate's Degree", maxYears: 3, factor: 0.7, undergrad: true, aliases: ["associate's", "associates", "aa", "as"] },
+  { type: "Master's Degree", maxYears: 3, factor: 1.15, undergrad: false, aliases: ["master's", "masters", "ma", "ms"] },
+  { type: "Film School / MFA", maxYears: 3, factor: 1.25, undergrad: false, aliases: ["mfa", "mfa, film", "film school", "film school / mfa"] },
+  { type: "MBA", maxYears: 3, factor: 1.35, undergrad: false, aliases: ["mba"] },
+  { type: "Executive MBA", maxYears: 3, factor: 1.55, undergrad: false, aliases: ["executive mba", "emba"] },
+  { type: "JD / Law Degree", maxYears: 3, factor: 1.4, undergrad: false, aliases: ["jd", "jd / law", "law", "law degree"] },
+  { type: "PhD / Doctorate", maxYears: 6, factor: 1.1, undergrad: false, aliases: ["phd", "doctorate", "ph.d.", "ph.d"] },
+  { type: "Certificate", maxYears: 2, factor: 0.55, undergrad: false, aliases: ["certificate"] },
+];
+
+export const DEGREE_TYPES = DEGREE_PROGRAMS.map((p) => p.type);
+
+const PROGRAM_BY_KEY = new Map();
+for (const prog of DEGREE_PROGRAMS) {
+  PROGRAM_BY_KEY.set(prog.type.toLowerCase(), prog);
+  for (const alias of prog.aliases) PROGRAM_BY_KEY.set(alias, prog);
+}
+
+export function degreeProgram(degreeType) {
+  const key = String(degreeType || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'");
+  return PROGRAM_BY_KEY.get(key) || DEGREE_PROGRAMS[0];
+}
+
+export function canonicalDegreeType(degreeType) {
+  return degreeProgram(degreeType).type;
+}
+
+export function programMaxYears(degreeType) {
+  return degreeProgram(degreeType).maxYears;
+}
+
 const TOP_PRIVATE_TUITION = {
   "Harvard University": 50,
   "Yale University": 50,
@@ -1072,6 +1111,16 @@ export function annualTuitionK(institution) {
   }
   if (/\bcollege\b/.test(hit.name.toLowerCase()) && !PUBLIC_COLLEGES.has(hit.name.toLowerCase())) return 40;
   return 38;
+}
+
+// Annual tuition for a school + degree type. Undergraduate stays in the $10K–$50K
+// band; graduate, professional, and certificate programs scale from that sticker.
+export function programTuitionK(institution, degreeType) {
+  const base = annualTuitionK(institution);
+  const prog = degreeProgram(degreeType);
+  const scaled = Math.round(base * prog.factor);
+  if (prog.undergrad) return clampTuition(scaled);
+  return Math.max(8, scaled);
 }
 
 // Common majors / fields of study. Players may also type any custom major.
