@@ -556,24 +556,6 @@ export function coProductionPanel(
           ) +
           "</details>"
         : "") +
-      (c.subsidiaries.length
-        ? "<details><summary>Assign Subsidiary Label</summary>" +
-          form(
-            "assignFilmSubsidiary",
-            '<input type="hidden" name="id" value="' +
-              f.id +
-              '">' +
-              select(
-                "Subsidiary label",
-                "subsidiaryId",
-                subsidiarySelectOptions(s, f.subsidiaryId),
-                f.subsidiaryId != null ? String(f.subsidiaryId) : "",
-              ),
-            "Save Label",
-            f.id,
-          ) +
-          "</details>"
-        : "") +
       '<div class="auto-lic-row"><span>Automatic licensing renewal for this film: <strong>' +
       ((f.autoLicense ?? c.autoLicenseDefault) ? "Enabled" : "Disabled") +
       "</strong></span> " +

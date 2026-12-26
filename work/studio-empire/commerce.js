@@ -1,4 +1,5 @@
 import { competition } from "./network.js";
+import { acquiredLibraryFilms } from "./acquired-library.js";
 import { castPopularity } from "./casting.js";
 import { skill } from "./empire.js";
 import { story } from "./coverage.js";
@@ -235,7 +236,7 @@ export function commerce(s, f, a, d, pay) {
   }
   return true;
 }
-export function commerceWeek(s, f, pay) {
+export function commerceWeek(s, f, pay, opts = {}) {
   if (f.stage === "Library" || (f.stage === "In theaters" && f.activeReRelease != null)) {
     if (
       s.week === f.license ||
@@ -251,9 +252,11 @@ export function commerceWeek(s, f, pay) {
           o.channel + " royalties",
           Math.round((value(s, f) * o.royalty) / 400),
         );
-    if ((s.week - f.release) % 13 === 0)
+    // Acquired subsidiary catalogs already earn "Subsidiary catalog" revenue quarterly.
+    if (!opts.acquiredCatalog && (s.week - f.release) % 13 === 0)
       pay(s, f, "Catalogue residuals", Math.floor(value(s, f) / 80));
     processAutoLicensingWeek(s, f, pay);
+    if (opts.acquiredCatalog) f.offersSeeded = true;
     return;
   }
   if (f.stage !== "Scheduled") return;
@@ -353,5 +356,15 @@ export function commerceWeek(s, f, pay) {
         (f.kind === "Crossover" ? 1.25 : 1),
     );
     f.advanceTickets = Math.max(f.advanceTickets || 0, weeklyPre);
+  }
+}
+
+// Acquired subsidiary catalog titles get their first licensing offers as soon as the
+// player opens Film Licensing or a week passes, instead of waiting for the 26-week refresh.
+export function seedAcquiredLibraryOffers(s) {
+  for (const f of acquiredLibraryFilms(s)) {
+    if (f.offersSeeded) continue;
+    f.offersSeeded = true;
+    if (!f.offers?.length) offers(s, f);
   }
 }

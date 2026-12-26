@@ -1,4 +1,5 @@
 import { syncStreamingPlatforms } from "./streamers.js";
+import { syncAcquiredLibrary } from "./acquired-library.js";
 import { repairAgreements } from "./agreements.js";
 import { rivals, populate, genres } from "./world.js";
 import { initHistoricalStudios, historicalValuationScale, simDate } from "./history.js";
@@ -147,6 +148,7 @@ export function migrate(s) {
     calibrateHistoricalRoster(s);
     initUniverses(s);
     initCorporate(s);
+    syncAcquiredLibrary(s);
     initHistoricalStudios(s);
     initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
@@ -206,6 +208,7 @@ export function migrate(s) {
   calibrateHistoricalRoster(s);
   initUniverses(s);
   initCorporate(s);
+  syncAcquiredLibrary(s);
   initHistoricalStudios(s);
   initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);

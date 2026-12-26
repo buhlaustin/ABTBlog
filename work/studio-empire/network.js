@@ -1,4 +1,5 @@
 import { platformForStudio } from "./streamers.js";
+import { acquiredLibraryFilms } from "./acquired-library.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { announce, skill } from "./empire.js";
 import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
@@ -17,8 +18,11 @@ export const availableOn = (s, f) =>
       .filter((x) => x.exclusive && x.channel.includes("streaming"))
       .map((x) => x.end),
   );
-export const library = (s) =>
+const ownLibrary = (s) =>
   s.films.filter((f) => f.stage === "Library" && !f.distributionOnly);
+// Player library plus owned acquired subsidiary catalog titles (kept out of s.films
+// so pre-acquisition box office never counts toward player stats).
+export const library = (s) => [...ownLibrary(s), ...acquiredLibraryFilms(s)];
 export function eligibility(s) {
   const films = library(s).filter((f) => !f.series);
   return {
@@ -168,6 +172,7 @@ export function networkAction(s, f, a, d, pay) {
         p &&
           film?.done &&
           (film.rightsEnd || 0) <= s.week &&
+          !film.acquiredByPlayer &&
           !p.leases.some((x) => x.id === film.id && x.end > s.week),
         "Rights unavailable",
       );

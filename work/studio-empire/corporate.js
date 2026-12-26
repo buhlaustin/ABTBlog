@@ -1881,6 +1881,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   const subs = corp.subsidiaries || [];
   const subByName = new Map(subs.map((sub) => [String(sub.name || "").toLowerCase(), sub]));
   const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
+  for (const f of s.corporate?.acquiredLibrary || []) if (f?.subsidiaryId != null) subFilmMap.set(f.id, f.subsidiaryId);
   const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
 
   const rev = {

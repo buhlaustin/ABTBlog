@@ -1,3 +1,4 @@
+import { acquiredLibraryFilm, acquiredLibraryFilms } from "./acquired-library.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
 import { detectHistoricalFranchise } from "./film-database.js";
 import {
@@ -920,7 +921,9 @@ function skip(s, f, target) {
 }
 function perform(state, action, d = {}) {
   const s = cloneWorld(state),
-    f = s.films.find((x) => x.id === +d.id);
+    f =
+      s.films.find((x) => x.id === +d.id) ??
+      (Number(d.id) <= -1000000 ? acquiredLibraryFilm(s, d.id) ?? undefined : undefined);
   s.loans = loans(s);
   if (action.startsWith("sb")) {
     check(s.mode === "Sandbox", "Sandbox only");
@@ -2704,6 +2707,7 @@ function advance(s, n) {
     const dateStop = checkDates(s);
     rivalsTick(s);
     for (const f of s.films) commerceWeek(s, f, pay);
+    for (const f of acquiredLibraryFilms(s)) commerceWeek(s, f, pay, { acquiredCatalog: true });
     const productionStop = s.films.map((f) => tick(s, f)).some(Boolean);
     const convention = roadmapWeek(s);
     const stop =
