@@ -14,19 +14,34 @@ import { studioExecutive } from "../work/studio-empire/history.js";
 import { computeOpexBreakdown } from "../work/studio-empire/opex.js";
 import { cSuiteExecutivesPanel, subsidiaryLeadershipPanel } from "../work/studio-empire/phase4c-ui.js";
 import { buildExecutiveOrgChart } from "../work/studio-empire/management.js";
+import { office } from "../work/studio-empire/empire-ui.js";
 import { money } from "../work/studio-empire/currency.js";
 
 const helpers = {
   panel: (t, b) => "<section><h3>" + t + "</h3>" + b + "</section>",
   stats: (rows) => rows.map(([k, v]) => k + ":" + v).join(" | "),
   table: (h, rows) => "<table data-cols=\"" + h + "\">" + rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</table>",
-  btn: (l) => "<button>" + l + "</button>",
+  btn: (label, action, id = "") => "<button data-action=\"" + action + "\" data-id=\"" + id + "\">" + label + "</button>",
   form: (_a, b, l) => "<form>" + b + l + "</form>",
   field: (l) => "<label>" + l + "</label>",
   select: (l) => "<label>" + l + "</label>",
   esc: (x) => String(x ?? ""),
   money,
+  go: () => "",
+  filmLink: () => "",
 };
+
+function leadershipHtml(s, department = "Finance") {
+  return office(s, { ...helpers, filters: { department } }).views[2]();
+}
+
+function leadershipChart(html) {
+  const start = html.indexOf("<h3>Leadership team</h3>");
+  assert.ok(start >= 0, "Leadership team panel is rendered");
+  const end = html.indexOf("</section>", start);
+  assert.ok(end > start, "Leadership team panel is closed");
+  return html.slice(start, end);
+}
 
 const fresh = () =>
   create(
@@ -99,6 +114,28 @@ test("founding a new subsidiary creates a vacant executive seat that can be hire
   assert.equal(seatFor(s, sub).payroll, "opex");
 });
 
+test("1-4 subsidiary presidents render as clickable seats inside the Leadership team org chart", () => {
+  let s = fresh();
+  s = command(s, "createSubsidiary", { name: "Sample Sub", kind: "Imprint" });
+  initExecSuite(s);
+  const sub = activeSubs(s)[0];
+  const roleId = subsidiarySeatRole(sub.id);
+  let html = leadershipHtml(s);
+  const chart = leadershipChart(html);
+  assert.match(chart, /President, Sample Sub/);
+  assert.match(chart, /data-org-seat="subsidiary"/);
+  assert.match(chart, new RegExp('data-id="' + roleId + '"'));
+  assert.doesNotMatch(html, /<h3>Subsidiary Leadership<\/h3>/);
+  html = leadershipHtml(s, roleId);
+  assert.match(html, /President, Sample Sub · Imprint/);
+  assert.match(html, new RegExp('data-action="appointPlayerExecutive" data-role="' + roleId + '"'));
+  assert.match(html, new RegExp('data-action="hireExecutive"[^>]*data-role="' + roleId + '"'));
+  s = command(s, "appointPlayerExecutive", { role: roleId });
+  html = leadershipHtml(s, roleId);
+  assert.match(html, /Austin Buhl/);
+  assert.match(html, /Vacate \/ Terminate/);
+});
+
 test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds President, Portfolio Companies at 5+", () => {
   let s = fresh();
   const names = ["Alpha Label", "Bravo Label", "Charlie Label", "Delta Label", "Echo Label"];
@@ -142,6 +179,17 @@ test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds 
   assert.equal(org.reportingMode, "portfolio");
   assert.equal(org.studioPresidents.length, 5);
   assert.equal(org.portfolioPresident.role, PORTFOLIO_PRESIDENT_ROLE);
+  const visual = leadershipHtml(s);
+  const chart = leadershipChart(visual);
+  assert.match(chart, /President, Portfolio Companies/);
+  assert.match(chart, /data-org-seat="portfolio"/);
+  assert.doesNotMatch(chart, /President, Alpha Label/);
+  assert.match(visual, /<details class="subsidiary-leadership">/);
+  assert.match(visual, /Subsidiary Leadership \(5\)/);
+  for (const name of names) assert.match(visual, new RegExp("President, " + name));
+  const selected = leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE);
+  assert.match(selected, /President, Portfolio Companies · Portfolio/);
+  assert.match(selected, /data-action="appointPlayerExecutive" data-role="President, Portfolio Companies"/);
 
   s = hireInto(s, PORTFOLIO_PRESIDENT_ROLE);
   assert.ok(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE]?.name);

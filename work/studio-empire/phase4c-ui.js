@@ -532,12 +532,19 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
 
 function seatActionHtml(roleId, seat, cand, esc) {
   if (seat) {
-    return '<button type="button" data-action="terminateExecutive" data-role="' + esc(roleId) + '">Vacate / Terminate</button>';
+    return '<div class="seat-actions"><button type="button" data-action="terminateExecutive" data-role="' + esc(roleId) + '">Vacate / Terminate</button></div>';
   }
   const hire = cand
-    ? '<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="' + cand.id + '" data-role="' + esc(roleId) + '">Hire at Ask</button> '
+    ? '<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="' + cand.id + '" data-role="' + esc(roleId) + '">Hire at Ask</button>'
     : "";
-  return hire + '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(roleId) + '">Appoint Self</button>';
+  return '<div class="seat-actions">' + hire + '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(roleId) + '">Appoint Self</button></div>';
+}
+
+function subsidiarySeatTable(table, rows) {
+  return String(table("Seat|Subsidiary|Holder|Base Salary|Skill|Satisfaction|Action", rows) || "").replace(
+    '<div class="scroll">',
+    '<div class="scroll subsidiary-seat-table">',
+  );
 }
 
 function subsidiarySeatRows(s, esc, money) {
@@ -557,18 +564,31 @@ function subsidiarySeatRows(s, esc, money) {
   });
 }
 
-export function subsidiaryLeadershipPanel(s, { panel, table, esc, money }) {
+export function subsidiaryLeadershipPanel(s, { panel, table, esc, money }, opts = {}) {
   const rows = subsidiaryLeadershipRows(s);
   if (!rows.length) return "";
   const portfolio = usesPortfolioPresident(s);
   const ex = initExecSuite(s);
   const portSeat = ex.seats[PORTFOLIO_PRESIDENT_ROLE];
   const portCand = (ex.candidates || []).find((c) => c.role === PORTFOLIO_PRESIDENT_ROLE);
-  const tableHtml = table("Seat|Subsidiary|Holder|Base Salary|Skill|Satisfaction|Action", subsidiarySeatRows(s, esc, money));
+  const tableHtml = subsidiarySeatTable(table, subsidiarySeatRows(s, esc, money));
+  const portfolioList =
+    '<details class="subsidiary-leadership"><summary>Subsidiary Leadership (' + rows.length + ")</summary>" +
+    "<p>Open this portfolio list to inspect, hire, or replace any subsidiary president.</p>" +
+    tableHtml +
+    "</details>";
   if (!portfolio) {
+    if (opts.hideDirectReports) return "";
     return panel(
       "Subsidiary Leadership",
       "<p>Each subsidiary president reports directly to the studio President. Acquired studios keep their incumbent by default; new labels start vacant until you hire.</p>" + tableHtml,
+    );
+  }
+  if (opts.portfolioListOnly) {
+    return panel(
+      "Subsidiary Leadership",
+      "<p>Each subsidiary president reports to the President, Portfolio Companies. Expand the list to inspect, hire, or replace any studio executive.</p>" +
+        portfolioList,
     );
   }
   const portHolder = portSeat
@@ -585,10 +605,7 @@ export function subsidiaryLeadershipPanel(s, { panel, table, esc, money }) {
           seatActionHtml(PORTFOLIO_PRESIDENT_ROLE, portSeat, portCand, esc),
         ]],
       ) +
-      '<details class="subsidiary-leadership"><summary>Subsidiary Leadership (' + rows.length + ")</summary>" +
-      "<p>Open this portfolio list to inspect, hire, or replace any subsidiary president.</p>" +
-      tableHtml +
-      "</details>",
+      portfolioList,
   );
 }
 

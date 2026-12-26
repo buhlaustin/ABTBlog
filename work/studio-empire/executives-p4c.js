@@ -1067,7 +1067,8 @@ export function unifiedChief(s, dept) {
 export function refreshExecutiveCandidates(s, { role } = {}) {
   const ex = initExecSuite(s);
   const extraRefresh = [SUBSIDIARY_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE];
-  const rolesToRefresh = role && role !== "All" ? [role] : [...EXEC_ROLE_IDS.filter((r) => r !== "President"), ...extraRefresh];
+  const refreshRole = isSubsidiarySeatRole(role) ? SUBSIDIARY_PRESIDENT_ROLE : role;
+  const rolesToRefresh = refreshRole && refreshRole !== "All" ? [refreshRole] : [...EXEC_ROLE_IDS.filter((r) => r !== "President"), ...extraRefresh];
   for (const r of rolesToRefresh) {
     check((EXEC_ROLE_MAP[r] || EXTRA_ROLE_SPECS[r]) && r !== "President", "Choose a valid executive role");
     ex.candidates = ex.candidates.filter((c) => c.role !== r);

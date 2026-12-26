@@ -11,6 +11,9 @@ import {
   formatFinancialReportText,
   subsidiaryChoices,
   subsidiaryNameFor,
+  FOUNDED_SUBSIDIARY_KINDS,
+  subsidiaryCanBeFilmLabel,
+  subsidiaryCanBeTvLabel,
 } from "./corporate.js";
 import {
   MARKETING_TIERS,
@@ -44,23 +47,36 @@ export function subsidiaryBadge(s, subsidiaryId, esc) {
   );
 }
 
-function subsidiarySelectOptions(s, current) {
-  const subs = subsidiaryChoices(s, { includeInactive: true }).filter(
-    (x) => x.active !== false || String(x.id) === String(current ?? ""),
-  );
+function subsidiarySelectOptions(s, current, { filmLabel = false, tvLabel = false } = {}) {
+  const subs = subsidiaryChoices(s, { includeInactive: true }).filter((x) => {
+    const currentMatch = String(x.id) === String(current ?? "");
+    if (!(x.active !== false || currentMatch)) return false;
+    if (filmLabel && !subsidiaryCanBeFilmLabel(x) && !currentMatch) return false;
+    if (tvLabel && !subsidiaryCanBeTvLabel(x) && !currentMatch) return false;
+    return true;
+  });
   return [["", s.studio + " (Main Studio)"], ...subs.map((sub) => [String(sub.id), sub.name + (sub.active === false ? " (divested)" : "")])];
 }
 
-// Optional "Subsidiary / Label" picker for creation forms (only rendered when subsidiaries exist).
-export function subsidiaryPickerField(s, select, label = "Subsidiary / Label") {
-  if (!subsidiaryChoices(s).length) return "";
-  return select(label, "subsidiaryId", subsidiarySelectOptions(s, null), "");
+function eligibleLabelChoices(s, { filmLabel = false, tvLabel = false } = {}) {
+  return subsidiaryChoices(s).filter((sub) => {
+    if (filmLabel) return subsidiaryCanBeFilmLabel(sub);
+    if (tvLabel) return subsidiaryCanBeTvLabel(sub);
+    return true;
+  });
+}
+
+// Optional "Subsidiary / Label" picker for creation forms (only rendered when eligible labels exist).
+export function subsidiaryPickerField(s, select, label = "Subsidiary / Label", opts = { filmLabel: true }) {
+  if (!eligibleLabelChoices(s, opts).length) return "";
+  return select(label, "subsidiaryId", subsidiarySelectOptions(s, null, opts), "");
 }
 
 // Inline assign / reassign control for a TV series card row.
 export function tvSubsidiaryControl(s, show, { form, select, esc }) {
   const badge = subsidiaryBadge(s, show.subsidiaryId, esc);
   if (!subsidiaryChoices(s, { includeInactive: true }).length) return badge;
+  if (!eligibleLabelChoices(s, { tvLabel: true }).length && show.subsidiaryId == null) return badge;
   return (
     badge +
     '<form data-action="assignTvSubsidiary" data-id="' +
@@ -69,7 +85,7 @@ export function tvSubsidiaryControl(s, show, { form, select, esc }) {
     '<input type="hidden" name="seriesId" value="' +
     esc(String(show.id)) +
     '">' +
-    select("Subsidiary / Label", "subsidiaryId", subsidiarySelectOptions(s, show.subsidiaryId), show.subsidiaryId != null ? String(show.subsidiaryId) : "") +
+    select("Subsidiary / Label", "subsidiaryId", subsidiarySelectOptions(s, show.subsidiaryId, { tvLabel: true }), show.subsidiaryId != null ? String(show.subsidiaryId) : "") +
     '<button type="submit">Assign</button></form>'
   );
 }
@@ -77,6 +93,7 @@ export function tvSubsidiaryControl(s, show, { form, select, esc }) {
 // Film detail: badge + visible assign / reassign control.
 export function filmSubsidiaryPanel(s, f, { panel, form, select, esc }) {
   if (!subsidiaryChoices(s, { includeInactive: true }).length) return "";
+  if (!eligibleLabelChoices(s, { filmLabel: true }).length && f.subsidiaryId == null) return "";
   const current = subsidiaryNameFor(s, f.subsidiaryId) || s.studio + " (Main Studio)";
   return panel(
     "Subsidiary / Label" + subsidiaryBadge(s, f.subsidiaryId, esc),
@@ -93,7 +110,7 @@ export function filmSubsidiaryPanel(s, f, { panel, form, select, esc }) {
           select(
             "Subsidiary / Label",
             "subsidiaryId",
-            subsidiarySelectOptions(s, f.subsidiaryId),
+            subsidiarySelectOptions(s, f.subsidiaryId, { filmLabel: true }),
             f.subsidiaryId != null ? String(f.subsidiaryId) : "",
           ),
         "Save Subsidiary",
@@ -302,12 +319,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
         form(
           "createSubsidiary",
           field("Subsidiary name", "name") +
-            select("Division type", "kind", [
-              "Imprint",
-              "Specialty Label",
-              "Animation Division",
-              "Genre Label",
-            ]),
+            select("Division type", "kind", FOUNDED_SUBSIDIARY_KINDS),
           "Create Subsidiary",
         ) +
         "</details>",

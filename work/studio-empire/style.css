@@ -550,6 +550,13 @@ td form {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+.exec-sub-seats {
+  margin-top: 16px;
+}
+.exec-sub-seats::before,
+.exec-sub-seats button::before {
+  display: none;
+}
 .exec-seats button {
   margin: 0;
   text-align: left;
@@ -1251,9 +1258,73 @@ aside > p {
 
 .unified-president { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; margin-bottom: 10px; border-left: 3px solid var(--gold); background: rgba(243, 196, 119, 0.06); border-radius: 4px; }
 .unified-president span { color: var(--muted); font-size: 0.85rem; }
-.subsidiary-leadership { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: rgba(255,255,255,0.02); }
+.subsidiary-leadership { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: rgba(255,255,255,0.02); min-width: 0; }
 .subsidiary-leadership summary { cursor: pointer; font-weight: 600; color: var(--gold); }
 .subsidiary-leadership[open] summary { margin-bottom: 8px; }
+.subsidiary-seat-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.subsidiary-seat-table table {
+  width: 100%;
+  table-layout: auto;
+}
+.subsidiary-seat-table th,
+.subsidiary-seat-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.subsidiary-seat-table td:last-child,
+.subsidiary-seat-table th:last-child {
+  min-width: 11.5rem;
+  width: 12.5rem;
+}
+td:has(.seat-actions) {
+  white-space: normal;
+}
+.seat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.seat-actions button {
+  margin: 0;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+@media (max-width: 800px) {
+  .subsidiary-seat-table {
+    overflow-x: hidden;
+  }
+  .subsidiary-seat-table table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  .subsidiary-seat-table th:nth-child(4),
+  .subsidiary-seat-table td:nth-child(4),
+  .subsidiary-seat-table th:nth-child(5),
+  .subsidiary-seat-table td:nth-child(5),
+  .subsidiary-seat-table th:nth-child(6),
+  .subsidiary-seat-table td:nth-child(6) {
+    display: none;
+  }
+  .subsidiary-seat-table td:last-child,
+  .subsidiary-seat-table th:last-child {
+    min-width: 0;
+    width: 38%;
+  }
+  .seat-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .seat-actions button {
+    width: 100%;
+    white-space: normal;
+  }
+}
 
 
 /* ==========================================================================

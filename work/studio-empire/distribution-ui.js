@@ -37,7 +37,10 @@ function entityChoices(s) {
   const rows = [["", s.studio + " (parent)"]];
   for (const sub of s.corporate?.subsidiaries || []) {
     if (sub.active === false) continue;
-    rows.push([sub.id, sub.name]);
+    rows.push([
+      sub.id,
+      sub.kind === "Distribution Arm" ? sub.name + " · Distribution Arm" : sub.name,
+    ]);
   }
   return rows;
 }
