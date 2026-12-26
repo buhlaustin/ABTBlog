@@ -32,6 +32,30 @@ import {
 const SUB_BADGE_STYLE =
   "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
 
+export function studioIdentityPanel(s, { panel, form, esc, table }) {
+  const history = Array.isArray(s.studioNameHistory) ? s.studioNameHistory : [];
+  const prior = history.length
+    ? table(
+        "Previous name|New name|When",
+        history
+          .slice()
+          .reverse()
+          .map((row) => [esc(row.from), esc(row.to), "Year " + (row.year || "") + " · Week " + (((row.week || 0) % 52) + 1)]),
+      )
+    : '<p class="panel-hint">No previous names yet.</p>';
+  return panel(
+    "Studio Identity",
+    '<p class="panel-lead">Current studio name: <strong>' +
+      esc(s.studio) +
+      "</strong></p>" +
+      '<form data-action="renameStudio" data-id="" class="studio-identity-form">' +
+      '<label>New studio name<input required name="newName" maxlength="60" value="" placeholder="e.g. Novux Entertainment"></label>' +
+      '<button class="gold">Rename Studio</button></form>' +
+      "<h4>Previous names</h4>" +
+      prior,
+  );
+}
+
 // Badge naming the subsidiary / label a film or TV series belongs to (empty for Main Studio).
 export function subsidiaryBadge(s, subsidiaryId, esc) {
   const name = subsidiaryNameFor(s, subsidiaryId);

@@ -930,6 +930,7 @@ export function meeting(s, commitment) {
       staff.some((x) => x.manual) ||
       released.some((x) => x.manual),
     year: s.year + start / 52,
+    studio: s.studio,
     values,
     goals: e.goals,
     advice,

@@ -85,6 +85,7 @@ import {
   visualReleaseCalendarPanel,
   autoLicensingPanel,
   financialReportModal,
+  studioIdentityPanel,
 } from "./corporate-ui.js";
 import { journal } from "./press-ui.js";
 let paper = {};
@@ -3467,7 +3468,9 @@ function renderInner() {
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
-    () => managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }),
+    () =>
+      managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }) +
+      studioIdentityPanel(s, { panel, form, esc, table }),
     () =>
       panel(
         "Research & Development",
@@ -4739,6 +4742,7 @@ async function handle(a, d) {
           }
           if (a === "present") filters.conHistory = 0;
           if (a === "saveConvention") notify("Convention draft updated");
+          if (a === "renameStudio") notify("Studio renamed to " + s.studio);
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {
             navigate(1);

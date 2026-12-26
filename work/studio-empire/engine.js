@@ -188,8 +188,9 @@ import {
   cultureAdjustedProductionCost,
   cultureIncidentRiskMultiplier,
   isOriginalNonSequelFilm,
+  recordCorporateLifeHistory,
 } from "./corporate-life.js";
-import { archiveWeek, captureAnnualArchive } from "./archives.js";
+import { archiveWeek, captureAnnualArchive, recordArchiveEvent } from "./archives.js";
 import { initFilmRatings, evolveFilmRatings } from "./film-database.js";
 import { assertBrandTargetable } from "./franchises.js";
 import { sandboxP4dAction } from "./sandbox-p4d.js";
@@ -989,6 +990,28 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (corporateAction(s, f, action, d, pay)) {
+    if (action === "renameStudio") {
+      const last = s.studioNameHistory?.at(-1);
+      if (last) {
+        recordCorporateLifeHistory(s, {
+          kind: "milestone",
+          title: last.from + " rebrands as " + last.to,
+          detail:
+            "The studio is now known as " +
+            last.to +
+            ". Earlier films, news, and annual reports keep the name used at the time.",
+          cost: 0,
+          moraleDelta: 0,
+        });
+        recordArchiveEvent(s, {
+          category: "Milestone",
+          title: last.from + " rebrands as " + last.to,
+          detail: "Studio identity updated to " + last.to + ".",
+          studio: last.to,
+          key: "rebrand-" + last.week + "-" + last.to,
+        });
+      }
+    }
     reconcileSubsidiaryLeadership(s);
     restore();
     return s;

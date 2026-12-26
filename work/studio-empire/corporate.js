@@ -22,6 +22,89 @@ import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./strea
 import { initDistribution } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
+import { publish } from "./editor.js";
+
+export const STUDIO_NAME_MAX = 60;
+
+export function ensureStudioIdentity(s) {
+  if (!s) return s;
+  if (!Array.isArray(s.studioNameHistory)) s.studioNameHistory = [];
+  s.studioNameHistory = s.studioNameHistory.filter(
+    (row) => row && typeof row.from === "string" && typeof row.to === "string",
+  );
+  return s;
+}
+
+export function studioNameAt(s, week = s?.week ?? 0) {
+  ensureStudioIdentity(s);
+  const history = s.studioNameHistory || [];
+  if (!history.length) return s.studio;
+  let name = history[0].from || s.studio;
+  for (const row of history) {
+    if ((row.week ?? 0) <= week) name = row.to || name;
+    else break;
+  }
+  return name || s.studio;
+}
+
+export function isPlayerStudioName(s, name) {
+  if (!name) return false;
+  if (name === s.studio) return true;
+  ensureStudioIdentity(s);
+  return (s.studioNameHistory || []).some((row) => row.from === name || row.to === name);
+}
+
+function studioNameTaken(s, next) {
+  const needle = next.toLowerCase();
+  if ((s.companies || []).some((c) => String(c.label || "").toLowerCase() === needle)) return true;
+  if ((s.corporate?.subsidiaries || []).some((sub) => String(sub.name || "").toLowerCase() === needle)) return true;
+  return false;
+}
+
+function retargetLiveStudioPointers(s, from, to) {
+  for (const ip of s.empire?.ips || []) {
+    if (ip.holder === from) ip.holder = to;
+  }
+  for (const company of s.companies || []) {
+    if (company.parent === from) company.parent = to;
+  }
+  for (const link of s.sandboxWorld?.subsidiaryLinks || []) {
+    if (link.parentName === from) link.parentName = to;
+  }
+  for (const co of s.sandboxWorld?.customCompanies || []) {
+    if (co.parentCompany === from) co.parentCompany = to;
+  }
+}
+
+export function renameStudio(s, newName) {
+  initCorporate(s);
+  ensureStudioIdentity(s);
+  const next = String(newName ?? "").trim();
+  check(next, "Enter a studio name");
+  check(next.length <= STUDIO_NAME_MAX, "Studio name must be " + STUDIO_NAME_MAX + " characters or fewer");
+  check(next !== s.studio, "That is already the studio name");
+  check(!studioNameTaken(s, next), "That name is already used by another studio or label");
+  const from = s.studio;
+  const year = (s.year || 2026) + Math.floor((s.week || 0) / 52);
+  s.studioNameHistory.push({ from, to: next, week: s.week || 0, year });
+  retargetLiveStudioPointers(s, from, next);
+  s.studio = next;
+  const headline = from + " officially rebrands as " + next;
+  news(s, headline);
+  publish(s, {
+    source: ["empire", "rebrand", s.week, next].join("/"),
+    section: "Business",
+    angle: "rebrand",
+    score: 84,
+    refs: ["s-1"],
+    heads: [headline, next + " unveils a new studio name"],
+    body: [
+      from + " is now operating as " + next + ".",
+      next + " · Week " + ((s.week || 0) + 1),
+    ],
+  });
+  return { from, to: next, headline };
+}
 
 // Acquirable external IP publishers / catalogs (Top Cow Comics-style multi-property libraries)
 export const EXTERNAL_IP_CATALOGS = [
@@ -636,6 +719,7 @@ export const INVESTOR_ROUNDS = [
 // Idempotent initializer — safe for existing saves; never advances RNG or mutates historical films.
 export function initCorporate(s) {
   if (!s) return null;
+  ensureStudioIdentity(s);
   if (!s.corporate) {
     s.corporate = {
       subsidiaries: [],
@@ -2407,6 +2491,9 @@ export function corporateAction(s, f, a, d, pay) {
       check(f, "Select a film");
       f.autoLicense =
         d.enabled === true || d.enabled === "true" || d.enabled === "1" || d.enabled === 1;
+      return true;
+    case "renameStudio":
+      renameStudio(s, d.newName ?? d.studio ?? d.name);
       return true;
     default:
       return false;

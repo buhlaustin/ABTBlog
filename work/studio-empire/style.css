@@ -2957,6 +2957,20 @@ form.franchise-tv-launch button {
   background: rgba(245, 148, 133, 0.14);
   color: #ffd2ca;
 }
+.studio-identity-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+}
+.studio-identity-form input {
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .studio-identity-form label {
+    max-width: none;
+  }
+}
 @media (max-width: 600px) {
   form.franchise-tv-launch label,
   form.franchise-tv-launch label:nth-of-type(2) {
