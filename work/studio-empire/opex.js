@@ -1,5 +1,5 @@
 import { check, num, news, sum } from "./world.js";
-import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite } from "./executives-p4c.js";
+import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite, reconcileSubsidiaryLeadership } from "./executives-p4c.js";
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
@@ -654,6 +654,8 @@ export function divestSubsidiary(s, { subsidiaryId }, pay) {
     if (show && show.subsidiaryId != null && String(show.subsidiaryId) === String(sub.id)) show.subsidiaryId = null;
   }
   pay(s, null, "Subsidiary Divestiture · " + sub.name, salePrice);
+  initExecSuite(s);
+  reconcileSubsidiaryLeadership(s, pay);
   const op = initOpex(s);
   op.restructuringLog.push({ week: s.week || 0, type: "Divestiture", detail: "Divested " + sub.name, cost: -salePrice });
   news(s, s.studio + " divested subsidiary " + sub.name + " for " + money(salePrice));

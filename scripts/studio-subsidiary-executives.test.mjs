@@ -1,0 +1,218 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { create } from "../work/studio-empire/world.js";
+import { command } from "../work/studio-empire/engine.js";
+import { migrate } from "../work/studio-empire/calendar.js";
+import {
+  initExecSuite,
+  execSuiteWeeklyBaseSalary,
+  subsidiarySeatRole,
+  PORTFOLIO_PRESIDENT_ROLE,
+  SUBSIDIARY_PRESIDENT_ROLE,
+} from "../work/studio-empire/executives-p4c.js";
+import { studioExecutive } from "../work/studio-empire/history.js";
+import { computeOpexBreakdown } from "../work/studio-empire/opex.js";
+import { cSuiteExecutivesPanel, subsidiaryLeadershipPanel } from "../work/studio-empire/phase4c-ui.js";
+import { buildExecutiveOrgChart } from "../work/studio-empire/management.js";
+import { money } from "../work/studio-empire/currency.js";
+
+const helpers = {
+  panel: (t, b) => "<section><h3>" + t + "</h3>" + b + "</section>",
+  stats: (rows) => rows.map(([k, v]) => k + ":" + v).join(" | "),
+  table: (h, rows) => "<table data-cols=\"" + h + "\">" + rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</table>",
+  btn: (l) => "<button>" + l + "</button>",
+  form: (_a, b, l) => "<form>" + b + l + "</form>",
+  field: (l) => "<label>" + l + "</label>",
+  select: (l) => "<label>" + l + "</label>",
+  esc: (x) => String(x ?? ""),
+  money,
+};
+
+const fresh = () =>
+  create(
+    {
+      studio: "Portfolio Pictures",
+      producer: "Austin Buhl",
+      year: 2026,
+      level: 1,
+      cash: 1000000,
+      mode: "Sandbox",
+      unlimited: true,
+      accept: true,
+      rivals: 20,
+    },
+    4242,
+  );
+
+const idxOf = (s, label) => s.companies.findIndex((c) => c.label === label);
+const activeSubs = (s) => (s.corporate?.subsidiaries || []).filter((x) => x && x.active !== false);
+const seatFor = (s, sub) => s.execSuite.subsidiarySeats[String(sub.id)];
+
+function hireInto(s, roleId, poolRole = roleId) {
+  initExecSuite(s);
+  const cand = s.execSuite.candidates.find((c) => c.role === poolRole);
+  assert.ok(cand, "candidate for " + poolRole);
+  return command(s, "hireExecutive", { candidateId: cand.id, role: roleId, signingBonus: 0 });
+}
+
+test("acquiring a rival studio retains the incumbent subsidiary president and allows replacement", () => {
+  let s = fresh();
+  const idx = idxOf(s, "Lionsgate");
+  const incumbent = studioExecutive(s, s.companies[idx]);
+  assert.ok(incumbent?.name, "rival studio has an incumbent executive");
+  s = command(s, "acquireRivalStudio", { companyIndex: idx });
+  initExecSuite(s);
+  const sub = activeSubs(s)[0];
+  const seat = seatFor(s, sub);
+  assert.ok(seat, "acquired studio receives a subsidiary executive seat");
+  assert.equal(seat.name, incumbent.name);
+  assert.equal(seat.retained, true);
+  assert.equal(seat.payroll, "opex");
+  assert.ok(seat.baseSalary > 0);
+
+  const salary = seat.baseSalary;
+  const skill = seat.skill;
+  s = command(s, "terminateExecutive", { role: subsidiarySeatRole(sub.id) });
+  assert.equal(seatFor(s, sub), null);
+  s = hireInto(s, subsidiarySeatRole(sub.id), SUBSIDIARY_PRESIDENT_ROLE);
+  const replacement = seatFor(s, sub);
+  assert.ok(replacement);
+  assert.notEqual(replacement.name, incumbent.name);
+  assert.equal(replacement.retained, undefined);
+  assert.ok(replacement.baseSalary > 0);
+  assert.notEqual(replacement.skill, undefined);
+  void salary;
+  void skill;
+});
+
+test("founding a new subsidiary creates a vacant executive seat that can be hired", () => {
+  let s = fresh();
+  s = command(s, "createSubsidiary", { name: "Northlight Label", kind: "Specialty Label" });
+  initExecSuite(s);
+  const sub = activeSubs(s)[0];
+  assert.equal(seatFor(s, sub), null, "founded subsidiary seat starts vacant");
+  const html = subsidiaryLeadershipPanel(s, helpers);
+  assert.match(html, /President, Northlight Label/);
+  assert.match(html, /Vacant/);
+  s = hireInto(s, subsidiarySeatRole(sub.id), SUBSIDIARY_PRESIDENT_ROLE);
+  assert.ok(seatFor(s, sub)?.name);
+  assert.equal(seatFor(s, sub).payroll, "opex");
+});
+
+test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds President, Portfolio Companies at 5+", () => {
+  let s = fresh();
+  const names = ["Alpha Label", "Bravo Label", "Charlie Label", "Delta Label", "Echo Label"];
+  for (let i = 0; i < 4; i++) {
+    s = command(s, "createSubsidiary", { name: names[i], kind: "Imprint" });
+    s = hireInto(s, subsidiarySeatRole(activeSubs(s)[i].id), SUBSIDIARY_PRESIDENT_ROLE);
+  }
+  initExecSuite(s);
+  assert.equal(activeSubs(s).length, 4);
+  assert.equal(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE], undefined);
+  let html = cSuiteExecutivesPanel(s, helpers);
+  assert.match(html, /<h3>Subsidiary Leadership<\/h3>/);
+  assert.doesNotMatch(html, /<h3>President, Portfolio Companies<\/h3>/);
+  for (const name of names.slice(0, 4)) assert.match(html, new RegExp("President, " + name));
+  const before = activeSubs(s).map((sub) => ({
+    id: sub.id,
+    name: seatFor(s, sub).name,
+    salary: seatFor(s, sub).baseSalary,
+    skill: seatFor(s, sub).skill,
+    experience: seatFor(s, sub).experience,
+  }));
+
+  s = command(s, "createSubsidiary", { name: names[4], kind: "Imprint" });
+  initExecSuite(s);
+  assert.equal(activeSubs(s).length, 5);
+  assert.equal(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE], null);
+  html = cSuiteExecutivesPanel(s, helpers);
+  assert.match(html, /<h3>President, Portfolio Companies<\/h3>/);
+  assert.match(html, /Subsidiary Leadership \(5\)/);
+  assert.match(html, /<details class="subsidiary-leadership">/);
+  for (const row of before) {
+    const seat = s.execSuite.subsidiarySeats[String(row.id)];
+    assert.equal(seat.name, row.name);
+    assert.equal(seat.baseSalary, row.salary);
+    assert.equal(seat.skill, row.skill);
+    assert.equal(seat.experience, row.experience);
+    assert.match(html, new RegExp(row.name));
+    assert.match(html, /Vacate \/ Terminate/);
+  }
+  const org = buildExecutiveOrgChart(s);
+  assert.equal(org.reportingMode, "portfolio");
+  assert.equal(org.studioPresidents.length, 5);
+  assert.equal(org.portfolioPresident.role, PORTFOLIO_PRESIDENT_ROLE);
+
+  s = hireInto(s, PORTFOLIO_PRESIDENT_ROLE);
+  assert.ok(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE]?.name);
+
+  const drop = activeSubs(s)[4];
+  s = command(s, "divestSubsidiary", { subsidiaryId: drop.id });
+  initExecSuite(s);
+  assert.equal(activeSubs(s).length, 4);
+  assert.equal(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE], undefined);
+  assert.equal(s.execSuite.subsidiarySeats[String(drop.id)], undefined);
+  html = cSuiteExecutivesPanel(s, helpers);
+  assert.doesNotMatch(html, /<h3>President, Portfolio Companies<\/h3>/);
+  for (const row of before) {
+    assert.equal(s.execSuite.subsidiarySeats[String(row.id)].name, row.name);
+    assert.equal(s.execSuite.subsidiarySeats[String(row.id)].baseSalary, row.salary);
+  }
+});
+
+test("subsidiary executive payroll is charged once through OpEx", () => {
+  let s = fresh();
+  const baseline = execSuiteWeeklyBaseSalary(s);
+  s = command(s, "acquireRivalStudio", { companyIndex: idxOf(s, "Neon") });
+  initExecSuite(s);
+  const sub = activeSubs(s)[0];
+  const weekly = Math.max(1, Math.round(seatFor(s, sub).baseSalary / 52));
+  assert.equal(execSuiteWeeklyBaseSalary(s), baseline + weekly);
+  const breakdown = computeOpexBreakdown(s);
+  assert.equal(breakdown.categories.execSuite, execSuiteWeeklyBaseSalary(s));
+
+  const names = ["One", "Two", "Three", "Four"];
+  for (const name of names) {
+    s = command(s, "createSubsidiary", { name: name + " Label", kind: "Imprint" });
+    s = hireInto(s, subsidiarySeatRole(activeSubs(s).at(-1).id), SUBSIDIARY_PRESIDENT_ROLE);
+  }
+  s = hireInto(s, PORTFOLIO_PRESIDENT_ROLE);
+  const expected =
+    baseline +
+    weekly +
+    names.reduce((n, _name, i) => n + Math.max(1, Math.round(seatFor(s, activeSubs(s)[i + 1]).baseSalary / 52)), 0) +
+    Math.max(1, Math.round(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE].baseSalary / 52));
+  assert.equal(execSuiteWeeklyBaseSalary(s), expected);
+  assert.equal(computeOpexBreakdown(s).categories.execSuite, expected);
+
+  const ledgerStart = s.ledger.length;
+  s = command(s, "advance", { weeks: 2 });
+  const charged = s.ledger.slice(ledgerStart).filter((r) => r[1] === "Executive · C-Suite Base Salaries").reduce((n, r) => n - r[2], 0);
+  assert.equal(charged, expected * 2);
+});
+
+test("save/load migration backfills subsidiary seats without resetting existing executives", () => {
+  let s = fresh();
+  s = command(s, "hireExecutive", {
+    candidateId: initExecSuite(s).candidates.find((c) => c.role === "CFO").id,
+    role: "CFO",
+    signingBonus: 0,
+  });
+  const cfoName = s.execSuite.seats.CFO.name;
+  const cfoSalary = s.execSuite.seats.CFO.baseSalary;
+  s = command(s, "acquireRivalStudio", { companyIndex: idxOf(s, "A24") });
+  s = command(s, "createSubsidiary", { name: "Founded Division", kind: "Animation Division" });
+  const acquired = activeSubs(s).find((x) => x.kind === "Rival Studio");
+  const founded = activeSubs(s).find((x) => x.name === "Founded Division");
+  const incumbent = seatFor(s, acquired).name;
+
+  const raw = JSON.parse(JSON.stringify(s));
+  delete raw.execSuite.subsidiarySeats;
+  delete raw.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE];
+  const loaded = migrate(raw);
+  initExecSuite(loaded);
+  assert.equal(loaded.execSuite.seats.CFO.name, cfoName);
+  assert.equal(loaded.execSuite.seats.CFO.baseSalary, cfoSalary);
+  assert.equal(loaded.execSuite.subsidiarySeats[String(acquired.id)].name, incumbent);
+  assert.equal(loaded.execSuite.subsidiarySeats[String(founded.id)], null);
+});

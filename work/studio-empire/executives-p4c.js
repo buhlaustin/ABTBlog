@@ -4,6 +4,7 @@ import { recordPersonalEarning } from "./career.js";
 import { payPresidentExecBonus, setPresidentSalary, setPresidentCreativePay } from "./president-comp.js";
 import { setPresidentTalents } from "./career.js";
 import { money } from "./currency.js";
+import { initStudioLeadership, studioExecutive } from "./history.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const floatNum = (x, lo, hi) => {
@@ -29,6 +30,26 @@ export const EXEC_ROLES = [
 
 export const EXEC_ROLE_IDS = EXEC_ROLES.map((r) => r.id);
 export const EXEC_ROLE_MAP = Object.fromEntries(EXEC_ROLES.map((r) => [r.id, r]));
+
+export const SUBSIDIARY_PRESIDENT_ROLE = "Subsidiary President";
+export const PORTFOLIO_PRESIDENT_ROLE = "President, Portfolio Companies";
+export const PORTFOLIO_SUBSIDIARY_THRESHOLD = 4;
+const EXTRA_ROLE_SPECS = {
+  [SUBSIDIARY_PRESIDENT_ROLE]: {
+    id: SUBSIDIARY_PRESIDENT_ROLE,
+    label: SUBSIDIARY_PRESIDENT_ROLE,
+    department: "Subsidiaries",
+    marketSalary: 1100,
+    impactArea: "Subsidiary studio leadership",
+  },
+  [PORTFOLIO_PRESIDENT_ROLE]: {
+    id: PORTFOLIO_PRESIDENT_ROLE,
+    label: PORTFOLIO_PRESIDENT_ROLE,
+    department: "Portfolio Companies",
+    marketSalary: 1600,
+    impactArea: "Oversight of subsidiary studio leadership",
+  },
+};
 
 const EXEC_FIRST_NAMES = [
   "Elena", "Marcus", "Claire", "David", "Priya", "Julian", "Hannah", "Victor",
@@ -64,6 +85,8 @@ const ROLE_SPECIALTIES = {
   "Head of Distribution": ["Domestic Theatrical Booking", "Global Release Windows", "IMAX & PLF Negotiations", "PVOD & Home Entertainment", "Exhibitor Relations"],
   "Head of Casting": ["A-List Star Packaging", "Multi-Picture Franchise Deals", "Breakout Talent Discovery", "Ensemble Chemistry", "Agency Negotiation"],
   "Head of Streaming": ["SVOD Retention & Churn", "Original Series Commissioning", "Global Subscriber Acquisition", "AVOD & Ad-Tier Monetization", "Content Windowing"],
+  [SUBSIDIARY_PRESIDENT_ROLE]: ["Label Slate Leadership", "Post-Merger Studio Integration", "Genre Imprint Strategy", "Catalog & Franchise Stewardship", "Division P&L Ownership"],
+  [PORTFOLIO_PRESIDENT_ROLE]: ["Multi-Studio Portfolio Oversight", "Subsidiary Operating Reviews", "Conglomerate Capital Allocation", "Label Leadership Development", "Cross-Division Slate Coordination"],
 };
 const EXEC_TIERS = [
   { label: "Rising Indie Exec", minSkill: 56, maxSkill: 68, minExp: 4, maxExp: 9, salMult: 0.72, eqMult: 0.75 },
@@ -79,8 +102,35 @@ function detRand(seed, idx) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
+function roleSpec(roleId) {
+  if (EXEC_ROLE_MAP[roleId]) return EXEC_ROLE_MAP[roleId];
+  if (EXTRA_ROLE_SPECS[roleId]) return EXTRA_ROLE_SPECS[roleId];
+  if (isSubsidiarySeatRole(roleId)) return EXTRA_ROLE_SPECS[SUBSIDIARY_PRESIDENT_ROLE];
+  return EXEC_ROLES[1];
+}
+
+export function subsidiarySeatRole(subsidiaryId) {
+  return "sub:" + subsidiaryId;
+}
+
+export function isSubsidiarySeatRole(roleId) {
+  return String(roleId || "").startsWith("sub:");
+}
+
+export function subsidiaryIdFromRole(roleId) {
+  return isSubsidiarySeatRole(roleId) ? String(roleId).slice(4) : null;
+}
+
+export function activeOwnedSubsidiaries(s) {
+  return (s?.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
+}
+
+export function usesPortfolioPresident(s) {
+  return activeOwnedSubsidiaries(s).length > PORTFOLIO_SUBSIDIARY_THRESHOLD;
+}
+
 function makeCandidate(seed, seq, roleId, usedNames = null, tierHint = null) {
-  const spec = EXEC_ROLE_MAP[roleId] || EXEC_ROLES[1];
+  const spec = roleSpec(roleId);
   let fnIdx = Math.floor(detRand(seed, seq * 5 + 1) * EXEC_FIRST_NAMES.length);
   let lnIdx = Math.floor(detRand(seed, seq * 5 + 2) * EXEC_LAST_NAMES.length);
   let fullName = EXEC_FIRST_NAMES[fnIdx] + " " + EXEC_LAST_NAMES[lnIdx];
@@ -109,7 +159,7 @@ function makeCandidate(seed, seq, roleId, usedNames = null, tierHint = null) {
   const askSalary = Math.round(
     (spec.marketSalary || 1000) * tier.salMult * (0.9 + detRand(seed, seq * 5 + 7) * 0.2),
   );
-  const specs = ROLE_SPECIALTIES[roleId] || [spec.impactArea];
+  const specs = ROLE_SPECIALTIES[roleId] || ROLE_SPECIALTIES[isSubsidiarySeatRole(roleId) ? SUBSIDIARY_PRESIDENT_ROLE : roleId] || [spec.impactArea];
   const specialty = specs[Math.floor(detRand(seed, seq * 5 + 8) * specs.length)];
   const formerStudio =
     FORMER_STUDIOS[Math.floor(detRand(seed, seq * 5 + 9) * FORMER_STUDIOS.length)];
@@ -183,10 +233,12 @@ export function initExecSuite(s) {
       history: [],
       rivalMoves: [],
       playerExtraRoles: [],
+      subsidiarySeats: {},
     };
   }
   const ex = s.execSuite;
   if (!ex.seats) ex.seats = {};
+  if (!ex.subsidiarySeats || typeof ex.subsidiarySeats !== "object") ex.subsidiarySeats = {};
   if (!ex.seats.President) {
     ex.seats.President = {
       role: "President",
@@ -246,6 +298,7 @@ export function initExecSuite(s) {
     ex.reconciling = true;
     try {
       reconcileExecutiveRoster(s);
+      reconcileSubsidiaryLeadership(s);
     } finally {
       delete ex.reconciling;
     }
@@ -255,7 +308,7 @@ export function initExecSuite(s) {
 
 export function computeExecEffectiveness(s, exec) {
   if (!exec) return 0;
-  const spec = EXEC_ROLE_MAP[exec.role] || EXEC_ROLES[1];
+  const spec = roleSpec(exec.role);
   const market = spec.marketSalary || 1000;
   const compRatio =
     exec.holderType === "player"
@@ -291,7 +344,21 @@ export function computeExecEffectiveness(s, exec) {
 
 export function activeExecutives(s) {
   const ex = initExecSuite(s);
-  return EXEC_ROLE_IDS.map((id) => ex.seats[id]).filter(Boolean);
+  const core = EXEC_ROLE_IDS.map((id) => ex.seats[id]).filter(Boolean);
+  const extra = [];
+  if (ex.seats[PORTFOLIO_PRESIDENT_ROLE]) extra.push(ex.seats[PORTFOLIO_PRESIDENT_ROLE]);
+  for (const seat of Object.values(ex.subsidiarySeats || {})) {
+    if (seat) extra.push(seat);
+  }
+  return [...core, ...extra];
+}
+
+function payrollSeatWeekly(seat) {
+  if (!seat || seat.status !== "Active") return 0;
+  if (seat.payroll === "empire") return 0;
+  if (seat.deferredComp) return 0;
+  if ((seat.baseSalary || 0) > 0) return Math.max(1, Math.round(seat.baseSalary / 52));
+  return 0;
 }
 
 // Weekly base salary sum for hired C-Suite execs (charged ONLY in opex.js -> zero double-counting)
@@ -299,13 +366,11 @@ export function execSuiteWeeklyBaseSalary(s) {
   const ex = initExecSuite(s);
   let total = 0;
   for (const roleId of EXEC_ROLE_IDS) {
-    const seat = ex.seats[roleId];
-    if (!seat || seat.status !== "Active") continue;
-    if (seat.payroll === "empire") continue; // department head paid once via studio payroll
-    if (seat.deferredComp) continue;
-    if ((seat.baseSalary || 0) > 0) {
-      total += Math.max(1, Math.round(seat.baseSalary / 52));
-    }
+    total += payrollSeatWeekly(ex.seats[roleId]);
+  }
+  total += payrollSeatWeekly(ex.seats[PORTFOLIO_PRESIDENT_ROLE]);
+  for (const seat of Object.values(ex.subsidiarySeats || {})) {
+    total += payrollSeatWeekly(seat);
   }
   return total;
 }
@@ -360,16 +425,57 @@ export function execEfficiencyModifiers(s) {
   };
 }
 
+function managedRoleLabel(s, roleId) {
+  if (roleId === PORTFOLIO_PRESIDENT_ROLE) return PORTFOLIO_PRESIDENT_ROLE;
+  if (isSubsidiarySeatRole(roleId)) {
+    const sub = activeOwnedSubsidiaries(s).find((x) => String(x.id) === String(subsidiaryIdFromRole(roleId)));
+    return sub ? "President, " + sub.name : "Subsidiary President";
+  }
+  return roleId;
+}
+
+function getManagedSeat(ex, roleId) {
+  if (isSubsidiarySeatRole(roleId)) return ex.subsidiarySeats?.[subsidiaryIdFromRole(roleId)] || null;
+  return ex.seats?.[roleId] || null;
+}
+
+function setManagedSeat(ex, roleId, seat) {
+  if (isSubsidiarySeatRole(roleId)) {
+    ex.subsidiarySeats ??= {};
+    ex.subsidiarySeats[subsidiaryIdFromRole(roleId)] = seat;
+    return;
+  }
+  ex.seats[roleId] = seat;
+}
+
+function isHireableRole(s, roleId) {
+  if (!roleId || roleId === "President") return false;
+  if (EXEC_ROLE_MAP[roleId]) return true;
+  if (roleId === PORTFOLIO_PRESIDENT_ROLE) return usesPortfolioPresident(s);
+  if (isSubsidiarySeatRole(roleId)) {
+    return activeOwnedSubsidiaries(s).some((sub) => String(sub.id) === String(subsidiaryIdFromRole(roleId)));
+  }
+  return false;
+}
+
+function candidateFitsRole(cand, roleId) {
+  if (!cand) return false;
+  if (cand.role === roleId) return true;
+  if (isSubsidiarySeatRole(roleId) && cand.role === SUBSIDIARY_PRESIDENT_ROLE) return true;
+  return false;
+}
+
 export function hireExecutive(s, d, pay, availableCash) {
   const ex = initExecSuite(s);
   const cand = ex.candidates.find((c) => c.id === Number(d.candidateId));
   check(cand, "Select a valid executive candidate");
   const roleId = d.role || cand.role;
-  check(EXEC_ROLE_MAP[roleId] && roleId !== "President", "Choose a valid non-President executive role");
-  const prevSeat = ex.seats[roleId];
+  check(isHireableRole(s, roleId), "Choose a valid non-President executive role");
+  check(candidateFitsRole(cand, roleId), "That candidate is not recruiting for this seat");
+  const prevSeat = getManagedSeat(ex, roleId);
   check(
     !prevSeat || prevSeat.source === "department",
-    roleId + " seat is already filled — terminate or promote first",
+    managedRoleLabel(s, roleId) + " seat is already filled — terminate or promote first",
   );
 
   const baseSalary = d.baseSalary != null && d.baseSalary !== "" ? num(d.baseSalary, 100, 25000) : cand.askSalary;
@@ -406,6 +512,7 @@ export function hireExecutive(s, d, pay, availableCash) {
   const seat = {
     id: cand.id,
     role: roleId,
+    title: managedRoleLabel(s, roleId),
     holderType: "hired",
     name: cand.name,
     skill: cand.skill,
@@ -424,6 +531,7 @@ export function hireExecutive(s, d, pay, availableCash) {
     satisfaction: 82,
     effectiveness: 75,
     status: "Active",
+    subsidiaryId: isSubsidiarySeatRole(roleId) ? subsidiaryIdFromRole(roleId) : undefined,
   };
   seat.source = "csuite";
   seat.payroll = "opex";
@@ -435,23 +543,24 @@ export function hireExecutive(s, d, pay, availableCash) {
       head.hired = false;
       delete head.started;
     }
-    ex.history.push({ week: s.week || 0, type: "Replaced", name: prevSeat.name, role: roleId });
+    ex.history.push({ week: s.week || 0, type: "Replaced", name: prevSeat.name, role: managedRoleLabel(s, roleId) });
   }
-  ex.seats[roleId] = seat;
+  setManagedSeat(ex, roleId, seat);
   ex.candidates = ex.candidates.filter((c) => c.id !== cand.id);
-  ex.candidates.push(makeCandidate(s.seed || 1337, ++ex.seq, roleId));
-  ex.history.push({ week: s.week || 0, type: "Hired", name: cand.name, role: roleId, baseSalary, equityPct: grantedPct });
-  news(s, s.studio + " hired " + cand.name + " as " + roleId + " (" + money(baseSalary) + "/yr)");
+  const refillRole = isSubsidiarySeatRole(roleId) ? SUBSIDIARY_PRESIDENT_ROLE : roleId;
+  ex.candidates.push(makeCandidate(s.seed || 1337, ++ex.seq, refillRole));
+  ex.history.push({ week: s.week || 0, type: "Hired", name: cand.name, role: managedRoleLabel(s, roleId), baseSalary, equityPct: grantedPct });
+  news(s, s.studio + " hired " + cand.name + " as " + managedRoleLabel(s, roleId) + " (" + money(baseSalary) + "/yr)");
   return seat;
 }
 
 export function appointPlayerExecutive(s, { role }) {
   const ex = initExecSuite(s);
-  check(EXEC_ROLE_MAP[role] && role !== "President", "Choose a valid executive role to assume");
-  const prevSeat = ex.seats[role];
+  check(isHireableRole(s, role), "Choose a valid executive role to assume");
+  const prevSeat = getManagedSeat(ex, role);
   check(
     !prevSeat || prevSeat.source === "department",
-    role + " seat is currently occupied — vacate it first",
+    managedRoleLabel(s, role) + " seat is currently occupied — vacate it first",
   );
   if (prevSeat && prevSeat.source === "department") {
     const dept = EXEC_ROLE_TO_DEPARTMENT[role];
@@ -463,8 +572,10 @@ export function appointPlayerExecutive(s, { role }) {
   }
   const seat = {
     role,
+    title: managedRoleLabel(s, role),
     holderType: "player",
     name: s.producer || "Founder",
+    subsidiaryId: isSubsidiarySeatRole(role) ? subsidiaryIdFromRole(role) : undefined,
     skill: 76,
     experience: Math.max(4, Math.floor((s.week || 0) / 52) + 3),
     age: 34 + Math.floor((s.week || 0) / 52),
@@ -484,19 +595,19 @@ export function appointPlayerExecutive(s, { role }) {
   };
   seat.source = "csuite";
   seat.payroll = "none";
-  ex.seats[role] = seat;
+  setManagedSeat(ex, role, seat);
   if (!ex.playerExtraRoles.includes(role)) ex.playerExtraRoles.push(role);
   computeExecEffectiveness(s, seat);
-  ex.history.push({ week: s.week || 0, type: "Self-Appointed", name: seat.name, role });
-  news(s, seat.name + " (President) assumed the role of " + role);
+  ex.history.push({ week: s.week || 0, type: "Self-Appointed", name: seat.name, role: managedRoleLabel(s, role) });
+  news(s, seat.name + " (President) assumed the role of " + managedRoleLabel(s, role));
   return seat;
 }
 
 export function renegotiateExecutive(s, d, pay) {
   const ex = initExecSuite(s);
   const roleId = d.role || "President";
-  const seat = ex.seats[roleId];
-  check(seat, "No active executive in " + roleId);
+  const seat = getManagedSeat(ex, roleId);
+  check(seat, "No active executive in " + managedRoleLabel(s, roleId));
 
   if (d.baseSalary != null && d.baseSalary !== "") {
     seat.baseSalary = num(d.baseSalary, 0, 50000);
@@ -528,8 +639,8 @@ export function renegotiateExecutive(s, d, pay) {
     s.corporate.execComp.bonusPoolPct = seat.performanceBonusPct;
   }
   computeExecEffectiveness(s, seat);
-  ex.history.push({ week: s.week || 0, type: "Renegotiated", name: seat.name, role: roleId, baseSalary: seat.baseSalary });
-  news(s, "Renegotiated " + roleId + " (" + seat.name + ") compensation: " + money(seat.baseSalary) + "/yr");
+  ex.history.push({ week: s.week || 0, type: "Renegotiated", name: seat.name, role: managedRoleLabel(s, roleId), baseSalary: seat.baseSalary });
+  news(s, "Renegotiated " + managedRoleLabel(s, roleId) + " (" + seat.name + ") compensation: " + money(seat.baseSalary) + "/yr");
   return seat;
 }
 
@@ -565,15 +676,15 @@ export function promoteExecutive(s, { fromRole, toRole, baseSalaryRaise = 150 })
 export function terminateExecutive(s, { role }, pay) {
   const ex = initExecSuite(s);
   check(role !== "President", "Cannot terminate the studio President");
-  const seat = ex.seats[role];
-  check(seat, "No executive in " + role);
+  const seat = getManagedSeat(ex, role);
+  check(seat, "No executive in " + managedRoleLabel(s, role));
 
   let severance = 0;
   if (seat.holderType === "hired" && (seat.severanceMonths || 0) > 0 && (seat.baseSalary || 0) > 0) {
     const effMod = execEfficiencyModifiers(s);
     const rawSev = Math.round((seat.baseSalary * seat.severanceMonths) / 12);
     severance = Math.max(1, Math.round(rawSev * (1 - effMod.restructuringDiscount * 0.35)));
-    pay(s, null, "Executive Severance · " + seat.name + " (" + role + ")", -severance, true);
+    pay(s, null, "Executive Severance · " + seat.name + " (" + managedRoleLabel(s, role) + ")", -severance, true);
   }
   if (seat.source === "department") {
     const head = s.empire?.staff?.find((x) => x.id === seat.staffId);
@@ -582,14 +693,14 @@ export function terminateExecutive(s, { role }, pay) {
       delete head.started;
     }
   }
-  ex.seats[role] = null;
+  setManagedSeat(ex, role, null);
   ex.playerExtraRoles = ex.playerExtraRoles.filter((r) => r !== role);
-  ex.history.push({ week: s.week || 0, type: "Departed", name: seat.name, role, severance });
+  ex.history.push({ week: s.week || 0, type: "Departed", name: seat.name, role: managedRoleLabel(s, role), severance });
   news(
     s,
     seat.name +
       " stepped down as " +
-      role +
+      managedRoleLabel(s, role) +
       (severance > 0 ? " (severance: " + money(severance) + ")" : ""),
   );
   return { name: seat.name, role, severance };
@@ -605,8 +716,8 @@ export function execSuiteWeek(s, pay) {
     pres.deferredAccrued = (pres.deferredAccrued || 0) + 4; // $4K/wk deferred founder accrual
   }
 
-  for (const roleId of EXEC_ROLE_IDS) {
-    const seat = ex.seats[roleId];
+  for (const roleId of managedSeatRoleIds(s, ex)) {
+    const seat = getManagedSeat(ex, roleId);
     if (!seat) continue;
     computeExecEffectiveness(s, seat);
   }
@@ -618,8 +729,8 @@ export function execSuiteWeek(s, pay) {
       (x) => x[2],
     );
 
-    for (const roleId of EXEC_ROLE_IDS) {
-      const seat = ex.seats[roleId];
+    for (const roleId of managedSeatRoleIds(s, ex)) {
+      const seat = getManagedSeat(ex, roleId);
       if (!seat) continue;
       seat.age = (seat.age || 40) + 1;
       seat.experience = (seat.experience || 1) + 1;
@@ -636,9 +747,9 @@ export function execSuiteWeek(s, pay) {
 
       // Retirement
       if (!s.rules?.stableTeam && !s.rules?.noRetire && seat.age >= 68) {
-        ex.seats[roleId] = null;
-        ex.history.push({ week: s.week, type: "Retired", name: seat.name, role: roleId });
-        news(s, seat.name + " retired as " + roleId + " of " + s.studio);
+        setManagedSeat(ex, roleId, null);
+        ex.history.push({ week: s.week, type: "Retired", name: seat.name, role: managedRoleLabel(s, roleId) });
+        news(s, seat.name + " retired as " + managedRoleLabel(s, roleId) + " of " + s.studio);
         continue;
       }
 
@@ -649,16 +760,16 @@ export function execSuiteWeek(s, pay) {
         if (seat.satisfaction < 42 && rollVal < 0.45) {
           const rivals = (s.companies || []).filter((c) => !c.acquired);
           const dest = rivals.length ? rivals[Math.floor(rollVal * 100) % rivals.length].label : "a rival studio";
-          ex.seats[roleId] = null;
-          ex.history.push({ week: s.week, type: "Poached", name: seat.name, role: roleId, destination: dest });
-          ex.rivalMoves.push({ week: s.week, name: seat.name, role: roleId, from: s.studio, to: dest });
-          news(s, dest + " poached " + seat.name + " from " + s.studio + " (" + roleId + ")");
+          setManagedSeat(ex, roleId, null);
+          ex.history.push({ week: s.week, type: "Poached", name: seat.name, role: managedRoleLabel(s, roleId), destination: dest });
+          ex.rivalMoves.push({ week: s.week, name: seat.name, role: managedRoleLabel(s, roleId), from: s.studio, to: dest });
+          news(s, dest + " poached " + seat.name + " from " + s.studio + " (" + managedRoleLabel(s, roleId) + ")");
           continue;
         }
         if (yearsServed >= (seat.contractYears || 3) && rollVal < 0.35) {
-          ex.seats[roleId] = null;
-          ex.history.push({ week: s.week, type: "Contract Expired", name: seat.name, role: roleId });
-          news(s, seat.name + "'s contract as " + roleId + " expired");
+          setManagedSeat(ex, roleId, null);
+          ex.history.push({ week: s.week, type: "Contract Expired", name: seat.name, role: managedRoleLabel(s, roleId) });
+          news(s, seat.name + "'s contract as " + managedRoleLabel(s, roleId) + " expired");
         }
       }
     }
@@ -857,7 +968,16 @@ function ensureDeepPool(s, ex) {
   for (const roleId of EXEC_ROLE_IDS) {
     if (ex.seats[roleId]?.name) usedNames.add(ex.seats[roleId].name);
   }
-  for (const r of EXEC_ROLES) {
+  if (ex.seats[PORTFOLIO_PRESIDENT_ROLE]?.name) usedNames.add(ex.seats[PORTFOLIO_PRESIDENT_ROLE].name);
+  for (const seat of Object.values(ex.subsidiarySeats || {})) {
+    if (seat?.name) usedNames.add(seat.name);
+  }
+  const poolRoles = [
+    ...EXEC_ROLES.filter((r) => r.id !== "President"),
+    EXTRA_ROLE_SPECS[SUBSIDIARY_PRESIDENT_ROLE],
+    EXTRA_ROLE_SPECS[PORTFOLIO_PRESIDENT_ROLE],
+  ];
+  for (const r of poolRoles) {
     if (r.id === "President") continue;
     const existing = ex.candidates.filter((c) => c.role === r.id);
     for (const c of existing) {
@@ -946,15 +1066,190 @@ export function unifiedChief(s, dept) {
 }
 export function refreshExecutiveCandidates(s, { role } = {}) {
   const ex = initExecSuite(s);
-  const rolesToRefresh = role && role !== "All" ? [role] : EXEC_ROLE_IDS.filter((r) => r !== "President");
+  const extraRefresh = [SUBSIDIARY_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE];
+  const rolesToRefresh = role && role !== "All" ? [role] : [...EXEC_ROLE_IDS.filter((r) => r !== "President"), ...extraRefresh];
   for (const r of rolesToRefresh) {
-    check(EXEC_ROLE_MAP[r] && r !== "President", "Choose a valid executive role");
+    check((EXEC_ROLE_MAP[r] || EXTRA_ROLE_SPECS[r]) && r !== "President", "Choose a valid executive role");
     ex.candidates = ex.candidates.filter((c) => c.role !== r);
     for (let i = 0; i < DEEP_POOL_PER_ROLE; i++) {
       const c = makeCandidate((s.seed || 1337) + (s.week || 0) * 7 + 1, ++ex.seq, r);
-      c.specialty = EXEC_ROLE_MAP[r].impactArea;
+      c.specialty = roleSpec(r).impactArea;
       ex.candidates.push(c);
     }
   }
   return ex.candidates.length;
+}
+
+function managedSeatRoleIds(s, ex) {
+  const ids = [...EXEC_ROLE_IDS];
+  if (usesPortfolioPresident(s) || ex.seats?.[PORTFOLIO_PRESIDENT_ROLE]) ids.push(PORTFOLIO_PRESIDENT_ROLE);
+  for (const sub of activeOwnedSubsidiaries(s)) ids.push(subsidiarySeatRole(sub.id));
+  return ids;
+}
+
+function acquiredSubsidiary(sub) {
+  if (!sub) return false;
+  if (sub.companyIndex != null) return true;
+  if (sub.kind === "IP Publisher" || sub.kind === "Rival Studio") return true;
+  if ((sub.libraryFilmIds || []).length || (sub.ipIds || []).length) return true;
+  if (sub.origin === "acquired") return true;
+  return false;
+}
+
+function generatedIncumbentName(s, sub) {
+  const seed = (s.seed || 1337) ^ String(sub.id).split("").reduce((n, ch) => n + ch.charCodeAt(0) * 17, 0);
+  const first = EXEC_FIRST_NAMES[Math.floor(detRand(seed, 11) * EXEC_FIRST_NAMES.length)];
+  const last = EXEC_LAST_NAMES[Math.floor(detRand(seed, 19) * EXEC_LAST_NAMES.length)];
+  return first + " " + last;
+}
+
+function incumbentForSubsidiary(s, sub) {
+  if (sub.companyIndex != null) {
+    initStudioLeadership(s);
+    const company = s.companies?.[sub.companyIndex];
+    const exec = studioExecutive(s, company);
+    if (exec) {
+      return {
+        name: exec.name,
+        skill: exec.skill || 82,
+        age: exec.age || 52,
+        experience: Math.max(8, (exec.age || 52) - 30),
+        title: exec.title || "President, " + sub.name,
+      };
+    }
+  }
+  return {
+    name: generatedIncumbentName(s, sub),
+    skill: 80,
+    age: 51,
+    experience: 18,
+    title: "President, " + sub.name,
+  };
+}
+
+function makeIncumbentSeat(s, sub) {
+  const inc = incumbentForSubsidiary(s, sub);
+  const roleId = subsidiarySeatRole(sub.id);
+  const market = EXTRA_ROLE_SPECS[SUBSIDIARY_PRESIDENT_ROLE].marketSalary;
+  const seat = {
+    id: "incumbent-" + sub.id,
+    role: roleId,
+    title: "President, " + sub.name,
+    holderType: "hired",
+    name: inc.name,
+    skill: inc.skill,
+    experience: inc.experience,
+    age: inc.age,
+    specialty: "Label Slate Leadership",
+    formerStudio: sub.name,
+    careerHistory: (inc.title || "President") + " at " + sub.name,
+    baseSalary: Math.round(market * (0.92 + Math.max(0, (inc.skill || 80) - 75) * 0.012)),
+    deferredComp: false,
+    deferredAccrued: 0,
+    signingBonus: 0,
+    performanceBonusPct: 10,
+    profitParticipationPct: 0,
+    equityPct: 0,
+    contractStart: s.week || 0,
+    contractYears: 4,
+    severanceMonths: 6,
+    satisfaction: 84,
+    effectiveness: 78,
+    status: "Active",
+    source: "incumbent",
+    payroll: "opex",
+    subsidiaryId: sub.id,
+    retained: true,
+  };
+  computeExecEffectiveness(s, seat);
+  return seat;
+}
+
+export function subsidiaryLeadershipRows(s) {
+  const ex = initExecSuite(s);
+  return activeOwnedSubsidiaries(s).map((sub) => {
+    const roleId = subsidiarySeatRole(sub.id);
+    const seat = ex.subsidiarySeats?.[String(sub.id)] ?? ex.subsidiarySeats?.[sub.id] ?? null;
+    return {
+      subsidiaryId: sub.id,
+      name: sub.name,
+      kind: sub.kind || "Subsidiary",
+      roleId,
+      label: "President, " + sub.name,
+      seat,
+      acquired: acquiredSubsidiary(sub),
+    };
+  });
+}
+
+export function reconcileSubsidiaryLeadership(s, pay = null) {
+  if (!s) return;
+  if (!s.execSuite) {
+    initExecSuite(s);
+    return;
+  }
+  const ex = s.execSuite;
+  ex.subsidiarySeats ??= {};
+  const active = activeOwnedSubsidiaries(s);
+  const activeIds = new Set(active.map((sub) => String(sub.id)));
+
+  for (const sub of active) {
+    const key = String(sub.id);
+    if (!(key in ex.subsidiarySeats)) {
+      ex.subsidiarySeats[key] = acquiredSubsidiary(sub) ? makeIncumbentSeat(s, sub) : null;
+      if (ex.subsidiarySeats[key]) {
+        ex.history = Array.isArray(ex.history) ? ex.history : [];
+        ex.history.push({
+          week: s.week || 0,
+          type: "Retained",
+          name: ex.subsidiarySeats[key].name,
+          role: "President, " + sub.name,
+        });
+      }
+    } else if (ex.subsidiarySeats[key]) {
+      ex.subsidiarySeats[key].title = "President, " + sub.name;
+      ex.subsidiarySeats[key].role = subsidiarySeatRole(sub.id);
+      ex.subsidiarySeats[key].subsidiaryId = sub.id;
+    }
+  }
+
+  for (const key of Object.keys(ex.subsidiarySeats)) {
+    if (activeIds.has(String(key))) continue;
+    const seat = ex.subsidiarySeats[key];
+    if (seat) {
+      ex.history = Array.isArray(ex.history) ? ex.history : [];
+      ex.history.push({
+        week: s.week || 0,
+        type: "Divested",
+        name: seat.name,
+        role: seat.title || "President, subsidiary",
+      });
+    }
+    delete ex.subsidiarySeats[key];
+  }
+
+  if (active.length > PORTFOLIO_SUBSIDIARY_THRESHOLD) {
+    if (!(PORTFOLIO_PRESIDENT_ROLE in ex.seats)) ex.seats[PORTFOLIO_PRESIDENT_ROLE] = null;
+  } else if (ex.seats[PORTFOLIO_PRESIDENT_ROLE]) {
+    const seat = ex.seats[PORTFOLIO_PRESIDENT_ROLE];
+    let severance = 0;
+    if (pay && seat.holderType === "hired" && (seat.severanceMonths || 0) > 0 && (seat.baseSalary || 0) > 0) {
+      severance = Math.max(1, Math.round((seat.baseSalary * seat.severanceMonths) / 12));
+      pay(s, null, "Executive Severance · " + seat.name + " (" + PORTFOLIO_PRESIDENT_ROLE + ")", -severance, true);
+    }
+    ex.history = Array.isArray(ex.history) ? ex.history : [];
+    ex.history.push({
+      week: s.week || 0,
+      type: "Portfolio Seat Closed",
+      name: seat.name,
+      role: PORTFOLIO_PRESIDENT_ROLE,
+      severance,
+    });
+    news(s, seat.name + " stepped down as " + PORTFOLIO_PRESIDENT_ROLE + " as the subsidiary portfolio returned to " + active.length);
+    ex.seats[PORTFOLIO_PRESIDENT_ROLE] = null;
+    delete ex.seats[PORTFOLIO_PRESIDENT_ROLE];
+    ex.playerExtraRoles = (ex.playerExtraRoles || []).filter((r) => r !== PORTFOLIO_PRESIDENT_ROLE);
+  } else if (PORTFOLIO_PRESIDENT_ROLE in (ex.seats || {})) {
+    delete ex.seats[PORTFOLIO_PRESIDENT_ROLE];
+  }
 }

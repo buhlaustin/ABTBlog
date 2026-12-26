@@ -17,6 +17,7 @@ import {
   computeExecEffectiveness,
   execEfficiencyModifiers,
 } from "./executives-p4c.js";
+import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 import {
   library,
   eligibility,
@@ -822,6 +823,7 @@ export function office(
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
+      subsidiaryLeadershipPanel(s, { panel, table, esc, money }) +
 
       panel(
         selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,

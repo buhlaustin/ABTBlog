@@ -7,6 +7,7 @@ import {
 } from "./management.js";
 import { DEPARTMENT_SPECS } from "./opex.js";
 import { date } from "./world.js";
+import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 
 function fmtDelta(val, money, pct = null) {
   if (val == null) return "";
@@ -360,7 +361,8 @@ export function executiveOverviewPanel(s, state, h) {
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="hybrid">Set All Departments Hybrid</button>' +
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="inhouse">Set All Departments In-House</button>' +
         "</div>",
-      );
+      ) +
+      subsidiaryLeadershipPanel(s, { panel, table, esc, money });
   } else if (subView === "operations") {
     const ops = data.operations;
     const cal = buildUnifiedReleaseCalendar(s, {

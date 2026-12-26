@@ -161,7 +161,7 @@ import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek, tvBoostForFilm } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
 import { settlePresidentFilmComp } from "./president-comp.js";
-import { execSuiteAction, execSuiteWeek } from "./executives-p4c.js";
+import { execSuiteAction, execSuiteWeek, reconcileSubsidiaryLeadership } from "./executives-p4c.js";
 import { startupFinanceAction, startupFinanceWeek, syncLifecycleStage, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
 import { corporateLifeAction, corporateLifeWeek } from "./corporate-life.js";
@@ -960,6 +960,7 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (corporateAction(s, f, action, d, pay)) {
+    reconcileSubsidiaryLeadership(s);
     restore();
     return s;
   }
@@ -1002,6 +1003,7 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (opexAction(s, action, d, pay, available(s))) {
+    reconcileSubsidiaryLeadership(s, pay);
     restore();
     return s;
   }
@@ -1010,6 +1012,7 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (sandboxP4dAction(s, action, d)) {
+    reconcileSubsidiaryLeadership(s);
     restore();
     return s;
   }
