@@ -230,7 +230,7 @@ test("5. Period selector, Strategic Alerts, and 8-pillar navigation + default Co
 
   assert.ok(uiSrc.includes('navItem(33, "Company")'), "Corporate -> Company must default to page 33 (Executive Overview)");
   assert.ok(uiSrc.includes('"Entertainment",\n    navItem(4) + navItem(28) + navItem(27) + navItem(21) + navItem(7)'), "IP Marketplace (21) must live under Entertainment");
-  assert.ok(uiSrc.includes('"Distribution",\n    navItem(5) + navItem(6) + navItem(22)'), "Streaming (22) must live under Distribution");
+  assert.ok(uiSrc.includes('"Distribution",\n    navItem(5) + navItem(6) + navItem(22) + navItem(38, "Distribution Deals")'), "Streaming (22) must live under Distribution");
   assert.ok(empUiSrc.includes('[33, "Executive Overview"]') && empUiSrc.includes('[23, "Executives"]') && empUiSrc.includes('[37, "Corporate Life"]') && empUiSrc.includes('[24, "Annual Reports"]'), "Company sub-tabs must be Executive Overview | Executives | Corporate Life | Annual Reports");
   assert.ok(!empUiSrc.includes("go(21)") && !empUiSrc.includes("go(22)"), "IP Marketplace and Streaming must no longer clutter Company sub-tabs");
 });

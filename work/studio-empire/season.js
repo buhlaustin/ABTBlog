@@ -7,6 +7,7 @@ import { festivals, shows, showWeek } from "./calendar.js";
 import { castEntries } from "./casting.js";
 import { recordActorGenreAffinities } from "./talent.js";
 import { studioDisplayNameAt } from "./history.js";
+import { recordFestivalAcquisitionRights } from "./distribution.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
   s.companies[f.company]?.label
@@ -65,6 +66,7 @@ export function seasonCommand(s, f, a, d, pay) {
       s.films.push(film);
       x.sold = s.studio;
       acquisition(s, film, x.label);
+      recordFestivalAcquisitionRights(s, film);
       news(s, s.studio + " acquires " + x.title);
       break;
     }

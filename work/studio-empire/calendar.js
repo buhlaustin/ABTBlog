@@ -26,6 +26,7 @@ import { initCorporateLife } from "./corporate-life.js";
 import { initArchives } from "./archives.js";
 import { initSandboxExpansion } from "./sandbox-p4d.js";
 import { initSlatePresentations } from "./slate-presentation.js";
+import { migrateDistribution } from "./distribution.js";
 export const festivals = [
   ["Sundance Film Festival", 3, 75, "Drama", 5000],
   ["SXSW Film Festival", 10, 58, "Horror", 12000],
@@ -170,6 +171,7 @@ export function migrate(s) {
     initSlatePresentations(s);
     repairAgreements(s);
     migrateAcquiredFranchises(s);
+    migrateDistribution(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -231,5 +233,6 @@ export function migrate(s) {
   initSlatePresentations(s);
   repairAgreements(s);
     migrateAcquiredFranchises(s);
+  migrateDistribution(s);
   return s;
 }

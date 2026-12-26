@@ -1,4 +1,16 @@
 import { acquiredLibraryFilm, acquiredLibraryFilms } from "./acquired-library.js";
+import {
+  initDistribution,
+  distributionAction,
+  distributionWeek,
+  bookTheatricalRelease,
+  theatricalReachModifier,
+  minTheatricalRunWeeks,
+  marketingCostShare,
+  settleTheatricalWeek,
+  completeTheatricalRun,
+  attachedAgreement,
+} from "./distribution.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
 import { detectHistoricalFranchise } from "./film-database.js";
 import { normalizeFranchiseName, franchiseKey } from "./franchise-names.js";
@@ -699,6 +711,7 @@ function releasePower(s, f) {
       (f.strategy === "Streaming" ? era.streamingShare : era.theatricalBoost) *
       season *
       reach *
+      theatricalReachModifier(s, f) *
       buzzMult *
       (1 + tvBoostForFilm(s, f).boost) *
       fit *
@@ -926,6 +939,7 @@ function perform(state, action, d = {}) {
       s.films.find((x) => x.id === +d.id) ??
       (Number(d.id) <= -1000000 ? acquiredLibraryFilm(s, d.id) ?? undefined : undefined);
   s.loans = loans(s);
+  initDistribution(s);
   if (action.startsWith("sb")) {
     check(s.mode === "Sandbox", "Sandbox only");
     if (action === "sbSkip") return skip(s, f, d.target);
@@ -1116,6 +1130,7 @@ function perform(state, action, d = {}) {
   initUniverses(s);
   if (universeAction(s, f, action, d, pay)) return s;
   if (seasonCommand(s, f, action, d, pay)) return s;
+  if (distributionAction(s, action, d, pay)) return s;
   if (commerce(s, f, action, d, pay)) {
     if (f?.stage === "Library") settle(s, f, pay);
     return s;
@@ -1967,7 +1982,8 @@ function perform(state, action, d = {}) {
       );
       planDate(s, f, future(s, d.wait), true);
       Object.assign(f, forecast(s, f, d));
-      const mktFrac = playerMarketingFraction(f);
+      if (d.strategy !== "Streaming" && !f.original) bookTheatricalRelease(s, f, f.release);
+      const mktFrac = playerMarketingFraction(f) * marketingCostShare(s, f);
       const mktDeptFx = departmentOperationalEffects(s);
       f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac * (1 - (mktDeptFx.marketingCostDiscount || 0)));
       const distPaid = Math.round(f.distribution * mktFrac * (1 - (mktDeptFx.distributionOpsDiscount || 0) * 0.5));
@@ -2358,17 +2374,26 @@ function run(s, f) {
     }
     record(f, n);
     if (!prev) news(s, f.title + " opens to " + money(n) + " worldwide");
-    const rentalShare = 0.45 + (departmentOperationalEffects(s).theatricalRentalLift || 0);
-    remit(s, f, "Theatrical rentals", Math.round(n * rentalShare));
+    const rentalLift = departmentOperationalEffects(s).theatricalRentalLift || 0;
+    const booked = attachedAgreement(s, f);
+    if (!booked || booked.legacy || f.legacyDistribution) {
+      const rentalShare = 0.45 + rentalLift;
+      remit(s, f, "Theatrical rentals", Math.round(n * rentalShare));
+    } else {
+      settleTheatricalWeek(s, f, n, pay, remit, rentalLift);
+    }
+    const minRun = minTheatricalRunWeeks(s, f);
     if (
       o?.total != null
         ? gross(f) < o.total
         : (n > Math.max(60, f.weekly[0].total * 0.035) ||
-            f.weekly.length < (o?.start || 0) + (o?.weekly?.length || 0)) &&
+            f.weekly.length < (o?.start || 0) + (o?.weekly?.length || 0) ||
+            f.weekly.length < minRun) &&
           f.weekly.length < 32
     )
       return;
   }
+  if (f.stage === "In theaters" || f.weekly?.length) completeTheatricalRun(s, f);
   settle(s, f, pay);
   collaborate(s, f);
   if (f.revenue > f.cost * 3)
@@ -2711,6 +2736,7 @@ function advance(s, n) {
     }
     universeRecoveryTick(s);
     agreementWeek(s, pay);
+    distributionWeek(s, pay);
     const dateStop = checkDates(s);
     rivalsTick(s);
     for (const f of s.films) commerceWeek(s, f, pay);

@@ -1,4 +1,5 @@
 import { brandOptions, isListedBrand } from "./franchises.js";
+import { sandboxDistributionBuilder } from "./distribution-ui.js";
 import { timelines } from "./legacy.js";
 import { genres, check, name } from "./world.js";
 import { presets, defaults, groups, sliders } from "./sandbox.js";
@@ -478,6 +479,7 @@ export function sandboxUI(s, h) {
             )
             .join(""),
       ) +
+      sandboxDistributionBuilder(s, h) +
       panel(
         "Advanced outcomes · off by default",
         s.films
