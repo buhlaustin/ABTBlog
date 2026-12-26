@@ -521,7 +521,7 @@ export function detectHistoricalFranchise(title) {
   return null;
 }
 
-function inferHistoricalGenre(title) {
+export function inferHistoricalGenre(title) {
   const t = String(title || "");
   if (/avengers|iron man|spider-man|batman|dark knight|black panther|captain|thor|deadpool|joker|guardians|doctor strange|aquaman|wonder woman|superman|x-men/i.test(t)) return "Superhero";
   if (/star wars|avatar|dune|interstellar|inception|matrix|jurassic|transformers|tenet|arrival|blade runner|alien|martian|gravity/i.test(t)) return "Sci-Fi";

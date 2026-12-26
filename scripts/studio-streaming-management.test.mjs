@@ -7,12 +7,17 @@ import { eligibility, library, requirements, launchReady } from "../work/studio-
 import {
   marketplaceOffers,
   marketplaceTitles,
+  marketplaceListing,
+  quoteStreamingLicense,
   listStreamingLicenses,
   licensedCatalog,
   fullCatalog,
   catalogMetrics,
   rivalRenewalDecision,
+  titleCountLabel,
 } from "../work/studio-empire/streaming-licenses.js";
+import { renderStreamingHub, setStreamingTab, setStreamingMarket } from "../work/studio-empire/streaming-ui.js";
+import { money } from "../work/studio-empire/currency.js";
 import { computeAuthoritativeFinancials } from "../work/studio-empire/corporate.js";
 
 const roundTrip = (s) => migrate(JSON.parse(JSON.stringify(s)));
@@ -379,4 +384,136 @@ test("pre-overhaul streaming saves keep subscribers, catalog windows, and 52-wee
   assert.equal(loaded.empire.service.subs, 123456);
   assert.ok(listStreamingLicenses(loaded).some((a) => a.legacy && a.streaming.titles.some((t) => t.id === film.id)));
   assert.ok(loaded.empire.service.leases.some((x) => x.id === film.id && x.end > loaded.week));
+});
+
+const uiHelpers = {
+  btn: (label, action, id = "", cls = "") =>
+    `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`,
+  field: (label, key, value = "") => `<label>${label}<input name="${key}" value="${value}"></label>`,
+  form: (action, html, label, id = "") => `<form data-action="${action}" data-id="${id}">${html}<button>${label}</button></form>`,
+  select: (label, key, opts, v) =>
+    `<label>${label}<select name="${key}">${opts
+      .map((x) => {
+        const [id, t] = Array.isArray(x) ? x : [x, x];
+        return `<option value="${id}" ${id === v ? "selected" : ""}>${t}</option>`;
+      })
+      .join("")}</select></label>`,
+  panel: (title, body) => `<section><h3>${title}</h3>${body}</section>`,
+  esc: (x) => String(x).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;"),
+  money,
+  filmLink: (f) => f.title,
+  go: () => "",
+  stats: () => "",
+};
+
+test("marketplace catalog spans hundreds of films and series across packages and titles", () => {
+  const s = advance(readyStudio({ year: 2021, openStreaming: true }), 8);
+  const titles = marketplaceTitles(s);
+  const films = titles.filter((t) => t.media === "film");
+  const series = titles.filter((t) => t.media === "series");
+  assert.ok(films.length >= 200, "hundreds of licensable films, got " + films.length);
+  assert.ok(series.length >= 40, "dozens of licensable series, got " + series.length);
+  assert.ok(titles.length >= 300, "expanded catalog, got " + titles.length);
+  const packages = marketplaceOffers(s, { packageType: "packages" });
+  assert.ok(packages.some((o) => o.packageType === "studio" && /Lionsgate Action/.test(o.title)));
+  assert.ok(packages.some((o) => o.packageType === "studio" && /A24 Indie/.test(o.title)));
+  assert.ok(packages.some((o) => o.packageType === "pack" && /Indie Horror/.test(o.title)));
+  assert.ok(packages.some((o) => o.packageType === "franchise" && /Harry Potter/.test(o.title)));
+  assert.ok(marketplaceOffers(s, { packageType: "title" }).length >= 200);
+  assert.equal(titles.some((t) => (t.year || 0) >= 2021), false, "future titles stay hidden");
+});
+
+test("streaming license prices stay in realistic annual bands", () => {
+  const s = readyStudio({ year: 2021, openStreaming: true });
+  const quote = (title) => {
+    const row = marketplaceTitles(s).find((t) => t.title === title);
+    assert.ok(row, title + " is licensable");
+    return quoteStreamingLicense(s, {
+      offerId: row.key,
+      exclusive: "Yes",
+      territory: "worldwide",
+      weeks: 52,
+      payment: "upfront",
+    });
+  };
+  const titanic = quote("Titanic");
+  const shrek = quote("Shrek 2");
+  const avatar = quote("Avatar");
+  assert.ok(titanic.annualFee < 5000, "Titanic annual base under $5M, got " + titanic.annualFee);
+  assert.ok(shrek.annualFee < 5000, "Shrek 2 annual base under $5M, got " + shrek.annualFee);
+  assert.ok(avatar.annualFee < 15000, "Avatar annual base under $15M, got " + avatar.annualFee);
+  const singles = marketplaceTitles(s).filter((t) => t.media === "film");
+  for (const t of singles) {
+    const q = quoteStreamingLicense(s, { offerId: t.key, exclusive: "Yes", territory: "worldwide", weeks: 52 });
+    assert.ok(q.annualFee < 40000, t.title + " single-film base stayed under $40M");
+  }
+  const indie = marketplaceOffers(s, { packageType: "pack" }).find((o) => /Indie Horror|Startup Streamer|Rom-Com/.test(o.title));
+  assert.ok(indie, "an affordable indie or genre pack is listed");
+  const indieQuote = quoteStreamingLicense(s, { offerId: indie.id, exclusive: "Yes", territory: "worldwide", weeks: 52 });
+  assert.ok(indieQuote.annualFee < 10000, "indie pack under $10M/yr, got " + indieQuote.annualFee);
+});
+
+test("marketplace copy, sorting, affordable filter, and pagination stay usable", () => {
+  let s = readyStudio({ year: 2021, openStreaming: true, cash: "8000" });
+  s.cash = 8000;
+  assert.equal(titleCountLabel([{ media: "film" }]), "1 title");
+  assert.equal(titleCountLabel([{ media: "film" }, { media: "film" }]), "2 titles");
+  assert.equal(titleCountLabel([{ media: "series" }]), "1 series");
+  assert.equal(titleCountLabel(Array.from({ length: 8 }, () => ({ media: "series" }))), "8 series");
+  const cheap = marketplaceListing(s, { packageType: "all", sort: "priceAsc", page: 1 });
+  const pricey = marketplaceListing(s, { packageType: "all", sort: "priceDesc", page: 1 });
+  assert.ok(cheap.offers[0].annualFee <= cheap.offers.at(-1).annualFee);
+  assert.ok(pricey.offers[0].annualFee >= pricey.offers.at(-1).annualFee);
+  const affordable = marketplaceOffers(s, { packageType: "all", affordable: true });
+  assert.ok(affordable.length > 0);
+  assert.ok(affordable.every((o) => o.annualFee <= s.cash));
+  const page1 = marketplaceListing(s, { packageType: "packages", page: 1 });
+  const page2 = marketplaceListing(s, { packageType: "packages", page: 2 });
+  assert.equal(page1.offers.length, 12);
+  assert.ok(page1.pages >= 2);
+  assert.notEqual(page1.offers[0].id, page2.offers[0].id);
+  setStreamingTab("marketplace");
+  setStreamingMarket({ packageType: "packages", sort: "recommended", page: 1, affordable: false, query: "" });
+  const html = renderStreamingHub(s, uiHelpers);
+  assert.match(html, /Packages &amp; Bundles|Packages & Bundles/);
+  assert.match(html, /Sort by/);
+  assert.match(html, /Affordable Only/);
+  assert.match(html, /Previous/);
+  assert.match(html, /Next/);
+  assert.match(html, /Pay upfront/);
+  assert.match(html, /Worldwide/);
+  assert.doesNotMatch(html, /1 title\(s\)/);
+  s.cash = 500000;
+  const pack = marketplaceOffers(s, { packageType: "studio" })[0];
+  const brandsBefore = s.brands.length;
+  const filmsBefore = s.films.length;
+  s = command(s, "signStreamLicense", {
+    offerId: pack.id,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 52,
+    payment: "upfront",
+  });
+  assert.equal(s.brands.length, brandsBefore);
+  assert.equal(s.films.length, filmsBefore);
+  assert.ok(licensedCatalog(s).length >= pack.titles.length);
+});
+
+test("existing streaming license saves keep agreement totals and catalog windows", () => {
+  let s = advance(readyStudio({ year: 2021, openStreaming: true }), 12);
+  const title = marketplaceTitles(s).find((t) => t.media === "film");
+  s = command(s, "signStreamLicense", {
+    offerId: title.key,
+    exclusive: "No",
+    territory: "domestic",
+    weeks: 78,
+    payment: "recurring",
+  });
+  const before = listStreamingLicenses(s)[0];
+  const loaded = roundTrip(s);
+  const after = listStreamingLicenses(loaded)[0];
+  assert.equal(after.streaming.total, before.streaming.total);
+  assert.equal(after.streaming.territory, "domestic");
+  assert.equal(after.endWeek, before.endWeek);
+  assert.equal(licensedCatalog(loaded).length, licensedCatalog(s).length);
 });

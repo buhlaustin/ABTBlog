@@ -210,8 +210,16 @@ export function networkAction(s, f, a, d, pay) {
           agreement.id,
           (p?.name || s.studio) + " licenses " + agreement.streaming.titles[0]?.title,
           agreement.streaming.exclusive
-            ? "Exclusive streaming rights for " + agreement.streaming.titles.length + " title(s)."
-            : "Non-exclusive streaming rights for " + agreement.streaming.titles.length + " title(s).",
+            ? "Exclusive streaming rights for " +
+              (agreement.streaming.titles.length === 1
+                ? "1 title"
+                : agreement.streaming.titles.length + " titles") +
+              "."
+            : "Non-exclusive streaming rights for " +
+              (agreement.streaming.titles.length === 1
+                ? "1 title"
+                : agreement.streaming.titles.length + " titles") +
+              ".",
         );
       break;
     }
