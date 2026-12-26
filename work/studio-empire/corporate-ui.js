@@ -20,6 +20,11 @@ import {
   getContractExpirationAlerts,
   getFinancialCommitments,
 } from "./qol.js";
+import {
+  calendarFilterOptions,
+  inspectReschedule,
+  canRescheduleFilm,
+} from "./release-schedule.js";
 
 const SUB_BADGE_STYLE =
   "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
@@ -572,74 +577,203 @@ export function coProductionPanel(
 
 export function visualReleaseCalendarPanel(
   s,
-  { panel, stats, btn, esc },
+  { panel, stats, btn, esc, form, field, select, table },
   selectedYear,
+  filters = {},
 ) {
-  const cal = buildVisualReleaseCalendar(s, { year: selectedYear });
-  return panel(
-    "Visual Release Calendar · " + cal.year,
-    '<div class="cal-toolbar">' +
-      btn("◀ " + (cal.year - 1), "calYear", cal.year - 1) +
-      "<strong>" +
-      cal.year +
-      " Theatrical &amp; Streaming Grid</strong>" +
-      btn((cal.year + 1) + " ▶", "calYear", cal.year + 1) +
-      "</div>" +
-      stats([
-        ["Your Releases (" + cal.year + ")", cal.totalPlayerReleases],
-        ["Rival Releases", cal.totalRivalReleases],
-        ["Conflict Months", cal.totalConflicts],
-      ]) +
-      '<div class="cal-grid">' +
-      cal.months
-        .map(
-          (m) =>
-            '<div class="cal-cell' +
-            (m.hasConflict ? " cal-conflict" : "") +
-            '">' +
-            '<div class="cal-cell-head"><strong>' +
-            m.label +
-            " Q" +
-            m.quarter +
-            '</strong><span class="cal-density cal-d-' +
-            m.density.toLowerCase().replace(/\s+/g, "-") +
-            '">' +
-            esc(m.density) +
-            " (" +
-            m.totalCount +
-            ")</span></div>" +
-            (m.playerReleases.length
-              ? m.playerReleases
-                  .map(
-                    (pf) =>
-                      '<div class="cal-item cal-player">★ ' +
-                      esc(pf.title) +
-                      (pf.coProd ? " <small>[Co-Prod]</small>" : "") +
-                      "</div>",
-                  )
-                  .join("")
-              : "") +
-            (m.rivalReleases.length
-              ? m.rivalReleases
-                  .slice(0, 3)
-                  .map(
-                    (rf) =>
-                      '<div class="cal-item cal-rival">' +
-                      esc(rf.studio + ": " + rf.title) +
-                      "</div>",
-                  )
-                  .join("") +
-                (m.rivalReleases.length > 3
-                  ? '<div class="cal-more">+' + (m.rivalReleases.length - 3) + " more rival(s)</div>"
-                  : "")
-              : '<div class="cal-empty">Open window</div>') +
-            (m.conflicts.length
-              ? '<div class="cal-warn">⚠ ' + esc(m.conflicts[0]) + "</div>"
-              : "") +
-            "</div>",
-        )
-        .join("") +
-      "</div>",
+  const cal = buildVisualReleaseCalendar(s, { year: selectedYear, filters });
+  const options = calendarFilterOptions(s);
+  const genres = [["all", "All genres"], ...options.genres.map((g) => [g, g])];
+  const franchises = [["all", "All franchises"], ...options.franchises];
+  const movable = (s.films || []).filter((f) => canRescheduleFilm(s, f));
+  const selectedFilm = movable[0];
+  const previewWeek = selectedFilm
+    ? (selectedFilm.release ?? selectedFilm.targetWeek ?? s.week + 8)
+    : s.week + 8;
+  const preview = selectedFilm ? inspectReschedule(s, selectedFilm, { week: previewWeek }) : null;
+
+  const filterBar =
+    '<div class="cal-filters">' +
+    select("Studio", "calStudio", [
+      ["all", "All studios"],
+      ["player", "Your studio"],
+      ["rivals", "Rival studios"],
+    ], filters.studio || "all") +
+    select("Subsidiary", "calSubsidiary", options.subsidiaries, filters.subsidiary || "all") +
+    select("Genre", "calGenre", genres, filters.genre || "all") +
+    select("Franchise", "calFranchise", franchises, filters.franchise || "all") +
+    select("Distribution partner", "calPartner", options.partners, filters.partner || "all") +
+    select("Release status", "calStatus", [
+      ["all", "All statuses"],
+      ["scheduled", "Scheduled"],
+      ["unscheduled", "Unscheduled"],
+      ["marketing", "In marketing"],
+      ["released", "Released"],
+      ["commitment", "Contractual commitment"],
+    ], filters.status || "all") +
+    "</div>";
+
+  const unscheduled = cal.unscheduled.length
+    ? table(
+        "Film|Stage|Label|Action",
+        cal.unscheduled.map((f) => [
+          esc(f.title) + (f.premiere ? " · Festival pickup" : ""),
+          esc(f.stage),
+          esc(f.subsidiaryId != null ? subsidiaryNameFor(s, f.subsidiaryId) || "Subsidiary" : s.studio),
+          "Place on calendar below",
+        ]),
+      )
+    : "<p>No completed films are waiting for a date.</p>";
+
+  const conflictRows = cal.months
+    .flatMap((m) => m.conflicts.map((text) => [m.label, esc(text)]))
+    .slice(0, 12);
+  const conflictPanel = conflictRows.length
+    ? table("Month|Scheduling note", conflictRows)
+    : "<p>No overlapping windows or contract issues on this year's grid.</p>";
+
+  const rescheduleForm = movable.length && form
+    ? form(
+        "rescheduleRelease",
+        select(
+          "Film",
+          "id",
+          movable.map((f) => [f.id, f.title + " · " + f.stage]),
+        ) +
+          field("Domestic opening in weeks", "wait", 8, 1, 520) +
+          field("International opening in weeks", "intlWait", 8, 1, 520) +
+          select("If a contract conflicts", "resolution", [
+            ["review", "Show the conflict first"],
+            ["accept", "Accept the contractual consequences"],
+            ["resolve", "Use another eligible agreement"],
+            ["renegotiate", "Ask to renegotiate the deal"],
+          ]) +
+          (preview && !preview.ok
+            ? "<p class=\"cal-warn\">" + esc(preview.reasons.join(" · ")) + "</p>"
+            : "<p>Move a booked film, set a first date, or split domestic and international openings.</p>"),
+        "Update release date",
+      ) +
+      form(
+        "delayRelease",
+        select(
+          "Film",
+          "id",
+          movable.map((f) => [f.id, f.title + " · " + f.stage]),
+        ) +
+          select("If a contract conflicts", "resolution", [
+            ["review", "Show the conflict first"],
+            ["accept", "Accept the contractual consequences"],
+            ["resolve", "Use another eligible agreement"],
+            ["renegotiate", "Ask to renegotiate the deal"],
+          ]),
+        "Hold without a date",
+      ) +
+      (cal.unscheduled.length
+        ? form(
+            "restoreRelease",
+            select(
+              "Unscheduled film",
+              "id",
+              cal.unscheduled.map((f) => [f.id, f.title]),
+            ) +
+              field("Return in weeks", "wait", 8, 1, 520) +
+              select("If a contract conflicts", "resolution", [
+                ["review", "Show the conflict first"],
+                ["accept", "Accept the contractual consequences"],
+                ["resolve", "Use another eligible agreement"],
+                ["renegotiate", "Ask to renegotiate the deal"],
+              ]),
+            "Place on calendar",
+          )
+        : "")
+    : "<p>Finish a film or acquire a festival title to schedule it here.</p>";
+
+  return (
+    panel(
+      "Visual Release Calendar · " + cal.year,
+      "<p>Centralized Release Calendar for your slate, subsidiaries, rival studios, franchise plans, festival pickups, and distribution windows.</p>" +
+        filterBar +
+        '<div class="cal-toolbar">' +
+        btn("◀ " + (cal.year - 1), "calYear", cal.year - 1) +
+        "<strong>" +
+        cal.year +
+        " Theatrical &amp; Streaming Grid</strong>" +
+        btn(cal.year + 1 + " ▶", "calYear", cal.year + 1) +
+        "</div>" +
+        stats([
+          ["Your Releases (" + cal.year + ")", cal.totalPlayerReleases],
+          ["Rival Releases", cal.totalRivalReleases],
+          ["Conflict Months", cal.totalConflicts],
+          ["Waiting for a date", cal.unscheduled.length],
+        ]) +
+        '<div class="cal-grid">' +
+        cal.months
+          .map(
+            (m) =>
+              '<div class="cal-cell' +
+              (m.hasConflict ? " cal-conflict" : "") +
+              '">' +
+              '<div class="cal-cell-head"><strong>' +
+              m.label +
+              " Q" +
+              m.quarter +
+              '</strong><span class="cal-density cal-d-' +
+              m.density.toLowerCase().replace(/\s+/g, "-") +
+              '">' +
+              esc(m.density) +
+              " (" +
+              m.totalCount +
+              ")</span></div>" +
+              (m.playerReleases.length
+                ? m.playerReleases
+                    .map(
+                      (pf) =>
+                        '<div class="cal-item cal-player">★ ' +
+                        esc(pf.title) +
+                        (pf.window && pf.window !== "Domestic" ? " · " + esc(pf.window) : "") +
+                        (pf.studio && pf.subsidiaryId != null ? " · " + esc(pf.studio) : "") +
+                        (pf.franchise ? " · " + esc(pf.franchise) : "") +
+                        (pf.festival ? " · Festival" : "") +
+                        (pf.coProd ? " <small>[Co-Prod]</small>" : "") +
+                        "</div>",
+                    )
+                    .join("")
+                : "") +
+              (m.commitments.length
+                ? m.commitments
+                    .map(
+                      (c) =>
+                        '<div class="cal-item cal-commit">' +
+                        esc(c.partner || c.title) +
+                        " window</div>",
+                    )
+                    .join("")
+                : "") +
+              (m.rivalReleases.length
+                ? m.rivalReleases
+                    .slice(0, 3)
+                    .map(
+                      (rf) =>
+                        '<div class="cal-item cal-rival">' +
+                        esc(rf.studio + ": " + rf.title) +
+                        "</div>",
+                    )
+                    .join("") +
+                  (m.rivalReleases.length > 3
+                    ? '<div class="cal-more">+' + (m.rivalReleases.length - 3) + " more rival(s)</div>"
+                    : "")
+                : '<div class="cal-empty">Open window</div>') +
+              (m.conflicts.length
+                ? '<div class="cal-warn">⚠ ' + esc(m.conflicts[0]) + "</div>"
+                : "") +
+              "</div>",
+          )
+          .join("") +
+        "</div>",
+    ) +
+    panel("Unscheduled completed films", unscheduled) +
+    panel("Scheduling conflicts", conflictPanel) +
+    panel("Reschedule a release", rescheduleForm)
   );
 }
 

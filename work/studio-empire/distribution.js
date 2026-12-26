@@ -22,6 +22,7 @@
 // -------------------
 // listAgreements, getAgreement, listBookings, getBookingForFilm,
 // checkReleaseEligibility, checkBookingNotice, checkCommitmentConflicts,
+// checkRescheduleEligibility, updateBookingReleaseWeek,
 // attachFilmToAgreement, bookTheatricalRelease, completeTheatricalRun,
 // evaluatePerformanceOptions, recordFestivalAcquisitionRights,
 // theatricalStudioShare, theatricalReachModifier, minTheatricalRunWeeks
@@ -196,7 +197,10 @@ export function initDistribution(s) {
   d.settlements = Array.isArray(d.settlements) ? d.settlements : [];
   d.facilities = Array.isArray(d.facilities) ? d.facilities : [];
   d.rights = Array.isArray(d.rights) ? d.rights : [];
-  for (const f of s.films || []) backfillFilmDistribution(s, f);
+  for (const f of s.films || []) {
+    backfillFilmSchedule(f);
+    backfillFilmDistribution(s, f);
+  }
   for (const f of s.corporate?.acquiredLibrary || []) {
     if (f && f.distributionAgreementId == null && f.legacyDistribution !== true) {
       f.legacyDistribution = true;
@@ -208,7 +212,33 @@ export function initDistribution(s) {
 export function migrateDistribution(s) {
   if (!s) return s;
   initDistribution(s);
+  for (const f of s.films || []) {
+    if (!f) continue;
+    if (f.intlRelease == null && f.release != null) f.intlRelease = f.release;
+    if (f.unscheduled == null) f.unscheduled = false;
+    if (f.heldBooking == null) f.heldBooking = false;
+    if (
+      f.actualRelease == null &&
+      f.release != null &&
+      f.release <= s.week &&
+      ["In theaters", "Library", "Streaming"].includes(f.stage)
+    )
+      f.actualRelease = f.release;
+  }
+  for (const b of s.distribution?.bookings || []) {
+    if (b.releaseWeek == null) {
+      const film = (s.films || []).find((x) => x.id === b.filmId);
+      if (film?.release != null) b.releaseWeek = film.release;
+    }
+  }
   return s;
+}
+
+function backfillFilmSchedule(f) {
+  if (!f) return;
+  if (f.intlRelease == null && f.release != null) f.intlRelease = f.release;
+  if (f.unscheduled == null) f.unscheduled = false;
+  if (f.heldBooking == null) f.heldBooking = false;
 }
 
 function backfillFilmDistribution(s, f) {
@@ -217,6 +247,8 @@ function backfillFilmDistribution(s, f) {
     f.release != null ||
     ["Scheduled", "In theaters", "Library", "Streaming"].includes(f.stage);
   if (!releasedOrBooked) return;
+  if (f.intlRelease == null && f.release != null) f.intlRelease = f.release;
+  if (f.unscheduled == null) f.unscheduled = false;
   if (f.distributionAgreementId) return;
   f.legacyDistribution = true;
   const existing = (s.distribution.bookings || []).find((b) => b.filmId === f.id);
@@ -686,6 +718,8 @@ export function requiredAgreementForFilm(s, f) {
 export function checkBookingNotice(s, f, releaseWeek) {
   const a = attachedAgreement(s, f) || requiredAgreementForFilm(s, f);
   if (!a || a.legacy) return { ok: true, weeks: 0, agreement: a };
+  if (releaseWeek == null)
+    return { ok: true, weeks: a.terms.bookingNoticeWeeks || 0, wait: null, agreement: a, message: "" };
   const need = a.terms.bookingNoticeWeeks || 0;
   const wait = releaseWeek - s.week;
   return {
@@ -704,10 +738,27 @@ export function checkCommitmentConflicts(s, f, releaseWeek) {
   const conflicts = [];
   const a = attachedAgreement(s, f) || requiredAgreementForFilm(s, f);
   if (a) {
-    if (releaseWeek < a.startWeek)
-      conflicts.push(a.title + " does not start until " + date(s, a.startWeek));
-    if (releaseWeek > a.endWeek)
-      conflicts.push(a.title + " expires before this release date");
+    if (releaseWeek == null) {
+      conflicts.push(
+        a.title +
+          " expects a theatrical date between " +
+          date(s, a.startWeek) +
+          " and " +
+          date(s, a.endWeek),
+      );
+      if ((a.terms.minRunWeeks || 0) > 0 && (f.release != null || getBookingForFilm(s, f.id)))
+        conflicts.push(
+          a.counterparty.name +
+            " booked a minimum " +
+            a.terms.minRunWeeks +
+            "-week theatrical run",
+        );
+    } else {
+      if (releaseWeek < a.startWeek)
+        conflicts.push(a.title + " does not start until " + date(s, a.startWeek));
+      if (releaseWeek > a.endWeek)
+        conflicts.push(a.title + " expires before this release date");
+    }
     if (!remainingSlots(a).length && !(a.filmIds || []).includes(f.id))
       conflicts.push(a.title + " has no remaining film slots");
   }
@@ -715,10 +766,37 @@ export function checkCommitmentConflicts(s, f, releaseWeek) {
     if (!a || other.id === a.id || other.status !== "Active") continue;
     if (other.terms.exclusivity !== "term") continue;
     if (String(other.entityId ?? "") !== String(filmEntityId(f) ?? "")) continue;
+    if (releaseWeek == null) {
+      conflicts.push(other.counterparty.name + " holds exclusive theatrical rights during this agreement");
+      continue;
+    }
     if (releaseWeek >= other.startWeek && releaseWeek <= other.endWeek)
       conflicts.push(other.counterparty.name + " holds exclusive theatrical rights in this window");
   }
   return { ok: conflicts.length === 0, conflicts, agreement: a };
+}
+
+export function checkRescheduleEligibility(s, f, releaseWeek, strategy = f?.strategy) {
+  if (!f || strategy === "Streaming" || f.original) return { ok: true, reasons: [], agreement: null };
+  initDistribution(s);
+  const notice = checkBookingNotice(s, f, releaseWeek);
+  const commit = checkCommitmentConflicts(s, f, releaseWeek);
+  const reasons = [];
+  if (!notice.ok) reasons.push(notice.message);
+  reasons.push(...commit.conflicts);
+  const a = notice.agreement || commit.agreement;
+  if (a && a.terms.domestic === false && a.terms.international === false)
+    reasons.push("This agreement grants no theatrical territories");
+  return { ok: reasons.length === 0, reasons, agreement: a, notice, commit };
+}
+
+export function updateBookingReleaseWeek(s, filmId, releaseWeek, status) {
+  initDistribution(s);
+  const booking = getBookingForFilm(s, filmId);
+  if (!booking || booking.status === "Completed") return booking;
+  if (releaseWeek != null) booking.releaseWeek = releaseWeek;
+  if (status) booking.status = status;
+  return booking;
 }
 
 export function checkReleaseEligibility(s, f, releaseWeek, strategy = f?.strategy) {

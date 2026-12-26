@@ -11,6 +11,7 @@ import {
   completeTheatricalRun,
   attachedAgreement,
 } from "./distribution.js";
+import { releaseScheduleAction } from "./release-schedule.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
 import { detectHistoricalFranchise } from "./film-database.js";
 import { normalizeFranchiseName, franchiseKey } from "./franchise-names.js";
@@ -1048,7 +1049,14 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (action === "planDate") {
-    planDate(s, f, future(s, d.wait), !!d.announce, d.theme);
+    if (d.resolution && d.resolution !== "review") {
+      releaseScheduleAction(s, "rescheduleRelease", { ...d, id: f.id }, pay);
+    } else {
+      planDate(s, f, future(s, d.wait), !!d.announce, d.theme);
+      if (d.intlWait != null && d.intlWait !== "") f.intlRelease = future(s, d.intlWait);
+      else if (f.release != null && (f.intlRelease == null || f.intlRelease === f.release))
+        f.intlRelease = f.release;
+    }
     if (f.release) f.estimate = releasePower(s, f);
     restore();
     return s;
@@ -1134,6 +1142,7 @@ function perform(state, action, d = {}) {
   if (universeAction(s, f, action, d, pay)) return s;
   if (seasonCommand(s, f, action, d, pay)) return s;
   if (distributionAction(s, action, d, pay)) return s;
+  if (releaseScheduleAction(s, action, d, pay)) return s;
   if (commerce(s, f, action, d, pay)) {
     if (f?.stage === "Library") settle(s, f, pay);
     return s;
@@ -1984,6 +1993,8 @@ function perform(state, action, d = {}) {
         "Choose a theatrical release for directed grosses",
       );
       planDate(s, f, future(s, d.wait), true);
+      if (d.intlWait != null && d.intlWait !== "") f.intlRelease = future(s, d.intlWait);
+      else f.intlRelease = f.release;
       Object.assign(f, forecast(s, f, d));
       if (d.strategy !== "Streaming" && !f.original) bookTheatricalRelease(s, f, f.release);
       const mktFrac = playerMarketingFraction(f) * marketingCostShare(s, f);

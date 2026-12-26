@@ -1,6 +1,6 @@
 import { releases } from "./calendar.js";
 import { check, num, date, monthIndex, news, clamp } from "./world.js";
-import { checkReleaseEligibility } from "./distribution.js";
+import { checkReleaseEligibility, updateBookingReleaseWeek } from "./distribution.js";
 export const profiles = {
   Horror: [90, 88, 85, 95, 95, 100, 100, 105, 118, 145, 105, 90],
   Drama: [106, 104, 97, 94, 94, 96, 98, 96, 108, 112, 117, 124],
@@ -121,14 +121,22 @@ export function windowInfo(s, f, w) {
     score: season / penalty,
   };
 }
-export function moveDate(s, f, w, strict = false) {
+export function moveDate(s, f, w, strict = false, opts = {}) {
   if (f.original)
     check(w >= s.empire.service.launch, "Schedule after platform launch");
-  if (f && f.strategy !== "Streaming" && !f.original && f.release) {
+  if (
+    f &&
+    f.strategy !== "Streaming" &&
+    !f.original &&
+    (f.release != null || f.heldBooking) &&
+    !opts.allowConflicts
+  ) {
     const eligibility = checkReleaseEligibility(s, f, w, f.strategy);
     check(eligibility.ok, eligibility.reasons?.[0] || "This date conflicts with a distribution agreement");
   }
-  const shift = w - f.release;
+  const previous = f.release ?? f.targetWeek ?? w;
+  const syncedIntl = f.intlRelease == null || f.intlRelease === f.release;
+  const shift = w - previous;
   if (shift > 0) f.delayed = s.week + 1;
   for (const spot of f.spots || []) {
     if (spot.week <= s.week) continue;
@@ -167,14 +175,18 @@ export function moveDate(s, f, w, strict = false) {
   f.announced = w;
   f.release = w;
   f.confirmed = w;
+  f.unscheduled = false;
+  if (syncedIntl || opts.intlRelease == null) f.intlRelease = opts.intlRelease ?? w;
+  else if (opts.intlRelease != null) f.intlRelease = opts.intlRelease;
   f.left = w - s.week;
   f.duration = (f.duration ?? w - shift - s.week) + shift;
+  updateBookingReleaseWeek(s, f.id, w, "Booked");
 }
-export function planDate(s, f, w, announce, theme) {
+export function planDate(s, f, w, announce, theme, opts = {}) {
   check(
     f &&
       !["Cancelled", "Library", "In theaters", "Streaming"].includes(f.stage) &&
-      (!f.release || f.release > s.week),
+      (f.release == null || f.release > s.week),
   );
   const old = target(s, f),
     r = s.plans.find((x) => x.film === f.id && !x.closed);
@@ -190,8 +202,13 @@ export function planDate(s, f, w, announce, theme) {
     check(["", "Christmas", "Romance", "Family"].includes(theme));
     f.theme = theme;
   }
-  if (f.release) moveDate(s, f, w);
-  else f.targetWeek = w;
+  if (f.release) moveDate(s, f, w, false, opts);
+  else {
+    f.targetWeek = w;
+    f.unscheduled = false;
+    if (opts.intlRelease != null) f.intlRelease = opts.intlRelease;
+    else if (f.intlRelease == null) f.intlRelease = w;
+  }
   if (r) {
     r.due = w;
     r.public = old.public || announce;
