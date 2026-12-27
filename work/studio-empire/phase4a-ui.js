@@ -345,19 +345,23 @@ function founderBirthEditor(s, h) {
   const month = birth?.birthMonth ?? defaultBirthMonth();
   const year = birth?.birthYear ?? defaultBirthYear(s.year);
   const unset = !birth;
-  return h.panel(
-    unset ? "Birth Date" : "Birth Date · Sandbox",
+  const body =
     "<p>" +
-      (unset
-        ? "Add your birth month and year so your age stays current as the calendar moves."
-        : "Update the founder birth month and year. Age on this page follows the in-game calendar.") +
-      "</p>" +
-      h.form(
-        "setFounderBirth",
-        h.select("Birth month", "birthMonth", BIRTH_MONTHS, month) +
-          h.field("Birth year", "birthYear", year, 1800, (s.year || 2026) - 1),
-        "Save birth date",
-      ),
+    (unset
+      ? "Add your birth month and year so your age stays current as the calendar moves."
+      : "Update the founder birth month and year. Age on this page follows the in-game calendar.") +
+    "</p>" +
+    h.form(
+      "setFounderBirth",
+      h.select("Birth month", "birthMonth", BIRTH_MONTHS, month) +
+        h.field("Birth year", "birthYear", year, 1800, (s.year || 2026) - 1),
+      "Save birth date",
+    );
+  if (unset) return h.panel("Birth Date", body);
+  return (
+    '<details class="sandbox-birth-editor"><summary>Birth Date · Sandbox</summary>' +
+    body +
+    "</details>"
   );
 }
 
@@ -443,7 +447,7 @@ export function personalCareerPanel(s, uiState, h) {
           h.stats([
             ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
             ["Est. Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
-            ["Age", stats.ageLabel ? h.esc(stats.ageLabel) : "Not set"],
+            ["Age", stats.age != null ? String(stats.age) : "Not set"],
             ["Industry Reputation", stats.reputation + "/100"],
             ["Public Popularity", stats.popularity + "/100"],
             ["Career Box Office", h.money(stats.totalGross)],
