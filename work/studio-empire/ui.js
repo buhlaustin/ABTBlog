@@ -15,6 +15,8 @@ import {
   multiFormatSelectorHtml,
   reReleasePanel,
   reReleaseRunPanel,
+  filteredPersonalFilmography,
+  formatPersonalFilmographyText,
 } from "./phase4a-ui.js";
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { tvPartnerOptions } from "./tv.js";
@@ -198,7 +200,7 @@ import {
 } from "./film-detail-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc" };
 const pages = [
   "Dashboard",
@@ -573,7 +575,7 @@ async function downloadCloudSlotToLocal(slotIndex, { force = false } = {}) {
   }
 }
 
-function copyTextFallback(text) {
+function copyTextFallback(text, okMessage = "Biography copied to clipboard") {
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -584,7 +586,7 @@ function copyTextFallback(text) {
     ta.select();
     const ok = document.execCommand("copy");
     ta.remove();
-    if (ok) notify("Biography copied to clipboard");
+    if (ok) notify(okMessage);
     return ok;
   } catch {
     return false;
@@ -4372,6 +4374,7 @@ async function handle(a, d) {
       }
       case "careerSubTab":
         p4aState.careerSubTab = d.id || "overview";
+        p4aState.careerFilmCopied = false;
         break;
       case "retroFilter":
         p4aState.retroFilter = d.id || "all";
@@ -4419,7 +4422,40 @@ async function handle(a, d) {
       }
       case "careerFilmPage":
         p4aState.careerFilmOffset = Math.max(0, Number(id) || 0);
+        p4aState.careerFilmCopied = false;
         break;
+      case "careerFilmViewAll":
+        p4aState.careerFilmViewAll = d.id === "1" || d.id === "true" || d.id === true;
+        p4aState.careerFilmOffset = 0;
+        p4aState.careerFilmCopied = false;
+        break;
+      case "copyCareerFilmography": {
+        const entries = filteredPersonalFilmography(s, p4aState);
+        const txt = formatPersonalFilmographyText(entries, {
+          founderName: s.producer || "Studio Founder",
+        });
+        let ok = false;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(txt);
+            ok = true;
+          }
+        } catch {}
+        if (!ok) ok = copyTextFallback(txt, "");
+        p4aState.careerFilmCopied = ok;
+        if (ok) notify("Filmography copied to clipboard");
+        else notify("Could not copy automatically");
+        render();
+        if (ok) {
+          setTimeout(() => {
+            if (p4aState.careerFilmCopied) {
+              p4aState.careerFilmCopied = false;
+              render();
+            }
+          }, 2000);
+        }
+        return;
+      }
       case "libraryBack":
         focus = undefined;
         window.scrollTo(0, 0);
@@ -5797,7 +5833,10 @@ app.oninput = (e) => {
   if (name === "mgmtProdSort") { p4dState.prodSort = value; p4dState.prodPage = 1; render(); return; }
   if (["careerRole", "careerFilmStatus", "careerFilmKind", "careerFilmGenre", "careerFilmYear", "careerFilmSort", "careerFilmQuery", "careerLbRole", "careerLbSort", "careerLbQuery", "talentFilmSource", "talentFilmRole"].includes(name)) {
     p4aState[name] = value;
-    if (name.startsWith("careerFilm") || name === "careerRole") p4aState.careerFilmOffset = 0;
+    if (name.startsWith("careerFilm") || name === "careerRole") {
+      p4aState.careerFilmOffset = 0;
+      p4aState.careerFilmCopied = false;
+    }
     if (name === "careerLbRole" || name === "careerLbSort" || name === "careerLbQuery") p4aState.careerLbPage = 1;
     render();
     return;
