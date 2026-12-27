@@ -16,6 +16,7 @@ import {
 } from "../work/studio-empire/personal-credit.js";
 import { isPreFundingProtected } from "../work/studio-empire/startup-finance.js";
 import { credit, lineAvailable } from "../work/studio-empire/engine.js";
+import { readFileSync } from "node:fs";
 
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-4, (msg || "") + ` expected ${b}, got ${a}`);
 
@@ -283,4 +284,20 @@ test("student loans stay deferred in school and enter repayment after graduation
   const before = loan.balance;
   s = command(s, "repayPersonalLoan", { loan: loan.id, amount: 5 });
   assert.ok(computePersonalCreditProfile(s).loans.find((l) => l.id === loan.id).balance < before);
+});
+
+test("Wealth card headers stay in normal flow under the sticky HUD", () => {
+  const css = readFileSync(new URL("../work/studio-empire/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.desk > header \{[^}]*position:\s*sticky/s);
+  assert.doesNotMatch(css, /(?:^|\n)header \{[^}]*position:\s*sticky/s);
+  assert.match(css, /\.pc-offer > header \{[^}]*position:\s*static/s);
+  assert.match(css, /#app > aside \{[^}]*position:\s*sticky/s);
+  assert.doesNotMatch(css, /(?:^|\n)aside \{[^}]*position:\s*(?:sticky|fixed)/s);
+  assert.match(css, /\.start > article \{/);
+  assert.doesNotMatch(css, /(?:^|\n)article \{/);
+  assert.match(css, /\.desk section section \{/);
+  const s = zeroStart();
+  initPersonalCredit(s);
+  const html = personalCareerPanel(s, { careerSubTab: "wealth" }, helpers);
+  assert.match(html, /<article class="pc-offer"[^>]*>\s*<header>/);
 });
