@@ -226,7 +226,9 @@ export function formatPersonalFilmographyText(entries, { founderName = "Studio F
             (x.festivalReview != null ? " · " + x.festivalReview + "/100" : "") +
             (x.honors ? " · Jury prize" : "")
           : "—"),
-      ...(x.indieEntry ? ["   Credit: Independent filmmaker" + (x.filmmaker ? " · " + x.filmmaker : "")] : []),
+      ...(x.playerCredit || x.filmmaker
+        ? ["   Credit: " + (x.indieEntry ? "Independent filmmaker" : "Filmmaker") + (x.filmmaker ? " · " + x.filmmaker : "")]
+        : []),
       ...(x.soldTo ? ["   Rights: Sold to " + x.soldTo] : []),
       "   WW Gross: " + filmographyGrossText(x, moneyFn),
       "   Critics / Audience: " + filmographyCriticsText(x),
@@ -583,7 +585,12 @@ export function personalCareerPanel(s, uiState, h) {
                 "Title|Type|Year|Status|Roles|Festival|WW Gross|Critics / Audience|Awards|Personal Comp",
                 pageItems.map((x) => [
                   (typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title)) +
-                    (x.indieEntry ? '<br><small>Independent filmmaker' + (x.filmmaker ? " · " + h.esc(x.filmmaker) : "") + "</small>" : "") +
+                    (x.playerCredit || x.filmmaker
+                      ? "<br><small>" +
+                        (x.indieEntry ? "Independent filmmaker" : "Filmmaker") +
+                        (x.filmmaker ? " · " + h.esc(x.filmmaker) : "") +
+                        "</small>"
+                      : "") +
                     (x.soldTo ? "<br><small>Sold to " + h.esc(x.soldTo) + "</small>" : ""),
                   x.kind,
                   x.year,

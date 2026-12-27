@@ -48,7 +48,7 @@ export function isEarlyIndiePlayer(s) {
 
 export function isEarlyIndieFilm(s, f) {
   if (!f || f.company != null || f.series || f.distributionOnly) return false;
-  if (f.indieEntry || f.attributedTo === "player") return true;
+  if (f.indieEntry || f.indieFilmmaker) return true;
   const originals = originalPlayerFilms(s);
   const index = originals.findIndex((x) => x.id === f.id);
   if (index >= 0 && index < 3) return true;
@@ -59,20 +59,34 @@ export function filmmakerName(s, f) {
   return f?.filmmaker || s?.producer || "Independent filmmaker";
 }
 
-export function markIndieFestivalEntry(s, f) {
-  if (!isEarlyIndieFilm(s, f)) return false;
-  f.indieEntry = true;
+export function creditFestivalSubmissionToPlayer(s, f) {
+  if (!f || f.company != null || f.series) return false;
   f.attributedTo = "player";
   f.filmmaker = s.producer || "President";
-  f.indieFilmmaker = true;
   if (!Array.isArray(f.founderRoles) || !f.founderRoles.length) {
     f.founderRoles = filmFounderRoles(f).length ? filmFounderRoles(f) : ["Producer"];
   }
   return true;
 }
 
+export function markIndieFestivalEntry(s, f) {
+  creditFestivalSubmissionToPlayer(s, f);
+  if (!isEarlyIndieFilm(s, f)) return false;
+  f.indieEntry = true;
+  f.indieFilmmaker = true;
+  return true;
+}
+
 export function isPlayerAttributedFestivalFilm(f) {
-  return Boolean(f && (f.indieEntry || f.attributedTo === "player" || f.indieFilmmaker));
+  return Boolean(
+    f &&
+      f.company == null &&
+      (f.attributedTo === "player" || f.filmmaker || f.indieEntry || f.indieFilmmaker),
+  );
+}
+
+export function isIndieAuctionFilm(f) {
+  return Boolean(f && (f.indieEntry || f.indieFilmmaker));
 }
 
 export function splitSaleProceeds(amount) {
@@ -173,7 +187,7 @@ export function buildIndieAuctionBids(s, f, { review, award, prestige } = {}) {
 }
 
 export function openIndieAuction(s, f, details = {}) {
-  if (!f || !isPlayerAttributedFestivalFilm(f) || f.indieSale) return null;
+  if (!f || !isIndieAuctionFilm(f) || f.indieSale) return null;
   const bids = buildIndieAuctionBids(s, f, details);
   if (bids.length < 2) return null;
   f.indieAuction = {
@@ -427,7 +441,8 @@ export function finishSoldIndieFilm(s, competitionFilm) {
 }
 
 export function recordIndieFestivalCareer(s, f, label, award, review) {
-  if (!isPlayerAttributedFestivalFilm(f)) return;
+  if (!f || f.company != null) return;
+  creditFestivalSubmissionToPlayer(s, f);
   const c = initCareer(s);
   f.festivalReview = review;
   f.festivalHonors = f.festivalHonors || [];
@@ -464,6 +479,10 @@ export function migrateIndieAuction(s) {
   s.indieAuctionVersion = INDIE_AUCTION_VERSION;
   for (const f of s.films || []) {
     if (!f || typeof f !== "object") continue;
+    if (f.company == null && !f.series && (f.entry || f.premiere || f.indieEntry || f.attributedTo === "player")) {
+      f.attributedTo ??= "player";
+      f.filmmaker ??= s.producer || "President";
+    }
     if (f.indieEntry) {
       f.attributedTo ??= "player";
       f.filmmaker ??= s.producer || "President";

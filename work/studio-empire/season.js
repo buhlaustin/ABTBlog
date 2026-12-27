@@ -14,6 +14,7 @@ import {
 } from "./festival.js";
 import {
   markIndieFestivalEntry,
+  creditFestivalSubmissionToPlayer,
   isPlayerAttributedFestivalFilm,
   filmmakerName,
   recordIndieFestivalCareer,
@@ -85,18 +86,18 @@ export function seasonCommand(s, f, a, d, pay) {
       const week = s.week + ((fest[1] - (s.week % 52) + 51) % 52) + 1;
       check(!f.entry, "Already awaiting selection");
       pay(s, f, "Festival submission", -Math.round(fest[2] / 4));
+      creditFestivalSubmissionToPlayer(s, f);
       const indie = markIndieFestivalEntry(s, f);
       f.entry = { week, label: fest[0], indie };
-      if (indie)
-        news(
-          s,
-          (s.producer || "The filmmaker") +
-            " enters " +
-            f.title +
-            " in " +
-            fest[0] +
-            " as an independent filmmaker",
-        );
+      news(
+        s,
+        (s.producer || "The filmmaker") +
+          " enters " +
+          f.title +
+          " in " +
+          fest[0] +
+          (indie ? " as an independent filmmaker" : ""),
+      );
       break;
     }
     case "acquire": {
@@ -195,7 +196,7 @@ function festival(s, [label, , prestige, genre, max], pay) {
         s,
         label +
           " declines " +
-          (isPlayerAttributedFestivalFilm(f) ? filmmakerName(s, f) + "’s " : "") +
+          (f.company == null ? filmmakerName(s, f) + "’s " : "") +
           f.title,
       );
       (f.reviews ??= []).push(label + " · declined");
@@ -207,14 +208,15 @@ function festival(s, [label, , prestige, genre, max], pay) {
     f.premiere = label;
     f.festivalReview = review;
     if (award) f.honors = (f.honors || 0) + 1;
-    const indie = isPlayerAttributedFestivalFilm(f);
+    const indie = Boolean(f.indieEntry || f.indieFilmmaker);
+    const credited = player || isPlayerAttributedFestivalFilm(f);
     const line =
       label +
       " premiere · " +
       review +
       "/100" +
       (award ? " · Jury prize" : "") +
-      (indie ? " · " + filmmakerName(s, f) : "");
+      (credited ? " · " + filmmakerName(s, f) : "");
     (f.reviews ??= []).push(line);
     festivalStory(s, f, label, award, review);
     news(s, f.title + " · " + line);
@@ -223,8 +225,8 @@ function festival(s, [label, , prestige, genre, max], pay) {
       if (!f.original && !f.series)
         f.offer = Math.round((prestige * review) / 14);
       f.buzz = clamp((f.buzz || 0) + review / 5);
+      recordIndieFestivalCareer(s, f, label, award, review);
       if (indie) {
-        recordIndieFestivalCareer(s, f, label, award, review);
         openIndieAuction(s, f, { review, award, prestige });
       }
     } else {

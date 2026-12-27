@@ -12,7 +12,10 @@ async function runViewport(viewport, label) {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
+    if (m.type() === "error" && !/favicon\.ico|404 \(File not found\)/i.test(m.text())) errors.push(m.text());
+  });
+  p.on("response", (r) => {
+    if (r.status() >= 400 && !/favicon\.ico/i.test(r.url())) errors.push(r.status() + " " + r.url());
   });
 
   const openNavFor = async (btn) => {
@@ -40,6 +43,8 @@ async function runViewport(viewport, label) {
   const entertainment = p.locator("details.nav-group").filter({ hasText: "Entertainment" }).first();
   if (!(await entertainment.evaluate((e) => e.open))) await entertainment.locator("summary").click();
   await click("Film Festivals");
+  await p.getByRole("tab", { name: /Festival Circuit/ }).waitFor();
+  await p.getByRole("tab", { name: /Acquisitions Market/ }).click();
   await p.locator("[data-fest-market]").waitFor();
 
   const body = await p.locator("main.desk").innerText();
@@ -78,21 +83,32 @@ async function runViewport(viewport, label) {
   const entertainmentReload = p.locator("details.nav-group").filter({ hasText: "Entertainment" }).first();
   if (!(await entertainmentReload.evaluate((e) => e.open))) await entertainmentReload.locator("summary").click();
   await click("Film Festivals");
+  await p.getByRole("tab", { name: /Acquisitions Market/ }).click();
   await p.locator("[data-fest-market]").waitFor();
   const titlesAfter = await p.locator("[data-fest-item] h4").allInnerTexts();
   assert.deepEqual(titlesAfter, titlesBefore, label + " reload keeps the same slate");
 
   await click("Dashboard");
   await click("Film Festivals");
+  await p.getByRole("tab", { name: /Acquisitions Market/ }).click();
   const titlesNav = await p.locator("[data-fest-item] h4").allInnerTexts();
   assert.deepEqual(titlesNav, titlesBefore, label + " navigation keeps the same slate");
 
-  const acquire = p.locator('[data-fest-item]:not([hidden]) form[data-action="acquire"]').first();
+  const acquireCard = p.locator("[data-fest-item]:not([hidden])").first();
+  const boughtTitle = await acquireCard.locator("h4").innerText();
+  const acquire = acquireCard.locator('form[data-action="acquire"]');
   await acquire.locator('select[name="rights"]').selectOption({ index: 0 });
   await acquire.locator("button").click();
   const afterBuy = await p.locator("main.desk").innerText();
-  assert.match(afterBuy, /acquisition|Sold to|acquires/i, label + " acquisition completes");
-  assert.match(afterBuy, /Worldwide theatrical|Domestic theatrical|Full film ownership|Streaming rights|Home entertainment/i, label + " rights package recorded");
+  assert.match(afterBuy, new RegExp(boughtTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), label + " acquired film opens");
+  assert.match(afterBuy, /MARKETING|Festival premiere|acquisition|Sold to|acquires/i, label + " acquisition completes");
+  await click("Film Festivals");
+  await p.getByRole("tab", { name: /Acquisitions Market/ }).click();
+  await p.locator("[data-fest-market]").waitFor();
+  const soldCard = p.locator("[data-fest-item]").filter({ hasText: boughtTitle }).first();
+  const soldText = await soldCard.innerText();
+  assert.match(soldText, /Sold to/i, label + " listing marked sold");
+  assert.match(soldText, /Worldwide theatrical|Domestic theatrical|Full film ownership|Streaming rights|Home entertainment/i, label + " rights package recorded");
 
   assert.deepEqual(errors, [], label + " console/page errors: " + errors.join(" | "));
   await p.close();

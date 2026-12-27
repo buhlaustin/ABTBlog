@@ -202,7 +202,7 @@ import {
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "" };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
 const pages = [
   "Dashboard",
   "Productions",
@@ -3362,6 +3362,7 @@ function renderInner() {
     festSort: p4dState.festSort || "week",
     festDir: p4dState.festDir || "asc",
     festSubTab: p4dState.festSubTab || "",
+    festAcqDetailId: p4dState.festAcqDetailId,
   });
   suite = office(s, {
     filters,
@@ -3997,6 +3998,7 @@ function navigate(i) {
   focus = detail = undefined;
   p4dState.selectedFilmId = null;
   if (i !== 35) p4dState.maDiligenceTarget = null;
+  if (i !== 21) p4dState.festAcqDetailId = null;
   original = false;
   window.scrollTo(0, 0);
 }
@@ -4251,7 +4253,20 @@ async function handle(a, d) {
       }
       case "festSubTab":
         p4dState.festSubTab = ["circuit", "market", "auction"].includes(d.id) ? d.id : "circuit";
+        p4dState.festAcqDetailId = null;
         render();
+        return;
+      case "festAcqOpen":
+        p4dState.festSubTab = "market";
+        p4dState.festAcqDetailId = d.id != null && d.id !== "" ? Number(d.id) : null;
+        render();
+        window.scrollTo(0, 0);
+        return;
+      case "festAcqClose":
+        p4dState.festAcqDetailId = null;
+        p4dState.festSubTab = "market";
+        render();
+        window.scrollTo(0, 0);
         return;
       case "calYear":
         calSelectedYear = +d.id;
@@ -4866,6 +4881,11 @@ async function handle(a, d) {
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           s = command(s, a, d);
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
+          if (a === "acquire") {
+            p4dState.festSubTab = "market";
+            p4dState.festAcqDetailId = null;
+          }
+          if (a === "submit") p4dState.festSubTab = "circuit";
           if (a === "distNegotiate") {
             setDistributionTab("overview");
             notify("Distribution agreement signed");
@@ -5939,6 +5959,13 @@ await refreshSlots();
 render();
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && p4dState.festAcqDetailId != null) {
+    e.preventDefault();
+    p4dState.festAcqDetailId = null;
+    p4dState.festSubTab = "market";
+    render();
+    return;
+  }
   if (!slateModal) return;
   if (e.key === "Escape") {
     e.preventDefault();
