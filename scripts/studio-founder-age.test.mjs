@@ -160,9 +160,13 @@ test("legacy saves without birth month or year render cleanly with no NaN", () =
   const html = personalCareerPanel(s, { careerSubTab: "overview" }, helpers);
   assert.doesNotMatch(html, /NaN/);
   assert.match(html, /Not set/);
+  assert.match(html, /<small>Age<\/small><b>Not set<\/b>/);
   assert.match(html, /Save birth date/);
   assert.match(html, /Birth month/);
   assert.match(html, /Birth year/);
+  assert.match(html, /<h3>Birth Date<\/h3>/);
+  assert.doesNotMatch(html, /sandbox-birth-editor/);
+  assert.doesNotMatch(html, /Birth Date · Sandbox/);
 
   const retro = buildRetrospective(s);
   assert.equal(retro.header.ageLabel, null);
@@ -176,13 +180,17 @@ test("legacy saves without birth month or year render cleanly with no NaN", () =
 test("Personal Career shows live age and birth month/year", () => {
   const s = juneFounder();
   const html = personalCareerPanel(s, { careerSubTab: "overview" }, helpers);
-  assert.match(html, /17 \(Born Jun 1998\)/);
+  assert.match(html, /<small>Age<\/small><b>17<\/b>/);
+  assert.doesNotMatch(html, /<small>Age<\/small><b>17 \(Born Jun 1998\)<\/b>/);
+  assert.match(html, /Age 17 \(Born Jun 1998\)/);
   assert.doesNotMatch(html, /NaN/);
   assert.doesNotMatch(html, /Save birth date/);
 
   s.week = firstWeekOfMonth(6);
   const later = personalCareerPanel(s, { careerSubTab: "overview" }, helpers);
-  assert.match(later, /18 \(Born Jun 1998\)/);
+  assert.match(later, /<small>Age<\/small><b>18<\/b>/);
+  assert.doesNotMatch(later, /<small>Age<\/small><b>18 \(Born Jun 1998\)<\/b>/);
+  assert.match(later, /Age 18 \(Born Jun 1998\)/);
 });
 
 test("Sandbox can edit birth date; Career can set it only when missing", () => {
@@ -201,6 +209,10 @@ test("Sandbox can edit birth date; Career can set it only when missing", () => {
 
   const html = personalCareerPanel(sandbox, { careerSubTab: "overview" }, helpers);
   assert.match(html, /Save birth date/);
+  assert.match(html, /<details class="sandbox-birth-editor"><summary>Birth Date · Sandbox<\/summary>/);
+  assert.doesNotMatch(html, /<details class="sandbox-birth-editor"[^>]*\sopen/);
+  assert.match(html, /<small>Age<\/small><b>26<\/b>/);
+  assert.doesNotMatch(html, /<h3>Birth Date · Sandbox<\/h3>/);
 });
 
 test("President card and retrospective include live founder age when birth date is set", () => {

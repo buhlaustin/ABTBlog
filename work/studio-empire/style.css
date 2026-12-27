@@ -1254,6 +1254,22 @@ aside > p {
 .subsidiary-leadership { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: rgba(255,255,255,0.02); min-width: 0; }
 .subsidiary-leadership summary { cursor: pointer; font-weight: 600; color: var(--gold); }
 .subsidiary-leadership[open] summary { margin-bottom: 8px; }
+.sandbox-birth-editor {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+}
+.sandbox-birth-editor > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--gold);
+}
+.sandbox-birth-editor[open] > summary {
+  margin-bottom: 8px;
+}
 .subsidiary-seat-table {
   max-width: 100%;
   overflow-x: auto;
