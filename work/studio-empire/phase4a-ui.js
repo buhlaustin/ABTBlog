@@ -112,11 +112,16 @@ export function compensationTrackerPanel(s, h) {
             " · Total payout " +
             money(p.total) +
             "</summary>" +
-            table("Role / Source|Type|Amount", [
-              ...p.items.map((it) => [esc(it.source), it.bucket === "backend" ? "Backend participation" : esc(it.role || "Creative") + " fee", money(it.amount)]),
-              ["<strong>Upfront creative pay</strong>", "", "<strong>" + money(p.upfront) + "</strong>"],
-              ["<strong>Backend participation</strong>", "", "<strong>" + money(p.backend) + "</strong>"],
-              ["<strong>Total project payout</strong>", esc(p.roles.join(", ")), "<strong>" + money(p.total) + "</strong>"],
+            table("Title / Project|Role / Source|Type|Amount", [
+              ...p.items.map((it) => [
+                esc(it.projectTitle || p.title || "—"),
+                esc(it.source),
+                it.bucket === "backend" ? "Backend participation" : esc(it.role || "Creative") + " fee",
+                money(it.amount),
+              ]),
+              ["<strong>Upfront creative pay</strong>", "", "", "<strong>" + money(p.upfront) + "</strong>"],
+              ["<strong>Backend participation</strong>", "", "", "<strong>" + money(p.backend) + "</strong>"],
+              ["<strong>Total project payout</strong>", esc(p.roles.join(", ")), "", "<strong>" + money(p.total) + "</strong>"],
             ]) +
             "</details>",
         )
@@ -124,8 +129,14 @@ export function compensationTrackerPanel(s, h) {
     : "<p>No credited projects have paid you yet. Set your creative fees under Founder → Compensation & Talents.</p>";
   const history = cs.rows.length
     ? table(
-        "Date|Category|Role / Source|Amount",
-        cs.rows.slice(0, 200).map((r) => [date(s, r.week), esc(BUCKET_LABEL[r.bucket] || r.bucket), esc(r.source || r.role || "—"), money(r.amount)]),
+        "Date|Title / Project|Category|Role / Source|Amount",
+        cs.rows.slice(0, 200).map((r) => [
+          date(s, r.week),
+          esc(r.projectTitle || "—"),
+          esc(BUCKET_LABEL[r.bucket] || r.bucket),
+          esc(r.source || r.role || "—"),
+          money(r.amount),
+        ]),
       )
     : "<p>No compensation recorded yet.</p>";
   return h.panel(

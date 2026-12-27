@@ -255,14 +255,21 @@ export function closeExpiredIndieAuctions(s) {
   }
 }
 
-function creditPresidentShare(s, f, amount, source) {
+function indieAuctionCompLabel(kind, studio) {
+  return "Indie Auction " + kind + (studio ? " (" + studio + ")" : "");
+}
+
+function creditPresidentShare(s, f, amount, { kind, studio, bucket }) {
   if (amount <= 0) return 0;
   initCareer(s);
+  const label = indieAuctionCompLabel(kind, studio);
   recordPersonalEarning(s, {
     amount,
     role: filmFounderRoles(f)[0] || "Producer",
-    source,
+    source: (f.title ? f.title + " · " : "") + label,
     filmId: f.id,
+    bucket,
+    projectTitle: f.title || null,
   });
   return amount;
 }
@@ -326,7 +333,7 @@ export function acceptIndieAuction(s, f, d, pay) {
   check(deal !== "royalty" || (royaltyPct >= ROYALTY_MIN && royaltyPct <= ROYALTY_MAX), "Royalty must be between 8% and 14%");
   const split = splitSaleProceeds(upfront);
   pay(s, f, "Indie Auction sale · " + bid.studio, split.studioShare);
-  creditPresidentShare(s, f, split.presidentShare, "Indie Auction sale · " + bid.studio);
+  creditPresidentShare(s, f, split.presidentShare, { kind: "sale", studio: bid.studio });
   const buyer = s.companies[bid.company];
   if (buyer) {
     if (typeof buyer.workingCapital === "number") buyer.workingCapital -= upfront;
@@ -395,7 +402,7 @@ export function settleIndieAuctionRoyalty(s, competitionFilm, weekGross, pay) {
   const split = splitSaleProceeds(royalty);
   const buyer = competitionFilm.company != null ? s.companies[competitionFilm.company]?.label : f.indieSale.buyer;
   pay(s, f, "Indie Auction royalty · " + buyer, split.studioShare);
-  creditPresidentShare(s, f, split.presidentShare, "Indie Auction royalty · " + buyer);
+  creditPresidentShare(s, f, split.presidentShare, { kind: "royalty", studio: buyer, bucket: "backend" });
   f.indieSale.royaltyPaid = (f.indieSale.royaltyPaid || 0) + royalty;
   f.indieSale.royaltyStudio = (f.indieSale.royaltyStudio || 0) + split.studioShare;
   f.indieSale.royaltyPresident = (f.indieSale.royaltyPresident || 0) + split.presidentShare;

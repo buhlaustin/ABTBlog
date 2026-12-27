@@ -222,16 +222,88 @@ export function recordFounderDividend(s, amount, founderPct) {
   return record(s, { bucket: "dividend", role: "Shareholder", source: "Shareholder dividend (" + founderPct + "% ownership)", amount });
 }
 
+const COMP_BUCKET_IDS = new Set([...COMP_BUCKETS.map(([b]) => b), "dividend"]);
+
+function filmIdFromProject(projectId, filmId) {
+  if (filmId != null && filmId !== "") return filmId;
+  const id = String(projectId || "");
+  if (id.startsWith("film-")) return id.slice(5);
+  return null;
+}
+
+function filmTitleFor(s, filmId, projectId) {
+  const id = filmIdFromProject(projectId, filmId);
+  if (id == null || id === "") return null;
+  const film = (s.films || []).find((f) => f && (f.id === id || String(f.id) === String(id)));
+  return film?.title || null;
+}
+
+function indieAuctionKind(src) {
+  const text = String(src || "");
+  if (/Indie Auction royalty/i.test(text)) return "royalty";
+  if (/Indie Auction sale/i.test(text)) return "sale";
+  return null;
+}
+
+function indieAuctionStudio(src) {
+  const text = String(src || "");
+  const labeled = text.match(/Indie Auction (?:sale|royalty)\s*\(([^)]+)\)/i);
+  if (labeled) return labeled[1].trim();
+  const dotted = text.match(/Indie Auction (?:sale|royalty)\s*·\s*(.+)$/i);
+  if (dotted) return dotted[1].trim();
+  return null;
+}
+
+function indieAuctionTitleFromSource(src) {
+  const text = String(src || "");
+  const titled = text.match(/^(.+?)\s*·\s*Indie Auction (?:sale|royalty)/i);
+  if (!titled) return null;
+  const title = titled[1].trim();
+  if (!title || /^Indie Auction /i.test(title)) return null;
+  return title;
+}
+
+function indieAuctionCompLabel(kind, studio) {
+  return "Indie Auction " + kind + (studio ? " (" + studio + ")" : "");
+}
+
+function presentCompRow(s, row) {
+  const src = String(row.source || "");
+  const kind = indieAuctionKind(src);
+  const resolvedTitle =
+    row.projectTitle ||
+    filmTitleFor(s, row.filmId, row.projectId) ||
+    indieAuctionTitleFromSource(src) ||
+    null;
+  if (!kind) {
+    if (resolvedTitle && !row.projectTitle) return { ...row, projectTitle: resolvedTitle };
+    return row;
+  }
+  const studio = indieAuctionStudio(src);
+  return {
+    ...row,
+    bucket: kind === "royalty" ? "backend" : row.bucket,
+    projectTitle: resolvedTitle,
+    source: indieAuctionCompLabel(kind, studio),
+  };
+}
+
 // Legacy personal earnings (before this ledger existed) mapped into buckets.
 function legacyRows(s) {
   const c = initCareer(s);
   const rows = [];
   for (const e of c.earningsLog || []) {
     const src = String(e.source || "");
+    const kind = indieAuctionKind(src);
     let bucket;
-    if (/^Studio Dividend/i.test(src)) bucket = "dividend";
+    if (e.bucket && COMP_BUCKET_IDS.has(e.bucket)) bucket = e.bucket;
+    else if (kind === "royalty") bucket = "backend";
+    else if (/^Studio Dividend/i.test(src)) bucket = "dividend";
     else if (/President Annual Salary/i.test(src)) bucket = "execSalary";
     else bucket = ROLE_BUCKET[e.role] || "producing";
+    if (kind === "royalty") bucket = "backend";
+    const projectId = e.filmId != null ? (String(e.filmId).startsWith("show-") ? String(e.filmId) : "film-" + e.filmId) : null;
+    const fallbackTitle = bucket === "dividend" || bucket === "execSalary" ? null : src.split(" · ")[0].replace(/ \(.+\)$/, "");
     rows.push({
       week: e.week || 0,
       year: yearOf(s, e.week || 0),
@@ -239,8 +311,13 @@ function legacyRows(s) {
       role: e.role || null,
       source: src,
       amount: Math.round(e.amount || 0),
-      projectId: e.filmId != null ? (String(e.filmId).startsWith("show-") ? String(e.filmId) : "film-" + e.filmId) : null,
-      projectTitle: bucket === "dividend" || bucket === "execSalary" ? null : src.split(" · ")[0].replace(/ \(.+\)$/, ""),
+      filmId: e.filmId ?? null,
+      projectId,
+      projectTitle:
+        e.projectTitle ||
+        filmTitleFor(s, e.filmId, projectId) ||
+        (kind ? indieAuctionTitleFromSource(src) : null) ||
+        (kind ? null : fallbackTitle),
       projectKind: String(e.filmId || "").startsWith("show-") ? "TV" : "Film",
       legacy: true,
     });
@@ -265,7 +342,7 @@ function totalsOf(rows) {
 
 export function compensationSummary(s) {
   const k = initPresidentComp(s);
-  const rows = [...legacyRows(s), ...k.ledger].sort((a, b) => a.week - b.week);
+  const rows = [...legacyRows(s), ...k.ledger].map((r) => presentCompRow(s, r)).sort((a, b) => a.week - b.week);
   const currentYear = yearOf(s);
   const years = [...new Set(rows.map((r) => r.year))].sort((a, b) => b - a);
   if (!years.includes(currentYear)) years.unshift(currentYear);
