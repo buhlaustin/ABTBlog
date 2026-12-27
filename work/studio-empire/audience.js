@@ -48,6 +48,31 @@ export function audiencesMatch(a, b) {
   return !!left && left === right;
 }
 
+const CLOSED_AUDIENCE_STAGES = ["Library", "In theaters", "Streaming", "Cancelled", "Sold"];
+
+export function isPlayerOwnedFilm(f) {
+  return Boolean(
+    f &&
+      f.company == null &&
+      !f.soldViaIndieAuction &&
+      !f.indieSale &&
+      f.stage !== "Cancelled" &&
+      f.stage !== "Sold",
+  );
+}
+
+export function filmHasBeenReleased(s, f) {
+  if (!f) return false;
+  if (["Library", "In theaters", "Streaming"].includes(f.stage)) return true;
+  return f.release != null && s != null && f.release <= (s.week ?? 0);
+}
+
+export function canEditFilmAudience(s, f) {
+  if (!isPlayerOwnedFilm(f)) return false;
+  if (s?.mode === "Sandbox") return true;
+  return !CLOSED_AUDIENCE_STAGES.includes(f.stage) && !filmHasBeenReleased(s, f);
+}
+
 export function migrateAudiences(s) {
   if (!s) return s;
   for (const film of s.films || []) {

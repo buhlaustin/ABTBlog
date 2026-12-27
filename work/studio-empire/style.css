@@ -4128,6 +4128,22 @@ input:disabled {
 .film-detail-released {
   margin: 8px 0 0;
 }
+.film-audience-edit {
+  margin: 0 0 12px;
+}
+.film-audience-edit form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.film-audience-edit label {
+  margin: 0;
+}
+.film-audience-edit button {
+  width: auto;
+  padding: 6px 14px;
+}
 .film-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
