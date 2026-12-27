@@ -11,6 +11,7 @@ import {
   isEarlyIndiePlayer,
   splitSaleProceeds,
   buildIndieAuctionBids,
+  interestedAuctionStudios,
   ROYALTY_MIN,
   ROYALTY_MAX,
 } from "../work/studio-empire/indie-auction.js";
@@ -144,6 +145,53 @@ test("early indie players can enter a first film before the festival starts and 
   assert.equal(credit.festival, "Sundance Film Festival");
   assert.ok(credit.honors >= 1);
   assert.ok(credit.wins >= 1);
+});
+
+test("Indie Auction bidder count follows premiere heat instead of film id", () => {
+  const s = indieStudio();
+  const venice = {
+    title: "Lagoon Jury",
+    genre: "Drama",
+    quality: 100,
+    festivalReview: 100,
+    honors: 1,
+    buzz: 28,
+    premiere: "Venice International Film Festival",
+  };
+
+  for (const id of [1, 2, 3, 7, 42, 100, 101]) {
+    const film = { ...venice, id };
+    const bidders = interestedAuctionStudios(s, film, 100, true, 91);
+    assert.equal(
+      bidders.length,
+      4,
+      "100/100 Venice Jury Prize film id " + id + " should draw 4 bidders",
+    );
+  }
+
+  const midTier = {
+    id: 11,
+    title: "Night Market",
+    genre: "Drama",
+    quality: 76,
+    festivalReview: 74,
+    honors: 0,
+    buzz: 12,
+    premiere: "SXSW Film Festival",
+  };
+  assert.equal(interestedAuctionStudios(s, midTier, 74, false, 58).length, 3);
+
+  const lowerHeat = {
+    id: 4,
+    title: "Side Street",
+    genre: "Drama",
+    quality: 55,
+    festivalReview: 52,
+    honors: 0,
+    buzz: 6,
+    premiere: "Fantastic Fest",
+  };
+  assert.equal(interestedAuctionStudios(s, lowerHeat, 52, false, 55).length, 2);
 });
 
 test("Indie Auction opens after the festival premiere with real studio bids and upfront vs royalty deals", () => {
