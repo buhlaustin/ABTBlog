@@ -1,6 +1,6 @@
 import { syncStreamingPlatforms } from "./streamers.js";
 import { syncRealAdaptationRights, seedPackageCharacters, isPublicDomainRight } from "./ip-market.js";
-import { initExecSuite, unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead, computeExecEffectiveness, EXEC_ROLE_TO_DEPARTMENT } from "./executives-p4c.js";
+import { unifiedChief, claimSeatForDepartmentHead, releaseSeatForDepartmentHead, directEditManagedSeat, syncManagedSeatFromDepartmentHead } from "./executives-p4c.js";
 import {
   check,
   num,
@@ -424,24 +424,7 @@ export function empireAction(s, f, a, d, pay) {
     }
     case "directExec": {
       if (typeof d.id === "string" && d.id.startsWith("seat:")) {
-        const roleId = d.id.slice(5);
-        const ex = initExecSuite(s);
-        const seat = ex.seats?.[roleId];
-        check(seat && seat.status !== "Departed", "Choose an executive");
-        const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
-        // Department seats list positions by department name. A seat whose
-        // role has no department (COO, CTO) keeps its role.
-        if (dept) check(d.role === dept, "Cannot change a hired executive's position");
-        Object.assign(seat, {
-          manual: true,
-          name: name(d.title),
-          skill: num(d.skill, 0, 100),
-          rep: num(d.rep, 0, 100),
-          baseSalary: num(d.salary, 0, 1e7),
-          age: num(d.age, 18, 99),
-          experience: num(d.experience, 0, 80),
-        });
-        computeExecEffectiveness(s, seat);
+        directEditManagedSeat(s, d.id.slice(5), d);
         break;
       }
       check(
@@ -458,7 +441,21 @@ export function empireAction(s, f, a, d, pay) {
         age: num(d.age, 18, 99),
         experience: num(d.experience, 0, 80),
       });
+      if (d.specialty != null && String(d.specialty).trim()) item.specialty = String(d.specialty).trim().slice(0, 80);
+      if (d.formerStudio != null && String(d.formerStudio).trim()) item.formerStudio = String(d.formerStudio).trim().slice(0, 60);
+      if (d.careerHistory != null && String(d.careerHistory).trim()) {
+        item.careerHistory = String(d.careerHistory).trim().slice(0, 180);
+        item.history = [item.careerHistory];
+      } else if (item.formerStudio) {
+        item.history = [item.formerStudio];
+      }
+      if (d.equityPct != null && d.equityPct !== "") {
+        const eq = Number(d.equityPct);
+        check(Number.isFinite(eq) && eq >= 0 && eq <= 25, "Enter a number from 0 to 25");
+        item.equityPct = Math.round(eq * 100) / 100;
+      }
       if (!p) e.staff.push(item);
+      else syncManagedSeatFromDepartmentHead(s, item);
       break;
     }
     case "bargain": {
