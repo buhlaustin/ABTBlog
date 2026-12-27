@@ -3766,3 +3766,281 @@ form[data-action="market"] button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Personal Credit & Loans dashboard */
+.pc-dash {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pc-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(180px, 220px);
+  gap: 16px;
+  align-items: center;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(243, 196, 119, 0.18);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(52, 211, 153, 0.12), transparent 42%),
+    linear-gradient(160deg, rgba(18, 28, 38, 0.96), rgba(12, 18, 26, 0.92));
+}
+.pc-hero h3 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+  color: #f6f2e8;
+}
+.pc-hero p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pc-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.pc-score-svg {
+  width: 180px;
+  height: 110px;
+}
+.pc-score-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: -28px;
+}
+.pc-score-readout strong {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+.pc-tier {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+}
+.pc-tier-fair, .pc-tier-poor { color: #fbbf24; }
+.pc-tier-good { color: #93c5fd; }
+.pc-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.pw-buy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pw-finance-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pw-finance-quote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pc-kpis > div {
+  background: rgba(13, 21, 29, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.pc-kpis small {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.pc-kpis b {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-util-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.pc-util-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.pc-util-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #34d399, #6ee7b7);
+}
+.pc-util-track i.is-mid { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.pc-util-track i.is-high { background: linear-gradient(90deg, #f97316, #fb7185); }
+.pc-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pc-section { margin-top: 18px; }
+.pc-section h3, .pc-history h4, .pc-founder h4 {
+  margin: 0 0 10px;
+  color: var(--gold);
+  font-size: 15px;
+}
+.pc-offers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pc-offer, .pc-loan, .pc-empty, .pc-founder {
+  background: rgba(11, 18, 25, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.pc-offer header h4, .pc-loan header h4 {
+  margin: 0;
+  color: #f6f2e8;
+  font-size: 15px;
+}
+.pc-offer header p, .pc-founder p, .pc-empty p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.pc-offer-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.pc-offer-meta dt {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pc-offer-meta dd {
+  margin: 2px 0 0;
+  font-weight: 650;
+}
+.pc-form, .pc-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.pc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+  flex: 1 1 120px;
+}
+.pc-field input, .pc-field select {
+  width: 100%;
+}
+.pc-preview {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.pc-offer-lock {
+  margin: 8px 0 0;
+  color: #fbbf24;
+  font-size: 12.5px;
+}
+.pc-active {
+  display: grid;
+  gap: 12px;
+}
+.pc-loan header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.pc-chip {
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid rgba(243, 196, 119, 0.35);
+  color: var(--gold);
+  white-space: nowrap;
+}
+.pc-loan-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.pc-loan-grid small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.pc-progress {
+  height: 7px;
+  margin: 10px 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.pc-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #6ee7b7);
+}
+.pc-loan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.pc-empty {
+  text-align: left;
+}
+.pc-empty strong {
+  color: #6ee7b7;
+}
+.pc-founder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.pc-history p {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+@media (max-width: 900px) {
+  .pc-hero,
+  .pc-offers,
+  .pc-founder-grid,
+  .pc-kpis,
+  .pc-loan-grid,
+  .pc-offer-meta {
+    grid-template-columns: 1fr;
+  }
+  .pc-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pc-score-svg { width: 160px; }
+}

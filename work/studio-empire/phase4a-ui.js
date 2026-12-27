@@ -11,6 +11,7 @@ import {
 import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
 import { personalLifestylePanel } from "./personal-wealth-ui.js";
 import { personalLifeJournalPanel } from "./personal-life-ui.js";
+import { personalCreditPanel } from "./personal-credit-ui.js";
 import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
 import { date, genres } from "./world.js";
@@ -503,6 +504,7 @@ export function personalCareerPanel(s, uiState, h) {
         '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
           h.stats([
             ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
+            ["Personal Debt", personalKpiMoney(stats.personalDebt || 0)],
             ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
             ["Estimated Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
             ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
@@ -511,6 +513,7 @@ export function personalCareerPanel(s, uiState, h) {
           ]) +
           renderWealthChartSvg(cs.byYear, h.money),
       ) +
+      h.panel("Personal Credit &amp; Loans", personalCreditPanel(s)) +
       compensationTrackerPanel(s, h)
     );
   }

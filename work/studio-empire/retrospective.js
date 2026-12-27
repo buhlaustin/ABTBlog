@@ -117,12 +117,21 @@ export function retrospectiveNetWorth(s) {
     }
   }
   const equity = Math.round((valuation * founderPct) / 100);
+  const pc = c.personalCredit && typeof c.personalCredit === "object" ? c.personalCredit : null;
+  const debt = pc
+    ? roundCents((Number(pc.line?.drawn) || 0) + (Number(pc.card?.balance) || 0) + (Array.isArray(pc.loans) ? pc.loans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0) : 0))
+    : 0;
+  const receivables = pc && Array.isArray(pc.ownerLoans)
+    ? roundCents(pc.ownerLoans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0))
+    : 0;
   return {
     cash,
     assets,
     equity,
     founderPct,
-    total: roundCents(cash + assets + equity),
+    debt,
+    receivables,
+    total: roundCents(cash + assets + equity + receivables - debt),
   };
 }
 

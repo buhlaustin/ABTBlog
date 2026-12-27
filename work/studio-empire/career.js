@@ -684,9 +684,17 @@ export function computeCareerStats(s) {
   const founderPct = s.ownership ? capTable(s).founderPct : 100;
   const valuation = studioValuation(s).total;
   const unrealizedEquityValue = Math.round((valuation * founderPct) / 100);
-  // Estimated net worth = personal cash + owned personal assets (resale value) + studio equity.
+  // Estimated net worth = personal cash + owned personal assets (resale value) + studio equity
+  // + owner-loan receivables − personal debt.
   const ownedPersonalAssets = ownedPersonalAssetsValue(c);
-  const estimatedNetWorth = Math.round((personalCash + ownedPersonalAssets + unrealizedEquityValue) * 100000) / 100000;
+  const pc = c.personalCredit && typeof c.personalCredit === "object" ? c.personalCredit : null;
+  const personalDebt = pc
+    ? Math.round(((Number(pc.line?.drawn) || 0) + (Number(pc.card?.balance) || 0) + (Array.isArray(pc.loans) ? pc.loans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0) : 0)) * 100000) / 100000
+    : 0;
+  const ownerLoanReceivable = pc && Array.isArray(pc.ownerLoans)
+    ? Math.round(pc.ownerLoans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0) * 100000) / 100000
+    : 0;
+  const estimatedNetWorth = Math.round((personalCash + ownedPersonalAssets + unrealizedEquityValue + ownerLoanReceivable - personalDebt) * 100000) / 100000;
   const talents = presidentTalents(s);
   const timeline = syncCareerTimeline(s);
 
@@ -701,6 +709,8 @@ export function computeCareerStats(s) {
     personalCash,
     unrealizedEquityValue,
     ownedPersonalAssetsValue: ownedPersonalAssets,
+    personalDebt,
+    ownerLoanReceivable,
     estimatedNetWorth,
     founderPct,
     studioValuation: valuation,

@@ -12,6 +12,7 @@ import { initUniverses } from "./universes.js";
 import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity } from "./corporate.js";
 import { migrateAcquiredFranchises } from "./franchise-names.js";
 import { initCareer } from "./career.js";
+import { initPersonalCredit } from "./personal-credit.js";
 import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
 import { initRealEstate } from "./realestate.js";
@@ -182,6 +183,7 @@ export function migrate(s) {
     initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
     initCareer(s);
+    initPersonalCredit(s);
     repairFounderCast(s);
     initIndustryEvents(s);
     initRealEstate(s);
@@ -247,6 +249,7 @@ export function migrate(s) {
   initRivalCapital(s, historicalValuationScale(simDate(s).year));
   syncStreamingPlatforms(s);
   initCareer(s);
+  initPersonalCredit(s);
   repairFounderCast(s);
   initIndustryEvents(s);
   initRealEstate(s);
