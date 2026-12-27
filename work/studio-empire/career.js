@@ -326,18 +326,21 @@ export function recordShowCredit(s, showData) {
   return entry;
 }
 
-export function recordPersonalEarning(s, { amount, role = "Producer", source = "Compensation", filmId = null }) {
+export function recordPersonalEarning(s, { amount, role = "Producer", source = "Compensation", filmId = null, bucket = null, projectTitle = null } = {}) {
   const c = initCareer(s);
   const amt = Math.round(amount || 0);
   if (amt <= 0) return c.personalWealth;
   c.personalWealth += amt;
-  c.earningsLog.push({
+  const entry = {
     week: s.week || 0,
     role: CREATIVE_ROLES.includes(role) ? role : "Producer",
     amount: amt,
     source,
     filmId,
-  });
+  };
+  if (bucket) entry.bucket = bucket;
+  if (projectTitle) entry.projectTitle = projectTitle;
+  c.earningsLog.push(entry);
   if (c.earningsLog.length > 400) c.earningsLog.splice(0, c.earningsLog.length - 400);
   return c.personalWealth;
 }
