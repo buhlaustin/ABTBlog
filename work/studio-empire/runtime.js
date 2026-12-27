@@ -53,6 +53,17 @@ export function filmRuntimeLabel(f) {
   return minutes ? minutes + " min" : "";
 }
 
+export function formatRuntimeHoursMinutes(value) {
+  const minutes = asMinutes(value);
+  if (!minutes) return "—";
+  const hours = Math.floor(minutes / 60);
+  const rem = minutes % 60;
+  const hourPart = hours === 0 ? "" : hours === 1 ? "1 hour" : hours + " hours";
+  const minutePart = rem === 0 ? "" : rem === 1 ? "1 minute" : rem + " minutes";
+  if (hourPart && minutePart) return hourPart + " " + minutePart;
+  return hourPart || minutePart;
+}
+
 export function runtimeSubmitted(value) {
   return value != null && value !== "";
 }

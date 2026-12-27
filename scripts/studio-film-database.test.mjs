@@ -16,6 +16,10 @@ import {
   industryArchivesHubPanel,
   renderFilmProfile,
 } from "../work/studio-empire/film-database-ui.js";
+import {
+  defaultRuntimeForGenre,
+  formatRuntimeHoursMinutes,
+} from "../work/studio-empire/runtime.js";
 
 function makeHelpers() {
   const esc = (x) => String(x ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
@@ -307,4 +311,99 @@ test("6. Unified 4-sub-tab Industry Hub renders all 4 tabs cleanly", () => {
     assert.match(html, /Studio Archives/);
     assert.match(html, /Studio Legacy/);
   }
+});
+
+function releasedFilm(overrides = {}) {
+  return {
+    id: 901,
+    title: "Solar Drift",
+    genre: "Sci-Fi",
+    rating: "PG-13",
+    stage: "Release",
+    release: 1,
+    strategy: "Wide",
+    budget: 85000,
+    cost: 85000,
+    quality: 84,
+    script: 82,
+    chemistry: 78,
+    critics: 86,
+    audienceScore: 91,
+    dom: 45000,
+    int: 65000,
+    revenue: 110000,
+    weekly: [{ dom: 45000, int: 65000, total: 110000, change: 0 }],
+    cast: [],
+    contracts: [],
+    brands: [],
+    history: [],
+    ...overrides,
+  };
+}
+
+function boxOfficeSection(html) {
+  const start = html.indexOf("Box Office &amp; Release Details");
+  assert.ok(start >= 0, "Film Profile must include Box Office & Release Details");
+  return html.slice(start, start + 1200);
+}
+
+test("7. Film Database Profile shows runtime in hours and minutes for player, rival, and archive films", () => {
+  const h = makeHelpers();
+  const s = create({ studio: "Apex Pictures", producer: "Alex Mercer", year: 2016, timeline: "historical", level: 1, cash: 50000 }, 42);
+  s.week = 4;
+
+  s.films.push(releasedFilm({ runtime: 112 }));
+  const player = findDatabaseFilm(s, filmDbIdForSim(901));
+  assert.equal(player.runtime, 112, "player-chosen post-production runtime must reach the Film Database");
+  const playerHtml = renderFilmProfile(s, player.id, h);
+  const playerBox = boxOfficeSection(playerHtml);
+  assert.match(playerBox, /Runtime:1 hour 52 minutes/);
+  assert.doesNotMatch(playerBox, /Runtime:112/);
+  assert.match(playerHtml, /1 hour 52 minutes/);
+
+  const playerFilm = s.films.find((f) => f.id === 901);
+  playerFilm.runtime = undefined;
+  playerFilm.genre = "Superhero";
+  const genreDefault = findDatabaseFilm(s, filmDbIdForSim(901));
+  assert.equal(genreDefault.runtime, defaultRuntimeForGenre("Superhero"));
+  assert.match(
+    boxOfficeSection(renderFilmProfile(s, genreDefault.id, h)),
+    new RegExp("Runtime:" + formatRuntimeHoursMinutes(defaultRuntimeForGenre("Superhero"))),
+  );
+
+  s.competition = s.competition || [];
+  s.competition.push({
+    id: -41,
+    title: "Rival Night Run",
+    company: 0,
+    genre: "Thriller",
+    runtime: 108,
+    release: 1,
+    strategy: "Wide",
+    budget: 40000,
+    cost: 40000,
+    quality: 70,
+    critics: 68,
+    audienceScore: 72,
+    dom: 22000,
+    int: 18000,
+    revenue: 40000,
+    weekly: [{ dom: 22000, int: 18000, total: 40000, change: 0 }],
+    crew: [],
+  });
+  const rival = findDatabaseFilm(s, filmDbIdForSim(-41));
+  assert.equal(rival.runtime, 108);
+  assert.match(boxOfficeSection(renderFilmProfile(s, rival.id, h)), /Runtime:1 hour 48 minutes/);
+
+  const avengersId = filmDbIdForHistorical("The Avengers", 2012);
+  const avengers = findDatabaseFilm(s, avengersId);
+  assert.ok(avengers.runtime > 0, "archive films keep a catalog runtime");
+  const archiveBox = boxOfficeSection(renderFilmProfile(s, avengersId, h));
+  assert.match(archiveBox, new RegExp("Runtime:" + formatRuntimeHoursMinutes(avengers.runtime)));
+  assert.doesNotMatch(archiveBox, /Runtime:\d+ min/);
+
+  s.films.push(releasedFilm({ id: 902, title: "Untitled Cut", genre: "", runtime: undefined }));
+  const missing = findDatabaseFilm(s, filmDbIdForSim(902));
+  assert.equal(missing.runtime, null);
+  assert.match(boxOfficeSection(renderFilmProfile(s, missing.id, h)), /Runtime:—/);
 });
