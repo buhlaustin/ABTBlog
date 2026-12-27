@@ -718,6 +718,16 @@ export const INVESTOR_ROUNDS = [
 ];
 
 // Idempotent initializer — safe for existing saves; never advances RNG or mutates historical films.
+export function autoLicenseFlag(value) {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+export function filmAutoLicenseEnabled(s, f) {
+  if (f && f.autoLicense != null && f.autoLicense !== "")
+    return autoLicenseFlag(f.autoLicense);
+  return autoLicenseFlag(s?.corporate?.autoLicenseDefault);
+}
+
 export function initCorporate(s) {
   if (!s) return null;
   ensureStudioIdentity(s);
@@ -751,7 +761,7 @@ export function initCorporate(s) {
   c.investors ??= [];
   c.dividends ??= [];
   c.autoLicenseLog ??= [];
-  c.autoLicenseDefault = !!c.autoLicenseDefault;
+  c.autoLicenseDefault = autoLicenseFlag(c.autoLicenseDefault);
   c.seq ??= c.subsidiaries.length + c.investors.length;
   if (typeof c.founderEquityPct !== "number") {
     const ext = sum(c.investors, (inv) => inv.equityPct || 0);
@@ -2517,8 +2527,7 @@ export function corporateAction(s, f, a, d, pay) {
       configureCoProduction(s, f, d);
       return true;
     case "setAutoLicenseDefault":
-      s.corporate.autoLicenseDefault =
-        d.enabled === true || d.enabled === "true" || d.enabled === "1" || d.enabled === 1;
+      s.corporate.autoLicenseDefault = autoLicenseFlag(d.enabled);
       news(
         s,
         "Studio-wide automatic licensing renewals " +
@@ -2527,8 +2536,7 @@ export function corporateAction(s, f, a, d, pay) {
       return true;
     case "setFilmAutoLicense":
       check(f, "Select a film");
-      f.autoLicense =
-        d.enabled === true || d.enabled === "true" || d.enabled === "1" || d.enabled === 1;
+      f.autoLicense = autoLicenseFlag(d.enabled);
       return true;
     case "renameStudio":
       renameStudio(s, d.newName ?? d.studio ?? d.name);
