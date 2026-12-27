@@ -12,6 +12,7 @@ import {
   attachedAgreement,
   theatricalFormatEconomics,
   assignFilmDistribution,
+  filmTheatricalFootprint,
 } from "./distribution.js";
 import { releaseScheduleAction } from "./release-schedule.js";
 import { executiveWeek, studioDisplayNameAt, historicalValuationScale, simDate } from "./history.js";
@@ -772,6 +773,26 @@ export function forecast(s, f, d) {
       ? 0
       : { Wide: 500, Limited: 80, Streaming: 40 }[strategy]) +
     multiFmt.masteringCost;
+  const previewAgreement = Object.prototype.hasOwnProperty.call(d, "agreementId")
+    ? d.agreementId
+    : undefined;
+  const preview = {
+    ...f,
+    ads,
+    release,
+    strategy,
+    releaseFormats: multiFmt.formats,
+    ...(previewAgreement !== undefined ? { previewAgreement } : {}),
+  };
+  const footprint =
+    strategy === "Streaming" || f.original
+      ? null
+      : filmTheatricalFootprint(s, preview, previewAgreement);
+  const mktShare = marketingCostShare(s, preview);
+  const mktDeptFx = departmentOperationalEffects(s);
+  const adsPaid = s.rules?.freeAds
+    ? 0
+    : Math.round(ads * playerMarketingFraction(f) * mktShare * (1 - (mktDeptFx.marketingCostDiscount || 0)));
   return {
     ads,
     release,
@@ -782,15 +803,12 @@ export function forecast(s, f, d) {
     awareness: clamp(
       (f.awareness || 0) + 100 * (1 - Math.exp(-Math.sqrt(ads) / 40)),
     ),
+    adsPaid,
+    marketingShare: mktShare,
+    footprint,
     estimate: f.original
       ? 0
-      : releasePower(s, {
-          ...f,
-          ads,
-          release,
-          strategy,
-          releaseFormats: multiFmt.formats,
-        }),
+      : releasePower(s, preview),
   };
 }
 export function command(state, action, d = {}) {
@@ -2059,11 +2077,22 @@ function perform(state, action, d = {}) {
       planDate(s, f, future(s, d.wait), true);
       if (d.intlWait != null && d.intlWait !== "") f.intlRelease = future(s, d.intlWait);
       else f.intlRelease = f.release;
-      Object.assign(f, forecast(s, f, d));
+      const booked = forecast(s, f, d);
+      Object.assign(f, {
+        ads: booked.ads,
+        release: booked.release,
+        strategy: booked.strategy,
+        releaseFormats: booked.releaseFormats,
+        multiFormatMultiplier: booked.multiFormatMultiplier,
+        distribution: booked.distribution,
+        awareness: booked.awareness,
+        estimate: booked.estimate,
+      });
       if (d.strategy !== "Streaming" && !f.original) {
         if (d.agreementId != null && d.agreementId !== "") assignFilmDistribution(s, f.id, d.agreementId);
         else if (d.agreementId === "" || d.agreementId === "self") assignFilmDistribution(s, f.id, "self");
         bookTheatricalRelease(s, f, f.release);
+        f.estimate = releasePower(s, f);
       }
       const mktFrac = playerMarketingFraction(f) * marketingCostShare(s, f);
       const mktDeptFx = departmentOperationalEffects(s);

@@ -3697,8 +3697,12 @@ form[data-action="market"] button {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
-.film-booking-assignment {
+.film-booking-assignment,
+.film-booking-selected {
   margin: 0 0 12px;
+}
+.film-booking-selected {
+  color: var(--muted);
 }
 .film-booking-formats small {
   display: block;

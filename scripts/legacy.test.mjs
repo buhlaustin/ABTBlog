@@ -59,7 +59,20 @@ function produce(seed) {
     reshoots: 0,
   });
   next();
-  act("market", { strategy: "Wide", ads: 60000, wait: 46 - s.week });
+  act("distNegotiate", {
+    kind: "third-party",
+    distributor: "universal-pictures",
+    guaranteedFilms: 1,
+    domestic: true,
+    international: true,
+  });
+  const agreement = s.distribution.agreements.find((a) => a.status === "Active");
+  act("market", {
+    strategy: "Wide",
+    ads: 60000,
+    wait: Math.max(12, 46 - s.week),
+    agreementId: agreement ? String(agreement.id) : "",
+  });
   while (s.week < 80) act("advance", { weeks: 80 - s.week });
   return s;
 }

@@ -1220,6 +1220,91 @@ export function attachedAgreement(s, f) {
   return null;
 }
 
+export function resolveFilmAgreement(s, f) {
+  if (!f) return null;
+  if (Object.prototype.hasOwnProperty.call(f, "previewAgreement")) {
+    const id = f.previewAgreement;
+    if (id == null || id === "" || id === "self" || id === "default-self") return null;
+    return getAgreement(s, id);
+  }
+  return attachedAgreement(s, f);
+}
+
+function previewFilm(f, agreementId) {
+  if (agreementId === undefined) return f;
+  return { ...f, previewAgreement: agreementId };
+}
+
+function footprintFromBooking(booking) {
+  if (!booking) return null;
+  const worldwide = booking.worldwideScreens || booking.screens || 0;
+  const domestic = booking.domesticScreens || 0;
+  if (!worldwide && !domestic) return null;
+  return {
+    domesticScreens: domestic || Math.max(1, Math.round(worldwide * 0.45)),
+    internationalScreens:
+      booking.internationalScreens ?? Math.max(0, worldwide - (domestic || Math.round(worldwide * 0.45))),
+    worldwideScreens: worldwide || domestic,
+  };
+}
+
+export function filmTheatricalFootprint(s, f, agreementId) {
+  initDistribution(s);
+  const film = previewFilm(f, agreementId);
+  const agreement = resolveFilmAgreement(s, film);
+  const booked =
+    agreementId === undefined ? footprintFromBooking(getBookingForFilm(s, f?.id)) : null;
+  if (!agreement || agreement.kind === "self") {
+    const live = selfFilmBooking(s, film);
+    const screens = booked || live;
+    const reach = selfDistributionReach(s);
+    return {
+      kind: "self",
+      title: "Default Self-Distribution",
+      partner: "",
+      agreement: null,
+      domesticScreens: screens.domesticScreens,
+      internationalScreens: screens.internationalScreens ?? Math.max(0, screens.worldwideScreens - screens.domesticScreens),
+      worldwideScreens: screens.worldwideScreens,
+      capabilityDomesticScreens: live.capabilityDomesticScreens ?? reach.domesticScreens,
+      capabilityWorldwideScreens: live.capabilityWorldwideScreens ?? reach.worldwideScreens,
+      marketing: "studio",
+      marketingShare: 100,
+      marketingMinimum: 0,
+    };
+  }
+  const live = partnerFilmBooking(s, film, agreement);
+  const screens = booked && (agreementId === undefined) && (!f.distributionAgreementId || f.distributionAgreementId === agreement.id)
+    ? booked
+    : live;
+  return {
+    kind: agreement.kind,
+    title: agreement.title,
+    partner: agreement.counterparty?.name || "Partner",
+    agreement,
+    domesticScreens: screens.domesticScreens,
+    internationalScreens: screens.internationalScreens ?? Math.max(0, screens.worldwideScreens - screens.domesticScreens),
+    worldwideScreens: screens.worldwideScreens,
+    capabilityDomesticScreens: live.capabilityDomesticScreens ?? agreement.terms?.networkDomesticCapacity ?? live.domesticScreens,
+    capabilityWorldwideScreens: live.capabilityWorldwideScreens ?? agreement.terms?.networkCapacity ?? live.worldwideScreens,
+    marketing: agreement.terms?.marketing || "studio",
+    marketingShare: agreement.terms?.marketingShare ?? (agreement.terms?.marketing === "shared" ? 50 : 100),
+    marketingMinimum: agreement.terms?.marketingMinimum || 0,
+  };
+}
+
+export function theatricalScreenReach(footprint, strategy = "Wide") {
+  const worldwide = Math.max(1, Number(footprint?.worldwideScreens) || 1);
+  const domestic = Math.max(0, Number(footprint?.domesticScreens) || 0);
+  const international = Math.max(0, worldwide - domestic);
+  // Domestic screens carry more opening-weekend weight; extra international
+  // screens still lift worldwide gross with diminishing returns.
+  const effective = Math.max(1, domestic * 1.35 + international * 0.85);
+  const reference = strategy === "Limited" ? 4200 : 11800;
+  const raw = Math.pow(effective / reference, 0.68);
+  return Math.max(0.03, Math.min(1.34, raw));
+}
+
 export function attachFilmToAgreement(s, agreementId, filmId) {
   const a = getAgreement(s, agreementId);
   const f = (s.films || []).find((x) => x.id === +filmId);
@@ -1435,7 +1520,7 @@ export function bookTheatricalRelease(s, f, releaseWeek) {
   s.distribution.bookings.push(booking);
   if (!a) {
     f.preferSelfDistribution = true;
-    if (f.legacyDistribution !== true) f.legacyDistribution = false;
+    f.legacyDistribution = false;
   }
   return booking;
 }
@@ -1452,29 +1537,16 @@ export function theatricalStudioShare(s, f, rentalLift = 0) {
 }
 
 export function theatricalReachModifier(s, f) {
-  const a = attachedAgreement(s, f);
-  if (a?.legacy || (f.legacyDistribution && a?.kind !== "self" && !f.preferSelfDistribution)) return 1;
-  if (!a || a.kind === "self") {
-    // Capability and per-film bookings are tracked separately. Self-distribution
-    // keeps the historical theatrical baseline so ordinary releases stay solvent,
-    // while formal exhibition agreements can still guarantee more screens.
+  const a = resolveFilmAgreement(s, f);
+  if (a?.legacy || (f.legacyDistribution && a?.kind !== "self" && !f.preferSelfDistribution && f.previewAgreement === undefined))
     return 1;
-  }
-  const booking = getBookingForFilm(s, f.id);
-  const liveBook = partnerFilmBooking(s, f, a);
-  const screens =
-    a.terms.typicalScreens ||
-    booking?.worldwideScreens ||
-    booking?.screens ||
-    liveBook.worldwideScreens ||
-    a.terms.guaranteedScreens ||
-    3000;
-  const baseline = f.strategy === "Limited" ? 400 : 3000;
-  let reach = Math.max(0.55, Math.min(1.28, screens / baseline));
-  const terr = a.territories || {};
-  if (terr.domestic && !terr.international) reach *= 0.62;
-  if (!terr.domestic && terr.international) reach *= 0.7;
-  if (a.kind === "exhibition") {
+  if (f.legacyDistribution && !a && f.previewAgreement === undefined && !f.preferSelfDistribution) return 1;
+  const footprint = filmTheatricalFootprint(s, f, f.previewAgreement);
+  let reach = theatricalScreenReach(footprint, f.strategy);
+  const terr = a?.territories || {};
+  if (a && terr.domestic && !terr.international) reach *= 0.62;
+  if (a && !terr.domestic && terr.international) reach *= 0.7;
+  if (a?.kind === "exhibition") {
     const chains = a.counterparty?.chains || a.counterparties || [];
     if (chains.length) {
       const screens = chains.reduce((n, c) => n + (c.screens || 0), 0) || 1;
@@ -1489,7 +1561,7 @@ export function theatricalReachModifier(s, f) {
     }
     if (agreementIsExclusiveForFilm(a, filmsReleasedOn(a))) reach *= 0.92;
   }
-  reach *= formatScreenReachModifier(s, f, a);
+  if (a) reach *= formatScreenReachModifier(s, f, a);
   return reach;
 }
 
@@ -1596,12 +1668,13 @@ export function theatricalFormatEconomics(s, f, weeklyGross, baseShare) {
 
 export function minTheatricalRunWeeks(s, f) {
   const a = attachedAgreement(s, f);
-  if (!a || a.legacy || f.legacyDistribution) return 0;
+  if (a?.legacy || f?.legacyDistribution) return 0;
+  if (!a || a.kind === "self") return 2;
   return a.terms.minRunWeeks || 0;
 }
 
 export function marketingCostShare(s, f) {
-  const a = attachedAgreement(s, f);
+  const a = resolveFilmAgreement(s, f);
   if (!a || a.legacy) return 1;
   if (a.terms.marketing === "distributor") return 0;
   if (a.terms.marketing === "shared") return (a.terms.marketingShare ?? 50) / 100;

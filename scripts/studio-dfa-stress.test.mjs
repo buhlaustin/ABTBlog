@@ -181,7 +181,7 @@ function makeAndReleaseFilm(s, opts = {}) {
     s = command(s, "shoot", shootData);
   }
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     const f = s.films.find((x) => x.id === fId);
     if (!f || f.stage === "Library" || f.stage === "Cancelled") break;
     if (f.event) {
@@ -193,7 +193,29 @@ function makeAndReleaseFilm(s, opts = {}) {
     } else if (f.stage === "Post") {
       s = command(s, "post", { id: fId, editing: 100, effects: 100, sound: 100, reshoots: 0, testing: 0 });
     } else if (f.stage === "Marketing") {
-      s = command(s, "market", { id: fId, wait: 3, strategy: "Wide", ads: 500, trailers: 1, press: 1, billboards: 0, digital: 1, premiere: 0 });
+      if (!s.distribution?.agreements?.some((a) => a.status === "Active" && a.kind === "third-party" && s.week + 12 <= a.endWeek)) {
+        s = command(s, "distNegotiate", {
+          kind: "third-party",
+          distributor: "universal-pictures",
+          guaranteedFilms: 8,
+          optionFilms: 12,
+          domestic: true,
+          international: true,
+        });
+      }
+      const agreement = s.distribution?.agreements?.find((a) => a.status === "Active" && a.kind === "third-party" && s.week + 12 <= a.endWeek);
+      s = command(s, "market", {
+        id: fId,
+        wait: 12,
+        strategy: "Wide",
+        ads: 500,
+        trailers: 1,
+        press: 1,
+        billboards: 0,
+        digital: 1,
+        premiere: 0,
+        agreementId: agreement ? String(agreement.id) : "",
+      });
     } else {
       s = command(s, "advance", { weeks: 1 });
     }
@@ -278,7 +300,7 @@ test("DFA edge cases: President in f.cast during insolvency, event cut, queued s
 
 test("DFA multi-decade stress: historical 2006 (20 years) + full subsystems + save/load", () => {
   let s = create(
-    { studio: "DFA Historical 2006", producer: "Austin Buhl", year: 2006, timeline: "historical", level: 1, cash: 250000, mode: "Normal" },
+    { studio: "DFA Historical 2006", producer: "Austin Buhl", year: 2006, timeline: "historical", level: 1, cash: 500000, mode: "Normal" },
     101,
   );
   assertStateInvariants(s, "hist2006-start");
