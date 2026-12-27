@@ -5,8 +5,13 @@ import { studioDisplayNameAt } from "./history.js";
 import { hasCompletedDraft, filmFounderRoles } from "./career.js";
 import { castEntries } from "./casting.js";
 import { initProducers, VIRTUAL_STAGES } from "./production.js";
-import { profit, gross } from "./engine.js";
+import { profit, gross, forecast } from "./engine.js";
 import { filmAudience } from "./audience.js";
+import {
+  attachedAgreement,
+  filmTheatricalFootprint,
+  selfDistributionReach,
+} from "./distribution.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -359,5 +364,70 @@ export function nearbyCompetitionHtml(s, f, week, h, opts = {}) {
     (btn ? btn("Open Release Calendar", "page", 5) : "") +
     "</div></div>"
   );
+}
+
+export function firstRunScreenLabel(footprint) {
+  if (!footprint) return "";
+  return (
+    Number(footprint.domesticScreens || 0).toLocaleString() +
+    " domestic / " +
+    Number(footprint.worldwideScreens || 0).toLocaleString() +
+    " worldwide screens"
+  );
+}
+
+export function firstRunAssignmentLines(s, f, agreementId, extra = {}) {
+  const attached = attachedAgreement(s, f);
+  const reach = selfDistributionReach(s);
+  const current = attached
+    ? attached.title + " · " + (attached.counterparty?.name || "Partner")
+    : "Default Self-Distribution · up to " +
+      reach.domesticScreens.toLocaleString() +
+      " domestic / " +
+      reach.worldwideScreens.toLocaleString() +
+      " worldwide screens";
+  const selectedId = agreementId == null ? (attached ? String(attached.id) : "") : String(agreementId);
+  const selected = filmTheatricalFootprint(s, { ...f, ...extra }, selectedId);
+  const selectedName = selected.agreement
+    ? selected.title + " · " + (selected.partner || "Partner")
+    : "Default Self-Distribution";
+  const changed = attached
+    ? String(attached.id) !== selectedId
+    : selectedId !== "";
+  return {
+    current,
+    selected: selectedName + " · " + firstRunScreenLabel(selected),
+    selectedFootprint: selected,
+    changed,
+  };
+}
+
+export function firstRunBookingPreview(s, f, d, helpers = {}) {
+  const money = helpers.money || ((n) => String(n));
+  const dateFn = helpers.date || ((state, week) => String(week));
+  const x = forecast(s, f, d);
+  const screens = x.footprint ? firstRunScreenLabel(x.footprint) : "";
+  let marketing = "Marketing " + money(x.adsPaid ?? x.ads);
+  if (x.footprint?.marketing === "distributor") {
+    marketing = "Marketing covered by " + (x.footprint.partner || "the distributor");
+  } else if (x.footprint?.marketing === "shared") {
+    marketing = "Marketing " + money(x.adsPaid ?? 0) + " studio share";
+  }
+  if (x.footprint?.marketingMinimum && (x.ads || 0) < x.footprint.marketingMinimum && x.footprint.marketing !== "distributor") {
+    marketing += " · partner minimum " + money(x.footprint.marketingMinimum);
+  }
+  const text = [
+    dateFn(s, x.release),
+    screens,
+    "Distribution " + money(x.distribution),
+    marketing,
+    "Awareness " + x.awareness + "%",
+    "Est. " +
+      (f.original ? "platform sale " : x.strategy === "Streaming" ? "sale " : "opening ") +
+      money(x.estimate),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { ...x, text, screens };
 }
 

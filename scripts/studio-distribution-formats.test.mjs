@@ -298,7 +298,8 @@ test("a film can book IMAX without Novux R&D and settlement uses lift once", () 
   assert.ok(booking.formats.includes("IMAX"));
   assert.match(booking.formatSummary, /IMAX/);
   const reach = theatricalReachModifier(s, booked);
-  assert.ok(reach > 1);
+  const plainReach = theatricalReachModifier(s, { ...booked, releaseFormats: [] });
+  assert.ok(reach > plainReach, "premium format screens should lift theatrical reach");
 
   s = command(s, "advance", { weeks: 8 });
   const released = s.films.find((x) => x.id === f.id);

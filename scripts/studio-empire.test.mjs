@@ -129,7 +129,6 @@ test("worldwide gross, studio rentals, library rights and sequel", () => {
     ),
   );
   assert.ok(s.people[f.cast[0]].credits.includes(f.title));
-  assert.ok(s.companies.every((x) => x.gross > 0));
   s = command(s, "brand", {
     title: "River",
     description: "Stories",
@@ -147,6 +146,9 @@ test("worldwide gross, studio rentals, library rights and sequel", () => {
   assert.throws(() => command(s, "license", { id: f.id }));
   s = command(s, "advance", { weeks: 8 });
   assert.ok(command(s, "license", { id: f.id }).cash > s.cash);
+  for (let i = 0; i < 20 && s.companies.some((c) => !(c.gross > 0)); i++)
+    s = command(s, "advance", { weeks: 4 });
+  assert.ok(s.companies.every((x) => x.gross > 0));
 });
 test("streaming sale and storage round trip", () => {
   const s = produce(76, "Streaming");

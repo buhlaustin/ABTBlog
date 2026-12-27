@@ -132,7 +132,6 @@ import {
   scheduleRivals,
   command,
   quote,
-  forecast,
   active,
   free,
   freeForFilm,
@@ -185,7 +184,7 @@ import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreeme
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
-import { initDistribution, listAgreements, attachedAgreement, selfDistributionReach } from "./distribution.js";
+import { initDistribution, listAgreements } from "./distribution.js";
 import {
   filmDetailTabsHtml,
   filmDetailHeaderHtml,
@@ -194,6 +193,8 @@ import {
   filmCreditsHtml,
   nearbyCompetitionHtml,
   normalizeFilmDetailTab,
+  firstRunAssignmentLines,
+  firstRunBookingPreview,
 } from "./film-detail-ui.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
@@ -3006,21 +3007,21 @@ function firstRunBookingPanel(f) {
   if (f.stage !== "Marketing" || f.hold || f.event) return "";
   const wait = Math.max(1, (target(s, f).week ?? s.week + 2) - s.week);
   const week = filmNearbyWeek(f, wait);
-  const attached = attachedAgreement(s, f);
-  const reach = selfDistributionReach(s);
-  const current = attached
-    ? attached.title + " · " + (attached.counterparty?.name || "Partner")
-    : "Default Self-Distribution · up to " +
-      reach.domesticScreens.toLocaleString() +
-      " domestic / " +
-      reach.worldwideScreens.toLocaleString() +
-      " worldwide screens";
+  const assignment = firstRunAssignmentLines(
+    s,
+    f,
+    f.distributionAgreementId ? String(f.distributionAgreementId) : "",
+    { ads: 500, strategy: f.original ? "Streaming" : "Wide" },
+  );
   return panel(
     "First-run distribution" +
       (f.feedback != null ? " · test audience estimate " + f.feedback + "/100" : ""),
     '<p class="panel-lead">Choose the opening week, partner, release pattern, and formats. Nearby competition updates with the week you pick.</p>' +
       '<p class="film-booking-assignment">Current assignment: <strong>' +
-      esc(current) +
+      esc(assignment.current) +
+      "</strong></p>" +
+      '<p class="film-booking-selected">This booking: <strong>' +
+      esc(assignment.selected) +
       "</strong></p>" +
       form(
         "market",
@@ -3884,6 +3885,18 @@ function preview(form) {
         nearby.outerHTML = nearbyCompetitionHtml(s, f, future(s, waitVal), filmDetailHelpers());
       }
     }
+    if (form.dataset.action === "market" && f) {
+      const assignment = firstRunAssignmentLines(s, f, d.agreementId ?? "", {
+        ads: d.ads,
+        strategy: d.strategy,
+      });
+      const selected = form.closest("section")?.querySelector(".film-booking-selected")
+        || app.querySelector(".film-booking-selected");
+      if (selected) {
+        selected.innerHTML =
+          "This booking: <strong>" + esc(assignment.selected) + "</strong>";
+      }
+    }
     if (form.dataset.action === "planDate") {
       out.innerText = [d.targetWait, d.compare]
         .map((wait) => {
@@ -3963,20 +3976,7 @@ function preview(form) {
         " · Total to date including shoot " +
         money(q.total + f.cost);
     } else {
-      const x = forecast(s, f, d);
-      out.textContent =
-        date(s, x.release) +
-        " · Distribution " +
-        money(x.distribution) +
-        " · Awareness " +
-        x.awareness +
-        "% · Est. " +
-        (f.original
-          ? "platform sale "
-          : x.strategy === "Streaming"
-            ? "sale "
-            : "opening ") +
-        money(x.estimate);
+      out.textContent = firstRunBookingPreview(s, f, d, { money, date }).text;
     }
   } catch (e) {
     out.textContent = e.message;

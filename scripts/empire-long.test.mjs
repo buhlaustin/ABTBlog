@@ -44,7 +44,23 @@ test("Twenty years of ordinary Career releases with and without subscriptions", 
       reshoots: 100,
     });
     while (film().stage !== "Marketing") advance();
-    act("market", { strategy: "Wide", ads: 1400, wait: 2 });
+    if (!s.distribution?.agreements?.some((a) => a.status === "Active" && a.kind === "third-party" && s.week + 12 <= a.endWeek)) {
+      act("distNegotiate", {
+        kind: "third-party",
+        distributor: "universal-pictures",
+        guaranteedFilms: 8,
+        optionFilms: 20,
+        domestic: true,
+        international: true,
+      });
+    }
+    const agreement = s.distribution.agreements.find((a) => a.status === "Active" && a.kind === "third-party" && s.week + 12 <= a.endWeek);
+    act("market", {
+      strategy: "Wide",
+      ads: 1400,
+      wait: 12,
+      agreementId: agreement ? String(agreement.id) : "",
+    });
     while (!film().weekly.length) advance();
   }
   for (let i = 0; i < 26; i++) produce();

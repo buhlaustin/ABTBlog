@@ -346,7 +346,8 @@ test("self-distribution reach scales domestic and worldwide screens and keeps ex
   assert.ok(booked.worldwideScreens <= indieReach.worldwideScreens);
   assert.equal(attachedAgreement(indie, f), null);
   assert.equal(theatricalStudioShare(indie, f), 0.45);
-  assert.equal(theatricalReachModifier(indie, f), 1);
+  assert.ok(theatricalReachModifier(indie, f) < 0.2);
+  assert.ok(booked.worldwideScreens <= 90);
 });
 
 test("unreleased films can return to default self-distribution and guaranteed-slot detach leaves feedback", () => {
