@@ -1,4 +1,5 @@
 import { facilityCountLabel } from "./production.js";
+import { money as formatMoney } from "./currency.js";
 import {
   CREATIVE_ROLES,
   initCareer,
@@ -160,6 +161,67 @@ export const PERSONAL_CAREER_TABS = [
   ["awards", "Awards & Legacy"],
   ["rankings", "Industry Rankings"],
 ];
+
+export const PERSONAL_FILMOGRAPHY_PAGE_SIZE = 10;
+
+export function personalFilmographyQuery(uiState = {}) {
+  return {
+    role: uiState.careerRole || "All",
+    status: uiState.careerFilmStatus || "All",
+    kind: uiState.careerFilmKind || "All",
+    genre: uiState.careerFilmGenre || "All",
+    year: uiState.careerFilmYear || "All",
+    query: uiState.careerFilmQuery || "",
+    sortBy: uiState.careerFilmSort || "newest",
+    includeUnreleased: true,
+  };
+}
+
+export function filteredPersonalFilmography(s, uiState = {}) {
+  return founderFilmography(s, personalFilmographyQuery(uiState));
+}
+
+function filmographyGrossText(x, moneyFn) {
+  return x.status === "Released" ? moneyFn(x.totalGross) : "—";
+}
+
+function filmographyCriticsText(x) {
+  if (x.status !== "Released") return "—";
+  return (x.critics != null ? x.critics : "—") + " / " + (x.audience != null ? x.audience : "—");
+}
+
+function filmographyAwardsText(x) {
+  return x.wins || x.nominations ? x.wins + "W / " + x.nominations + "N" : "—";
+}
+
+export function formatPersonalFilmographyText(entries, { founderName = "Studio Founder", money: moneyFn = formatMoney } = {}) {
+  const list = Array.isArray(entries) ? entries : [];
+  const name = founderName || "Studio Founder";
+  const lines = [
+    "Personal Filmography — " + name,
+    list.length + (list.length === 1 ? " title" : " titles"),
+    "",
+  ];
+  if (!list.length) {
+    lines.push("No credited productions match the current filters.");
+    return lines.join("\n") + "\n";
+  }
+  list.forEach((x, i) => {
+    lines.push(
+      i + 1 + ". " + (x.title || "Untitled"),
+      "   Type: " + (x.kind || "Film"),
+      "   Year: " + (x.year ?? "—"),
+      "   Status: " + (x.status || "—"),
+      "   Roles: " + ((x.roles || []).join(", ") || "—"),
+      "   WW Gross: " + filmographyGrossText(x, moneyFn),
+      "   Critics / Audience: " + filmographyCriticsText(x),
+      "   Awards: " + filmographyAwardsText(x),
+      "   Personal Comp: " + moneyFn(x.earnings || 0),
+      "",
+    );
+  });
+  return lines.join("\n").replace(/\n+$/, "\n");
+}
 
 function renderWealthChartSvg(byYear, money) {
   const ordered = [...byYear].sort((a, b) => a.year - b.year);
@@ -414,22 +476,40 @@ export function personalCareerPanel(s, uiState, h) {
     const sortBy = uiState.careerFilmSort || "newest";
     const query = uiState.careerFilmQuery || "";
     const pageOffset = Math.max(0, Number(uiState.careerFilmOffset) || 0);
-    const pageSize = 10;
+    const pageSize = PERSONAL_FILMOGRAPHY_PAGE_SIZE;
+    const viewAll = !!uiState.careerFilmViewAll;
+    const copied = !!uiState.careerFilmCopied;
 
     const allWithActive = founderFilmography(s, { role: "All", includeUnreleased: true });
     const years = [...new Set(allWithActive.map((x) => String(x.year)))].sort((a, b) => Number(b) - Number(a));
-    const filtered = founderFilmography(s, {
-      role: roleFilter,
-      status: statusFilter,
-      kind: kindFilter,
-      genre: genreFilter,
-      year: yearFilter,
-      query,
-      sortBy,
-      includeUnreleased: true,
-    });
+    const filtered = filteredPersonalFilmography(s, uiState);
     const safeOffset = filtered.length ? Math.min(pageOffset, Math.floor((filtered.length - 1) / pageSize) * pageSize) : 0;
-    const pageItems = filtered.slice(safeOffset, safeOffset + pageSize);
+    const pageItems = viewAll ? filtered : filtered.slice(safeOffset, safeOffset + pageSize);
+    const showPager = filtered.length > pageSize;
+    const showingLabel = !filtered.length
+      ? ""
+      : viewAll || !showPager
+        ? viewAll
+          ? "Showing all " + filtered.length
+          : "Showing 1–" + filtered.length + " of " + filtered.length
+        : "Showing " +
+          (safeOffset + 1) +
+          "–" +
+          Math.min(filtered.length, safeOffset + pageSize) +
+          " of " +
+          filtered.length;
+    const toolbar =
+      filtered.length
+        ? '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin-bottom:8px">' +
+          (!viewAll && showPager && safeOffset > 0 ? h.btn("Previous", "careerFilmPage", safeOffset - pageSize) : "") +
+          "<span>" +
+          showingLabel +
+          "</span>" +
+          (!viewAll && showPager && safeOffset + pageSize < filtered.length ? h.btn("Next", "careerFilmPage", safeOffset + pageSize) : "") +
+          (showPager ? h.btn(viewAll ? "Paginate (10)" : "View all", "careerFilmViewAll", viewAll ? "0" : "1") : "") +
+          h.btn(copied ? "Copied!" : "Copy as text", "copyCareerFilmography", "filmography", copied ? "gold" : "") +
+          "</div>"
+        : "";
 
     return (
       headerPanel +
@@ -457,19 +537,7 @@ export function personalCareerPanel(s, uiState, h) {
             sortBy,
           ) +
           "</div>" +
-          (filtered.length > pageSize
-            ? '<div class="row" style="gap:8px;margin-bottom:8px">' +
-              (safeOffset > 0 ? h.btn("Previous", "careerFilmPage", safeOffset - pageSize) : "") +
-              "<span>Showing " +
-              (safeOffset + 1) +
-              "–" +
-              Math.min(filtered.length, safeOffset + pageSize) +
-              " of " +
-              filtered.length +
-              "</span>" +
-              (safeOffset + pageSize < filtered.length ? h.btn("Next", "careerFilmPage", safeOffset + pageSize) : "") +
-              "</div>"
-            : "") +
+          toolbar +
           (pageItems.length
             ? h.table(
                 "Title|Type|Year|Status|Roles|WW Gross|Critics / Audience|Awards|Personal Comp",
