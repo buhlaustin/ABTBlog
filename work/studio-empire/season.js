@@ -1,5 +1,5 @@
 import { initProducers } from "./production.js";
-import { recordFounderAward } from "./career.js";
+import { recordFounderAward, filmFounderRoles, presidentTalents, presidentActingCategory } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
 import { news, num, check, roll, clamp, isDocumentary, documentaryProfile } from "./world.js";
@@ -18,7 +18,46 @@ export const studio = (s, f) =>
   s.companies[f.company]?.label
     ? studioDisplayNameAt(s, s.companies[f.company].label, f.release ?? s.week)
     : s.studio;
-export const participants = (f) => (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number");
+export const participants = (f) =>
+  (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number" || id === "PLAYER");
+export function awardPersonName(s, id) {
+  if (id === "PLAYER") return s?.producer || "President";
+  return id != null ? s?.people?.[id]?.name || null : null;
+}
+function founderDirected(f) {
+  return f?.cast?.[0] === "PLAYER" || f?.directorIsPlayer || filmFounderRoles(f).includes("Director");
+}
+function founderWrote(f) {
+  return (
+    f?.writer === "PLAYER" ||
+    f?.coWriter === "PLAYER" ||
+    (f?.writer == null && filmFounderRoles(f).includes("Writer"))
+  );
+}
+function screenplayPeople(f) {
+  const ids = [];
+  const add = (id) => {
+    if (id == null || ids.includes(id)) return;
+    ids.push(id);
+  };
+  if (f.writer === "PLAYER" || (f.writer == null && filmFounderRoles(f).includes("Writer"))) add("PLAYER");
+  else if (f.writer != null) add(f.writer);
+  else if (f.crew?.[0] != null) add(f.crew[0]);
+  if (f.coWriter === "PLAYER") add("PLAYER");
+  if (!ids.length && filmFounderRoles(f).includes("Writer")) add("PLAYER");
+  return ids;
+}
+function awardPerson(s, person, cat) {
+  if (person === "PLAYER") {
+    const t = presidentTalents(s);
+    let skill = t.producing;
+    if (cat?.includes("Director")) skill = t.directing;
+    else if (cat?.includes("Screenplay")) skill = t.writing;
+    else if (/Actor|Actress/.test(cat || "")) skill = t.acting;
+    return { skill, loyalty: 0, name: s.producer || "President", isPlayer: true };
+  }
+  return person != null ? s.people?.[person] : undefined;
+}
 export function seasonCommand(s, f, a, d, pay) {
   switch (a) {
     case "submit": {
@@ -221,6 +260,9 @@ export function actingCandidates(s, f, cat) {
   const wantActress = cat.includes("Actress");
   return castEntries(f).filter((e) => {
     if (e.role !== wantRole) return false;
+    if (e.id === "PLAYER" || e.founder) {
+      return wantActress === (presidentActingCategory(s, f) === "Actress");
+    }
     const p = s.people?.[e.id];
     return p?.role === "Actor" && wantActress === (p.category === "Actress");
   });
@@ -240,7 +282,15 @@ export function eligibleFilmProducers(s, f) {
       const pr = initProducers(s).find((x) => x.id === f.producer);
       if (pr) add({ id: pr.id, name: pr.name, studio: s.studio, role: "Producer" });
     }
-    add({ id: "founder", name: s.producer, studio: s.studio, role: "Producer" });
+    const founderRoles = filmFounderRoles(f);
+    if (founderRoles.includes("Producer") || founderRoles.includes("Executive Producer")) {
+      add({
+        id: "founder",
+        name: s.producer,
+        studio: s.studio,
+        role: founderRoles.includes("Producer") ? "Producer" : "Executive Producer",
+      });
+    }
   } else {
     const compLabel = s.companies?.[f.company]?.label || "Studio";
     const aff = initProducers(s).find((x) => x.studioAffiliation === compLabel);
@@ -253,9 +303,14 @@ export function eligibleFilmProducers(s, f) {
   return producers;
 }
 export function credit(f, cat) {
-  const ids = participants(f);
-  if (cat.includes("Director")) return ids[1];
-  if (cat.includes("Screenplay")) return ids[0];
+  if (cat.includes("Director")) {
+    const dir = f.cast?.[0] ?? f.crew?.[1];
+    if (dir === "PLAYER" || (dir == null && founderDirected(f))) return "PLAYER";
+    return dir ?? null;
+  }
+  if (cat.includes("Screenplay")) {
+    return screenplayPeople(f)[0] ?? null;
+  }
   if (/Actor|Actress/.test(cat)) {
     const wantRole = cat.includes("Supporting") ? "Supporting" : "Lead";
     const match = castEntries(f).find((e) => e.role === wantRole);
@@ -266,13 +321,16 @@ export function credit(f, cat) {
 export function eligible(s, f, cat, i) {
   if (!categories[i]?.includes(cat)) return false;
   if (/Actor|Actress/.test(cat)) return actingCandidates(s, f, cat).length > 0;
-  const p = s.people[credit(f, cat)];
-  if (cat.includes("Director")) return p?.role === "Director";
-  if (cat.includes("Screenplay"))
-    return (
-      p?.role === "Writer" &&
-      cat.includes("Original") === (!f.kind || f.kind === "Original")
-    );
+  if (cat.includes("Director")) {
+    const id = credit(f, cat);
+    if (id === "PLAYER") return founderDirected(f);
+    return s.people[id]?.role === "Director";
+  }
+  if (cat.includes("Screenplay")) {
+    const originalOk = cat.includes("Original") === (!f.kind || f.kind === "Original");
+    if (!originalOk) return false;
+    return screenplayPeople(f).some((id) => id === "PLAYER" ? founderWrote(f) : s.people[id]?.role === "Writer");
+  }
   return true;
 }
 export function eligibleShow(f, i) {
@@ -285,8 +343,8 @@ export function eligibleShow(f, i) {
     f.strategy !== "Streaming",
   ][i];
 }
-function voteOne(s, f, cat, i, person) {
-  const p = s.people[person];
+export function voteOne(s, f, cat, i, person) {
+  const p = awardPerson(s, person, cat);
   const prestige = s.companies[f.company]?.prestige ?? s.prestige ?? s.rep;
   const art = (f.quality + f.critics) / 2,
     performance = p ? p.skill * 0.55 + art * 0.45 : art;
@@ -349,6 +407,11 @@ function vote(s, f, cat, i) {
       .map((e) => voteOne(s, f, cat, i, e.id))
       .filter(Boolean);
   }
+  if (cat.includes("Screenplay")) {
+    return screenplayPeople(f)
+      .map((id) => voteOne(s, f, cat, i, id))
+      .filter(Boolean);
+  }
   const res = voteOne(s, f, cat, i, credit(f, cat));
   return res ? [res] : [];
 }
@@ -357,7 +420,7 @@ function honor(s, c, cat, n, win) {
     n.film < 0
       ? s.competition[-1 - n.film]
       : s.films.find((x) => x.id === n.film);
-  const p = s.people[n.person],
+  const p = n.person === "PLAYER" ? null : s.people[n.person],
     bad = c.index === 4,
     delta = (bad ? -1 : 1) * (win ? 3 : 1);
   const studio = s.companies[f.company] || s;
@@ -403,6 +466,7 @@ function honor(s, c, cat, n, win) {
         category: cat,
         won: win,
         week: c.week,
+        person: n.person,
       });
     }
     s.rep = clamp(s.rep + delta);
@@ -455,7 +519,7 @@ function nominate(s, i, label) {
       if (id > 0) return true;
       const pid =
         x.nomineePeople?.[idx] ?? credit(s.competition[-id - 1], x.cat);
-      return s.people[pid]?.loyalty > 0;
+      return pid === "PLAYER" || s.people[pid]?.loyalty > 0;
     }),
   );
   s.ceremonies.push(c);

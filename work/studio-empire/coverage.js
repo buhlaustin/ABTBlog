@@ -9,7 +9,7 @@ const studio = (s, f) => s.companies[f.company]?.label ?? s.studio;
 const gross = (f) => f.dom + f.int;
 const title = (f) => "“" + f.title + "”";
 const films = (s) => [...s.films, ...s.competition];
-const credits = (f) => (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number");
+const credits = (f) => (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number" || id === "PLAYER");
 function refs(s, f) {
   const keys = [
     "f" + f.id,
@@ -256,8 +256,13 @@ export function awardStory(s, c, results, credit) {
       cats
         .map((e) => {
           const pid = e.person !== undefined ? e.person : credit(film, e.cat);
-          const p = pid != null ? s.people[pid] : null;
-          return e.cat + (p ? " (" + p.name + ")" : "");
+          const pName =
+            pid === "PLAYER"
+              ? s.producer || "President"
+              : pid != null
+                ? s.people[pid]?.name
+                : null;
+          return e.cat + (pName ? " (" + pName + ")" : "");
         })
         .join(", ") +
       ".",
@@ -349,7 +354,7 @@ function boxStory(s, f, record, world) {
   const filmRefs = [
     ...refs(s, f),
     ...credits(f)
-      .filter((i) => s.people[i])
+      .filter((i) => i === "PLAYER" || s.people[i])
       .map((i) => "p" + i),
   ];
   const lead = credits(f)

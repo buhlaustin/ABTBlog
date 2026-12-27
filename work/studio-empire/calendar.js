@@ -11,7 +11,7 @@ import { initFacilities, initProducers, calibrateHistoricalRoster } from "./prod
 import { initUniverses } from "./universes.js";
 import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity } from "./corporate.js";
 import { migrateAcquiredFranchises } from "./franchise-names.js";
-import { initCareer } from "./career.js";
+import { initCareer, reconcileFounderAwardWins } from "./career.js";
 import { initPersonalCredit } from "./personal-credit.js";
 import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
@@ -204,6 +204,7 @@ export function migrate(s) {
     migrateFestival(s);
     migrateStreamingLicenses(s);
     migrateAudiences(s);
+    reconcileFounderAwardWins(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -270,5 +271,6 @@ export function migrate(s) {
   migrateFestival(s);
   migrateStreamingLicenses(s);
   migrateAudiences(s);
+  reconcileFounderAwardWins(s);
   return s;
 }
