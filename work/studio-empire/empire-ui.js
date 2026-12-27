@@ -238,13 +238,6 @@ export function office(
           f.id,
         );
     }
-    if (f.stage === "Marketing" && !f.recut && f.authority !== "Director")
-      body += form(
-        "recut",
-        field("Runtime in minutes", "runtime", 110, 70, 210),
-        "Re-edit · 2 weeks / 4%",
-        f.id,
-      );
     return body ? panel("Creative decisions", body) : "";
   }
   function careerLine(x = {}) {

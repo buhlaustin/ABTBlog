@@ -4116,7 +4116,8 @@ input:disabled {
   color: var(--gold);
 }
 .film-pill-rating,
-.film-pill-audience {
+.film-pill-audience,
+.film-pill-runtime {
   background: #1f2d38;
 }
 .film-detail-logline {
