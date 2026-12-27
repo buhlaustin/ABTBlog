@@ -7,6 +7,7 @@ import { filmDetailHeaderHtml } from "../work/studio-empire/film-detail-ui.js";
 import {
   defaultRuntimeForGenre,
   filmRuntimeLabel,
+  formatRuntimeHoursMinutes,
   RUNTIME_MAX,
   RUNTIME_MIN,
 } from "../work/studio-empire/runtime.js";
@@ -161,6 +162,20 @@ test("film detail header uses a genre default runtime before post and hides empt
   );
   assert.doesNotMatch(emptyHeader, /undefined/);
   assert.doesNotMatch(emptyHeader, /film-pill-runtime/);
+});
+
+test("runtime minutes format as natural hours and minutes", () => {
+  assert.equal(formatRuntimeHoursMinutes(112), "1 hour 52 minutes");
+  assert.equal(formatRuntimeHoursMinutes(108), "1 hour 48 minutes");
+  assert.equal(formatRuntimeHoursMinutes(120), "2 hours");
+  assert.equal(formatRuntimeHoursMinutes(60), "1 hour");
+  assert.equal(formatRuntimeHoursMinutes(61), "1 hour 1 minute");
+  assert.equal(formatRuntimeHoursMinutes(121), "2 hours 1 minute");
+  assert.equal(formatRuntimeHoursMinutes(55), "55 minutes");
+  assert.equal(formatRuntimeHoursMinutes(1), "1 minute");
+  assert.equal(formatRuntimeHoursMinutes(null), "—");
+  assert.equal(formatRuntimeHoursMinutes(undefined), "—");
+  assert.equal(formatRuntimeHoursMinutes(0), "—");
 });
 
 test("post form includes runtime and Production no longer hosts the old recut editor", () => {

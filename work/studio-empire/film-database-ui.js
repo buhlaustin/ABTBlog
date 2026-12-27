@@ -9,6 +9,7 @@ import {
   TOP_250_MIN_VOTES,
 } from "./film-database.js";
 import { studioArchivesPanel } from "./phase4d-ui.js";
+import { formatRuntimeHoursMinutes } from "./runtime.js";
 
 function scoreBadge(score, kind = "critics") {
   if (score == null) return '<span class="badge-muted">—</span>';
@@ -82,7 +83,7 @@ export function renderFilmProfile(s, filmDbId, h) {
     film.year,
     h.esc(film.genre),
     h.esc(film.mpaa || "PG-13"),
-    film.runtime ? film.runtime + " min" : null,
+    film.runtime ? formatRuntimeHoursMinutes(film.runtime) : null,
     h.esc(film.format || "Theatrical"),
     h.esc(film.studio),
   ]
@@ -164,6 +165,7 @@ export function renderFilmProfile(s, filmDbId, h) {
       ["Domestic Gross", h.money(film.dom || 0)],
       ["International Gross", h.money(film.int || 0)],
       ["Worldwide Gross", h.money(film.gross || 0)],
+      ["Runtime", formatRuntimeHoursMinutes(film.runtime)],
       ["Release Strategy", h.esc(film.strategy || film.format || "Wide")],
       ["Status", h.esc(film.stage || "Released")],
       ["Studio", h.esc(film.studio)],
