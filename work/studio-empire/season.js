@@ -12,6 +12,15 @@ import {
   openFestivalMarket,
   rivalBuyFestivalFilm,
 } from "./festival.js";
+import {
+  markIndieFestivalEntry,
+  isPlayerAttributedFestivalFilm,
+  filmmakerName,
+  recordIndieFestivalCareer,
+  openIndieAuction,
+  closeExpiredIndieAuctions,
+  indieAuctionCommand,
+} from "./indie-auction.js";
 import { cultureAwardsScoreBonus } from "./corporate-life.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
@@ -68,13 +77,26 @@ export function seasonCommand(s, f, a, d, pay) {
           f?.stage === "Marketing" &&
           !f.series &&
           !f.premiere &&
-          f.budget <= fest[4],
+          f.budget <= fest[4] &&
+          !f.indieSale &&
+          f.stage !== "Sold",
         "Submit an eligible unreleased cut",
       );
       const week = s.week + ((fest[1] - (s.week % 52) + 51) % 52) + 1;
       check(!f.entry, "Already awaiting selection");
       pay(s, f, "Festival submission", -Math.round(fest[2] / 4));
-      f.entry = { week, label: fest[0] };
+      const indie = markIndieFestivalEntry(s, f);
+      f.entry = { week, label: fest[0], indie };
+      if (indie)
+        news(
+          s,
+          (s.producer || "The filmmaker") +
+            " enters " +
+            f.title +
+            " in " +
+            fest[0] +
+            " as an independent filmmaker",
+        );
       break;
     }
     case "acquire": {
@@ -95,7 +117,15 @@ export function seasonCommand(s, f, a, d, pay) {
       );
       pay(s, f, "Festival advance", f.offer);
       f.partner = true;
+      if (f.indieAuction?.open) {
+        f.indieAuction.open = false;
+        f.indieAuction.status = "declined";
+        f.indieAuction.closedWeek = s.week;
+      }
       break;
+    case "indieAuctionAccept":
+    case "indieAuctionDecline":
+      return indieAuctionCommand(s, f, a, d, pay);
     case "consider": {
       check(
         f?.release <= s.week &&
@@ -161,17 +191,30 @@ function festival(s, [label, , prestige, genre, max], pay) {
     const player = f.company == null;
     stop ||= player;
     if (!accepted) {
-      news(s, label + " declines " + f.title);
+      news(
+        s,
+        label +
+          " declines " +
+          (isPlayerAttributedFestivalFilm(f) ? filmmakerName(s, f) + "’s " : "") +
+          f.title,
+      );
       (f.reviews ??= []).push(label + " · declined");
       continue;
     }
     const review = clamp(f.quality + roll(s, 35) - 17),
-      award = review + roll(s, 25) > 99;
+      award = f.override?.prize ? true : review + roll(s, 25) > 99;
     f.festival = Math.round(prestige * (award ? 0.16 : 0.06));
     f.premiere = label;
+    f.festivalReview = review;
     if (award) f.honors = (f.honors || 0) + 1;
+    const indie = isPlayerAttributedFestivalFilm(f);
     const line =
-      label + " premiere · " + review + "/100" + (award ? " · Jury prize" : "");
+      label +
+      " premiere · " +
+      review +
+      "/100" +
+      (award ? " · Jury prize" : "") +
+      (indie ? " · " + filmmakerName(s, f) : "");
     (f.reviews ??= []).push(line);
     festivalStory(s, f, label, award, review);
     news(s, f.title + " · " + line);
@@ -180,6 +223,10 @@ function festival(s, [label, , prestige, genre, max], pay) {
       if (!f.original && !f.series)
         f.offer = Math.round((prestige * review) / 14);
       f.buzz = clamp((f.buzz || 0) + review / 5);
+      if (indie) {
+        recordIndieFestivalCareer(s, f, label, award, review);
+        openIndieAuction(s, f, { review, award, prestige });
+      }
     } else {
       f.cost += prestige;
       f.power += review * 10;
@@ -541,6 +588,7 @@ function nominate(s, i, label) {
 }
 export function seasonWeek(s, pay) {
   s.markets = s.markets.filter((m) => m.end > s.week);
+  closeExpiredIndieAuctions(s);
   let stop = false;
   const year = simDate(s).year;
   for (const fest of festivals)

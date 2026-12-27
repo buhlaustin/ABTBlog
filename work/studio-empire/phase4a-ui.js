@@ -213,6 +213,14 @@ export function formatPersonalFilmographyText(entries, { founderName = "Studio F
       "   Year: " + (x.year ?? "—"),
       "   Status: " + (x.status || "—"),
       "   Roles: " + ((x.roles || []).join(", ") || "—"),
+      "   Festival: " +
+        (x.festival
+          ? x.festival +
+            (x.festivalReview != null ? " · " + x.festivalReview + "/100" : "") +
+            (x.honors ? " · Jury prize" : "")
+          : "—"),
+      ...(x.indieEntry ? ["   Credit: Independent filmmaker" + (x.filmmaker ? " · " + x.filmmaker : "")] : []),
+      ...(x.soldTo ? ["   Rights: Sold to " + x.soldTo] : []),
       "   WW Gross: " + filmographyGrossText(x, moneyFn),
       "   Critics / Audience: " + filmographyCriticsText(x),
       "   Awards: " + filmographyAwardsText(x),
@@ -540,15 +548,22 @@ export function personalCareerPanel(s, uiState, h) {
           toolbar +
           (pageItems.length
             ? h.table(
-                "Title|Type|Year|Status|Roles|WW Gross|Critics / Audience|Awards|Personal Comp",
+                "Title|Type|Year|Status|Roles|Festival|WW Gross|Critics / Audience|Awards|Personal Comp",
                 pageItems.map((x) => [
-                  typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title),
+                  (typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title)) +
+                    (x.indieEntry ? '<br><small>Independent filmmaker' + (x.filmmaker ? " · " + h.esc(x.filmmaker) : "") + "</small>" : "") +
+                    (x.soldTo ? "<br><small>Sold to " + h.esc(x.soldTo) + "</small>" : ""),
                   x.kind,
                   x.year,
                   x.status === "Released"
                     ? '<span class="badge-ok">Released</span>'
                     : '<span class="badge-muted">' + h.esc(x.status) + "</span>",
                   h.esc(x.roles.join(", ")),
+                  x.festival
+                    ? h.esc(x.festival) +
+                      (x.festivalReview != null ? " · " + x.festivalReview + "/100" : "") +
+                      (x.honors ? " · Jury prize" : "")
+                    : "—",
                   x.status === "Released" ? h.money(x.totalGross) : "—",
                   x.status === "Released"
                     ? (x.critics != null ? x.critics : "—") + " / " + (x.audience != null ? x.audience : "—")

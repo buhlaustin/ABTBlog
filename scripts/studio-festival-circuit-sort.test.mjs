@@ -44,7 +44,11 @@ function helpers(overrides = {}) {
 }
 
 function circuitHtml(s, sort = {}) {
-  return screens(s, helpers(sort)).views[3]();
+  return screens(s, helpers({ festSubTab: "circuit", ...sort })).views[3]();
+}
+
+function marketHtml(s, sort = {}) {
+  return screens(s, helpers({ festSubTab: "market", ...sort })).views[3]();
 }
 
 function circuitRows(html) {
@@ -188,6 +192,7 @@ test("Submit to and Festival market filters list festivals in week order", () =>
     series: false,
   });
   const html = circuitHtml(s);
+  const market = marketHtml(s);
   const submit = html.match(/<select name="fest">([\s\S]*?)<\/select>/);
   assert.ok(submit, "submit selector is present for a finished cut");
   const submitNames = [...submit[1].matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].map((m) => ({
@@ -202,7 +207,7 @@ test("Submit to and Festival market filters list festivals in week order", () =>
   assert.equal(submitNames[0].name, "Sundance Film Festival");
   assert.equal(submitNames[0].index, 0, "submit values keep original festival indices");
 
-  const filter = html.match(/<select data-fest-filter="festival">([\s\S]*?)<\/select>/);
+  const filter = market.match(/<select data-fest-filter="festival">([\s\S]*?)<\/select>/);
   assert.ok(filter, "festival market filter is present");
   const filterNames = [...filter[1].matchAll(/<option value="([^"]+)">/g)]
     .map((m) => m[1])

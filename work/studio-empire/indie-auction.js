@@ -1,0 +1,494 @@
+// Early-indie festival entries and the post-premiere Indie Auction.
+// Dollar amounts are $K, matching the rest of Studio Empire.
+import { check, clamp, news } from "./world.js";
+import { money } from "./currency.js";
+import { recordPersonalEarning, filmFounderRoles, initCareer } from "./career.js";
+import { festivalByLabel } from "./calendar.js";
+
+export const INDIE_AUCTION_VERSION = 1;
+export const INDIE_AUCTION_WEEKS = 4;
+export const PRESIDENT_SALE_SHARE = 0.1;
+export const STUDIO_SALE_SHARE = 0.9;
+export const ROYALTY_MIN = 8;
+export const ROYALTY_MAX = 14;
+
+function bound(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, Math.round(Number(n) || 0)));
+}
+
+const INDIE_BUYERS = [
+  "A24",
+  "Neon",
+  "Searchlight Pictures",
+  "Focus Features",
+  "Lionsgate",
+  "Blumhouse Productions",
+  "Sony Pictures Classics",
+];
+
+export function releasedPlayerFilmCount(s) {
+  return (s.films || []).filter(
+    (f) => f && f.company == null && !f.series && f.release != null && f.release <= (s.week || 0),
+  ).length;
+}
+
+export function originalPlayerFilms(s) {
+  return (s.films || []).filter(
+    (f) => f && f.company == null && !f.series && !f.distributionOnly && f.stage !== "Cancelled",
+  );
+}
+
+export function isEarlyIndiePlayer(s) {
+  if (!s) return false;
+  const released = releasedPlayerFilmCount(s);
+  if (released < 3) return true;
+  if (["indie", "bootstrapped"].includes(s.startPreset) && released < 6) return true;
+  return false;
+}
+
+export function isEarlyIndieFilm(s, f) {
+  if (!f || f.company != null || f.series || f.distributionOnly) return false;
+  if (f.indieEntry || f.attributedTo === "player") return true;
+  const originals = originalPlayerFilms(s);
+  const index = originals.findIndex((x) => x.id === f.id);
+  if (index >= 0 && index < 3) return true;
+  return isEarlyIndiePlayer(s);
+}
+
+export function filmmakerName(s, f) {
+  return f?.filmmaker || s?.producer || "Independent filmmaker";
+}
+
+export function markIndieFestivalEntry(s, f) {
+  if (!isEarlyIndieFilm(s, f)) return false;
+  f.indieEntry = true;
+  f.attributedTo = "player";
+  f.filmmaker = s.producer || "President";
+  f.indieFilmmaker = true;
+  if (!Array.isArray(f.founderRoles) || !f.founderRoles.length) {
+    f.founderRoles = filmFounderRoles(f).length ? filmFounderRoles(f) : ["Producer"];
+  }
+  return true;
+}
+
+export function isPlayerAttributedFestivalFilm(f) {
+  return Boolean(f && (f.indieEntry || f.attributedTo === "player" || f.indieFilmmaker));
+}
+
+export function splitSaleProceeds(amount) {
+  const total = Math.max(0, Math.round(Number(amount) || 0));
+  const presidentShare = Math.round(total * PRESIDENT_SALE_SHARE);
+  const studioShare = total - presidentShare;
+  return { total, studioShare, presidentShare };
+}
+
+function companyGenreFit(company, genre) {
+  const label = company?.label || "";
+  if (label === "Blumhouse Productions") return genre === "Horror" || genre === "Thriller" ? 18 : 4;
+  if (["A24", "Neon", "Searchlight Pictures", "Focus Features"].includes(label)) {
+    return ["Drama", "Documentary", "Comedy", "Thriller", "Romance", "Biopic", "Mystery"].includes(genre) ? 16 : 8;
+  }
+  if (["Pixar Animation Studios", "Illumination", "DreamWorks Animation", "Sony Pictures Animation"].includes(label)) {
+    return genre === "Animation" ? 20 : -8;
+  }
+  if (label === "Marvel Studios" || label === "Lucasfilm") {
+    return ["Action", "Sci-Fi", "Fantasy", "Superhero"].includes(genre) ? 10 : 2;
+  }
+  return 6;
+}
+
+function buyerInterest(s, company, f, review, award, prestige) {
+  if (!company || company.acquired) return -Infinity;
+  const quality = f.quality || 50;
+  const genreFit = companyGenreFit(company, f.genre);
+  const prestigePull = (company.prestige || 40) / 12;
+  const prize = award || f.honors ? 14 : 0;
+  const buzz = (f.buzz || 0) / 8;
+  return quality * 0.45 + (review || 50) * 0.4 + genreFit + prestigePull + prize + buzz + prestige / 20;
+}
+
+function royaltyPercent(f, review, award, salt) {
+  const quality = f.quality || 50;
+  const raw = 8 + Math.round(((quality + (review || 50)) / 2 - 55) / 8) + (award || f.honors ? 1 : 0) + (salt % 2);
+  return bound(raw, ROYALTY_MIN, ROYALTY_MAX);
+}
+
+function offerAmounts(s, company, f, review, award, prestige, index) {
+  const quality = f.quality || 50;
+  const budget = Math.max(80, f.budget || 400);
+  const prize = award || f.honors ? 1.28 : 1;
+  const genreBoost = 1 + companyGenreFit(company, f.genre) / 80;
+  const prestigeBoost = 1 + prestige / 220;
+  const buyerBoost = INDIE_BUYERS.includes(company.label) ? 1.12 : 0.94;
+  const capital = typeof company.workingCapital === "number" ? company.workingCapital : typeof company.capital === "number" ? company.capital : 80000;
+  const capitalCap = Math.max(180, Math.round(Math.min(capital * 0.08, 18000)));
+  const base = Math.round(
+    (budget * 0.85 + quality * 22 + (review || 50) * 28 + prestige * 9 + (f.festival || 0) * 40) *
+      prize *
+      genreBoost *
+      prestigeBoost *
+      buyerBoost *
+      (0.92 + (index % 3) * 0.05),
+  );
+  const upfront = bound(base, 120, capitalCap);
+  const royaltyPct = royaltyPercent(f, review, award, index + (f.id || 0));
+  const royaltyUpfront = Math.max(80, Math.round(upfront * (0.58 + (ROYALTY_MAX - royaltyPct) * 0.012)));
+  return { upfront, royaltyUpfront, royaltyPct };
+}
+
+export function interestedAuctionStudios(s, f, review, award, prestige) {
+  const ranked = (s.companies || [])
+    .map((company, index) => ({
+      company,
+      index,
+      score: buyerInterest(s, company, f, review, award, prestige),
+    }))
+    .filter((row) => Number.isFinite(row.score) && row.score > 28)
+    .sort((a, b) => b.score - a.score || a.company.label.localeCompare(b.company.label));
+  const count = Math.min(4, Math.max(2, ranked.length >= 4 ? 2 + (Math.abs((f.id || 1) + (review || 0)) % 3) : ranked.length));
+  return ranked.slice(0, Math.max(2, count));
+}
+
+export function buildIndieAuctionBids(s, f, { review, award, prestige } = {}) {
+  const fest = festivalByLabel(f.premiere) || {};
+  const festPrestige = prestige ?? fest.prestige ?? 70;
+  const festReview = review ?? f.festivalReview ?? f.quality ?? 60;
+  const wonPrize = award ?? Boolean(f.honors);
+  const picks = interestedAuctionStudios(s, f, festReview, wonPrize, festPrestige);
+  const fallback = (s.companies || [])
+    .map((company, index) => ({ company, index, score: 1 }))
+    .filter((row) => row.company && !row.company.acquired);
+  const studios = picks.length >= 2 ? picks : fallback.slice(0, Math.min(4, Math.max(2, fallback.length)));
+  return studios.map((row, i) => {
+    const amounts = offerAmounts(s, row.company, f, festReview, wonPrize, festPrestige, i);
+    return {
+      company: row.index,
+      studio: row.company.label,
+      upfront: amounts.upfront,
+      royaltyUpfront: amounts.royaltyUpfront,
+      royaltyPct: amounts.royaltyPct,
+      interest: Math.round(row.score || 0),
+    };
+  });
+}
+
+export function openIndieAuction(s, f, details = {}) {
+  if (!f || !isPlayerAttributedFestivalFilm(f) || f.indieSale) return null;
+  const bids = buildIndieAuctionBids(s, f, details);
+  if (bids.length < 2) return null;
+  f.indieAuction = {
+    open: true,
+    status: "open",
+    festival: f.premiere,
+    review: details.review ?? f.festivalReview ?? null,
+    award: Boolean(details.award || f.honors),
+    openedWeek: s.week,
+    closesWeek: s.week + INDIE_AUCTION_WEEKS,
+    bids,
+  };
+  s.indieAuctions ??= [];
+  s.indieAuctions.push({
+    filmId: f.id,
+    title: f.title,
+    festival: f.premiere,
+    openedWeek: s.week,
+    closesWeek: f.indieAuction.closesWeek,
+    status: "open",
+  });
+  news(
+    s,
+    "Indie Auction opens for " +
+      filmmakerName(s, f) +
+      "’s " +
+      f.title +
+      " · " +
+      bids.length +
+      " studios bidding for full film rights",
+  );
+  return f.indieAuction;
+}
+
+export function openIndieAuctions(s) {
+  return (s.films || []).filter((f) => f?.indieAuction?.open && f.indieAuction.status === "open" && s.week < f.indieAuction.closesWeek);
+}
+
+export function indieAuctionIsActive(s) {
+  return openIndieAuctions(s).length > 0;
+}
+
+function auctionRecord(s, filmId) {
+  return (s.indieAuctions || []).find((x) => x.filmId === filmId && x.status === "open");
+}
+
+function closeAuction(s, f, status) {
+  if (!f?.indieAuction) return;
+  f.indieAuction.open = false;
+  f.indieAuction.status = status;
+  f.indieAuction.closedWeek = s.week;
+  const rec = auctionRecord(s, f.id);
+  if (rec) {
+    rec.status = status;
+    rec.closedWeek = s.week;
+  }
+}
+
+export function closeExpiredIndieAuctions(s) {
+  for (const f of s.films || []) {
+    if (!f?.indieAuction?.open) continue;
+    if (s.week < f.indieAuction.closesWeek) continue;
+    closeAuction(s, f, "expired");
+    news(s, "Indie Auction closed for " + f.title + " · the film stays with " + filmmakerName(s, f));
+  }
+}
+
+function creditPresidentShare(s, f, amount, source) {
+  if (amount <= 0) return 0;
+  initCareer(s);
+  recordPersonalEarning(s, {
+    amount,
+    role: filmFounderRoles(f)[0] || "Producer",
+    source,
+    filmId: f.id,
+  });
+  return amount;
+}
+
+function scheduleBuyerRelease(s, f, bid, deal) {
+  const company = s.companies[bid.company];
+  const review = f.festivalReview || f.quality || 60;
+  const quality = f.quality || 60;
+  const release = s.week + 5 + (Math.abs((f.id || 1) + bid.company) % 4);
+  const power = Math.round(
+    (900 + quality * 28 + review * 22 + (f.honors ? 800 : 0) + (f.buzz || 0) * 12) *
+      (INDIE_BUYERS.includes(company?.label) ? 1.05 : 1.18),
+  );
+  const film = {
+    id: -1 - (s.competition || []).length,
+    title: f.title,
+    company: bid.company,
+    crew: [f.writer, ...(f.cast || [])].filter((id) => id != null),
+    writer: f.writer,
+    cast: f.cast,
+    release,
+    weekly: [],
+    spots: [{ week: Math.max(s.week, release - 1), kind: "Festival pickup" }],
+    dom: 0,
+    int: 0,
+    cost: deal === "royalty" ? bid.royaltyUpfront : bid.upfront,
+    budget: f.budget,
+    revenue: 0,
+    power,
+    genre: f.genre,
+    quality,
+    critics: review,
+    audienceScore: clamp(quality + 4),
+    festival: f.festival,
+    honors: f.honors || 0,
+    premiere: f.premiere,
+    indieAuctionFilmId: f.id,
+    acquiredIndie: true,
+    royaltyPct: deal === "royalty" ? bid.royaltyPct : 0,
+    filmmaker: filmmakerName(s, f),
+    productionCostTarget: 0,
+    productionSpendCharged: 0,
+  };
+  s.competition.push(film);
+  f.buyerReleaseWeek = release;
+  f.buyerCompetitionId = film.id;
+  return film;
+}
+
+export function acceptIndieAuction(s, f, d, pay) {
+  check(f && f.company == null, "Choose one of your films");
+  check(f.indieAuction?.open && f.indieAuction.status === "open", "This Indie Auction is closed");
+  check(s.week < f.indieAuction.closesWeek, "This Indie Auction has closed");
+  check(!f.indieSale, "Full rights to this film have already been sold");
+  const companyIndex = Number(d.company);
+  const bid = (f.indieAuction.bids || []).find((b) => b.company === companyIndex);
+  check(bid, "Choose a bidding studio");
+  const deal = d.deal === "royalty" || d.deal === "upfront-royalty" ? "royalty" : "upfront";
+  const upfront = deal === "royalty" ? bid.royaltyUpfront : bid.upfront;
+  const royaltyPct = deal === "royalty" ? bid.royaltyPct : 0;
+  check(deal !== "royalty" || (royaltyPct >= ROYALTY_MIN && royaltyPct <= ROYALTY_MAX), "Royalty must be between 8% and 14%");
+  const split = splitSaleProceeds(upfront);
+  pay(s, f, "Indie Auction sale · " + bid.studio, split.studioShare);
+  creditPresidentShare(s, f, split.presidentShare, "Indie Auction sale · " + bid.studio);
+  const buyer = s.companies[bid.company];
+  if (buyer) {
+    if (typeof buyer.workingCapital === "number") buyer.workingCapital -= upfront;
+    if (typeof buyer.capital === "number") buyer.capital -= upfront;
+  }
+  f.indieSale = {
+    buyer: bid.studio,
+    company: bid.company,
+    deal,
+    rights: "Full film rights",
+    upfront,
+    royaltyPct,
+    studioShare: split.studioShare,
+    presidentShare: split.presidentShare,
+    week: s.week,
+    festival: f.premiere,
+  };
+  f.soldViaIndieAuction = true;
+  delete f.offer;
+  f.distributionOnly = false;
+  f.ipRights = { sequel: false, remake: false, television: false, merchandise: false, ownership: false };
+  f.rightsPackage = "Sold · full film rights";
+  f.stage = "Sold";
+  f.left = 0;
+  closeAuction(s, f, "sold");
+  const booked = scheduleBuyerRelease(s, f, bid, deal);
+  news(
+    s,
+    bid.studio +
+      " buys full rights to " +
+      f.title +
+      " for " +
+      money(upfront) +
+      (royaltyPct ? " plus " + royaltyPct + "% royalty" : " cash") +
+      " · studio " +
+      money(split.studioShare) +
+      " / " +
+      filmmakerName(s, f) +
+      " " +
+      money(split.presidentShare),
+  );
+  news(
+    s,
+    bid.studio + " will release " + f.title + " · creative credit stays with " + filmmakerName(s, f),
+  );
+  return { sale: f.indieSale, release: booked };
+}
+
+export function declineIndieAuction(s, f) {
+  check(f && f.company == null, "Choose one of your films");
+  check(f.indieAuction?.open && f.indieAuction.status === "open", "This Indie Auction is closed");
+  closeAuction(s, f, "declined");
+  news(s, filmmakerName(s, f) + " keeps " + f.title + " and will release it independently");
+  return f;
+}
+
+export function settleIndieAuctionRoyalty(s, competitionFilm, weekGross, pay) {
+  if (!competitionFilm?.indieAuctionFilmId || !competitionFilm.royaltyPct) return null;
+  const f = (s.films || []).find((x) => x.id === competitionFilm.indieAuctionFilmId);
+  if (!f?.indieSale || f.indieSale.deal !== "royalty") return null;
+  const royalty = Math.round((Math.max(0, weekGross) * competitionFilm.royaltyPct) / 100);
+  if (royalty <= 0) {
+    syncSoldFilmGross(f, competitionFilm, s);
+    return { royalty: 0 };
+  }
+  const split = splitSaleProceeds(royalty);
+  const buyer = competitionFilm.company != null ? s.companies[competitionFilm.company]?.label : f.indieSale.buyer;
+  pay(s, f, "Indie Auction royalty · " + buyer, split.studioShare);
+  creditPresidentShare(s, f, split.presidentShare, "Indie Auction royalty · " + buyer);
+  f.indieSale.royaltyPaid = (f.indieSale.royaltyPaid || 0) + royalty;
+  f.indieSale.royaltyStudio = (f.indieSale.royaltyStudio || 0) + split.studioShare;
+  f.indieSale.royaltyPresident = (f.indieSale.royaltyPresident || 0) + split.presidentShare;
+  syncSoldFilmGross(f, competitionFilm, s);
+  news(
+    s,
+      "Royalty on " +
+      f.title +
+      " · " +
+      money(royalty) +
+      " (" +
+      competitionFilm.royaltyPct +
+      "%) · studio " +
+      money(split.studioShare) +
+      " / " +
+      filmmakerName(s, f) +
+      " " +
+      money(split.presidentShare),
+  );
+  return { royalty, ...split };
+}
+
+export function syncSoldFilmGross(f, competitionFilm, s) {
+  if (!f || !competitionFilm) return f;
+  f.dom = competitionFilm.dom || 0;
+  f.int = competitionFilm.int || 0;
+  if (competitionFilm.release != null && s && competitionFilm.release <= s.week) {
+    f.release = competitionFilm.release;
+    f.actualRelease = competitionFilm.release;
+    f.critics = competitionFilm.critics ?? f.critics;
+    f.audienceScore = competitionFilm.audienceScore ?? f.audienceScore;
+  }
+  return f;
+}
+
+export function finishSoldIndieFilm(s, competitionFilm) {
+  if (!competitionFilm?.indieAuctionFilmId) return null;
+  const f = (s.films || []).find((x) => x.id === competitionFilm.indieAuctionFilmId);
+  if (!f) return null;
+  syncSoldFilmGross(f, competitionFilm, s);
+  f.buyerRunComplete = true;
+  return f;
+}
+
+export function recordIndieFestivalCareer(s, f, label, award, review) {
+  if (!isPlayerAttributedFestivalFilm(f)) return;
+  const c = initCareer(s);
+  f.festivalReview = review;
+  f.festivalHonors = f.festivalHonors || [];
+  const honor = {
+    week: s.week,
+    festival: label,
+    review,
+    award: Boolean(award),
+    prize: award ? "Jury prize" : null,
+  };
+  f.festivalHonors.push(honor);
+  if (award) {
+    const already = c.awards.some(
+      (a) => a.filmId === f.id && a.show === label && a.category === "Jury prize",
+    );
+    if (!already) {
+      c.awards.push({
+        week: s.week,
+        year: (s.year || 2026) + Math.floor(s.week / 52),
+        filmId: f.id,
+        filmTitle: f.title,
+        show: label,
+        category: "Jury prize",
+        role: filmFounderRoles(f)[0] || "Producer",
+        won: true,
+      });
+    }
+  }
+}
+
+export function migrateIndieAuction(s) {
+  if (!s) return s;
+  s.indieAuctions = Array.isArray(s.indieAuctions) ? s.indieAuctions : [];
+  s.indieAuctionVersion = INDIE_AUCTION_VERSION;
+  for (const f of s.films || []) {
+    if (!f || typeof f !== "object") continue;
+    if (f.indieEntry) {
+      f.attributedTo ??= "player";
+      f.filmmaker ??= s.producer || "President";
+      f.indieFilmmaker = true;
+    }
+    if (f.indieAuction && typeof f.indieAuction === "object") {
+      f.indieAuction.bids = Array.isArray(f.indieAuction.bids) ? f.indieAuction.bids : [];
+      if (f.indieAuction.open && s.week >= (f.indieAuction.closesWeek || 0) && f.indieAuction.status === "open") {
+        f.indieAuction.open = false;
+        f.indieAuction.status = "expired";
+      }
+    }
+  }
+  return s;
+}
+
+export function indieAuctionCommand(s, f, action, d, pay) {
+  switch (action) {
+    case "indieAuctionAccept":
+      acceptIndieAuction(s, f, d, pay);
+      return true;
+    case "indieAuctionDecline":
+      declineIndieAuction(s, f);
+      return true;
+    default:
+      return false;
+  }
+}
