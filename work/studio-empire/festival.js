@@ -6,6 +6,7 @@ import { festivals, festivalCatalog, festivalByLabel, festivalsOpenInYear } from
 import { eligibleTalentPool, calendarYear, feeFitsBudget } from "./talent-eligibility.js";
 import { recordFestivalAcquisitionRights } from "./distribution.js";
 import { resolveAudience } from "./audience.js";
+import { migrateIndieAuction } from "./indie-auction.js";
 
 export const FESTIVAL_MARKET_VERSION = 1;
 export const FESTIVAL_PAGE_SIZE = 12;
@@ -552,6 +553,7 @@ export function migrateFestival(s) {
       f.ipRights ??= { sequel: true, remake: true, television: true, merchandise: true, ownership: true };
     }
   }
+  migrateIndieAuction(s);
   return s;
 }
 

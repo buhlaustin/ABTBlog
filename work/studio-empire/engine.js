@@ -98,6 +98,11 @@ import {
 import { seasonCommand, seasonWeek } from "./season.js";
 import { isTalentEligibleForNewWork } from "./talent-eligibility.js";
 import { filmProducerShare, theatricalReceiptsForRights } from "./festival.js";
+import {
+  settleIndieAuctionRoyalty,
+  syncSoldFilmGross,
+  finishSoldIndieFilm,
+} from "./indie-auction.js";
 import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import { canonicalAudience, resolveAudience } from "./audience.js";
@@ -234,7 +239,7 @@ export const lineAvailable = (s) =>
   Math.max(0, borrowingLimit(s) - (s.drawn || 0));
 export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
-export const active = (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage);
+export const active = (f) => !["Library", "Cancelled", "Shelved", "Sold"].includes(f.stage);
 export const fee = (p, role = null) => (!p ? 0 : role ? roleAskingFee(p, role) : p.options ? p.lock : p.fee);
 export const free = (s, p) =>
   !p ? false :
@@ -2067,6 +2072,7 @@ function perform(state, action, d = {}) {
       if (f.original)
         check(d.strategy === "Streaming", "Choose streaming for an original");
       check(!f.entry, "Wait for festival selection");
+      check(!f.indieSale && f.stage !== "Sold", "This film was sold at the Indie Auction");
       if (f.rightsExpireWeek != null && s.week >= f.rightsExpireWeek)
         check(false, "These distribution rights have expired");
       if (f.distributionOnly && f.theatricalRights === false && d.strategy !== "Streaming")
@@ -2240,7 +2246,7 @@ function rivalsTick(s) {
     const company = s.companies[x.company];
     if (!company) continue;
     // Charge rival production spending smoothly before/on release (no free blockbusters!)
-    if (!x.done && s.week <= x.release) {
+    if (!x.done && s.week <= x.release && !x.indieAuctionFilmId && !x.acquiredIndie) {
       chargeRivalProductionTick(s, x, company);
     }
     // Reconsider once when another studio announces a competing release (procedural films only).
@@ -2297,6 +2303,11 @@ function rivalsTick(s) {
     if (typeof c.workingCapital === "number") c.workingCapital += netShare;
     if (typeof c.capital === "number") c.capital += netShare;
     c.totalStudioRevenue = (c.totalStudioRevenue || 0) + netShare;
+    if (x.indieAuctionFilmId) {
+      const sold = s.films.find((film) => film.id === x.indieAuctionFilmId);
+      if (sold) syncSoldFilmGross(sold, x, s);
+      if (x.royaltyPct) settleIndieAuctionRoyalty(s, x, n, pay);
+    }
     if (
       x.release === s.week &&
       n > 6500 &&
@@ -2340,6 +2351,11 @@ function rivalsTick(s) {
       if (typeof c.workingCapital === "number") c.workingCapital += x.licenseRevenue;
       if (typeof c.capital === "number") c.capital += x.licenseRevenue;
       c.totalStudioRevenue = (c.totalStudioRevenue || 0) + x.licenseRevenue;
+      if (x.indieAuctionFilmId) {
+        if (x.royaltyPct && x.licenseRevenue) settleIndieAuctionRoyalty(s, x, x.licenseRevenue, pay);
+        const sold = finishSoldIndieFilm(s, x);
+        if (sold) settleFounderFilmCareer(s, sold);
+      }
       const rivalBrand = c.brands.find(
         (b) =>
           b.title === x.rivalBrand ||

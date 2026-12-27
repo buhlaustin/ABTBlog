@@ -531,6 +531,7 @@ export function founderFilmography(s, filterOrOpts = "All") {
 
   const statusOf = (f) => {
     if (f.release != null && f.release <= s.week) return "Released";
+    if (f.indieSale || f.stage === "Sold") return "Upcoming";
     if (["Scheduled", "Filming", "Post", "Marketing"].includes(f.stage)) return "Upcoming";
     return "In Development";
   };
@@ -576,6 +577,14 @@ export function founderFilmography(s, filterOrOpts = "All") {
         wins: awards.filter((a) => a.won).length,
         nominations: awards.length,
         earnings: legacyEarn + ledgerEarn,
+        filmmaker: f.filmmaker || (f.indieEntry || f.attributedTo === "player" ? s.producer : null),
+        indieEntry: Boolean(f.indieEntry || f.attributedTo === "player" || f.indieFilmmaker),
+        festival: f.premiere || null,
+        festivalReview: f.festivalReview ?? null,
+        festivalHonors: Array.isArray(f.festivalHonors) ? f.festivalHonors : [],
+        honors: f.honors || 0,
+        soldTo: f.indieSale?.buyer || null,
+        saleDeal: f.indieSale?.deal || null,
       };
     })
     .filter((x) => x.roles.length > 0);
@@ -683,6 +692,38 @@ export function syncCareerTimeline(s) {
   for (const ev of s.startupFinance?.history || []) {
     if (/Accelerator|Grant|Crowdfunding/i.test(ev.type || ev.label || "")) {
       add("sf_" + (ev.week || 0) + "_" + (ev.label || ev.type), ev.week || s.week, "Financing", ev.label || ev.type, "Secured early-stage studio capital.");
+    }
+  }
+
+  // Festival premieres and jury prizes for player-attributed indie entries
+  for (const f of s.films || []) {
+    if (!f || f.company != null) continue;
+    for (const honor of f.festivalHonors || []) {
+      const fest = honor.festival || f.premiere || "Festival";
+      add(
+        "fest_" + f.id + "_" + fest,
+        honor.week || s.week,
+        "Festival",
+        (honor.award ? "Jury prize · " : "Festival premiere · ") + f.title,
+        (f.filmmaker || s.producer || "The filmmaker") +
+          " premiered " +
+          f.title +
+          " at " +
+          fest +
+          (honor.review != null ? " · " + honor.review + "/100" : "") +
+          (honor.award ? " and won a jury prize." : "."),
+      );
+    }
+    if (f.indieSale) {
+      add(
+        "indie_sale_" + f.id,
+        f.indieSale.week || s.week,
+        "Festival",
+        "Indie Auction sale · " + f.title,
+        "Sold full film rights to " +
+          f.indieSale.buyer +
+          (f.indieSale.royaltyPct ? " with a " + f.indieSale.royaltyPct + "% royalty." : " for cash."),
+      );
     }
   }
 
