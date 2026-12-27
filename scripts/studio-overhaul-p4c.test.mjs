@@ -224,7 +224,6 @@ test("4C.4 President = Founder (no separate CEO), all 10 exec roles, comp packag
     performanceBonusPct: 15,
     profitParticipationPct: 2,
     equityPct: 1.5,
-    contractYears: 3,
     severanceMonths: 6,
   });
   assert.equal(s.execSuite.seats.CFO.name, cfoCand.name);
