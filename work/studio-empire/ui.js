@@ -202,6 +202,7 @@ import {
 import { releaseCalendarHtml, weeklyBoxOfficeHtml, chartFilmTitle } from "./charts-ui.js";
 import { isSoldIndieFilm } from "./indie-auction.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -2890,7 +2891,14 @@ function controls(f) {
                 0,
               ),
             )
-            .join(""),
+            .join("") +
+            field(
+              "Runtime (minutes)",
+              "runtime",
+              defaultRuntimeForGenre(f.genre),
+              RUNTIME_MIN,
+              RUNTIME_MAX,
+            ),
           "Finish cut",
         ),
       );

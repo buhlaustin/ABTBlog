@@ -19,6 +19,7 @@ import { networkWeek, networkAction, summary } from "./network.js";
 import { computeAuthoritativeFinancials } from "./corporate.js";
 import { workforceSummary } from "./staffing.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { applyChosenRuntime } from "./runtime.js";
 
 export const roles = {
   Finance: "Lower overhead and tighter forecasts",
@@ -657,10 +658,7 @@ export function empireAction(s, f, a, d, pay) {
           !f.contracts.some((t) => t.id === f.cast[0] && t.control),
       );
       pay(s, f, "Re-edit", -Math.ceil(f.budget * 0.04));
-      f.recut = num(d.runtime, 70, 210);
-      f.quality =
-        f.override?.quality ??
-        clamp(f.quality + roll(e, 11) - 3 - Math.abs(f.recut - 110) / 12);
+      applyChosenRuntime(s, f, d.runtime, { recut: true });
       f.stage = "Finishing";
       f.left = f.duration = 2;
       break;

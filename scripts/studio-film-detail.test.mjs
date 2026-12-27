@@ -43,6 +43,7 @@ function world() {
     rating: "PG-13",
     audience: "Adults",
     kind: "Original",
+    runtime: 112,
     premise: "A harbor town uncovers a buried secret.",
     stage: "Marketing",
     budget: 4000,
@@ -105,6 +106,7 @@ test("film header renders title, status, pills, and logline", () => {
   assert.match(html, /Marketing/);
   assert.match(html, /Thriller/);
   assert.match(html, /PG-13/);
+  assert.match(html, /112 min/);
   assert.match(html, /Adults/);
   assert.match(html, /A harbor town uncovers a buried secret/);
   assert.doesNotMatch(html, /Written by/);

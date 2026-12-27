@@ -9,6 +9,7 @@ import { credits as benchmarkStudios } from "./studios.js";
 import { all as allSimFilms, studio as simStudioName } from "./season.js";
 import { HISTORICAL_CAREER_RECORDS } from "./talent-history.js";
 import { castEntries } from "./casting.js";
+import { finalizedRuntimeMinutes } from "./runtime.js";
 const bound = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 // ── Deterministic PRNG (FNV-1a 32-bit + Mulberry32) ──────────────────────────
@@ -634,7 +635,7 @@ function normalizeSimFilm(s, f) {
     releaseWeek: f.release,
     genre: f.genre || "Drama",
     mpaa: f.rating || "PG-13",
-    runtime: f.runtime || (98 + (hashSeed("rt:" + f.id) % 58)),
+    runtime: finalizedRuntimeMinutes(f) || (98 + (hashSeed("rt:" + f.id) % 58)),
     format: f.original ? "Streaming Original" : f.strategy || "Theatrical",
     strategy: f.strategy || "Wide",
     studio: isPlayer ? studioLabel : studioDisplayName(studioLabel, year, f.historicalMonth || 6),

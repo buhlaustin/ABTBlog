@@ -63,6 +63,7 @@ import { weeklyCoverage, publicAction, dated, story } from "./coverage.js";
 import { publish, cloneWorld } from "./editor.js";
 import { track } from "./legacy.js";
 import { money } from "./currency.js";
+import { applyChosenRuntime, runtimeSubmitted } from "./runtime.js";
 import {
   windowInfo,
   seasonal,
@@ -1906,6 +1907,7 @@ function perform(state, action, d = {}) {
       const rentalPost = cultureAdjustedProductionCost(s, postRentalFee(s));
       if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
       f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
+      if (runtimeSubmitted(d.runtime)) applyChosenRuntime(s, f, d.runtime);
       const basePostWeeks = 2 + Math.ceil(total / 2000) + (f.reshoots ? 2 : 0);
       const postReduction = Math.min(
         FACILITY_MODIFIER_CAPS.maxPostWeekReduction,
