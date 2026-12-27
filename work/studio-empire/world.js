@@ -6,6 +6,7 @@ import { migrate } from "./calendar.js";
 import { applyStartPreset, START_PRESETS } from "./startup-finance.js";
 import { generateGenreTitle } from "./live-historical.js";
 import { resolveAudience } from "./audience.js";
+import { applyFounderBirth, resolveSetupBirth } from "./founder-age.js";
 export const genres = [
   "Drama",
   "Horror",
@@ -191,6 +192,8 @@ export function create(o, seed = Date.now() >>> 0) {
   s.facilities = { soundstages: 0, crews: 0, postFacilities: 0, virtualStage: 0, invested: 0, modelVersion: 3, unifiedMigrated: true, _syncedSoundstages: 0, _syncedPostFacilities: 0, _syncedVirtualStage: 0 };
   migrate(s);
   if (presetSpec) applyStartPreset(s, presetSpec.id);
+  const birth = resolveSetupBirth(o, s.year);
+  applyFounderBirth(s, birth.birthMonth, birth.birthYear);
   return o.mode === "Sandbox" ? configure(s, o) : s;
 }
 

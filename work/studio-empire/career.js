@@ -4,6 +4,14 @@ import { PRODUCER_ROSTER, studioValuation } from "./production.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
 import { computePersonCareer } from "./talent.js";
 import { capTable } from "./ownership.js";
+import {
+  formatFounderAge,
+  formatFounderBirth,
+  founderAge,
+  readFounderBirth,
+  setFounderBirth,
+  syncFounderBirth,
+} from "./founder-age.js";
 
 export const CREATIVE_ROLES = [
   "Producer",
@@ -46,6 +54,7 @@ export function initCareer(s) {
   if (c.lifetimeAchievement === undefined) c.lifetimeAchievement = null;
   if (c.hallOfFame === undefined) c.hallOfFame = null;
   if (!c.creditedFilms || typeof c.creditedFilms !== "object") c.creditedFilms = {};
+  syncFounderBirth(s);
   reconcileFounderAwardWins(s);
   return c;
 }
@@ -827,11 +836,16 @@ export function computeCareerStats(s) {
   const talents = presidentTalents(s);
   const timeline = syncCareerTimeline(s);
 
+  const birth = readFounderBirth(s);
   const out = {
     name: s.producer || "Studio Founder",
     title: "President",
     studio: s.studio || "Studio",
     startYear: s.year || 2026,
+    birthMonth: birth?.birthMonth ?? null,
+    birthYear: birth?.birthYear ?? null,
+    age: founderAge(s),
+    ageLabel: formatFounderAge(s),
     reputation: c.reputation,
     popularity: talents.popularity,
     personalWealth: personalCash,
@@ -1097,6 +1111,17 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
 
 export function careerAction(s, f, a, d) {
   switch (a) {
+    case "setFounderBirth": {
+      initCareer(s);
+      setFounderBirth(s, d);
+      news(
+        s,
+        (s.producer || "President") +
+          " recorded a birth date of " +
+          formatFounderBirth(s),
+      );
+      return true;
+    }
     case "setFounderRoles": {
       const rawId = d.filmId ?? d.id;
       const target =

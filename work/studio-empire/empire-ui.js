@@ -1,6 +1,7 @@
 import { date, genres } from "./world.js";
 import { renderIpMarketplace } from "./ip-market-ui.js";
 import { presidentTalents, PRESIDENT_TALENTS } from "./career.js";
+import { formatFounderAge } from "./founder-age.js";
 import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
 import { generateFinancialReport, computeBalanceSheet, studioNameAt } from "./corporate.js";
 import { free } from "./engine.js";
@@ -644,7 +645,7 @@ export function office(
         "Leadership team",
         `<div class="exec-president">
           <strong>${esc(s.producer)}</strong>
-          <span>President, ${esc(s.studio)}</span>
+          <span>President, ${esc(s.studio)}${formatFounderAge(s) ? " · Age " + esc(formatFounderAge(s)) : ""}</span>
           <small class="exec-pres-comp">${pres?.deferredComp ? "Deferred Comp (" + money(pres.deferredAccrued || 0) + ")" : pres?.baseSalary ? money(pres.baseSalary) + "/yr" : "Founder · $0 salary"}</small>
         </div>
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}${extraSeatsHtml}</div>

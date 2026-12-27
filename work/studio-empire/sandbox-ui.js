@@ -2,6 +2,7 @@ import { brandOptions, isListedBrand } from "./franchises.js";
 import { sandboxDistributionBuilder } from "./distribution-ui.js";
 import { timelines } from "./legacy.js";
 import { genres, check, name } from "./world.js";
+import { BIRTH_MONTHS, defaultBirthYear } from "./founder-age.js";
 import { presets, defaults, groups, sliders } from "./sandbox.js";
 import { shows } from "./calendar.js";
 import { categories } from "./season.js";
@@ -22,7 +23,7 @@ export function applyPreset(form, index) {
   if (!p) return;
   for (const input of form.elements) {
     const k = input.name;
-    if (!k || ["mode", "studio", "producer", "scenario"].includes(k)) continue;
+    if (!k || ["mode", "studio", "producer", "scenario", "birthMonth", "birthYear"].includes(k)) continue;
     if (input.type === "checkbox") input.checked = !!p.data[k];
     else
       input.value =
@@ -129,6 +130,8 @@ export function sandboxUI(s, h) {
         field("Studio name", "studio", "Meridian Pictures") +
         field("Producer", "producer", "Alex West") +
         field("Starting year", "year", 2026, 1900, 2200) +
+        select("Birth month", "birthMonth", BIRTH_MONTHS, 1) +
+        field("Birth year", "birthYear", defaultBirthYear(2026), 1800, 2199) +
         select("Film history", "timeline", timelines, "historical") +
         field("Capital ($K, thousands)", "cash", 10000, 0, 100000000) +
         "<p>Full roster · 1,310 actors, 529 directors and 416 writers</p>" +

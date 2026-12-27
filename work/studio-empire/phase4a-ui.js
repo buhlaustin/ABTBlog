@@ -16,6 +16,13 @@ import { personalCreditPanel } from "./personal-credit-ui.js";
 import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
 import { date, genres } from "./world.js";
+import {
+  BIRTH_MONTHS,
+  canEditFounderBirth,
+  defaultBirthMonth,
+  defaultBirthYear,
+  readFounderBirth,
+} from "./founder-age.js";
 import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events.js";
 import {
   REAL_ESTATE_CATALOG,
@@ -322,6 +329,28 @@ function renderWealthChartSvg(byYear, money) {
   );
 }
 
+function founderBirthEditor(s, h) {
+  if (!canEditFounderBirth(s) || !h.form || !h.field || !h.select) return "";
+  const birth = readFounderBirth(s);
+  const month = birth?.birthMonth ?? defaultBirthMonth();
+  const year = birth?.birthYear ?? defaultBirthYear(s.year);
+  const unset = !birth;
+  return h.panel(
+    unset ? "Birth Date" : "Birth Date · Sandbox",
+    "<p>" +
+      (unset
+        ? "Add your birth month and year so your age stays current as the calendar moves."
+        : "Update the founder birth month and year. Age on this page follows the in-game calendar.") +
+      "</p>" +
+      h.form(
+        "setFounderBirth",
+        h.select("Birth month", "birthMonth", BIRTH_MONTHS, month) +
+          h.field("Birth year", "birthYear", year, 1800, (s.year || 2026) - 1),
+        "Save birth date",
+      ),
+  );
+}
+
 export function personalCareerPanel(s, uiState, h) {
   const c = initCareer(s);
   const stats = computeCareerStats(s);
@@ -357,6 +386,7 @@ export function personalCareerPanel(s, uiState, h) {
       (stats.lifetimeAchievement ? '<span class="badge-gold">🏆 Lifetime Achievement</span> ' : "") +
       '<span style="color:var(--muted);margin-left:6px">Career Started ' +
       stats.startYear +
+      (stats.ageLabel ? " · Age " + h.esc(stats.ageLabel) : "") +
       " · " +
       stats.founderPct +
       "% Studio Equity</span></div>" +
@@ -403,6 +433,7 @@ export function personalCareerPanel(s, uiState, h) {
           h.stats([
             ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
             ["Est. Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
+            ["Age", stats.ageLabel ? h.esc(stats.ageLabel) : "Not set"],
             ["Industry Reputation", stats.reputation + "/100"],
             ["Public Popularity", stats.popularity + "/100"],
             ["Career Box Office", h.money(stats.totalGross)],
@@ -410,6 +441,7 @@ export function personalCareerPanel(s, uiState, h) {
             ["Awards (Wins / Nods)", stats.totalWins + " / " + stats.totalNominations],
             ["Studio Ownership", stats.founderPct + "%"],
           ]) +
+          founderBirthEditor(s, h) +
           '<p class="panel-hint">Active Creative Disciplines: ' +
           (stats.distinctRoles.length ? h.esc(stats.distinctRoles.join(", ")) : "None credited yet — debut release pending") +
           "</p>",

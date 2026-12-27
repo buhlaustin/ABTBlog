@@ -4,6 +4,7 @@ import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
 import { buildBiographyPdf } from "./retrospective-pdf.js";
 import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS, careerLeaderboard } from "./career.js";
+import { BIRTH_MONTHS, defaultBirthYear, formatFounderAge } from "./founder-age.js";
 import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
 import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
 import {
@@ -655,9 +656,11 @@ function setup() {
       ? boxUI().setup()
       : form(
           "new",
-          field("Studio name", "studio", "Meridian Pictures") +
+            field("Studio name", "studio", "Meridian Pictures") +
             field("Producer", "producer", "Alex West") +
             field("Starting year", "year", 2026, 1900, 2200) +
+            select("Birth month", "birthMonth", BIRTH_MONTHS, 1) +
+            field("Birth year", "birthYear", defaultBirthYear(2026), 1800, 2199) +
             select("Film history", "timeline", timelines, "historical") +
             select(
               "Starting preset",
@@ -3504,7 +3507,7 @@ function renderInner() {
     suite.views[1],
     suite.views[2],
     suite.views[3],
-    () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, esc, money, filmLink }),
+    () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, form, field, esc, money, filmLink }),
     () => realEstatePanel(s, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
@@ -3559,7 +3562,7 @@ function renderInner() {
   )}${navGroup("Founder", navItem(25) + navItem(36))}${navGroup(
     "Game",
     navItem(10) + (s.rules ? navItem(18) : ""),
-  )}</nav><p>${esc(s.producer)}<br>President</p></aside>
+  )}</nav><p>${esc(s.producer)}<br>President${formatFounderAge(s) ? " · Age " + formatFounderAge(s) : ""}</p></aside>
  <main class="desk"><header><strong>${s.rules ? btn("Sandbox Mode", "page", 18, "gold") : "<small>Career</small> "}${esc(s.studio)}</strong><span>${money(s.cash)} &nbsp; / &nbsp; ${date(s)}</span><div>${btn("+1 week", "advance", 1)}${btn("+4 weeks", "advance", 4)}${btn("Next event ▸", "advance", 104, "gold")}</div></header>
  <h2>${pages[page]}</h2>${[33, 23, 37, 24].includes(page) ? suite.menu(page) : page === 8 || page === 29 || page === 31 || page === 35 ? financeMenu() : page === 26 || page === 34 ? corporateTechMenu() : page === 0 && s.empire.reports.length && s.week % 52 < 4 ? go(24, "Annual meeting · review results") : ""}${(page >= 11 && page < 18) || page === 5 ? industry.menu() : ""}${convention && page !== 11 ? btn("Schedule Convention · " + convention.name, "chooseConvention", s.week, "gold") : ""}${s.ceremonies.some((x) => x.week === s.week && x.involved && !x.attended) ? go(12, "Ceremony tonight ★") : ""}${s.bankrupt ? panel("Bankrupt · studio closed", go(10)) : available(s) < 0 ? panel("Cash shortfall", go(8)) : ""}
  ${bulletin ? btn("Breaking · " + esc(bulletin.headline) + (bulletin.manual ? " †" : ""), "bulletin", bulletin.id, "link flash") : ""}
@@ -5386,6 +5389,21 @@ app.addEventListener("input", (e) => {
   }
 });
 app.addEventListener("change", async (e) => {
+  if (
+    e.target instanceof HTMLInputElement &&
+    e.target.name === "year" &&
+    e.target.form?.dataset.action === "new"
+  ) {
+    const birthYear = e.target.form.elements.birthYear;
+    const startYear = Number(e.target.value);
+    if (birthYear && Number.isInteger(startYear) && birthYear.dataset.auto !== "0") {
+      birthYear.value = String(defaultBirthYear(startYear));
+      birthYear.max = String(startYear - 1);
+    }
+  }
+  if (e.target instanceof HTMLInputElement && e.target.name === "birthYear") {
+    e.target.dataset.auto = "0";
+  }
   if (e.target instanceof HTMLElement && e.target.closest(".streaming-market-tools")) {
     const map = {
       streamQuery: "query",
