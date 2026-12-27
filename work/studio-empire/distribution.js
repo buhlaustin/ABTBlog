@@ -317,6 +317,7 @@ export function initDistribution(s) {
       f.legacyDistribution = true;
     }
   }
+  reconcileDistributionAssignments(s);
   return s;
 }
 
@@ -348,6 +349,7 @@ export function migrateDistribution(s) {
     backfillAgreementEconomics(a);
     maybeFulfillAgreement(s, a);
   }
+  reconcileDistributionAssignments(s);
   s.distribution.version = DISTRIBUTION_MODEL_VERSION;
   return s;
 }
@@ -545,10 +547,44 @@ export function distributorMarketTerms(dist, yearOrState = 2016) {
   return distributorEconomics(dist, yearFrom(yearOrState));
 }
 
+function agreementByIdRaw(s, id) {
+  if (id == null || id === "") return null;
+  return (s?.distribution?.agreements || []).find((a) => a.id === +id) || null;
+}
+
+function assignedAgreementRaw(s, f) {
+  if (!f) return null;
+  const agreements = s?.distribution?.agreements || [];
+  if (f.distributionAgreementId != null && f.distributionAgreementId !== "") {
+    const byId = agreementByIdRaw(s, f.distributionAgreementId);
+    if (byId && byId.kind !== "streaming-license") return byId;
+  }
+  return (
+    agreements.find(
+      (a) => a.kind !== "streaming-license" && (a.filmIds || []).includes(f.id),
+    ) || null
+  );
+}
+
+function partnerAgreementRaw(s, f) {
+  const a = assignedAgreementRaw(s, f);
+  return a && a.kind !== "self" ? a : null;
+}
+
+function filmCountsTowardSelfDistribution(s, f) {
+  return !partnerAgreementRaw(s, f);
+}
+
 export function selfDistributionReach(s) {
   const films = s?.films || [];
-  const library = films.filter((f) => ["Library", "Streaming"].includes(f.stage)).length;
-  const released = films.filter((f) => f.actualRelease != null || ["In theaters", "Library", "Streaming"].includes(f.stage)).length;
+  const library = films.filter(
+    (f) => ["Library", "Streaming"].includes(f.stage) && filmCountsTowardSelfDistribution(s, f),
+  ).length;
+  const released = films.filter(
+    (f) =>
+      (f.actualRelease != null || ["In theaters", "Library", "Streaming"].includes(f.stage)) &&
+      filmCountsTowardSelfDistribution(s, f),
+  ).length;
   const cash = Math.max(0, Number(s?.cash) || 0);
   const rep = Math.max(0, Number(s?.rep) || 0);
   const distHc = Math.max(0, Number(s?.opex?.departments?.distribution?.headcount) || 0);
@@ -1569,6 +1605,9 @@ export function agreementsForFilm(s, f) {
 
 export function attachedAgreement(s, f) {
   if (!f) return null;
+  initDistribution(s);
+  const assigned = assignedAgreementRaw(s, f);
+  if (assigned) return assigned;
   if (f.distributionAgreementId) return getAgreement(s, f.distributionAgreementId);
   const booking = getBookingForFilm(s, f.id);
   if (booking?.agreementId) return getAgreement(s, booking.agreementId);
@@ -1660,6 +1699,137 @@ export function theatricalScreenReach(footprint, strategy = "Wide") {
   return Math.max(0.03, Math.min(1.34, raw));
 }
 
+function bookingFootprintFields(s, f, a) {
+  const selfBook = selfFilmBooking(s, f);
+  const partnerBook = a && a.kind !== "self" ? partnerFilmBooking(s, f, a) : null;
+  const worldwideScreens =
+    partnerBook?.worldwideScreens ?? a?.terms?.guaranteedScreens ?? selfBook.worldwideScreens;
+  const domesticScreens =
+    partnerBook?.domesticScreens ?? a?.terms?.guaranteedDomesticScreens ?? selfBook.domesticScreens;
+  const fields = {
+    theaters: partnerBook?.theaters ?? a?.terms?.guaranteedTheaters ?? selfBook.theaters,
+    screens: worldwideScreens,
+    domesticScreens,
+    internationalScreens:
+      partnerBook?.internationalScreens ?? Math.max(0, worldwideScreens - domesticScreens),
+    worldwideScreens,
+    capabilityDomesticScreens:
+      partnerBook?.capabilityDomesticScreens ?? selfBook.capabilityDomesticScreens,
+    capabilityWorldwideScreens:
+      partnerBook?.capabilityWorldwideScreens ?? selfBook.capabilityWorldwideScreens,
+  };
+  if (partnerBook || (a && a.kind !== "self")) {
+    fields.guaranteedDomesticScreens =
+      partnerBook?.guaranteedDomesticScreens ?? a?.terms?.guaranteedDomesticScreens ?? null;
+    fields.guaranteedInternationalScreens =
+      partnerBook?.guaranteedInternationalScreens ?? a?.terms?.guaranteedInternationalScreens ?? null;
+    fields.networkCapacity = partnerBook?.networkCapacity ?? a?.terms?.networkCapacity ?? null;
+  } else {
+    fields.guaranteedDomesticScreens = null;
+    fields.guaranteedInternationalScreens = null;
+    fields.networkCapacity = null;
+  }
+  return fields;
+}
+
+function bookingIsUnreleased(f, booking) {
+  if (!booking || booking.status === "Completed" || booking.status === "Released") return false;
+  if (f && ["In theaters", "Library", "Streaming"].includes(f.stage)) return false;
+  return true;
+}
+
+function applyBookingAssignment(s, booking, f, a, { recomputeFootprint = true } = {}) {
+  const partner = a && a.kind !== "self" ? a : null;
+  booking.agreementId = partner?.id ?? null;
+  booking.legacy = Boolean(partner?.legacy);
+  booking.territories = partner?.territories || { domestic: true, international: true };
+  booking.formatCommitments = agreementFormatTerms(partner);
+  booking.formatSummary = formatCommitmentSummary(partner);
+  if (recomputeFootprint) Object.assign(booking, bookingFootprintFields(s, f, partner));
+  else if (!partner) {
+    booking.guaranteedDomesticScreens = booking.guaranteedDomesticScreens ?? null;
+    booking.guaranteedInternationalScreens = booking.guaranteedInternationalScreens ?? null;
+    booking.networkCapacity = booking.networkCapacity ?? null;
+  }
+  return booking;
+}
+
+export function syncFilmBookingToAgreement(s, f, { recomputeFootprint } = {}) {
+  if (!s || !f) return null;
+  if (!s.distribution || typeof s.distribution !== "object") return null;
+  const a = assignedAgreementRaw(s, f);
+  const bookings = (s.distribution.bookings || []).filter((b) => b.filmId === f.id);
+  if (!bookings.length) return null;
+  let last = null;
+  for (const booking of bookings) {
+    const unreleased = bookingIsUnreleased(f, booking);
+    applyBookingAssignment(s, booking, f, a, {
+      recomputeFootprint: recomputeFootprint ?? unreleased,
+    });
+    last = booking;
+  }
+  return last;
+}
+
+export function listSelfDistributionBookings(s) {
+  initDistribution(s);
+  return (s.distribution.bookings || []).filter((b) => {
+    const film = (s.films || []).find((f) => f.id === b.filmId);
+    if (film && partnerAgreementRaw(s, film)) return false;
+    if (b.agreementId == null) return true;
+    const a = agreementByIdRaw(s, b.agreementId);
+    return !a || a.kind === "self";
+  });
+}
+
+function reconcileFilmSettlements(s, f, partner) {
+  const targetId = partner?.id ?? null;
+  for (const row of s.distribution.settlements || []) {
+    if (row.filmId !== f.id) continue;
+    if (targetId != null) {
+      if (row.agreementId !== targetId) row.agreementId = targetId;
+      continue;
+    }
+    if (row.agreementId == null) continue;
+    const claimed = agreementByIdRaw(s, row.agreementId);
+    if (!claimed || !(claimed.filmIds || []).includes(f.id)) row.agreementId = null;
+  }
+}
+
+function reconcileDistributionAssignments(s) {
+  if (!s?.distribution) return s;
+  const films = [...(s.films || []), ...(s.corporate?.acquiredLibrary || [])];
+  for (const f of films) {
+    if (!f) continue;
+    const assigned = assignedAgreementRaw(s, f);
+    if (assigned) {
+      if (f.distributionAgreementId !== assigned.id) f.distributionAgreementId = assigned.id;
+      if (assigned.kind !== "self") {
+        f.legacyDistribution = false;
+        f.preferSelfDistribution = false;
+      }
+    }
+    const partner = assigned && assigned.kind !== "self" ? assigned : null;
+    for (const booking of s.distribution.bookings || []) {
+      if (booking.filmId !== f.id) continue;
+      const targetId = partner?.id ?? null;
+      if (booking.agreementId === targetId) continue;
+      applyBookingAssignment(s, booking, f, assigned, {
+        recomputeFootprint: bookingIsUnreleased(f, booking),
+      });
+    }
+    reconcileFilmSettlements(s, f, partner);
+  }
+  for (const booking of s.distribution.bookings || []) {
+    if (booking.agreementId == null) continue;
+    const film = films.find((f) => f && f.id === booking.filmId);
+    if (film) continue;
+    const claimed = agreementByIdRaw(s, booking.agreementId);
+    if (!claimed || !(claimed.filmIds || []).includes(booking.filmId)) booking.agreementId = null;
+  }
+  return s;
+}
+
 export function attachFilmToAgreement(s, agreementId, filmId) {
   const a = getAgreement(s, agreementId);
   const f = (s.films || []).find((x) => x.id === +filmId);
@@ -1670,7 +1840,13 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
     "This agreement belongs to a different studio label",
   );
   check(!f.original && f.strategy !== "Streaming", "Streaming titles do not use theatrical agreements");
-  if ((a.filmIds || []).includes(f.id)) return a;
+  if ((a.filmIds || []).includes(f.id)) {
+    f.distributionAgreementId = a.id;
+    f.legacyDistribution = false;
+    f.preferSelfDistribution = false;
+    syncFilmBookingToAgreement(s, f);
+    return a;
+  }
   const slot = remainingSlots(a)[0];
   check(slot, "No remaining film slots on this agreement");
   slot.filmId = f.id;
@@ -1681,6 +1857,7 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
   f.preferSelfDistribution = false;
   a.history.push({ week: s.week, text: "Attached " + f.title });
   maybeFulfillAgreement(s, a);
+  syncFilmBookingToAgreement(s, f);
   return a;
 }
 
@@ -1690,7 +1867,10 @@ export function detachFilmFromAgreement(s, filmId) {
   const a = attachedAgreement(s, f);
   f.preferSelfDistribution = true;
   f.legacyDistribution = false;
-  if (!a) return { agreement: null, warning: "" };
+  if (!a) {
+    syncFilmBookingToAgreement(s, f);
+    return { agreement: null, warning: "" };
+  }
   check(!["In theaters", "Library"].includes(f.stage), "Released films keep their distribution terms");
   const slot = (a.slots || []).find((x) => x.filmId === f.id);
   const guaranteedBreach = Boolean(slot && slot.kind === "guaranteed");
@@ -1700,6 +1880,7 @@ export function detachFilmFromAgreement(s, filmId) {
   }
   a.filmIds = (a.filmIds || []).filter((id) => id !== f.id);
   delete f.distributionAgreementId;
+  syncFilmBookingToAgreement(s, f);
   const warning = guaranteedBreach
     ? f.title + " left a guaranteed slot open on " + a.title + ". The commitment is still owed."
     : "";
@@ -1846,33 +2027,22 @@ export function bookTheatricalRelease(s, f, releaseWeek) {
   const eligibility = checkReleaseEligibility(s, f, releaseWeek, f.strategy);
   check(eligibility.ok, eligibility.reasons[0] || "This film cannot be booked");
   const a = attachedAgreement(s, f);
-  const selfBook = selfFilmBooking(s, f);
-  const partnerBook = a && a.kind !== "self" ? partnerFilmBooking(s, f, a) : null;
+  const partner = a && a.kind !== "self" ? a : null;
+  const footprint = bookingFootprintFields(s, f, partner);
   const booking = {
     id: s.distribution.nextBookingId++,
     filmId: f.id,
-    agreementId: a?.id ?? null,
+    agreementId: partner?.id ?? null,
     entityId: filmEntityId(f),
     releaseWeek,
-    theaters: partnerBook?.theaters ?? a?.terms.guaranteedTheaters ?? selfBook.theaters,
-    screens: partnerBook?.worldwideScreens ?? a?.terms.guaranteedScreens ?? selfBook.worldwideScreens,
-    domesticScreens: partnerBook?.domesticScreens ?? a?.terms.guaranteedDomesticScreens ?? selfBook.domesticScreens,
-    internationalScreens: partnerBook?.internationalScreens ?? Math.max(0, (partnerBook?.worldwideScreens || a?.terms.guaranteedScreens || selfBook.worldwideScreens) - (partnerBook?.domesticScreens || a?.terms.guaranteedDomesticScreens || selfBook.domesticScreens)),
-    worldwideScreens: partnerBook?.worldwideScreens ?? a?.terms.guaranteedScreens ?? selfBook.worldwideScreens,
-    capabilityDomesticScreens: partnerBook?.capabilityDomesticScreens ?? selfBook.capabilityDomesticScreens,
-    capabilityWorldwideScreens: partnerBook?.capabilityWorldwideScreens ?? selfBook.capabilityWorldwideScreens,
-    territories: a?.territories || { domestic: true, international: true },
+    ...footprint,
+    territories: partner?.territories || { domestic: true, international: true },
     status: "Booked",
-    legacy: Boolean(a?.legacy),
+    legacy: Boolean(partner?.legacy),
     formats: [STANDARD_THEATRICAL_FORMAT, ...(f.releaseFormats || [])],
-    formatCommitments: agreementFormatTerms(a),
-    formatSummary: formatCommitmentSummary(a),
+    formatCommitments: agreementFormatTerms(partner),
+    formatSummary: formatCommitmentSummary(partner),
   };
-  if (partnerBook || a) {
-    booking.guaranteedDomesticScreens = partnerBook?.guaranteedDomesticScreens ?? a?.terms?.guaranteedDomesticScreens ?? null;
-    booking.guaranteedInternationalScreens = partnerBook?.guaranteedInternationalScreens ?? a?.terms?.guaranteedInternationalScreens ?? null;
-    booking.networkCapacity = partnerBook?.networkCapacity ?? a?.terms?.networkCapacity ?? null;
-  }
   s.distribution.bookings = s.distribution.bookings.filter((b) => b.filmId !== f.id || b.status === "Completed");
   s.distribution.bookings.push(booking);
   if (!a) {

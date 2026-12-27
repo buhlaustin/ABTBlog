@@ -348,8 +348,13 @@ export function agreementPerformance(s, agreement) {
     .map((id) => (s.films || []).find((f) => f.id === id))
     .filter(Boolean);
   const released = films.filter((f) => f.actualRelease != null || ["In theaters", "Library", "Streaming"].includes(f.stage));
-  const settlements = (s.distribution?.settlements || []).filter((row) => relatedIds.has(row.agreementId));
-  const bookings = (s.distribution?.bookings || []).filter((b) => b.agreementId === a?.id);
+  const filmIdSet = new Set(filmIds);
+  const settlements = (s.distribution?.settlements || []).filter(
+    (row) => relatedIds.has(row.agreementId) || (row.agreementId == null && filmIdSet.has(row.filmId)),
+  );
+  const bookings = (s.distribution?.bookings || []).filter(
+    (b) => b.agreementId === a?.id || (filmIdSet.has(b.filmId) && (b.agreementId == null || relatedIds.has(b.agreementId))),
+  );
   const aggregateGross = released.reduce((n, f) => n + filmGross(f), 0);
   const studioReceipts = settlements.reduce((n, row) => n + (row.studioReceipts || 0), 0);
   const partnerRevenue = settlements.reduce(

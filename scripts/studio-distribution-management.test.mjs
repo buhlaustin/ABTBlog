@@ -235,6 +235,8 @@ test("agreement detail, credit, and self-distribution tabs paginate bookings", (
   const a = listAgreements(s)[0];
   for (let i = 0; i < 12; i++) {
     const film = marketingFilm(s, { title: "Booked " + i, stage: "Scheduled" });
+    film.distributionAgreementId = a.id;
+    a.filmIds.push(film.id);
     s.distribution.bookings.push({
       id: s.distribution.nextBookingId++,
       filmId: film.id,

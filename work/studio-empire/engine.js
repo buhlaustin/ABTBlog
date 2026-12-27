@@ -1203,7 +1203,11 @@ function perform(state, action, d = {}) {
   initUniverses(s);
   if (universeAction(s, f, action, d, pay)) return s;
   if (seasonCommand(s, f, action, d, pay)) return s;
-  if (distributionAction(s, action, d, pay)) return s;
+  if (distributionAction(s, action, d, pay)) {
+    const assigned = s.films.find((x) => x.id === +(d.filmId || d.id));
+    if (assigned?.stage === "Scheduled" && assigned.release) assigned.estimate = releasePower(s, assigned);
+    return s;
+  }
   if (releaseScheduleAction(s, action, d, pay)) return s;
   if (commerce(s, f, action, d, pay)) {
     if (f?.stage === "Library") settle(s, f, pay);
