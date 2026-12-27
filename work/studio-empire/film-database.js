@@ -575,9 +575,9 @@ function normalizeSimFilm(s, f) {
   if (isPlayer) addCredit("PLAYER", "Executive Producer");
 
   if (Array.isArray(f.cast)) {
-    for (const c of f.cast) {
+    for (const [idx, c] of f.cast.entries()) {
       if (typeof c === "number" || c === "PLAYER") {
-        addCredit(c, personById(c)?.role || "Cast");
+        addCredit(c, c === "PLAYER" ? (idx === 0 ? "Director" : "Actor") : personById(c)?.role || "Cast");
       } else if (c && c.personId != null) {
         addCredit(c.personId, c.roleName || c.role || "Actor");
       }

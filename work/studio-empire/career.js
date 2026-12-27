@@ -46,7 +46,24 @@ export function initCareer(s) {
   if (c.lifetimeAchievement === undefined) c.lifetimeAchievement = null;
   if (c.hallOfFame === undefined) c.hallOfFame = null;
   if (!c.creditedFilms || typeof c.creditedFilms !== "object") c.creditedFilms = {};
+  reconcileFounderAwardWins(s);
   return c;
+}
+
+// Acting-category split for the President. No dedicated gender field exists on the
+// founder profile; honor a stored category/gender if a save ever has one, otherwise
+// compete in Actor categories (the same default as talent without an Actress tag).
+export function presidentActingCategory(s, f) {
+  const raw =
+    s?.career?.actingCategory ||
+    s?.career?.category ||
+    s?.career?.gender ||
+    f?.founderCastEntry?.category ||
+    f?.founderCastEntry?.gender ||
+    "";
+  const v = String(raw).trim().toLowerCase();
+  if (v === "actress" || v === "female" || v === "woman" || v === "f") return "Actress";
+  return "Actor";
 }
 
 export function playerCreativeSkill(s) {
@@ -321,61 +338,92 @@ export function settleFounderFilmCareer(s, f) {
   checkCareerMilestones(s);
 }
 
-export function recordFounderAward(s, { film, show, category, won, week }) {
-  const c = initCareer(s);
+function founderAwardRole(film, category, person) {
   const roles = film ? filmFounderRoles(film) : [];
-  if (!roles.length) return false;
+  if (!roles.length) return null;
 
-  // Map award category to matching founder creative role(s)
-  let matchedRole = null;
+  const individual =
+    /Director|Screenplay|Writing|Script|Actor|Actress|Performance|Supporting/i.test(category) &&
+    !/Best Picture|Producer of the Year/i.test(category);
+  // When the ceremony names a credited person, individual awards belong to the
+  // founder only if that person is the President. Callers that omit `person`
+  // (legacy tests, TV) keep role-based matching.
+  if (individual && person !== undefined && person !== "PLAYER") return null;
+
   if (/Best Picture|Producer of the Year/i.test(category)) {
-    matchedRole = roles.includes("Producer")
+    return roles.includes("Producer")
       ? "Producer"
       : roles.includes("Executive Producer")
         ? "Executive Producer"
         : null;
-  } else if (/Director/i.test(category)) {
-    matchedRole = roles.includes("Director") ? "Director" : null;
-  } else if (/Showrunner/i.test(category)) {
-    matchedRole = roles.includes("Showrunner")
+  }
+  if (/Director/i.test(category)) {
+    return roles.includes("Director") ? "Director" : null;
+  }
+  if (/Showrunner/i.test(category)) {
+    return roles.includes("Showrunner")
       ? "Showrunner"
       : roles.includes("Writer")
         ? "Writer"
         : roles.includes("Executive Producer")
           ? "Executive Producer"
           : null;
-  } else if (/Screenplay|Writing|Script/i.test(category)) {
-    matchedRole = roles.includes("Writer") ? "Writer" : null;
-  } else if (/Actor|Actress|Performance|Supporting/i.test(category)) {
-    matchedRole = roles.includes("Actor")
-      ? "Actor"
-      : roles.includes("Cameo")
-        ? "Cameo"
-        : null;
-  } else if (/Series|Television|Animated Program|Limited|Anthology|Special/i.test(category)) {
-    matchedRole = roles.includes("Showrunner")
+  }
+  if (/Screenplay|Writing|Script/i.test(category)) {
+    return roles.includes("Writer") ? "Writer" : null;
+  }
+  if (/Actor|Actress|Performance|Supporting/i.test(category)) {
+    // Cameo credits are not eligible for Lead/Supporting acting awards.
+    return roles.includes("Actor") ? "Actor" : null;
+  }
+  if (/Series|Television|Animated Program|Limited|Anthology|Special/i.test(category)) {
+    return roles.includes("Showrunner")
       ? "Showrunner"
       : roles.includes("Executive Producer")
         ? "Executive Producer"
         : null;
-  } else if (/Audience Choice/i.test(category)) {
-    matchedRole = roles[0];
   }
-  if (!matchedRole) return false;
+  if (/Audience Choice/i.test(category)) {
+    return roles[0];
+  }
+  return null;
+}
 
-  // Avoid duplicate identical records for the same film/show/category/week
-  const dup = c.awards.some(
+function findFounderAward(c, filmId, show, category, week) {
+  return c.awards.find(
     (a) =>
-      a.filmId === film.id &&
+      a.filmId === filmId &&
       a.show === show &&
       a.category === category &&
-      a.week === (week ?? s.week),
+      a.week === week,
   );
-  if (dup) return false;
+}
+
+function applyFounderAwardReputation(c, won, upgraded) {
+  const delta = upgraded ? 2.5 : won ? 3.5 : 1;
+  c.reputation = clamp(Math.round((c.reputation + delta) * 10) / 10, 5, 100);
+}
+
+export function recordFounderAward(s, { film, show, category, won, week, person }) {
+  const c = initCareer(s);
+  const matchedRole = founderAwardRole(film, category, person);
+  if (!matchedRole) return false;
+
+  const weekKey = week ?? s.week;
+  const existing = findFounderAward(c, film.id, show, category, weekKey);
+  if (existing) {
+    if (won && !existing.won) {
+      existing.won = true;
+      applyFounderAwardReputation(c, true, true);
+      checkCareerMilestones(s);
+      return true;
+    }
+    return false;
+  }
 
   c.awards.push({
-    week: week ?? s.week,
-    year: (s.year || 2026) + Math.floor((week ?? s.week) / 52),
+    week: weekKey,
+    year: (s.year || 2026) + Math.floor(weekKey / 52),
     filmId: film.id,
     filmTitle: film.title,
     show: show || "Academy Awards",
@@ -383,13 +431,94 @@ export function recordFounderAward(s, { film, show, category, won, week }) {
     role: matchedRole,
     won: Boolean(won),
   });
-  if (won) {
-    c.reputation = clamp(Math.round((c.reputation + 3.5) * 10) / 10, 5, 100);
-  } else {
-    c.reputation = clamp(Math.round((c.reputation + 1) * 10) / 10, 5, 100);
-  }
+  applyFounderAwardReputation(c, Boolean(won), false);
   checkCareerMilestones(s);
   return true;
+}
+
+const ACTING_AWARD_CATEGORY =
+  /^(Best|Worst) (Supporting )?(Actor|Actress)$/i;
+
+function isActingAwardCategory(category) {
+  return ACTING_AWARD_CATEGORY.test(String(category || "")) ||
+    (/Actor|Actress/i.test(category || "") && !/Picture|Director|Screenplay|Producer/i.test(category || ""));
+}
+
+function stripBogusCameoActingAwards(c) {
+  if (!Array.isArray(c.awards)) return false;
+  const kept = [];
+  let removed = 0;
+  for (const award of c.awards) {
+    if (award?.role === "Cameo" && isActingAwardCategory(award.category)) {
+      const delta = award.won ? 3.5 : 1;
+      c.reputation = clamp(Math.round((c.reputation - delta) * 10) / 10, 5, 100);
+      removed++;
+      continue;
+    }
+    kept.push(award);
+  }
+  if (!removed) return false;
+  c.awards = kept;
+  return true;
+}
+
+// Existing saves recorded the nomination (won: false) and then dropped the win
+// because nomination and ceremony share the same week key. Restore those wins
+// from completed ceremony results, and drop Cameo acting nominations that were
+// credited whenever another actor on the same film was nominated.
+export function reconcileFounderAwardWins(s) {
+  if (!s || s._careerAwardSync) return;
+  const c = s.career;
+  if (!c || !Array.isArray(c.awards)) return;
+  s._careerAwardSync = true;
+  try {
+    let changed = stripBogusCameoActingAwards(c);
+    if (!Array.isArray(s.ceremonies)) {
+      if (changed) checkCareerMilestones(s);
+      return;
+    }
+    for (const ceremony of s.ceremonies) {
+      if (!ceremony || ceremony.week > (s.week || 0)) continue;
+      for (const x of ceremony.categories || []) {
+        const film = (s.films || []).find((f) => f.id === x.winner);
+        if (!film || film.company != null) continue;
+        const producerCat = x.cat === "Best Picture" || x.cat === "Producer of the Year";
+        // Individual wins are restored only when the ceremony named the President.
+        // Best Picture / Producer of the Year recover from producer credits on the film.
+        if (!producerCat && x.winnerPerson !== "PLAYER") continue;
+        const matchedRole = founderAwardRole(
+          film,
+          x.cat,
+          producerCat ? undefined : "PLAYER",
+        );
+        if (!matchedRole) continue;
+        const existing = findFounderAward(c, film.id, ceremony.label, x.cat, ceremony.week);
+        if (existing) {
+          if (!existing.won) {
+            existing.won = true;
+            applyFounderAwardReputation(c, true, true);
+            changed = true;
+          }
+        } else {
+          c.awards.push({
+            week: ceremony.week,
+            year: (s.year || 2026) + Math.floor(ceremony.week / 52),
+            filmId: film.id,
+            filmTitle: film.title,
+            show: ceremony.label || "Academy Awards",
+            category: x.cat,
+            role: matchedRole,
+            won: true,
+          });
+          applyFounderAwardReputation(c, true, false);
+          changed = true;
+        }
+      }
+    }
+    if (changed) checkCareerMilestones(s);
+  } finally {
+    delete s._careerAwardSync;
+  }
 }
 
 export function founderFilmography(s, filterOrOpts = "All") {

@@ -809,7 +809,7 @@ export function screens(s, h) {
         .filter((c) => c.parts.some((p) => p.plan === r.id && !p.cancelled))
         .map((c) => c.name);
       const talentNames = film?.cast
-        ? film.cast.map((id) => s.people[id]?.name).filter(Boolean)
+        ? film.cast.map((id) => (id === "PLAYER" ? s.producer || "President" : s.people[id]?.name)).filter(Boolean)
         : [];
       const linkable = unlinked.filter((x) => {
         if (x.release) return false;
