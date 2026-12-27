@@ -370,7 +370,42 @@ export function generateFestivalListing(s, fest, prestige, genre, maxBudget, rng
   };
   listing.availableRights = availableRightsFor(s, listing, rng);
   listing.deadline = listing.end;
+  listing.premise = listingPremise(listing);
   return listing;
+}
+
+const PROFILE_BLURBS = {
+  discovery: "A discovery title drawing first-look interest from programmers.",
+  prestige: "A prestige drama positioned for awards conversation.",
+  risky: "A high-variance swing with a distinctive point of view.",
+  breakout: "Early audience heat suggests breakout potential.",
+  standard: "A festival title looking for the right distribution home.",
+};
+
+export function listingPremise(listing) {
+  if (listing?.premise) return listing.premise;
+  const genre = String(listing?.genre || "drama").toLowerCase();
+  const origin = listing?.origin || "Independent";
+  const seller = listing?.seller || "an independent seller";
+  const fest = listing?.label || "the festival";
+  const blurb = PROFILE_BLURBS[listing?.profile] || PROFILE_BLURBS.standard;
+  const originWord = String(origin).toLowerCase();
+  const article = /^[aeiou]/.test(originWord) ? "an" : "a";
+  return (
+    (listing?.title || "This film") +
+    " is " +
+    article +
+    " " +
+    originWord +
+    " " +
+    genre +
+    " from " +
+    seller +
+    ", premiering at " +
+    fest +
+    ". " +
+    blurb
+  );
 }
 
 export function openFestivalMarket(s, fest) {
@@ -522,6 +557,7 @@ export function migrateFestival(s) {
     }
     m.availableRights ??= ["Worldwide theatrical", "Full film ownership"];
     m.deadline ??= m.end;
+    m.premise ??= listingPremise(m);
     m.windowYear ??= s.year + Math.floor(Math.max(0, (m.generatedWeek ?? (m.end - 4) ?? s.week) ) / 52);
     m.marketVersion ??= 0;
     const key = festivalWindowKey(m.label, m.windowYear);

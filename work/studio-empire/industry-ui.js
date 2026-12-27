@@ -2,12 +2,13 @@ import { acquiredLibraryFilms } from "./acquired-library.js";
 import { brandOptions, listedBrands } from "./franchises.js";
 import { date, sum } from "./world.js";
 import { agenda, festivals, festivalOpenInYear, festivalCatalog } from "./calendar.js";
-import { askingPriceFor, RIGHTS_LABELS } from "./festival.js";
+import { askingPriceFor, RIGHTS_LABELS, rightsPackage, listingPremise } from "./festival.js";
 import {
   indieAuctionIsActive,
   openIndieAuctions,
   isEarlyIndieFilm,
   filmmakerName,
+  splitSaleProceeds,
 } from "./indie-auction.js";
 import { studioDisplayNameAt } from "./history.js";
 import { media, value, seedAcquiredLibraryOffers } from "./commerce.js";
@@ -332,10 +333,52 @@ export function screens(s, h) {
     const chronologicalFests = sortFestivalCircuit(openFests, "week", "asc");
     const tableFests = sortFestivalCircuit(openFests, festSort, festDir);
     const listings = s.markets.filter((x) => s.week < x.end);
+    const openListings = listings.filter((x) => !x.sold);
     const genres = [...new Set(listings.map((x) => x.genre).filter(Boolean))].sort();
     const festNames = [...new Set(listings.map((x) => x.label).filter(Boolean))].sort(
       (a, b) => festivalWeekOf(a) - festivalWeekOf(b) || a.localeCompare(b),
     );
+    const weekOfYear = ((s.week % 52) + 52) % 52;
+    const playerFilms = (s.films || []).filter((f) => f.company == null && !f.series);
+    const premiereReports = s.films.flatMap((f) =>
+      (f.reviews || []).map((x) => ({ film: f, line: x })),
+    );
+    const nextFestivalWeek = (festWeek) => {
+      if (weekOfYear < festWeek) return s.week + (festWeek - weekOfYear);
+      if (weekOfYear === festWeek) return s.week;
+      return s.week + (52 - weekOfYear + festWeek);
+    };
+    const submissionDeadlineWeek = (festWeek) => {
+      const festAbs = nextFestivalWeek(festWeek);
+      return (s.week >= festAbs ? festAbs + 52 : festAbs) - 1;
+    };
+    const countdownLabel = (weeks) => {
+      if (weeks <= 0) return "This week";
+      if (weeks === 1) return "1 week left";
+      return weeks + " weeks left";
+    };
+    const prestigeStars = (prestige) => {
+      const n = Math.max(1, Math.min(5, Math.round((Number(prestige) || 50) / 20)));
+      return "★".repeat(n) + "☆".repeat(5 - n);
+    };
+    const tierLabel = (tier) =>
+      tier === "major" ? "Major" : tier === "mid" ? "Mid-size" : "Specialty";
+    const statusClass = (status) => {
+      if (status === "Award Winner") return "fest-status-winner";
+      if (status === "Nominated" || status === "Selected") return "fest-status-selected";
+      if (status === "Submitted") return "fest-status-submitted";
+      if (status === "Not Selected") return "fest-status-declined";
+      return "fest-status-open";
+    };
+    const circuitStatus = (label) => {
+      if (playerFilms.some((f) => f.entry?.label === label)) return "Submitted";
+      const premiered = playerFilms.filter((f) => f.premiere === label);
+      if (premiered.some((f) => (f.honors || 0) > 0)) return "Award Winner";
+      if (premiered.some((f) => (f.festivalReview || 0) >= 80)) return "Nominated";
+      if (premiered.length) return "Selected";
+      if (playerFilms.some((f) => (f.reviews || []).includes(label + " · declined"))) return "Not Selected";
+      return "Submission Open";
+    };
     const circuitTable = tableFests.length
       ? '<div class="scroll"><table data-fest-circuit><thead><tr>' +
         FEST_CIRCUIT_COLUMNS.map(([key, label]) => {
@@ -377,11 +420,159 @@ export function screens(s, h) {
           .join("") +
         "</tbody></table></div>"
       : "<p>No entries yet.</p>";
+    const circuitCards = chronologicalFests.length
+      ? '<div class="fest-circuit-grid" data-fest-circuit-cards>' +
+        chronologicalFests
+          .map(({ row: [n, w, p, g, max], meta }) => {
+            const status = circuitStatus(n);
+            const festAbs = nextFestivalWeek(w);
+            const deadlineAbs = submissionDeadlineWeek(w);
+            const weeksToFest = Math.max(0, festAbs - s.week);
+            const weeksToDeadline = Math.max(0, deadlineAbs - s.week);
+            const live = weekOfYear === w;
+            return (
+              '<article class="fest-circuit-card" data-fest-circuit-card="' +
+              esc(n) +
+              '">' +
+              '<div class="fest-circuit-top">' +
+              '<span class="fest-prestige" title="Prestige ' +
+              p +
+              '">' +
+              prestigeStars(p) +
+              " · " +
+              p +
+              "</span>" +
+              '<span class="fest-tier">' +
+              esc(tierLabel(meta?.tier)) +
+              "</span>" +
+              '<span class="fest-status ' +
+              statusClass(status) +
+              '">' +
+              esc(status) +
+              "</span>" +
+              "</div>" +
+              "<h4>" +
+              esc(n) +
+              "</h4>" +
+              '<p class="fest-meta">' +
+              esc(meta?.region || "International") +
+              " · Prefers " +
+              esc(g) +
+              (meta?.founded ? " · Est. " + meta.founded : "") +
+              "</p>" +
+              '<dl class="fest-circuit-facts">' +
+              "<div><dt>Festival dates</dt><dd>" +
+              when(festAbs) +
+              " · Week " +
+              (w + 1) +
+              (live ? " · In session" : "") +
+              "</dd></div>" +
+              "<div><dt>Submission deadline</dt><dd>" +
+              when(deadlineAbs) +
+              " · " +
+              countdownLabel(weeksToDeadline) +
+              "</dd></div>" +
+              "<div><dt>Countdown</dt><dd>" +
+              (live ? "Festival week" : countdownLabel(weeksToFest) + " until opening") +
+              "</dd></div>" +
+              "<div><dt>Jury prizes</dt><dd>Jury prize · Official selection</dd></div>" +
+              "<div><dt>Budget ceiling</dt><dd>" +
+              (Number.isFinite(max) ? money(max) : "Open") +
+              "</dd></div>" +
+              "<div><dt>Entry / attendance</dt><dd>" +
+              money(Math.round(p / 4)) +
+              " / " +
+              money(p) +
+              "</dd></div>" +
+              "</dl>" +
+              "</article>"
+            );
+          })
+          .join("") +
+        "</div>"
+      : '<div class="fest-empty"><h4>No festivals on the calendar</h4><p>Festival dates appear here once the current year reaches each event’s founding. Check back as the calendar opens.</p></div>';
+    const submitFilms = s.films.filter((f) => f.stage === "Marketing" && !f.series);
+    const submitCards = submitFilms.length
+      ? '<div class="fest-submit-grid">' +
+        submitFilms
+          .map((f) => {
+            const indie = isEarlyIndieFilm(s, f) || f.indieEntry;
+            const credit = filmmakerName(s, f);
+            const status = f.entry
+              ? "Submitted"
+              : f.premiere
+                ? (f.honors ? "Award Winner" : (f.festivalReview || 0) >= 80 ? "Nominated" : "Selected")
+                : "Submission Open";
+            return (
+              '<article class="fest-submit-card" data-fest-submit="' +
+              f.id +
+              '">' +
+              '<div class="fest-circuit-top"><span class="fest-status ' +
+              statusClass(status) +
+              '">' +
+              esc(status) +
+              "</span></div>" +
+              "<h4>" +
+              filmLink(f) +
+              "</h4>" +
+              '<p class="fest-meta">Submitted by ' +
+              esc(credit) +
+              (indie ? " · Independent filmmaker · " + esc(credit) : "") +
+              " · " +
+              esc(f.genre || "Film") +
+              "</p>" +
+              (f.entry
+                ? '<p class="fest-awaiting">' +
+                  esc(credit) +
+                  " · Awaiting " +
+                  esc(f.entry.label) +
+                  "</p>"
+                : !f.premiere
+                  ? form(
+                      "submit",
+                      select(
+                        "Submit to",
+                        "fest",
+                        chronologicalFests
+                          .filter(({ row }) => row[4] >= f.budget)
+                          .map(({ i, row }) => [i, row[0]]),
+                      ),
+                      "Enter festival",
+                      f.id,
+                    )
+                  : f.offer && !f.original && !f.partner
+                    ? btn("Take advance " + money(f.offer), "partner", f.id)
+                    : '<p class="fest-meta">Premiered at ' + esc(f.premiere) + "</p>") +
+              "</article>"
+            );
+          })
+          .join("") +
+        "</div>"
+      : '<div class="fest-empty"><h4>No finished cuts ready</h4><p>Finish a film and move it into marketing, then submit it here before the festival begins. Festival credit goes to you as filmmaker.</p></div>';
     const priceBand = (p) =>
       p < 500 ? "u500" : p < 1500 ? "500to1500" : p < 4000 ? "1500to4000" : "4000plus";
     const budgetBand = (p) =>
       p < 1000 ? "u1m" : p < 5000 ? "1to5" : p < 15000 ? "5to15" : "15plus";
     const scoreBand = (n) => (n >= 85 ? "high" : n >= 70 ? "mid" : "low");
+    const rightsBits = (pack) =>
+      [
+        pack.theatrical ? "Theatrical" : "No theatrical",
+        pack.streaming ? "Streaming" : "No streaming",
+        pack.home ? "Home entertainment" : "No home entertainment",
+        pack.ownership ? "IP: sequels, remakes, TV, merchandise" : "No IP rights",
+        pack.territories?.domestic && pack.territories?.international
+          ? "Worldwide"
+          : pack.territories?.domestic
+            ? "Domestic"
+            : "International",
+      ].join(" · ");
+    const outlookLabel = (x) => {
+      const pot = x.potential || 0;
+      if (pot >= 85) return "Strong audience outlook";
+      if (pot >= 70) return "Solid commercial outlook";
+      if ((x.review || 0) >= 80) return "Critics-first outlook";
+      return "Specialist / niche outlook";
+    };
     const card = (x) => {
       const rights = x.availableRights || ["Worldwide theatrical", "Full film ownership"];
       const cheapest = Math.min(...rights.map((r) => askingPriceFor(x, r)));
@@ -390,6 +581,7 @@ export function screens(s, h) {
       const search = [x.title, x.seller, x.label, x.genre, x.origin, ...(x.availableRights || [])]
         .join(" ")
         .toLowerCase();
+      const festMeta = festivalCatalog.find((f) => f.label === x.label);
       return (
         '<article class="fest-card" data-fest-item data-search="' +
         esc(search) +
@@ -430,6 +622,7 @@ export function screens(s, h) {
         " · " +
         esc(x.genre) +
         (x.origin ? " · " + esc(x.origin) : "") +
+        (festMeta ? " · Prestige " + festMeta.prestige : "") +
         "</p>" +
         "<p>Directed by " +
         person(x.cast[0]) +
@@ -447,6 +640,8 @@ export function screens(s, h) {
         '<p class="fest-rights">Available: ' +
         esc(rights.join(" · ")) +
         "</p>" +
+        '<div class="fest-card-actions">' +
+        btn("View details", "festAcqOpen", x.id, "fest-inspect") +
         (!x.sold
           ? form(
               "acquire",
@@ -459,25 +654,156 @@ export function screens(s, h) {
               x.id,
             )
           : "<p>Sold to " + esc(x.sold) + "</p>") +
-        "</article>"
+        "</div></article>"
+      );
+    };
+    const detailId = h.festAcqDetailId != null && h.festAcqDetailId !== "" ? Number(h.festAcqDetailId) : null;
+    const detailListing = detailId != null ? (s.markets || []).find((m) => m.id === detailId) : null;
+    const acquisitionDetail = () => {
+      if (!detailListing) {
+        return (
+          '<div class="fest-acq-detail" data-fest-acq-detail>' +
+          '<div class="fest-acq-toolbar">' +
+          btn("← Back to Acquisitions Market", "festAcqClose", "", "gold") +
+          "</div>" +
+          '<div class="fest-empty"><h4>This title is no longer on the market</h4><p>Return to the acquisitions list to review films still available this week.</p></div>' +
+          "</div>"
+        );
+      }
+      const x = detailListing;
+      const rights = x.availableRights || ["Worldwide theatrical", "Full film ownership"];
+      const festMeta = festivalCatalog.find((f) => f.label === x.label) || {};
+      const open = !x.sold && s.week < x.end;
+      return (
+        '<div class="fest-acq-detail" data-fest-acq-detail="' +
+        x.id +
+        '">' +
+        '<div class="fest-acq-toolbar">' +
+        btn("← Back to Acquisitions Market", "festAcqClose", "", "") +
+        '<span class="fest-status ' +
+        (open ? "fest-status-open" : "fest-status-declined") +
+        '">' +
+        (x.sold ? "Sold" : open ? "Available" : "Closed") +
+        "</span>" +
+        "</div>" +
+        '<header class="fest-acq-hero">' +
+        "<h3>" +
+        esc(x.title) +
+        "</h3>" +
+        '<p class="fest-meta">' +
+        esc(x.genre) +
+        " · " +
+        esc(x.seller) +
+        " · " +
+        esc(x.label) +
+        (x.origin ? " · " + esc(x.origin) : "") +
+        "</p>" +
+        "</header>" +
+        '<section class="fest-acq-section"><h4>Synopsis</h4><p>' +
+        esc(listingPremise(x)) +
+        "</p></section>" +
+        '<section class="fest-acq-section"><h4>Director, cast, and talent</h4>' +
+        stats([
+          ["Director", person(x.cast?.[0])],
+          ["Writer", person(x.writer)],
+          ["Lead", person(x.cast?.[1])],
+          ["Supporting", person(x.cast?.[2])],
+        ]) +
+        "</section>" +
+        '<section class="fest-acq-section"><h4>Festival and prestige</h4>' +
+        stats([
+          ["Festival", esc(x.label)],
+          ["Prestige", (festMeta.prestige != null ? festMeta.prestige : "—") + (festMeta.tier ? " · " + tierLabel(festMeta.tier) : "")],
+          ["Stars", prestigeStars(festMeta.prestige || 50)],
+          ["Buzz", x.festival || 0],
+        ]) +
+        "</section>" +
+        '<section class="fest-acq-section"><h4>Critic and festival honors</h4>' +
+        stats([
+          ["Festival review", x.review],
+          ["Prizes", x.honors ? "Jury prize" : "No prize yet"],
+          ["Quality", x.quality],
+          ["Audience", esc(x.audience || "General")],
+        ]) +
+        "</section>" +
+        '<section class="fest-acq-section"><h4>Budget and asking price</h4>' +
+        stats([
+          ["Production budget", money(x.budget)],
+          ["Base asking price", money(x.price)],
+          ["Offer closes", when(x.end)],
+          ["Rating", esc(x.rating || "PG-13")],
+        ]) +
+        "</section>" +
+        '<section class="fest-acq-section"><h4>Available rights packages</h4>' +
+        '<div class="fest-rights-grid">' +
+        rights
+          .map((name) => {
+            const pack = rightsPackage(name);
+            return (
+              '<article class="fest-rights-card">' +
+              "<h5>" +
+              esc(name) +
+              "</h5>" +
+              "<strong>" +
+              money(askingPriceFor(x, name)) +
+              "</strong>" +
+              '<p class="fest-meta">' +
+              esc(rightsBits(pack)) +
+              "</p>" +
+              "<p>Producer share " +
+              Math.round((pack.producerShare || 0) * 100) +
+              "% · Marketing " +
+              Math.round((pack.marketingFactor || 0) * 100) +
+              "% of price</p>" +
+              "</article>"
+            );
+          })
+          .join("") +
+        "</div></section>" +
+        '<section class="fest-acq-section"><h4>Projected outlook</h4>' +
+        stats([
+          ["Commercial potential", x.potential],
+          ["Outlook", outlookLabel(x)],
+          ["Profile", esc(x.profile || "standard")],
+          ["Critics", x.review],
+        ]) +
+        "<p>" +
+        esc(outlookLabel(x)) +
+        ". Festival reception and prize heat are already reflected in the asking price.</p>" +
+        "</section>" +
+        (open
+          ? '<section class="fest-acq-section fest-acq-buy"><h4>Acquire this film</h4>' +
+            form(
+              "acquire",
+              select(
+                "Rights",
+                "rights",
+                rights.map((r) => [r, r + " · " + money(askingPriceFor(x, r))]),
+              ),
+              "Acquire",
+              x.id,
+            ) +
+            "</section>"
+          : "<p>Sold to " + esc(x.sold || "another buyer") + "</p>") +
+        "</div>"
       );
     };
     const auctionOpen = indieAuctionIsActive(s);
-    const soldIndieFilms = (s.films || []).some((f) => f.indieSale);
+    const auctionFilms = openIndieAuctions(s);
+    const soldFilms = (s.films || []).filter((f) => f.indieSale);
     const festSubTab = ["circuit", "market", "auction"].includes(h.festSubTab)
       ? h.festSubTab
-      : auctionOpen || soldIndieFilms
-        ? "auction"
-        : "circuit";
+      : "circuit";
+    const tabBadge = (n) => ' <span class="fest-tab-badge">' + n + "</span>";
     const tabBar =
-      '<div class="sub-tabs" role="tablist" aria-label="Film festival views">' +
+      '<div class="sub-tabs fest-sub-tabs" role="tablist" aria-label="Film festival views">' +
       [
-        ["circuit", "Festival Circuit"],
-        ["market", "Acquisitions Market"],
-        ["auction", auctionOpen ? "Indie Auction · Open" : "Indie Auction"],
+        ["circuit", "Festival Circuit", openFests.length],
+        ["market", "Acquisitions Market", openListings.length],
+        ["auction", "Indie Auction", auctionFilms.length],
       ]
         .map(
-          ([id, name]) =>
+          ([id, name, count]) =>
             '<button type="button" role="tab" aria-selected="' +
             (festSubTab === id) +
             '" class="' +
@@ -486,86 +812,83 @@ export function screens(s, h) {
             id +
             '">' +
             name +
+            tabBadge(count) +
             "</button>",
         )
         .join("") +
       "</div>";
     const circuitBody =
       panel(
-        "Festival circuit",
-        circuitTable +
-          "<p>Submit a finished cut before the festival begins. Early independent films enter under the filmmaker’s name. Selection commits the attendance fee. An advance gives the distributor 25% of initial receipts.</p>" +
-          s.films
-            .filter((f) => f.stage === "Marketing" && !f.series)
-            .map(
-              (f) =>
-                filmLink(f) +
-                (isEarlyIndieFilm(s, f) || f.indieEntry
-                  ? " · Independent filmmaker · " + esc(filmmakerName(s, f))
-                  : "") +
-                (f.entry
-                  ? " · Awaiting " + f.entry.label
-                  : !f.premiere
-                    ? form(
-                        "submit",
-                        select(
-                          "Submit to",
-                          "fest",
-                          chronologicalFests
-                            .filter(({ row }) => row[4] >= f.budget)
-                            .map(({ i, row }) => [i, row[0]]),
-                        ),
-                        "Enter festival",
-                        f.id,
-                      )
-                    : f.offer && !f.original && !f.partner
-                      ? btn("Take advance " + money(f.offer), "partner", f.id)
-                      : ""),
-            )
-            .join(""),
+        "Festival Circuit",
+        '<p class="panel-lead">Upcoming and active festivals, submission deadlines, and jury prizes. Submit a finished cut before the festival begins. Festival credit goes to you as filmmaker. Selection commits the attendance fee. An advance gives the distributor 25% of initial receipts.</p>' +
+          circuitCards +
+          '<details class="fest-compare"><summary>Compare festivals</summary>' +
+          circuitTable +
+          "</details>" +
+          "<h4>Submit a film</h4>" +
+          submitCards,
       ) +
       panel(
         "Premiere reports",
-        lines(
-          s.films.flatMap((f) =>
-            (f.reviews || []).map((x) => label(f) + " · " + esc(x)),
-          ),
-        ),
+        premiereReports.length
+          ? lines(
+              premiereReports.map(
+                ({ film, line }) =>
+                  label(film) +
+                  " · " +
+                  esc(filmmakerName(s, film)) +
+                  " · " +
+                  esc(line),
+              ),
+            )
+          : '<div class="fest-empty"><h4>No premiere reports yet</h4><p>Reviews, selections, and jury prizes appear here after a festival screening.</p></div>',
       );
+    const marketList =
+      '<div data-fest-market>' +
+      "<p>Buy theatrical, streaming, or home-entertainment rights, or full ownership when a seller offers it. Distribution rights do not include sequels, remakes, television adaptations, or merchandise. Open a title to review the full acquisition file before you bid.</p>" +
+      '<div class="fest-tools">' +
+      '<label class="fest-search">Search<input type="search" data-fest-search placeholder="Title, seller, festival, or genre"></label>' +
+      '<label>Festival<select data-fest-filter="festival"><option value="">All festivals</option>' +
+      festNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
+      "</select></label>" +
+      '<label>Genre<select data-fest-filter="genre"><option value="">All genres</option>' +
+      genres.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
+      "</select></label>" +
+      '<label>Acquisition price<select data-fest-filter="price"><option value="">Any price</option><option value="u500">Under $500K</option><option value="500to1500">$500K–$1.5M</option><option value="1500to4000">$1.5M–$4M</option><option value="4000plus">$4M+</option></select></label>' +
+      '<label>Production budget<select data-fest-filter="budget"><option value="">Any budget</option><option value="u1m">Under $1M</option><option value="1to5">$1M–$5M</option><option value="5to15">$5M–$15M</option><option value="15plus">$15M+</option></select></label>' +
+      '<label>Critical reception<select data-fest-filter="review"><option value="">Any reviews</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
+      '<label>Commercial potential<select data-fest-filter="potential"><option value="">Any potential</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
+      '<label>Awards and prizes<select data-fest-filter="honors"><option value="">All titles</option><option value="1">Prize winners</option><option value="0">No prize yet</option></select></label>' +
+      '<label>Available rights<select data-fest-filter="rights"><option value="">Any rights</option>' +
+      RIGHTS_LABELS.map((r) => '<option value="' + esc(r) + '">' + esc(r) + "</option>").join("") +
+      "</select></label>" +
+      '<label>Deadline<select data-fest-filter="deadline"><option value="">Any deadline</option><option value="soon">Closes this week</option><option value="open">Still open</option></select></label>' +
+      '<label class="fest-afford"><input type="checkbox" data-fest-affordable> Affordable opportunities</label>' +
+      "</div>" +
+      '<p class="fest-pageinfo" data-fest-pageinfo></p>' +
+      '<div class="fest-grid" data-fest-grid>' +
+      listings.map(card).join("") +
+      "</div>" +
+      '<p data-fest-empty hidden>No films match these filters.</p>' +
+      '<div class="fest-pager"><button type="button" data-fest-page="prev">Previous</button><button type="button" data-fest-page="next">Next</button></div>' +
+      (listings.length
+        ? ""
+        : '<div class="fest-empty"><h4>No acquisition titles this week</h4><p>Festival markets open when a festival begins. Advance the calendar or check back after the next premiere week.</p></div>') +
+      "</div>";
     const marketBody = panel(
       "Festival market",
-      '<div data-fest-market>' +
-        "<p>Buy theatrical, streaming, or home-entertainment rights, or full ownership when a seller offers it. Distribution rights do not include sequels, remakes, television adaptations, or merchandise.</p>" +
-        '<div class="fest-tools">' +
-        '<label class="fest-search">Search<input type="search" data-fest-search placeholder="Title, seller, festival, or genre"></label>' +
-        '<label>Festival<select data-fest-filter="festival"><option value="">All festivals</option>' +
-        festNames.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
-        "</select></label>" +
-        '<label>Genre<select data-fest-filter="genre"><option value="">All genres</option>' +
-        genres.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
-        "</select></label>" +
-        '<label>Acquisition price<select data-fest-filter="price"><option value="">Any price</option><option value="u500">Under $500K</option><option value="500to1500">$500K–$1.5M</option><option value="1500to4000">$1.5M–$4M</option><option value="4000plus">$4M+</option></select></label>' +
-        '<label>Production budget<select data-fest-filter="budget"><option value="">Any budget</option><option value="u1m">Under $1M</option><option value="1to5">$1M–$5M</option><option value="5to15">$5M–$15M</option><option value="15plus">$15M+</option></select></label>' +
-        '<label>Critical reception<select data-fest-filter="review"><option value="">Any reviews</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
-        '<label>Commercial potential<select data-fest-filter="potential"><option value="">Any potential</option><option value="high">85+</option><option value="mid">70–84</option><option value="low">Under 70</option></select></label>' +
-        '<label>Awards and prizes<select data-fest-filter="honors"><option value="">All titles</option><option value="1">Prize winners</option><option value="0">No prize yet</option></select></label>' +
-        '<label>Available rights<select data-fest-filter="rights"><option value="">Any rights</option>' +
-        RIGHTS_LABELS.map((r) => '<option value="' + esc(r) + '">' + esc(r) + "</option>").join("") +
-        "</select></label>" +
-        '<label>Deadline<select data-fest-filter="deadline"><option value="">Any deadline</option><option value="soon">Closes this week</option><option value="open">Still open</option></select></label>' +
-        '<label class="fest-afford"><input type="checkbox" data-fest-affordable> Affordable opportunities</label>' +
-        "</div>" +
-        '<p class="fest-pageinfo" data-fest-pageinfo></p>' +
-        '<div class="fest-grid" data-fest-grid>' +
-        listings.map(card).join("") +
-        "</div>" +
-        '<p data-fest-empty hidden>No films match these filters.</p>' +
-        '<div class="fest-pager"><button type="button" data-fest-page="prev">Previous</button><button type="button" data-fest-page="next">Next</button></div>' +
-        (listings.length ? "" : "<p>No acquisition titles are open this week. Check back when the next festival begins.</p>") +
-        "</div>",
+      detailId != null ? acquisitionDetail() : marketList,
     );
-    const auctionFilms = openIndieAuctions(s);
-    const soldFilms = (s.films || []).filter((f) => f.indieSale);
+    const splitNote = (amount) => {
+      const split = splitSaleProceeds(amount);
+      return (
+        "<span>Studio " +
+        money(split.studioShare) +
+        " (90%)</span><span>President " +
+        money(split.presidentShare) +
+        " (10%)</span>"
+      );
+    };
     const auctionBody = panel(
       "Indie Auction",
       "<p>After an independent film premieres, studios bid for full film rights. Choose a cash buyout, or a smaller cash payment plus 8–14% of later receipts. Sale proceeds split 90% to the studio and 10% to the filmmaker. You can also keep the film and release it yourself.</p>" +
@@ -573,13 +896,14 @@ export function screens(s, h) {
           ? auctionFilms
               .map((f) => {
                 const bids = f.indieAuction?.bids || [];
+                const weeksLeft = Math.max(0, (f.indieAuction.closesWeek || s.week) - s.week);
                 return (
-                  '<article class="fest-card" data-indie-auction="' +
+                  '<article class="fest-auction-card" data-indie-auction="' +
                   f.id +
                   '"><div class="fest-card-head"><h4>' +
                   label(f) +
-                  "</h4><span>Until " +
-                  when(f.indieAuction.closesWeek) +
+                  '</h4><span class="fest-status fest-status-submitted">Auction open · ' +
+                  countdownLabel(weeksLeft) +
                   "</span></div>" +
                   '<p class="fest-meta">' +
                   esc(filmmakerName(s, f)) +
@@ -587,21 +911,54 @@ export function screens(s, h) {
                   esc(f.premiere || f.indieAuction.festival || "Festival") +
                   (f.festivalReview != null ? " · " + f.festivalReview + "/100" : "") +
                   (f.honors ? " · Jury prize" : "") +
+                  " · Window closes " +
+                  when(f.indieAuction.closesWeek) +
                   "</p>" +
+                  '<div class="fest-bid-grid">' +
                   bids
-                    .map(
-                      (bid) =>
-                        '<div class="line" data-indie-bid="' +
+                    .map((bid) => {
+                      const company = (s.companies || [])[bid.company];
+                      const initials = String(bid.studio || "Studio")
+                        .split(/\s+/)
+                        .map((w) => w[0])
+                        .join("")
+                        .slice(0, 3)
+                        .toUpperCase();
+                      return (
+                        '<article class="fest-bid-card" data-indie-bid="' +
                         bid.company +
-                        '"><strong>' +
+                        '">' +
+                        '<header class="fest-studio-head">' +
+                        '<span class="fest-studio-badge" aria-hidden="true">' +
+                        esc(initials) +
+                        "</span>" +
+                        "<div><strong>" +
                         esc(bid.studio) +
-                        "</strong> · Upfront cash " +
+                        "</strong>" +
+                        '<p class="fest-meta">' +
+                        (company?.prestige != null ? "Studio prestige " + company.prestige : "Competing studio") +
+                        "</p></div></header>" +
+                        '<div class="fest-deal-grid">' +
+                        '<div class="fest-deal">' +
+                        "<h5>Upfront Cash</h5>" +
+                        "<strong>" +
                         money(bid.upfront) +
-                        " · or " +
+                        "</strong>" +
+                        '<p class="fest-split">' +
+                        splitNote(bid.upfront) +
+                        "</p></div>" +
+                        '<div class="fest-deal">' +
+                        "<h5>Upfront + Royalty</h5>" +
+                        "<strong>" +
                         money(bid.royaltyUpfront) +
                         " + " +
                         bid.royaltyPct +
-                        "% royalty" +
+                        "% royalty</strong>" +
+                        '<p class="fest-split">' +
+                        splitNote(bid.royaltyUpfront) +
+                        "</p>" +
+                        '<p class="fest-meta">Future royalties also split 90% studio / 10% president.</p>' +
+                        "</div></div>" +
                         form(
                           "indieAuctionAccept",
                           '<input type="hidden" name="company" value="' +
@@ -621,15 +978,18 @@ export function screens(s, h) {
                           "Sell full rights",
                           f.id,
                         ) +
-                        "</div>",
-                    )
+                        "</article>"
+                      );
+                    })
                     .join("") +
-                  btn("Keep the film", "indieAuctionDecline", f.id) +
-                  "</article>"
+                  "</div>" +
+                  '<div class="fest-auction-keep">' +
+                  btn("Keep the film", "indieAuctionDecline", f.id, "gold") +
+                  "</div></article>"
                 );
               })
               .join("")
-          : "<p>Indie Auction opens after a selected independent film premieres at a festival.</p>") +
+          : '<div class="fest-empty"><h4>No auctions open</h4><p>Indie Auction opens after a selected independent film premieres at a festival. Submit an early independent film, wait for selection, then compare studio offers here.</p></div>') +
         (soldFilms.length
           ? "<h4>Sold films</h4>" +
             soldFilms
@@ -642,6 +1002,10 @@ export function screens(s, h) {
                   " · " +
                   money(f.indieSale.upfront) +
                   (f.indieSale.royaltyPct ? " + " + f.indieSale.royaltyPct + "% royalty" : " cash buyout") +
+                  " · studio " +
+                  money(f.indieSale.studioShare) +
+                  " / president " +
+                  money(f.indieSale.presidentShare) +
                   (f.buyerReleaseWeek != null ? " · release " + when(f.buyerReleaseWeek) : "") +
                   "</div>",
               )

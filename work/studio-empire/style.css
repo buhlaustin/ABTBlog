@@ -2861,6 +2861,150 @@ aside .logo {
 .fest-pager { display: flex; justify-content: center; align-items: center; gap: .8rem; margin-top: .9rem; }
 @media (max-width: 720px) { .fest-grid { grid-template-columns: 1fr; } }
 
+/* Film Festivals modernization */
+.fest-sub-tabs { margin-bottom: 14px; }
+.fest-sub-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.fest-tab-badge {
+  display: inline-flex;
+  min-width: 1.35rem;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(243, 196, 119, 0.16);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.fest-sub-tabs button.selected .fest-tab-badge { background: rgba(243, 196, 119, 0.28); }
+.fest-circuit-grid,
+.fest-submit-grid,
+.fest-bid-grid,
+.fest-rights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 10px 0 16px;
+}
+.fest-circuit-card,
+.fest-submit-card,
+.fest-auction-card,
+.fest-bid-card,
+.fest-rights-card,
+.fest-acq-detail {
+  background: linear-gradient(180deg, #14213a 0%, #0e1829 100%);
+  border: 1px solid #2a3c58;
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+.fest-circuit-card h4,
+.fest-submit-card h4,
+.fest-auction-card h4,
+.fest-acq-hero h3 {
+  margin: 8px 0 6px;
+  color: #fbf6ea;
+  font-family: Georgia, serif;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.fest-circuit-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.fest-prestige,
+.fest-tier,
+.fest-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.fest-prestige { background: #3d311c; color: var(--gold); border: 1px solid #785d2d; }
+.fest-tier { background: #1f2d38; color: #d7ecf7; border: 1px solid var(--line); }
+.fest-status-open { background: #1c3a2b; color: #7be0a5; border: 1px solid #2d6247; }
+.fest-status-submitted { background: #1e3a4c; color: #9fd0ea; border: 1px solid #2f5d78; }
+.fest-status-selected { background: #24324a; color: #c9d7ff; border: 1px solid #3d5278; }
+.fest-status-winner { background: #3d311c; color: var(--gold); border: 1px solid #785d2d; }
+.fest-status-declined { background: #44221f; color: #f69c8f; border: 1px solid #753932; }
+.fest-circuit-facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.fest-circuit-facts div { min-width: 0; }
+.fest-circuit-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.fest-circuit-facts dd { margin: 2px 0 0; color: #f6f2e8; overflow-wrap: anywhere; }
+.fest-compare { margin: 8px 0 16px; }
+.fest-compare summary { cursor: pointer; color: var(--gold); margin-bottom: 8px; }
+.fest-empty {
+  border: 1px dashed #3a4d68;
+  border-radius: 12px;
+  padding: 18px 16px;
+  background: rgba(14, 24, 41, 0.7);
+  margin: 8px 0 12px;
+}
+.fest-empty h4 { margin: 0 0 6px; color: var(--gold); }
+.fest-empty p { margin: 0; color: var(--muted); }
+.fest-awaiting { margin: 8px 0 0; color: #9fd0ea; }
+.fest-card-actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.fest-card-actions form { margin: 0; }
+.fest-inspect { align-self: flex-start; }
+.fest-acq-detail { display: flex; flex-direction: column; gap: 14px; }
+.fest-acq-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.fest-acq-hero h3 { font-size: 1.6rem; color: var(--gold); margin: 0 0 6px; }
+.fest-acq-section h4 { margin: 0 0 8px; color: var(--gold); }
+.fest-acq-section p { margin: 0 0 8px; }
+.fest-rights-card h5, .fest-deal h5 { margin: 0 0 4px; color: #fbf6ea; }
+.fest-rights-card strong, .fest-deal strong { color: var(--gold); }
+.fest-auction-card { margin: 12px 0; }
+.fest-studio-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.fest-studio-badge {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #243847;
+  color: var(--gold);
+  font-weight: 700;
+  border: 1px solid rgba(243, 196, 119, 0.35);
+}
+.fest-deal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.fest-deal { background: #0c1524; border: 1px solid #2a3c58; border-radius: 10px; padding: 10px; min-width: 0; }
+.fest-split { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; color: #d6d0c2; font-size: 12.5px; }
+.fest-deal strong { display: block; overflow-wrap: anywhere; }
+.fest-auction-keep { margin-top: 12px; }
+.fest-bid-card form { margin: 0; }
+@media (max-width: 720px) {
+  .fest-circuit-grid,
+  .fest-submit-grid,
+  .fest-bid-grid,
+  .fest-rights-grid,
+  .fest-deal-grid { grid-template-columns: 1fr; }
+  .fest-status, .fest-prestige, .fest-tier { white-space: normal; }
+}
+
 
 /* Life & Career Retrospective */
 .retro-title { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.4rem; }

@@ -6,7 +6,7 @@ import { seasonal } from "./windows.js";
 import { money } from "./currency.js";
 export { money };
 const studio = (s, f) =>
-  f?.indieEntry || f?.attributedTo === "player" || f?.indieFilmmaker
+  f?.company == null && (f?.attributedTo === "player" || f?.filmmaker || f?.indieEntry || f?.indieFilmmaker)
     ? f.filmmaker || s.producer || "Independent filmmaker"
     : s.companies[f.company]?.label ?? s.studio;
 const gross = (f) => f.dom + f.int;
@@ -171,9 +171,11 @@ export function festivalStory(s, f, label, award, review) {
       ],
       [
         studio(s, f) +
-          (f.indieEntry || f.attributedTo === "player"
+          (f.company == null && (f.indieEntry || f.indieFilmmaker)
             ? " brought the independently made "
-            : " brought its ") +
+            : f.company == null
+              ? " brought "
+              : " brought its ") +
           f.genre.toLowerCase() +
           " film " +
           t +
