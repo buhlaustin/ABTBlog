@@ -1459,11 +1459,7 @@ export function renewalNegotiationDraft(s, agreement) {
   const distributionFee = offer.improved ? Math.max(0, Math.round((currentFee - 0.01) * 1000) / 1000) : currentFee;
   const ft = agreementFormatTerms(a);
   const chainIds = agreementChainIds(a);
-  const banner =
-    "Renewing " +
-    a.title +
-    " — partner is open to " +
-    (offer.improved ? "improved terms" : "renewing");
+  const banner = "Renewing " + a.title + " — partner is open to improved terms";
   return {
     agreementId: a.id,
     title: a.title,
@@ -1495,9 +1491,7 @@ export function renewalNegotiationDraft(s, agreement) {
     formatTerms: ft,
     improved: Boolean(offer.improved),
     extraWeeks: offer.extraWeeks || 104,
-    banner: offer.improved
-      ? "Renewing " + a.title + " — partner is open to improved terms"
-      : banner,
+    banner,
   };
 }
 
