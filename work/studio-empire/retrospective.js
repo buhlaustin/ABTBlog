@@ -5,6 +5,7 @@
 // (every optional record is read defensively).
 import { money } from "./currency.js";
 import { filmFounderRoles } from "./career.js";
+import { formatFounderAge } from "./founder-age.js";
 import { studioValuation } from "./production.js";
 import { capTable } from "./ownership.js";
 import { LIFESTYLE_BY_ID, PERSONAL_ASSET_BY_ID, personalMoney } from "./personal-wealth.js";
@@ -410,6 +411,7 @@ export function buildRetrospective(s) {
     studio,
     startYear,
     currentYear,
+    ageLabel: formatFounderAge(s),
     yearsActive: Math.max(1, currentYear - startYear + 1),
     lifestyle: lifestyle?.label || "Home / Dorm",
     credentials,
@@ -499,6 +501,7 @@ export function retrospectiveText(s, { order = "oldest", filter = "all" } = {}) 
 export function careerNumbers(h) {
   return [
     ["Founder", h.founder],
+    ...(h.ageLabel ? [["Age", h.ageLabel]] : []),
     ["Studio", h.studio],
     ["Years Active", h.startYear + "–" + h.currentYear + " (" + h.yearsActive + ")"],
     ["Lifestyle", h.lifestyle],
