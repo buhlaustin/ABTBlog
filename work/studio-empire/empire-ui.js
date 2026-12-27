@@ -3,7 +3,15 @@ import { renderIpMarketplace } from "./ip-market-ui.js";
 import { presidentTalents, PRESIDENT_TALENTS } from "./career.js";
 import { formatFounderAge } from "./founder-age.js";
 import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
-import { generateFinancialReport, computeBalanceSheet, studioNameAt } from "./corporate.js";
+import {
+  generateFinancialReport,
+  computeBalanceSheet,
+  studioNameAt,
+  incomeStatementRevenueLines,
+  incomeStatementExpenseLines,
+  cashFlowFinancingLines,
+  cashFlowInvestingLines,
+} from "./corporate.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
@@ -770,20 +778,17 @@ export function office(
           ["YTD Revenue", money(liveInc.totalRevenue)],
           ["YTD Expenses", money(liveInc.totalExpenses)],
           ["Net Operating Income", money(liveInc.netOperatingIncome)],
-          ["Ending Cash", money(liveCf.endingCash)],
+          ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
           ["Total Assets", money(liveBs.assets.total)],
           ["Total Net Worth", money(liveBs.equity.netWorth)],
         ]) +
         '<div class="grid">' +
         "<div><h4>Income Statement (Trailing 52 Weeks)</h4>" +
         table("Line Item|Amount", [
-          ["Theatrical Rentals", money(liveInc.theatricalRevenue)],
-          ["Streaming & Licensing", money(liveInc.streamingLicensingRevenue)],
-          ["Catalog & Subsidiaries", money(liveInc.catalogSubsidiaryRevenue)],
+          ...incomeStatementRevenueLines(liveInc).map((row) => [row.label, money(row.amount)]),
           ["<strong>Total Revenue</strong>", "<strong>" + money(liveInc.totalRevenue) + "</strong>"],
-          ["Production & Talent Costs", money(-liveInc.productionCosts)],
-          ["Marketing & Distribution", money(-liveInc.marketingCosts)],
-          ["Overhead, Facilities & Exec Comp", money(-(liveInc.overheadInterestCosts + liveInc.execFacilitiesCosts))],
+          ...incomeStatementExpenseLines(liveInc).map((row) => [row.label, money(-row.amount)]),
+          ["<strong>Total Expenses</strong>", "<strong>" + money(-liveInc.totalExpenses) + "</strong>"],
           ["<strong>Net Operating Income</strong>", "<strong>" + money(liveInc.netOperatingIncome) + "</strong>"],
         ]) +
         "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
@@ -793,9 +798,15 @@ export function office(
           ["Paid-in Investor Capital", money(liveBs.equity.paidInCapital)],
           ["Retained Earnings", money(liveBs.equity.retainedEarnings)],
           ["<strong>Total Net Worth</strong>", "<strong>" + money(liveBs.equity.netWorth) + "</strong>"],
+          ["Opening Cash", money(liveCf.openingCash)],
           ["Operating Cash Flow", money(liveCf.operatingCashFlow)],
           ["Investing Cash Flow", money(liveCf.investingCashFlow)],
+          ...cashFlowInvestingLines(liveCf).map((row) => [row.label, money(row.amount)]),
           ["Financing Cash Flow", money(liveCf.financingCashFlow)],
+          ...cashFlowFinancingLines(liveCf).map((row) => [row.label, money(row.amount)]),
+          ...(liveCf.cashReconciliation ? [["Cash reconciliation", money(liveCf.cashReconciliation)]] : []),
+          ["Net Cash Change", money(liveCf.netCashChange)],
+          ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
         ]) +
         "</div></div>" +
         (liveRep.topFilms.length

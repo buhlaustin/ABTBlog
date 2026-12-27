@@ -1649,6 +1649,26 @@ const DILUTIVE_STARTUP = /Y Combinator|Techstars|Angel|Friends & Family|Local An
 const DEFERRED_PROCEEDS = /Pre-Licensing|Distribution Advance|Tax-Credit Advance|Presale Advance/i;
 const GRANT_PROCEEDS = /Grant|Crowdfunding/i;
 
+function ownerLoanBalanceOf(s) {
+  const loans = s?.career?.personalCredit?.ownerLoans;
+  if (!Array.isArray(loans)) return 0;
+  return loans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0);
+}
+
+export function ledgerCashAt(s, week) {
+  if (week == null || week === -Infinity || week < 0) return 0;
+  let cash = 0;
+  for (const row of s.ledger || []) {
+    const w = Number(row?.[0]) || 0;
+    if (w <= week) cash += Number(row?.[2]) || 0;
+  }
+  return cash;
+}
+
+export function lifetimeLedgerCash(s) {
+  return (s.ledger || []).reduce((n, row) => n + (Number(row?.[2]) || 0), 0);
+}
+
 export function classifyLedger(s) {
   const out = {
     openingCapital: 0,
@@ -1663,14 +1683,14 @@ export function classifyLedger(s) {
   for (const [week, typeRaw, amount] of s.ledger || []) {
     const t = String(typeRaw || "");
     const n = amount || 0;
-    if (t === "Capital") out.openingCapital += n;
+    if (t === "Capital" || t === "Founder capital contribution") out.openingCapital += n;
     else if (EQUITY_FINANCING.test(t)) out.equityFinancing += n;
     else if (t.startsWith("Startup Financing")) {
       if (DEFERRED_PROCEEDS.test(t)) out.grantsAndCrowdfunding += n; // advances recognized as other income
       else if (GRANT_PROCEEDS.test(t)) out.grantsAndCrowdfunding += n;
       else if (DILUTIVE_STARTUP.test(t)) out.equityFinancing += n;
       else out.grantsAndCrowdfunding += n;
-    } else if (DEBT_FINANCING.test(t)) out.debtFinancing += n;
+    } else if (DEBT_FINANCING.test(t) || t === "Owner loan from founder" || t === "Owner loan repayment") out.debtFinancing += n;
     else if (t === "Dividend distribution") out.dividends += -n;
     else if (t.startsWith("Share Repurchase")) out.buybacks += -n;
     else out.operating += n;
@@ -1708,6 +1728,7 @@ export function computeBalanceSheet(s) {
   const corporateCardBalance = Math.min(Math.max(0, (s.debt || 0) - creditLineDrawn), s.creditProfile?.cardBalance || 0);
   const termLoans = Math.max(0, (s.debt || 0) - creditLineDrawn - corporateCardBalance);
   const bondsPayable = activeBondPrincipalOf(s);
+  const ownerLoansPayable = ownerLoanBalanceOf(s);
   const debt = (s.debt || 0) + bondsPayable;
   const productionReserves = sum(s.films || [], (f) => f.remaining || 0);
   const talentGuarantees = commitment(s) || 0;
@@ -1720,7 +1741,7 @@ export function computeBalanceSheet(s) {
   // Unearned advances (tech pre-licensing, distribution advances) are deferred revenue until delivered.
   const flows = classifyLedger(s);
   const deferredRevenue = Math.max(0, Math.round(flows.deferredProceeds));
-  const totalLiabilities = debt + contractualCommitments + deferredObligations + deferredRevenue;
+  const totalLiabilities = debt + ownerLoansPayable + contractualCommitments + deferredObligations + deferredRevenue;
 
   // Equity — authoritative s.ownership cap table.
   const own = initOwnership(s);
@@ -1782,6 +1803,7 @@ export function computeBalanceSheet(s) {
       corporateCardBalance,
       termLoans,
       bondsPayable,
+      ownerLoansPayable,
       total: totalLiabilities,
     },
     equity: {
@@ -1950,7 +1972,7 @@ export const REPORTING_PERIODS = [
   { id: "lifetime", label: "Lifetime" },
 ];
 
-const NON_OP_FINANCING_EXACT = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Corporate Card draw$|Corporate Card payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit draw$|Distribution credit payment$)/i;
+const NON_OP_FINANCING_EXACT = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Founder capital contribution$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Corporate Card draw$|Corporate Card payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit draw$|Distribution credit payment$|Owner loan from founder$|Owner loan repayment$)/i;
 const INVESTING_RE = /^(IP Acquisition|Studio Acquisition|Acquisition Cash|Subsidiary formation|Subsidiary Divestiture|Franchise sale|Platform launch|Facility ·|Office Upgrade|Office Consolidation Exit Fee|Virtual Stage)|^Real estate · (Purchase|Construct|Upgrade|Sale of|Lease deposit)/i;
 
 export function classifyLedgerEntry(typeRaw, amount = 0) {
@@ -1960,9 +1982,9 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
   // 1. Financing Cash Flows (NEVER operating revenue or expense)
   if (NON_OP_FINANCING_EXACT.test(t)) {
     let sub = "otherFinancing";
-    if (/^(Capital|Sandbox capital|Sandbox adjustment)$/i.test(t)) sub = "capital";
-    else if (/^(Loan$|Credit draw$|Credit line draw|Corporate Card draw$|Corporate Bond Issuance|Distribution credit draw$)/i.test(t)) sub = "debtInflow";
-    else if (/^(Repayment$|Credit payment$|Credit line repayment|Corporate Card payment$|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit payment$)/i.test(t)) sub = "debtRepayment";
+    if (/^(Capital|Sandbox capital|Sandbox adjustment|Founder capital contribution)$/i.test(t)) sub = "capital";
+    else if (/^(Loan$|Credit draw$|Credit line draw|Corporate Card draw$|Corporate Bond Issuance|Distribution credit draw$|Owner loan from founder$)/i.test(t)) sub = "debtInflow";
+    else if (/^(Repayment$|Credit payment$|Credit line repayment|Corporate Card payment$|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit payment$|Owner loan repayment$)/i.test(t)) sub = "debtRepayment";
     else if (/^(Funding Round|Equity Round|IPO Proceeds|Follow-On Equity)/i.test(t)) sub = "equityInflow";
     else if (/^Dividend/i.test(t)) sub = "dividends";
     else if (/^Share Repurchase/i.test(t)) sub = "buybacks";
@@ -2224,6 +2246,18 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     fin.buybacks +
     fin.otherFinancing;
   const netCashChange = operatingCashFlow + investingCashFlow + financingCashFlow;
+  const openingCash = ledgerCashAt(s, afterWeek);
+  const ledgerClosingCash = Number.isFinite(endWeek) ? ledgerCashAt(s, endWeek) : lifetimeLedgerCash(s);
+  const livePeriod = !Number.isFinite(endWeek) || endWeek >= (s.week || 0);
+  // Live statements close on studio cash. Historical periods close on the ledger
+  // balance at that week so past years are not overwritten by today's cash.
+  const closingCash = livePeriod ? (s.cash || 0) : ledgerClosingCash;
+  const studioWindowCashChange = ledgerClosingCash - openingCash;
+  // Scoped views share one studio cash pile. Other entities' cash movements are
+  // disclosed separately so opening + this statement's flows still equals closing.
+  const scopeCashAdjustment =
+    scope === "consolidated" ? 0 : studioWindowCashChange - netCashChange;
+  const cashReconciliation = closingCash - openingCash - netCashChange - scopeCashAdjustment;
 
   // Intercompany eliminations recorded in s.opex.intercompanyLedger during window
   const intercompanyEliminations = sum(
@@ -2279,8 +2313,13 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
       dividendsPaid: -fin.dividends,
       shareBuybacks: -fin.buybacks,
       capitalContributions: fin.capital,
+      otherFinancing: fin.otherFinancing,
+      scopeCashAdjustment,
+      cashReconciliation,
+      openingCash,
+      closingCash,
       netCashChange,
-      endingCash: s.cash || 0,
+      endingCash: closingCash,
     },
     entityBreakdown: {
       parent: {
@@ -2339,6 +2378,72 @@ export function computeAuthoritativeFinancials(s, opts = {}) {
         }
       : null,
   };
+}
+
+export function incomeStatementRevenueLines(inc) {
+  return [
+    { key: "theatricalRevenue", label: "Theatrical Rentals", amount: inc.theatricalRevenue || 0 },
+    { key: "streamingLicensingRevenue", label: "Streaming & Licensing", amount: inc.streamingLicensingRevenue || 0 },
+    { key: "catalogSubsidiaryRevenue", label: "Catalog & Subsidiaries", amount: inc.catalogSubsidiaryRevenue || 0 },
+    { key: "facilityLeasingRevenue", label: "Facility Leasing", amount: inc.facilityLeasingRevenue || 0 },
+    { key: "otherOperatingRevenue", label: "Other Operating Revenue", amount: inc.otherOperatingRevenue || 0 },
+  ];
+}
+
+export function incomeStatementExpenseLines(inc) {
+  return [
+    { key: "productionCosts", label: "Production & Talent Costs", amount: inc.productionCosts || 0 },
+    { key: "marketingCosts", label: "Marketing & Distribution", amount: inc.marketingCosts || 0 },
+    { key: "payrollAndExecCosts", label: "Payroll & Executive Compensation", amount: inc.payrollAndExecCosts || 0 },
+    { key: "corporateLifeCosts", label: "Corporate Life", amount: inc.corporateLifeCosts || 0 },
+    { key: "facilitiesUpkeepCosts", label: "Facilities Upkeep", amount: inc.facilitiesUpkeepCosts || 0 },
+    { key: "rdCosts", label: "Research & Development", amount: inc.rdCosts || 0 },
+    { key: "overheadInterestCosts", label: "Overhead & Interest", amount: inc.overheadInterestCosts || 0 },
+    { key: "otherOperatingCosts", label: "Other Operating Costs", amount: inc.otherOperatingCosts || 0 },
+  ];
+}
+
+export function cashFlowOperatingLines(cf, inc) {
+  return [
+    { key: "operatingReceipts", label: "Operating receipts", amount: inc?.totalRevenue || 0 },
+    { key: "operatingPayments", label: "Operating payments", amount: -(inc?.totalExpenses || 0) },
+  ];
+}
+
+export function cashFlowInvestingLines(cf) {
+  return [
+    { key: "investingInflows", label: "Asset sales & divestitures", amount: cf.investingInflows || 0 },
+    { key: "investingOutflows", label: "Acquisitions & capital spending", amount: -(cf.investingOutflows || 0) },
+  ];
+}
+
+export function cashFlowFinancingLines(cf) {
+  return [
+    { key: "capitalContributions", label: "Capital contributions", amount: cf.capitalContributions || 0 },
+    { key: "debtInflows", label: "Debt draws", amount: cf.debtInflows || 0 },
+    { key: "debtRepayments", label: "Debt repayments", amount: -(cf.debtRepayments || 0) },
+    { key: "equityInflows", label: "Equity raises", amount: cf.equityInflows || 0 },
+    { key: "dividendsPaid", label: "Dividends paid", amount: -(cf.dividendsPaid || 0) },
+    { key: "shareBuybacks", label: "Share buybacks", amount: -(cf.shareBuybacks || 0) },
+    { key: "otherFinancing", label: "Other financing", amount: cf.otherFinancing || 0 },
+  ];
+}
+
+export function cashFlowRollforwardLines(cf) {
+  const lines = [
+    { key: "openingCash", label: "Opening cash", amount: cf.openingCash || 0 },
+    { key: "operatingCashFlow", label: "Operating cash flow", amount: cf.operatingCashFlow || 0 },
+    { key: "investingCashFlow", label: "Investing cash flow", amount: cf.investingCashFlow || 0 },
+    { key: "financingCashFlow", label: "Financing cash flow", amount: cf.financingCashFlow || 0 },
+  ];
+  if (cf.scopeCashAdjustment) {
+    lines.push({ key: "scopeCashAdjustment", label: "Cash movements outside this view", amount: cf.scopeCashAdjustment });
+  }
+  if (cf.cashReconciliation) {
+    lines.push({ key: "cashReconciliation", label: "Cash reconciliation", amount: cf.cashReconciliation });
+  }
+  lines.push({ key: "closingCash", label: "Closing cash", amount: cf.closingCash ?? cf.endingCash ?? 0 });
+  return lines;
 }
 
 // ---- Branded Financial Report Generator ----
@@ -2415,16 +2520,9 @@ export function formatFinancialReportText(report) {
     "============================================================",
     "",
     "INCOME STATEMENT (" + b.period + ")",
-    "  Theatrical Rentals:        " + money(inc.theatricalRevenue),
-    "  Streaming & Licensing:     " + money(inc.streamingLicensingRevenue),
-    "  Catalog & Subsidiaries:    " + money(inc.catalogSubsidiaryRevenue),
-    "  Other Operating Revenue:   " + money(inc.otherOperatingRevenue),
+    ...incomeStatementRevenueLines(inc).map((row) => "  " + row.label + ": " + money(row.amount)),
     "  TOTAL REVENUE:             " + money(inc.totalRevenue),
-    "  Production & Talent Costs: " + money(-inc.productionCosts),
-    "  Marketing & Distribution:  " + money(-inc.marketingCosts),
-    "  Overhead & Interest:       " + money(-inc.overheadInterestCosts),
-    "  Facilities & Exec Comp:    " + money(-inc.execFacilitiesCosts),
-    "  Other Operating Costs:     " + money(-inc.otherOperatingCosts),
+    ...incomeStatementExpenseLines(inc).map((row) => "  " + row.label + ": " + money(-row.amount)),
     "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),
     "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
     "",
@@ -2448,11 +2546,17 @@ export function formatFinancialReportText(report) {
     "    TOTAL NET WORTH:         " + money(bs.equity.netWorth),
     "",
     "CASH FLOW SUMMARY (" + b.period + ")",
+    "  Opening Cash:              " + money(cf.openingCash),
     "  Operating Cash Flow:       " + money(cf.operatingCashFlow),
+    ...cashFlowOperatingLines(cf, inc).map((row) => "    " + row.label + ": " + money(row.amount)),
     "  Investing Cash Flow:       " + money(cf.investingCashFlow),
+    ...cashFlowInvestingLines(cf).map((row) => "    " + row.label + ": " + money(row.amount)),
     "  Financing Cash Flow:       " + money(cf.financingCashFlow),
+    ...cashFlowFinancingLines(cf).map((row) => "    " + row.label + ": " + money(row.amount)),
+    ...(cf.scopeCashAdjustment ? ["  Cash movements outside this view: " + money(cf.scopeCashAdjustment)] : []),
+    ...(cf.cashReconciliation ? ["  Cash reconciliation:       " + money(cf.cashReconciliation)] : []),
     "  Net Cash Change:           " + money(cf.netCashChange),
-    "  Ending Cash Balance:       " + money(cf.endingCash),
+    "  Closing Cash:              " + money(cf.closingCash ?? cf.endingCash),
   ];
   if (report.topFilms.length) {
     lines.push("", "TOP PERFORMING FILMS");

@@ -495,7 +495,7 @@ function buildSnapshotForYear(s, year) {
     netProfit: auth.incomeStatement.netOperatingIncome,
     financingCashFlow: auth.cashFlow.financingCashFlow,
     investingCashFlow: auth.cashFlow.investingCashFlow,
-    cash: s.cash || 0,
+    cash: auth.cashFlow.closingCash ?? auth.cashFlow.endingCash ?? (s.cash || 0),
     valuation: currentEquityValuation(s),
     assets: bs.assets.total,
     liabilities: bs.liabilities.total,

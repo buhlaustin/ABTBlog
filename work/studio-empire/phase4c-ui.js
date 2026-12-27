@@ -944,6 +944,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
         " · Executive Salaries " + money(stmt.expenseCategories.execSalaries) +
         " · Facilities " + money(stmt.expenseCategories.facilityCosts) +
         " · R&amp;D " + money(stmt.expenseCategories.rdSpend) +
+        " · Other operating " + money(stmt.expenseCategories.otherOpex) +
         " · Debt Service " + money(stmt.expenseCategories.debtService) + "</p>",
     )
   );

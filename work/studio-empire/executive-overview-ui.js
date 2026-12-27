@@ -6,6 +6,13 @@ import {
   queryProductionsTable,
 } from "./management.js";
 import { DEPARTMENT_SPECS } from "./opex.js";
+import {
+  incomeStatementRevenueLines,
+  incomeStatementExpenseLines,
+  cashFlowOperatingLines,
+  cashFlowInvestingLines,
+  cashFlowFinancingLines,
+} from "./corporate.js";
 import { date } from "./world.js";
 import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 
@@ -271,12 +278,27 @@ export function executiveOverviewPanel(s, state, h) {
         ]) +
         '<div class="grid"><div><h4>Operating Revenue Segments</h4>' +
         table("Revenue Stream|Amount", [
-          ["Theatrical & Re-Release Rentals", money(inc.theatricalRevenue)],
-          ["Streaming, TV & Licensing", money(inc.streamingLicensingRevenue)],
-          ["Subsidiary Catalog Revenue", money(inc.catalogSubsidiaryRevenue)],
-          ["Facility Rival Lease Income", money(inc.facilityLeasingRevenue)],
-          ["Grants, Advances & Other Operating", money(inc.otherOperatingRevenue)],
+          ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
           ["<strong>Total Operating Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
+        ]) +
+        "<h4>Operating Expense Segments</h4>" +
+        table("Expense|Amount", [
+          ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+          ["<strong>Total Operating Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
+        ]) +
+        "<h4>Cash Flow</h4>" +
+        table("Cash Flow Activity|Amount", [
+          ["Opening Cash", money(cf.openingCash)],
+          ["Operating Cash Flow", money(cf.operatingCashFlow)],
+          ...cashFlowOperatingLines(cf, inc).map((row) => [row.label, money(row.amount)]),
+          ["Investing Cash Flow", money(cf.investingCashFlow)],
+          ...cashFlowInvestingLines(cf).map((row) => [row.label, money(row.amount)]),
+          ["Financing Cash Flow", money(cf.financingCashFlow)],
+          ...cashFlowFinancingLines(cf).map((row) => [row.label, money(row.amount)]),
+          ...(cf.scopeCashAdjustment ? [["Cash movements outside this view", money(cf.scopeCashAdjustment)]] : []),
+          ...(cf.cashReconciliation ? [["Cash reconciliation", money(cf.cashReconciliation)]] : []),
+          ["Net Cash Change", money(cf.netCashChange)],
+          ["<strong>Closing Cash</strong>", "<strong>" + money(cf.closingCash ?? cf.endingCash) + "</strong>"],
         ]) +
         "</div><div><h4>Balance Sheet Snapshot</h4>" +
         table("Account|Value", [
