@@ -128,6 +128,46 @@ function royaltyPercent(f, review, award, salt) {
   return bound(raw, ROYALTY_MIN, ROYALTY_MAX);
 }
 
+const HIGH_PRESTIGE_FESTIVAL = 85;
+const MAJOR_FESTIVAL = 75;
+
+function premiereScore(f, review) {
+  const quality = Number(f?.quality);
+  const festReview = Number(review);
+  const qualityScore = Number.isFinite(quality) ? quality : 50;
+  const reviewScore = Number.isFinite(festReview) ? festReview : qualityScore;
+  return Math.max(qualityScore, reviewScore);
+}
+
+function auctionBidderTarget(f, review, award, prestige) {
+  const score = premiereScore(f, review);
+  const prize = Boolean(award || f?.honors);
+  const festPrestige = Number(prestige) || 0;
+  const buzz = Number(f?.buzz) || 0;
+  const highPrestige = festPrestige >= HIGH_PRESTIGE_FESTIVAL;
+  const majorFestival = festPrestige >= MAJOR_FESTIVAL;
+
+  // Elite / hot premieres draw a full slate of buyers.
+  if (score >= 90 || (score >= 85 && (prize || highPrestige))) return 4;
+
+  // Strong premieres: solid reviews, a prize, or a major-festival slot.
+  if (score >= 70 || prize || majorFestival) {
+    if (score >= 82 || (prize && majorFestival) || buzz >= 40) return 4;
+    return 3;
+  }
+
+  // Modest premieres still attract a couple of buyers.
+  if (score >= 62 || buzz >= 20 || festPrestige >= 70) return 3;
+  return 2;
+}
+
+function auctionBidderCount(rankedLength, f, review, award, prestige) {
+  const available = Math.max(0, rankedLength);
+  if (available <= 0) return 0;
+  const floor = available >= 2 ? 2 : available;
+  return Math.min(4, available, Math.max(floor, auctionBidderTarget(f, review, award, prestige)));
+}
+
 function offerAmounts(s, company, f, review, award, prestige, index) {
   const quality = f.quality || 50;
   const budget = Math.max(80, f.budget || 400);
@@ -160,8 +200,8 @@ export function interestedAuctionStudios(s, f, review, award, prestige) {
     }))
     .filter((row) => Number.isFinite(row.score) && row.score > 28)
     .sort((a, b) => b.score - a.score || a.company.label.localeCompare(b.company.label));
-  const count = Math.min(4, Math.max(2, ranked.length >= 4 ? 2 + (Math.abs((f.id || 1) + (review || 0)) % 3) : ranked.length));
-  return ranked.slice(0, Math.max(2, count));
+  const count = auctionBidderCount(ranked.length, f, review, award, prestige);
+  return ranked.slice(0, count);
 }
 
 export function buildIndieAuctionBids(s, f, { review, award, prestige } = {}) {
