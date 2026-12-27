@@ -1,4 +1,4 @@
-import { check, clamp, num, news, sum } from "./world.js";
+import { check, clamp, num, name, news, sum } from "./world.js";
 import { grantEquityShares, initOwnership } from "./ownership.js";
 import { recordPersonalEarning } from "./career.js";
 import { payPresidentExecBonus, setPresidentSalary, setPresidentCreativePay } from "./president-comp.js";
@@ -306,7 +306,7 @@ export function initExecSuite(s) {
   return ex;
 }
 
-export function computeExecEffectiveness(s, exec) {
+export function computeExecEffectiveness(s, exec, opts = {}) {
   if (!exec) return 0;
   const spec = roleSpec(exec.role);
   const market = spec.marketSalary || 1000;
@@ -326,7 +326,9 @@ export function computeExecEffectiveness(s, exec) {
       ? Math.max(0, ((s.execSuite?.playerExtraRoles?.length || 0) - 1) * 4)
       : 0;
 
-  exec.satisfaction = Math.round(clampNum(compSat + repBonus * 0.5, 15, 100));
+  if (!opts.preserveSatisfaction) {
+    exec.satisfaction = Math.round(clampNum(compSat + repBonus * 0.5, 15, 100));
+  }
   const eff = Math.round(
     clampNum(
       (exec.skill || 65) * 0.55 +
@@ -448,6 +450,102 @@ function setManagedSeat(ex, roleId, seat) {
   ex.seats[roleId] = seat;
 }
 
+function clipText(value, max) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+function syncDepartmentStaffFromSeat(s, seat, dept) {
+  if (!dept || !seat) return;
+  const staff =
+    (seat.staffId != null && s.empire?.staff?.find((x) => x.id === seat.staffId)) ||
+    s.empire?.staff?.find((x) => x.role === dept && x.hired) ||
+    null;
+  if (!staff) return;
+  if (seat.source && seat.source !== "department" && seat.staffId == null) return;
+  Object.assign(staff, {
+    manual: true,
+    name: seat.name,
+    skill: seat.skill,
+    rep: seat.rep ?? seat.satisfaction ?? staff.rep,
+    salary: seat.baseSalary ?? staff.salary,
+    age: seat.age,
+    experience: seat.experience,
+    specialty: seat.specialty ?? staff.specialty,
+    formerStudio: seat.formerStudio ?? staff.formerStudio,
+    equityPct: seat.equityPct ?? staff.equityPct ?? 0,
+    history: seat.careerHistory ? [seat.careerHistory] : staff.history,
+  });
+}
+
+// Sandbox Direct executive edits write through to the authoritative seat
+// (C-Suite, department heads, portfolio president, and subsidiary presidents).
+export function directEditManagedSeat(s, roleId, d = {}) {
+  check(roleId && roleId !== "President", "Choose an executive");
+  const ex = initExecSuite(s);
+  const seat = getManagedSeat(ex, roleId);
+  check(seat && seat.status !== "Departed", "Choose an executive");
+  const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+  const allowed = new Set([roleId, dept].filter(Boolean));
+  if (d.role) check(allowed.has(d.role), "Cannot change a hired executive's position");
+
+  const sat = num(d.rep ?? d.satisfaction ?? seat.satisfaction ?? seat.rep ?? 70, 0, 100);
+  const equityPct =
+    d.equityPct != null && d.equityPct !== ""
+      ? Math.round(floatNum(d.equityPct, 0, 25) * 100) / 100
+      : seat.equityPct || 0;
+  const specialty = clipText(d.specialty, 80) || seat.specialty || "";
+  const formerStudio = clipText(d.formerStudio, 60) || seat.formerStudio || "";
+  const careerHistory =
+    clipText(d.careerHistory, 180) ||
+    (clipText(d.formerStudio, 60) ? "Former executive at " + formerStudio : seat.careerHistory || "");
+
+  Object.assign(seat, {
+    manual: true,
+    custom: true,
+    role: roleId,
+    name: name(d.title),
+    skill: num(d.skill, 0, 100),
+    rep: sat,
+    satisfaction: sat,
+    baseSalary: num(d.salary ?? d.baseSalary, 0, 1e7),
+    age: num(d.age, 18, 99),
+    experience: num(d.experience, 0, 80),
+    equityPct,
+    specialty,
+    formerStudio,
+    careerHistory,
+  });
+  if (dept) syncDepartmentStaffFromSeat(s, seat, dept);
+  computeExecEffectiveness(s, seat, { preserveSatisfaction: true });
+  seat.satisfaction = sat;
+  seat.rep = sat;
+  return seat;
+}
+
+export function syncManagedSeatFromDepartmentHead(s, staff) {
+  if (!staff?.hired) return;
+  const roleId = DEPARTMENT_TO_EXEC_ROLE[staff.role];
+  if (!roleId || !s.execSuite) return;
+  const seat = s.execSuite.seats?.[roleId];
+  if (!seat || seat.source !== "department" || seat.staffId !== staff.id) return;
+  Object.assign(seat, {
+    manual: true,
+    custom: true,
+    name: staff.name,
+    skill: staff.skill,
+    rep: staff.rep,
+    satisfaction: staff.rep ?? seat.satisfaction,
+    baseSalary: staff.salary,
+    age: staff.age,
+    experience: staff.experience,
+    specialty: staff.specialty ?? seat.specialty,
+    formerStudio: staff.formerStudio ?? seat.formerStudio,
+    equityPct: staff.equityPct ?? seat.equityPct ?? 0,
+    careerHistory: Array.isArray(staff.history) ? staff.history.join(" → ") : seat.careerHistory,
+  });
+  computeExecEffectiveness(s, seat, { preserveSatisfaction: true });
+}
+
 function isHireableRole(s, roleId) {
   if (!roleId || roleId === "President") return false;
   if (EXEC_ROLE_MAP[roleId]) return true;
@@ -518,6 +616,10 @@ export function hireExecutive(s, d, pay, availableCash) {
     skill: cand.skill,
     experience: cand.experience,
     age: cand.age,
+    tier: cand.tier,
+    specialty: cand.specialty,
+    formerStudio: cand.formerStudio,
+    careerHistory: cand.careerHistory,
     baseSalary,
     deferredComp: false,
     deferredAccrued: 0,
@@ -579,6 +681,10 @@ export function appointPlayerExecutive(s, { role }) {
     skill: 76,
     experience: Math.max(4, Math.floor((s.week || 0) / 52) + 3),
     age: 34 + Math.floor((s.week || 0) / 52),
+    tier: "Founder",
+    specialty: roleSpec(role)?.impactArea || "Studio Leadership",
+    formerStudio: s.studio || "Independent",
+    careerHistory: "Founder self-appointed",
     baseSalary: 0,
     deferredComp: false,
     deferredAccrued: 0,
