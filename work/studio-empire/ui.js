@@ -4823,6 +4823,9 @@ async function handle(a, d) {
             setDistributionTab("overview");
             notify("Distribution agreement signed");
           }
+          if (a === "distRenew" || a === "distActivateOption" || a === "distExerciseOption") {
+            notify(s.distribution?.lastFeedback || (a === "distRenew" ? "Distribution agreement renewal processed" : "Distribution option updated"));
+          }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {
             const out = s.startup.lastOutcome;
             notify(
@@ -5440,8 +5443,11 @@ app.addEventListener("change", async (e) => {
     }
     if (name.startsWith("format_")) {
       syncFormatClauseFields(dealForm);
+      syncDistributionDealForm(dealForm, { seedDefaults: false });
       return;
     }
+    syncDistributionDealForm(dealForm, { seedDefaults: false });
+    return;
   }
   const tvDist = e.target;
   if (
@@ -5525,6 +5531,13 @@ function refreshEducationQuote() {
   }
 }
 app.oninput = (e) => {
+  const dealForm = e.target instanceof HTMLElement
+    ? e.target.closest('form[data-action="distNegotiate"], form[data-action="distSandboxCreate"]')
+    : null;
+  if (dealForm) {
+    syncDistributionDealForm(dealForm, { seedDefaults: false });
+    return;
+  }
   if (e.target instanceof HTMLInputElement && e.target.name === "studioFilmQuery") {
     p3bState.studioFilmQuery = e.target.value;
     p3bState.studioFilmPage = 1;
