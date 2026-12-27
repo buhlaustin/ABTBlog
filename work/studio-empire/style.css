@@ -27,7 +27,7 @@ body {
   border: 1px solid #49545a;
   box-shadow: 0 24px 90px #04070a66;
 }
-article {
+.start > article {
   padding: clamp(24px, 4vw, 58px);
 }
 .poster {
@@ -99,7 +99,7 @@ h3 {
 p,
 label,
 th,
-aside {
+#app > aside {
   color: var(--muted);
 }
 small,
@@ -160,7 +160,7 @@ button:hover,
 .danger {
   color: #ffa79a;
 }
-aside {
+#app > aside {
   position: fixed;
   width: 222px;
   height: 100vh;
@@ -187,7 +187,7 @@ nav button,
   width: auto;
   margin: 0;
 }
-aside p {
+#app > aside p {
   padding: 14px;
 }
 .desk {
@@ -195,7 +195,7 @@ aside p {
   padding: 0 3vw 50px;
   max-width: 1560px;
 }
-header,
+.desk > header,
 .row {
   display: flex;
   align-items: center;
@@ -205,7 +205,7 @@ header,
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
-header strong {
+.desk > header strong {
   font-size: 17px;
 }
 section,
@@ -273,23 +273,23 @@ progress {
   border-radius: 6px;
 }
 @media (max-width: 1000px) {
-  aside {
+  #app > aside {
     position: static;
     height: auto;
     width: auto;
     padding: 10px;
   }
-  nav {
+  #app > aside nav {
     display: flex;
     overflow: auto;
   }
-  nav button {
+  #app > aside nav button {
     white-space: nowrap;
   }
   .logo {
     margin: 4px 10px;
   }
-  aside p {
+  #app > aside p {
     display: none;
   }
   .desk {
@@ -324,13 +324,13 @@ progress {
   em {
     margin-left: 10px;
   }
-  section {
+  .desk > section {
     padding: 14px;
   }
   form {
     grid-template-columns: 1fr;
   }
-  header button {
+  .desk > header button {
     padding: 9px;
   }
   .stats b {
@@ -1049,7 +1049,7 @@ label.is-locked {
   font: 12px/1.4 monospace;
 }
 @media print {
-  aside, header, .fin-modal-actions, .fin-modal-tabs, .fin-report-raw { display: none !important; }
+  #app > aside, .desk > header, .fin-modal-actions, .fin-modal-tabs, .fin-report-raw { display: none !important; }
   .fin-modal-backdrop { position: static; background: #fff; padding: 0; }
   .fin-modal { max-height: none; border: none; box-shadow: none; background: #fff; color: #000; }
 }
@@ -1064,7 +1064,7 @@ label.is-locked {
   display: flex;
   align-items: flex-start;
 }
-aside {
+#app > aside {
   position: sticky;
   top: 0;
   flex: 0 0 222px;
@@ -1074,13 +1074,13 @@ aside {
   overflow: hidden;
   padding: 18px 10px 10px;
 }
-aside .logo {
+#app > aside .logo {
   flex: 0 0 auto;
   font-size: 20px;
   line-height: 1.15;
   margin: 0 6px 12px;
 }
-aside nav {
+#app > aside nav {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1089,21 +1089,21 @@ aside nav {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
-aside nav::-webkit-scrollbar {
+#app > aside nav::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-aside nav::-webkit-scrollbar-track {
+#app > aside nav::-webkit-scrollbar-track {
   background: transparent;
 }
-aside nav::-webkit-scrollbar-thumb {
+#app > aside nav::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
 }
-aside nav::-webkit-scrollbar-thumb:hover {
+#app > aside nav::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.3);
 }
-aside nav button {
+#app > aside nav button {
   font-size: 0.84rem;
   font-weight: 500;
   line-height: 1.35;
@@ -1113,27 +1113,27 @@ aside nav button {
   color: #c3cfd6;
   transition: background 0.12s ease, color 0.12s ease;
 }
-aside nav button:hover {
+#app > aside nav button:hover {
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
 }
-aside nav button.selected {
+#app > aside nav button.selected {
   background: #2a3d4a;
   color: #fff;
   font-weight: 600;
   box-shadow: inset 2px 0 0 var(--gold);
 }
-aside nav > button {
+#app > aside nav > button {
   margin-bottom: 4px;
   font-weight: 600;
 }
-aside details.nav-group {
+#app > aside details.nav-group {
   border-bottom: none;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   padding: 5px 0 4px;
   margin-top: 3px;
 }
-aside details.nav-group > summary {
+#app > aside details.nav-group > summary {
   list-style: none;
   display: flex;
   align-items: center;
@@ -1147,13 +1147,13 @@ aside details.nav-group > summary {
   color: #7f929d;
   user-select: none;
 }
-aside details.nav-group > summary::-webkit-details-marker {
+#app > aside details.nav-group > summary::-webkit-details-marker {
   display: none;
 }
-aside details.nav-group > summary::marker {
+#app > aside details.nav-group > summary::marker {
   content: "";
 }
-aside details.nav-group > summary::after {
+#app > aside details.nav-group > summary::after {
   content: "";
   width: 5px;
   height: 5px;
@@ -1163,17 +1163,17 @@ aside details.nav-group > summary::after {
   opacity: 0.75;
   transition: transform 0.15s ease;
 }
-aside details.nav-group[open] > summary::after {
+#app > aside details.nav-group[open] > summary::after {
   transform: rotate(45deg) translate(-1px, -1px);
 }
-aside details.nav-group > summary:hover {
+#app > aside details.nav-group > summary:hover {
   color: var(--gold);
   background: rgba(255, 255, 255, 0.04);
 }
-aside details.nav-group > button {
+#app > aside details.nav-group > button {
   padding-left: 14px;
 }
-aside > p {
+#app > aside > p {
   flex: 0 0 auto;
   margin: 8px 0 0;
   padding: 9px 10px 2px;
@@ -1190,7 +1190,7 @@ aside > p {
   #app:has(> aside) {
     display: block;
   }
-  aside {
+  #app > aside {
     position: static;
     height: auto;
     width: auto;
@@ -1198,10 +1198,10 @@ aside > p {
     overflow: visible;
     padding: 10px;
   }
-  aside .logo {
+  #app > aside .logo {
     margin: 4px 10px 8px;
   }
-  aside nav {
+  #app > aside nav {
     display: flex;
     align-items: flex-start;
     gap: 6px;
@@ -1209,28 +1209,28 @@ aside > p {
     overflow-y: hidden;
     padding: 0 0 4px;
   }
-  aside nav > button {
+  #app > aside nav > button {
     margin-bottom: 0;
     align-self: flex-start;
   }
-  aside details.nav-group {
+  #app > aside details.nav-group {
     flex: 0 0 auto;
     border-top: none;
     border-left: 1px solid rgba(255, 255, 255, 0.08);
     padding: 0 4px 0 6px;
     margin-top: 0;
   }
-  aside nav button {
+  #app > aside nav button {
     white-space: nowrap;
     width: auto;
   }
-  aside details.nav-group > button {
+  #app > aside details.nav-group > button {
     width: 100%;
   }
-  aside nav > button {
+  #app > aside nav > button {
     align-self: flex-start;
   }
-  aside details.nav-group > summary {
+  #app > aside details.nav-group > summary {
     white-space: nowrap;
     gap: 10px;
   }
@@ -1445,6 +1445,20 @@ section > h3 {
   margin: 0 0 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
+/* Nested sections inside a panel stay in normal flow instead of inheriting outer panel chrome. */
+.desk section section {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 12px 0 0;
+  box-shadow: none;
+}
+.desk section section > h3 {
+  padding-bottom: 0;
+  margin: 0 0 8px;
+  border-bottom: 0;
+}
 
 /* Executive KPI Strip — zero mid-word wrapping */
 .stats {
@@ -1516,8 +1530,8 @@ section > .stats {
   }
 }
 
-/* Top HUD Header */
-header {
+/* Top HUD Header — only the bar that is a direct child of main.desk */
+.desk > header {
   position: sticky;
   top: 0;
   z-index: 20;
@@ -1527,7 +1541,7 @@ header {
   padding: 12px 0;
   gap: 10px 16px;
 }
-header strong {
+.desk > header strong {
   font-size: 16px;
   font-weight: 650;
   color: #fffaf0;
@@ -1535,7 +1549,7 @@ header strong {
   align-items: center;
   gap: 8px;
 }
-header > span {
+.desk > header > span {
   font-size: 14px;
   font-weight: 600;
   color: var(--gold);
@@ -1544,13 +1558,13 @@ header > span {
   border-radius: 999px;
   padding: 4px 13px;
 }
-header > div {
+.desk > header > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-header button {
+.desk > header button {
   margin: 0;
   padding: 7px 12px;
   font-size: 13px;
@@ -1806,7 +1820,7 @@ form > .form-actions {
 .stream-kpi strong { display: block; font-size: 22px; color: var(--gold); overflow-wrap: anywhere; }
 .stream-kpi span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .stream-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 8px 0 14px; }
-.stream-ledger, .stream-form-card { background: #101c2e; border: 1px solid #2b3d57; border-radius: 10px; padding: 12px; min-width: 0; }
+.desk section .stream-ledger, .desk section .stream-form-card { background: #101c2e; border: 1px solid #2b3d57; border-radius: 10px; padding: 12px; min-width: 0; margin: 0; box-shadow: none; }
 .stream-ledger h4, .stream-form-card h4 { margin: 0 0 8px; color: var(--gold); }
 .stream-ledger .stream-kpi { margin-bottom: 8px; }
 .stream-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
@@ -1816,8 +1830,26 @@ form > .form-actions {
 .streaming-market-tools label.stream-afford input { width: auto; }
 .stream-card-grid, .stream-tier-grid, .stream-rank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .stream-card, .stream-rank-card { display: flex; flex-direction: column; gap: 6px; background: linear-gradient(180deg, #14213a 0%, #0e1829 100%); border: 1px solid #2a3c58; border-radius: 12px; padding: 12px; min-width: 0; }
-.stream-card header, .stream-rank-card header { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.stream-card header, .stream-rank-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: flex-start;
+  position: static;
+  z-index: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+}
 .stream-card header strong, .stream-rank-card header strong { overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.stream-card header > span:not(.catalog-badge):not(.stream-type),
+.stream-rank-card header > span {
+  flex-shrink: 0;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+}
 .stream-card .catalog-badge { flex-shrink: 0; }
 .stream-card p, .stream-rank-card p { margin: 0; color: #d6d0c2; font-size: 13px; }
 .stream-type { font-size: 11px; border-radius: 999px; padding: 2px 8px; background: rgba(243, 196, 119, .14); color: var(--gold); white-space: nowrap; }
@@ -2048,26 +2080,26 @@ th[aria-sort="descending"] .fest-sort {
 }
 
 /* Sidebar Desktop Polish */
-aside {
+#app > aside {
   background: linear-gradient(180deg, #101a23, #0d161e);
   border-right: 1px solid var(--line);
 }
-aside .logo {
+#app > aside .logo {
   letter-spacing: -0.02em;
 }
 
 /* Mobile Sidebar Polish (375px & small screens — no cramped sideways scroll!) */
 @media (max-width: 1000px) {
-  aside {
+  #app > aside {
     padding: 12px 12px 10px;
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
-  aside .logo {
+  #app > aside .logo {
     margin: 0 2px 10px;
     font-size: 19px;
   }
-  aside nav {
+  #app > aside nav {
     display: flex;
     flex-wrap: wrap;
     align-items: stretch;
@@ -2075,7 +2107,7 @@ aside .logo {
     overflow: visible;
     padding: 0;
   }
-  aside nav > button {
+  #app > aside nav > button {
     flex: 1 1 100%;
     width: 100%;
     text-align: left;
@@ -2084,7 +2116,7 @@ aside .logo {
     border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 7px;
   }
-  aside details.nav-group {
+  #app > aside details.nav-group {
     flex: 1 1 calc(50% - 6px);
     min-width: 145px;
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -2093,11 +2125,11 @@ aside .logo {
     padding: 4px 6px;
     margin: 0;
   }
-  aside details.nav-group > summary {
+  #app > aside details.nav-group > summary {
     padding: 5px 6px;
     font-size: 0.68rem;
   }
-  aside details.nav-group > button {
+  #app > aside details.nav-group > button {
     width: 100%;
     padding: 6px 8px;
     font-size: 0.82rem;
@@ -2111,7 +2143,7 @@ aside .logo {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  header {
+  .desk > header {
     position: static;
   }
 }
@@ -2602,7 +2634,7 @@ aside .logo {
 .exec-chart-legend { display: flex; flex-wrap: wrap; gap: 0.65rem 1rem; font-size: 0.8rem; margin-top: 0.5rem; }
 .exec-chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
 @media print {
-  aside, .exec-header-actions button, .sub-tabs { display: none !important; }
+  #app > aside, .exec-header-actions button, .sub-tabs { display: none !important; }
   main.desk { width: 100% !important; max-width: none !important; }
 }
 
@@ -2816,6 +2848,13 @@ aside .logo {
 .ipm-custom { background: #101c2e; border: 1px dashed #3a4f6e; border-radius: 10px; padding: .4rem .7rem; min-width: 200px; }
 .ipm-custom summary { cursor: pointer; color: var(--gold); }
 .ipm-intro { margin: 0; color: var(--muted); }
+.ipm-section {
+  margin: 16px 0 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
 .ipm h3 { margin: 0 0 .5rem; color: var(--gold); letter-spacing: .02em; }
 .ipm-cats { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
 .ipm-cat { background: transparent; border: 1px solid #334866; color: #d8d2c2; border-radius: 999px; padding: .3rem .75rem; font-size: 12.5px; cursor: pointer; }
@@ -3028,6 +3067,14 @@ aside .logo {
   align-items: center;
 }
 .fest-acq-hero h3 { font-size: 1.6rem; color: var(--gold); margin: 0 0 6px; }
+.desk section .fest-acq-section {
+  background: rgba(11, 18, 25, 0.45);
+  border: 1px solid #2a3c58;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 0;
+  box-shadow: none;
+}
 .fest-acq-section h4 { margin: 0 0 8px; color: var(--gold); }
 .fest-acq-section p { margin: 0 0 8px; }
 .fest-rights-card h5, .fest-deal h5 { margin: 0 0 4px; color: #fbf6ea; }
@@ -3145,7 +3192,13 @@ aside .logo {
 .retro-pills, .retro-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .retro-pill { border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.85rem; }
 .retro-pill.selected { background: #3d311c; color: var(--gold); border-color: #785d2d; }
-.retro-year { margin: 0.6rem 0 1rem; }
+.retro-year {
+  margin: 0.6rem 0 1rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
 .retro-year h4 { margin: 0 0 0.4rem; font-size: 1.15rem; color: var(--gold); border-bottom: 1px solid #1e293b; padding-bottom: 0.2rem; }
 .retro-year ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .retro-event { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.4rem 0.5rem; border-left: 3px solid #334155; background: rgba(15, 23, 42, 0.55); border-radius: 4px; }
@@ -3585,12 +3638,14 @@ form[data-action="distSandboxCreate"] {
   align-items: stretch;
   gap: 16px;
 }
-.deal-section {
+.desk section .deal-section {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 14px;
   background: #101a22;
+  margin: 0;
+  box-shadow: none;
 }
 .deal-section h4 {
   margin: 0 0 12px;
@@ -4397,6 +4452,21 @@ form[data-action="market"] button {
   border-radius: 12px;
   padding: 14px 16px;
 }
+.pc-offer > header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  position: static;
+  top: auto;
+  z-index: auto;
+  padding: 0 0 10px;
+  margin: 0 0 2px;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  backdrop-filter: none;
+}
 .pc-offer header h4, .pc-loan header h4 {
   margin: 0;
   color: #f6f2e8;
@@ -4457,12 +4527,19 @@ form[data-action="market"] button {
   display: grid;
   gap: 12px;
 }
-.pc-loan header {
+.pc-loan > header {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   align-items: center;
   margin-bottom: 10px;
+  position: static;
+  top: auto;
+  z-index: auto;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  backdrop-filter: none;
 }
 .pc-chip {
   font-size: 11px;
