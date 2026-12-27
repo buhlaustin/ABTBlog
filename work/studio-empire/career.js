@@ -26,6 +26,22 @@ export const CREATIVE_ROLES = [
 // Industry legends are dynamically computed from dated historical records in talent-history.js
 // so 2016 and other historical starts never leak future real-world releases, gross, or awards.
 
+function uniqueCareerEntriesById(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item) continue;
+    const id = item.id;
+    if (id != null && id !== "") {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
 export function initCareer(s) {
   if (!s.career) {
     s.career = {
@@ -55,6 +71,11 @@ export function initCareer(s) {
   if (c.hallOfFame === undefined) c.hallOfFame = null;
   if (!c.creditedFilms || typeof c.creditedFilms !== "object") c.creditedFilms = {};
   syncFounderBirth(s);
+  // Existing saves may already contain duplicate milestone/timeline ids.
+  const uniqueMilestones = uniqueCareerEntriesById(c.milestones);
+  if (uniqueMilestones.length !== c.milestones.length) c.milestones = uniqueMilestones;
+  const uniqueTimeline = uniqueCareerEntriesById(c.timeline);
+  if (uniqueTimeline.length !== c.timeline.length) c.timeline = uniqueTimeline;
   reconcileFounderAwardWins(s);
   return c;
 }
