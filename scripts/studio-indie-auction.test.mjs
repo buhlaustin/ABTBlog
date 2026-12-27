@@ -180,10 +180,14 @@ test("Indie Auction opens after the festival premiere with real studio bids and 
   const html = festivalsHtml(s, "auction");
   assert.match(html, /data-action="festSubTab" data-id="auction"/);
   assert.match(html, /Indie Auction/);
-  assert.match(html, /Sell full rights/);
+  assert.match(html, /Accept \$[^<]+ cash/);
+  assert.match(html, /Accept \$[^<]+ \+ \d+%/);
   assert.match(html, /Upfront cash/);
   assert.match(html, /royalty/);
   assert.match(html, /Keep the film/);
+  assert.doesNotMatch(html, /Sell full rights/);
+  assert.match(html, /<div class="fest-studio-head">/);
+  assert.doesNotMatch(html, /<header class="fest-studio-head">/);
   for (const bid of premiered.indieAuction.bids) {
     assert.match(html, new RegExp(bid.studio.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
