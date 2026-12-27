@@ -107,7 +107,13 @@ import {
 } from "./indie-auction.js";
 import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
-import { canonicalAudience, resolveAudience } from "./audience.js";
+import {
+  AUDIENCES,
+  canonicalAudience,
+  canEditFilmAudience,
+  filmAudience,
+  resolveAudience,
+} from "./audience.js";
 import {
   check,
   num,
@@ -1317,6 +1323,20 @@ function perform(state, action, d = {}) {
       if (f.stage === "Library") updateBrands(s, f);
       log(s, f, "Joined " + s.brands[d.brand].title);
       break;
+    case "setAudience": {
+      check(f, "Choose a film");
+      check(
+        canEditFilmAudience(s, f),
+        "This film's target audience cannot be changed",
+      );
+      const next = canonicalAudience(d.audience);
+      check(next && AUDIENCES.includes(next), "Choose a target audience");
+      const prev = filmAudience(f);
+      f.audience = next;
+      if (prev !== next) log(s, f, "Target audience set to " + next);
+      if (f.stage === "Scheduled") f.estimate = releasePower(s, f);
+      break;
+    }
     case "buy":
     case "create": {
       const purchased = action === "buy",

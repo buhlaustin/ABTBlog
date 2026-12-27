@@ -91,7 +91,7 @@ import {
   studioIdentityPanel,
 } from "./corporate-ui.js";
 import { journal } from "./press-ui.js";
-import { AUDIENCES, filmAudience } from "./audience.js";
+import { AUDIENCES, canEditFilmAudience, filmAudience } from "./audience.js";
 let paper = {};
 const publication = () => journal(s, paper, { btn, esc, select });
 import {
@@ -2976,6 +2976,19 @@ function controls(f) {
 function filmDetailHelpers() {
   return { esc, btn, person, money, filmLink, panel, stats, table, go };
 }
+function audienceEditForm(f) {
+  if (!canEditFilmAudience(s, f)) return "";
+  return (
+    '<div class="film-audience-edit">' +
+    form(
+      "setAudience",
+      select("Target audience", "audience", AUDIENCES, filmAudience(f)),
+      "Update audience",
+      f.id,
+    ) +
+    "</div>"
+  );
+}
 function filmNearbyWeek(f, wait) {
   if (wait != null && wait !== "") return future(s, wait);
   return target(s, f).week ?? s.week + 2;
@@ -3184,6 +3197,7 @@ function report(f) {
   let body = "";
   if (tab === "overview") {
     body =
+      audienceEditForm(f) +
       (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
       panel("Release & marketing", filmReleaseMetricsHtml(s, f, { money })) +
       (f.hold ? panel("On hold", controls(f)) : stageControls) +
@@ -3219,6 +3233,7 @@ function report(f) {
       );
   } else if (tab === "marketing") {
     body =
+      audienceEditForm(f) +
       (f.stage === "Marketing" ? controls(f) : "") +
       (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
       panel("Campaign metrics", filmReleaseMetricsHtml(s, f, { money })) +
