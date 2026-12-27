@@ -243,7 +243,7 @@ test("6-Tab Founder Personal Career: $0 empty state, multi-role gross deduplicat
 
   // Strict accounting separation
   assert.notEqual(st.personalCash, st.companyCash, "Personal cash is strictly separate from studio treasury");
-  assert.equal(st.estimatedNetWorth, st.personalCash + st.unrealizedEquityValue, "Estimated net worth = personal cash + unrealized equity");
+  assert.equal(st.estimatedNetWorth, st.personalCash + st.unrealizedEquityValue - (st.personalDebt || 0) + (st.ownerLoanReceivable || 0), "Estimated net worth = personal cash + unrealized equity − personal debt");
 
   // Timeline persistence across save/load with zero duplicates
   const countBefore = st.timeline.length;

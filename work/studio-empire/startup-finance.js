@@ -1297,7 +1297,8 @@ export function applyStartPreset(s, presetId) {
 export function isPreFundingProtected(s) {
   const st = s.startup;
   if (!st) return false;
-  return st.preset === "bootstrapped" && !st.initialFundingClosed;
+  if (st.initialFundingClosed) return false;
+  return st.preset === "bootstrapped" || s.startPreset === "bootstrapped" || (s.cash || 0) === 0;
 }
 
 // Free pitch preparation ($0 cost)

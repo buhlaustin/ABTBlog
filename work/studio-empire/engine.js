@@ -199,6 +199,7 @@ import { sandboxP4dAction } from "./sandbox-p4d.js";
 import { managementAction } from "./management.js";
 import { personalWealthAction, personalLifeWeek } from "./personal-wealth.js";
 import { personalLifeAction, personalCollegeWeek } from "./personal-life.js";
+import { personalCreditAction, personalCreditWeek } from "./personal-credit.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -1079,6 +1080,10 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (personalLifeAction(s, action, d)) {
+    restore();
+    return s;
+  }
+  if (personalCreditAction(s, action, d)) {
     restore();
     return s;
   }
@@ -2859,6 +2864,7 @@ function advance(s, n) {
     // Personal lifestyle + personal asset upkeep come strictly out of personal cash.
     personalLifeWeek(s);
     personalCollegeWeek(s);
+    personalCreditWeek(s);
     corporateLifeWeek(s);
     ownershipWeek(s, pay);
     startupFinanceWeek(s);

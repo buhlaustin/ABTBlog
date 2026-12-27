@@ -168,7 +168,7 @@ test("net worth includes owned assets and studio equity, matching Personal Caree
   near(st.estimatedNetWorth, st.personalCash + 185 * 0.7 + st.unrealizedEquityValue);
   near(st.estimatedNetWorth, before.estimatedNetWorth - 185 + 185 * 0.7, "buying converts cash to resale value");
   const p = personalLifeSummary(s);
-  near(p.cash + p.assetsValue + st.unrealizedEquityValue, st.estimatedNetWorth, "Lifestyle tab total equals Personal Career");
+  near(p.cash + p.assetsValue + (p.receivables || 0) - (p.debt || 0) + st.unrealizedEquityValue, st.estimatedNetWorth, "Lifestyle tab total equals Personal Career");
   s = command(s, "sellPersonalAsset", { id: "classic-sports-car" });
   near(computeCareerStats(s).estimatedNetWorth, st.estimatedNetWorth, "selling at resale value keeps net worth");
 });
@@ -271,8 +271,8 @@ test("cheap and mogul purchases use personal cash, resale, upkeep, and net worth
   const p = personalLifeSummary(s);
   near(p.assetsValue, 8 * 0.55 + 500000 * 0.7);
   const st = computeCareerStats(s);
-  near(st.estimatedNetWorth, st.personalCash + p.assetsValue + st.unrealizedEquityValue);
-  near(p.cash + p.assetsValue + st.unrealizedEquityValue, st.estimatedNetWorth);
+  near(st.estimatedNetWorth, st.personalCash + p.assetsValue + st.unrealizedEquityValue - (st.personalDebt || 0) + (st.ownerLoanReceivable || 0));
+  near(p.cash + p.assetsValue + (p.receivables || 0) - (p.debt || 0) + st.unrealizedEquityValue, st.estimatedNetWorth);
   assert.equal(s.cash, studioCash, "purchases never touch studio cash");
 
   if (s.execSuite?.seats?.President) s.execSuite.seats.President.baseSalary = 0;
@@ -329,13 +329,18 @@ test("lifestyle panel lists the expanded housing ladder and catalog filters", ()
   assert.match(html, /Shared House \/ Roommates/);
   assert.match(html, /Sovereign Private Compound/);
   assert.match(html, /data-personal-lifestyle-select/);
-  assert.equal((html.match(/<option /g) || []).length, LIFESTYLE_TIERS.length);
+  const lifestyleSelect = html.match(/data-personal-lifestyle-select[\s\S]*?<\/select>/);
+  assert.ok(lifestyleSelect, "lifestyle select present");
+  assert.equal((lifestyleSelect[0].match(/<option /g) || []).length, LIFESTYLE_TIERS.length);
   assert.match(html, /data-personal-wealth-filters/);
   assert.match(html, /Affordable only/);
   assert.match(html, /Under \$50K/);
   assert.match(html, /data-personal-item="used-daily-driver"/);
   assert.match(html, /data-personal-item="sports-team-control"/);
   assert.match(html, /data-personal-item="classic-sports-car"/);
+  assert.match(html, /Finance \(Auto Loan\)/);
+  assert.match(html, /Finance \(Mortgage\)/);
+  assert.match(html, /Pay cash/);
   assert.match(html, /data-pw-band="starter"/);
   assert.match(html, /data-pw-band="mogul"/);
   assert.match(html, /personal-wealth-price/);

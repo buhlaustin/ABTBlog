@@ -5,7 +5,9 @@ import {
   DEGREE_TYPES,
   graduateEnrollmentBlocked,
   initPersonalLifeJournal,
+  degreeFinanceBadge,
 } from "./personal-life.js";
+import { canFinanceTuition } from "./personal-credit.js";
 import { US_UNIVERSITIES, EDUCATION_MAJORS, annualTuitionK, degreeMaxYears } from "./universities.js";
 
 const EDUCATION_FORM_IDS = ["college-tuition", "college-graduate"];
@@ -42,7 +44,10 @@ function educationPicker(s, p) {
   const types = DEGREE_TYPES.map((t) => '<option value="' + escHtml(t) + '"' + (t === degreeDefault ? " selected" : "") + ">" + escHtml(t) + "</option>").join("");
   const earned = p.earnedDegrees || p.degrees.filter((d) => d.graduationYear != null);
   const degrees = earned.length
-    ? '<ul class="personal-life-degrees" data-personal-life-degrees>' + earned.map((d) => '<li data-degree-id="' + escHtml(d.id) + '">' + escHtml(d.text) + (d.debtFree ? ' <span class="badge-muted">Debt-free</span>' : "") + "</li>").join("") + "</ul>"
+    ? '<ul class="personal-life-degrees" data-personal-life-degrees>' + earned.map((d) => {
+      const badge = degreeFinanceBadge(d);
+      return '<li data-degree-id="' + escHtml(d.id) + '">' + escHtml(d.text) + (badge ? ' <span class="badge-muted">' + escHtml(badge) + "</span>" : "") + "</li>";
+    }).join("") + "</ul>"
     : '<p class="panel-hint" data-personal-life-degrees>No degrees recorded yet.</p>';
   const locked = p.enrolled ? " disabled" : "";
   const careerHint = p.careerMode
@@ -69,10 +74,11 @@ function educationPicker(s, p) {
   );
 }
 
-function educationButton(a, st, buttonLabel) {
+function educationButton(a, st, buttonLabel, finance) {
   return (
     '<form class="personal-life-edu-form" data-action="doPersonalLifeActivity" data-id="' + a.id + '">' +
     '<input type="hidden" name="activity" value="' + a.id + '">' +
+    (finance ? '<input type="hidden" name="finance" value="student-loan">' : "") +
     '<button type="submit" class="gold"' + (st.available ? "" : " disabled") + ">" + buttonLabel + "</button>" +
     "</form>"
   );
@@ -106,14 +112,16 @@ export function personalLifeJournalPanel(s, h) {
           ? quotedCollegeTuition(draftInst, draftDegree)
           : a.cost;
         const cashOk = p.cash + 1e-9 >= collegeCost;
+        const loanOk = a.id === "college-tuition" && canFinanceTuition(s, collegeCost);
         const blocked = a.id === "college-tuition" ? graduateEnrollmentBlocked(s, initPersonalLifeJournal(s), draftDegree) : "";
-        const collegeAvailable = a.id === "college-tuition" ? !p.enrolled && cashOk && !blocked : st.available;
+        const collegeAvailable = a.id === "college-tuition" ? !p.enrolled && (cashOk || loanOk) && !blocked : st.available;
         const collegeReason = a.id === "college-tuition"
-          ? (p.enrolled ? "Currently enrolled" : blocked || (!cashOk ? "Needs " + personalMoney(collegeCost) + " personal cash" : ""))
+          ? (p.enrolled ? "Currently enrolled" : blocked || (!cashOk && !loanOk ? "Needs " + personalMoney(collegeCost) + " personal cash" : ""))
           : st.reason;
         const view = a.id === "college-tuition" || a.id === "college-graduate"
           ? { ...st, available: a.id === "college-graduate" ? st.available : collegeAvailable, reason: collegeReason, spec: { ...a, cost: a.id === "college-tuition" ? collegeCost : a.cost } }
           : st;
+        const financeEnroll = a.id === "college-tuition" && !cashOk && loanOk;
         const badge = a.id === "college-tuition" && p.enrolled
           ? ' <span class="badge-gold">Currently Enrolled</span>'
           : "";
@@ -122,18 +130,18 @@ export function personalLifeJournalPanel(s, h) {
           : !view.available && view.reason
             ? escHtml(view.reason)
             : a.id === "college-tuition"
-              ? "Enroll · " + personalMoney(collegeCost) + " this year"
+              ? (financeEnroll ? "Enroll with student loan · " + personalMoney(collegeCost) : "Enroll · " + personalMoney(collegeCost) + " this year")
               : a.id === "college-graduate"
                 ? "Graduate · " + personalMoney(a.cost)
                 : (a.repeat && view.count ? "Do Again" : a.repeat ? "Enjoy" : "Complete") + " · " + personalMoney(a.cost);
         const control = EDUCATION_FORM_IDS.includes(a.id)
-          ? educationButton(a, view, buttonLabel)
+          ? educationButton(a, view, buttonLabel, financeEnroll)
           : '<button type="button" data-action="doPersonalLifeActivity" data-id="' + a.id + '"' + (view.available ? "" : " disabled") + ">" + buttonLabel + "</button>";
         const maxYears = a.id === "college-tuition" || a.id === "college-graduate"
           ? (p.college?.maxYears ?? degreeMaxYears(draftDegree))
           : 0;
         const costLine = a.id === "college-tuition"
-          ? personalMoney(collegeCost) + " annual tuition from personal cash · billed each year while enrolled (max " + maxYears + " years)"
+          ? personalMoney(collegeCost) + " annual tuition · pay from personal cash or a student loan · billed each year while enrolled (max " + maxYears + " years)"
           : a.id === "college-graduate"
             ? personalMoney(a.cost) + " graduation ceremony from personal cash · available while enrolled · automatic after " + maxYears + " years"
             : personalMoney(a.cost) + " from personal cash · " +
@@ -179,7 +187,7 @@ export function personalLifeJournalPanel(s, h) {
       "Personal Life Timeline (" + p.timeline.length + ")",
       rows.length
         ? h.table("Date|Category|Milestone / Experience|Details|Personal Cash Change|Personal Cash After", rows)
-        : '<p class="panel-hint">No Personal Life moments yet. Go on a cruise, pay for college debt-free, or mark another milestone to start your timeline.</p>',
+        : '<p class="panel-hint">No Personal Life moments yet. Go on a cruise, enroll in a degree, or mark another milestone to start your timeline.</p>',
     )
   );
 }

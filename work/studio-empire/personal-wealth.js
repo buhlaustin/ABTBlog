@@ -8,6 +8,7 @@
 import { check, news } from "./world.js";
 import { money } from "./currency.js";
 import { initCareer } from "./career.js";
+import { quoteAssetFinance, originateSecuredLoan, settleCollateralLoan, collateralLoanFor } from "./personal-credit.js";
 
 // Round to the nearest cent ($0.01 = 0.00001 $K) to avoid float drift.
 export const roundCents = (n) => Math.round((Number(n) || 0) * 100000) / 100000;
@@ -127,11 +128,20 @@ export function personalLifeSummary(s) {
   const cash = roundCents(c.personalWealth || 0);
   const assetsValue = personalAssetsValue(s);
   const assetUpkeep = personalAssetUpkeepWeekly(s);
+  const pc = c.personalCredit && typeof c.personalCredit === "object" ? c.personalCredit : null;
+  const debt = pc
+    ? roundCents((Number(pc.line?.drawn) || 0) + (Number(pc.card?.balance) || 0) + (Array.isArray(pc.loans) ? pc.loans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0) : 0))
+    : 0;
+  const receivables = pc && Array.isArray(pc.ownerLoans)
+    ? roundCents(pc.ownerLoans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0))
+    : 0;
   return {
     tier,
     cash,
     assetsValue,
-    netWorth: roundCents(cash + assetsValue),
+    debt,
+    receivables,
+    netWorth: roundCents(cash + assetsValue + receivables - debt),
     lifestyleWeekly: tier.weekly,
     assetUpkeepWeekly: assetUpkeep,
     weeklyBurn: roundCents(tier.weekly + assetUpkeep),
@@ -155,12 +165,27 @@ export function setPersonalLifestyle(s, tierId) {
   return tier;
 }
 
-export function buyPersonalAsset(s, itemId) {
+export function buyPersonalAsset(s, itemId, opts = {}) {
   const c = initPersonalLife(s);
   const spec = PERSONAL_ASSET_BY_ID[itemId];
   check(spec, "Choose a valid personal purchase");
   check(!c.personalAssets.some((o) => o.id === spec.id), "You already own the " + spec.label);
   const cash = roundCents(c.personalWealth || 0);
+  const finance = opts.finance === "auto" || opts.finance === "mortgage" || opts.finance === true || opts.finance === "1";
+  if (finance) {
+    const quote = quoteAssetFinance(s, spec, opts.term ?? opts.termWeeks);
+    check(quote, spec.label + " cannot be financed");
+    check(quote.eligible, quote.reason);
+    check(
+      cash + 1e-9 >= quote.downPayment,
+      "Need " + personalMoney(quote.downPayment) + " down payment for the " + spec.label + ", you have " + personalMoney(cash),
+    );
+    c.personalWealth = roundCents(cash - quote.downPayment);
+    c.personalAssets.push({ id: spec.id, week: s.week || 0, paid: spec.cost, financed: true });
+    originateSecuredLoan(s, spec, quote);
+    logSpend(c, s, "purchase", "Financed " + spec.label + " · down payment", -quote.downPayment);
+    return spec;
+  }
   check(
     cash + 1e-9 >= spec.cost,
     "Insufficient personal cash for the " + spec.label + ": needs " + personalMoney(spec.cost) + ", you have " + personalMoney(cash) + " in personal cash",
@@ -180,10 +205,20 @@ export function sellPersonalAsset(s, itemId) {
   check(spec.resale > 0, spec.label + " is a gift and can't be sold");
   const owned = c.personalAssets[idx];
   const proceeds = roundCents((owned.paid ?? spec.cost) * spec.resale);
+  const lien = collateralLoanFor(s, spec.id);
+  if (lien) {
+    const cash = roundCents(c.personalWealth || 0);
+    const shortfall = roundCents(Math.max(0, lien.balance - proceeds));
+    check(
+      cash + 1e-9 >= shortfall,
+      "Selling the " + spec.label + " needs " + personalMoney(shortfall) + " more personal cash to settle the remaining loan",
+    );
+  }
   c.personalAssets.splice(idx, 1);
-  c.personalWealth = roundCents((c.personalWealth || 0) + proceeds);
-  logSpend(c, s, "sale", "Sold " + spec.label, proceeds);
-  return proceeds;
+  const settled = settleCollateralLoan(s, spec.id, proceeds);
+  c.personalWealth = roundCents((c.personalWealth || 0) + settled.proceeds);
+  logSpend(c, s, "sale", "Sold " + spec.label + (settled.settled ? " and settled the loan" : ""), settled.proceeds);
+  return settled.proceeds;
 }
 
 // Called once per advanced week, after the President's weekly salary is credited.
@@ -225,7 +260,7 @@ export function personalWealthAction(s, action, d = {}) {
       setPersonalLifestyle(s, d.tier ?? d.targetTier);
       return true;
     case "buyPersonalAsset":
-      buyPersonalAsset(s, d.item ?? d.id);
+      buyPersonalAsset(s, d.item ?? d.id, d);
       return true;
     case "sellPersonalAsset":
       sellPersonalAsset(s, d.item ?? d.id);

@@ -10,6 +10,7 @@ import {
 } from "./personal-wealth.js";
 import { date } from "./world.js";
 import { computeCareerStats } from "./career.js";
+import { quoteAssetFinance, collateralLoanFor } from "./personal-credit.js";
 
 const escHtml = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -101,24 +102,45 @@ export function personalLifestylePanel(s, h, uiState = {}) {
       .sort((a, b) => a.cost - b.cost || a.label.localeCompare(b.label))
       .map((a) => {
         const owned = ownedIds.has(a.id);
-        const afford = p.cash + 1e-9 >= a.cost;
+        const quote = quoteAssetFinance(s, a);
+        const affordCash = p.cash + 1e-9 >= a.cost;
+        const affordFinance = !!(quote?.eligible && p.cash + 1e-9 >= quote.downPayment);
+        const afford = affordCash || affordFinance;
         const band = personalAssetPriceBand(a.cost);
         const search = (a.label + " " + a.blurb + " " + label).toLowerCase();
-        const action = owned
-          ? a.resale > 0
+        const lien = owned ? collateralLoanFor(s, a.id) : null;
+        let action;
+        if (owned) {
+          action = a.resale > 0
             ? '<button type="button" data-action="sellPersonalAsset" data-id="' + a.id + '">Sell for ' + catalogMoney(a.cost * a.resale) + "</button>"
-            : '<span class="badge-muted">Funded</span>'
-          : '<button type="button" data-action="buyPersonalAsset" data-id="' + a.id + '"' + (afford ? "" : " disabled") + ">" +
+            : '<span class="badge-muted">Funded</span>';
+        } else if (quote) {
+          action =
+            '<div class="pw-buy-actions">' +
+            '<button type="button" data-action="buyPersonalAsset" data-id="' + a.id + '"' + (affordCash ? "" : " disabled") + ">Pay cash · " + catalogMoney(a.cost) + "</button>" +
+            '<form class="pw-finance-form" data-action="buyPersonalAsset" data-id="' + a.id + '">' +
+            '<input type="hidden" name="item" value="' + a.id + '">' +
+            '<input type="hidden" name="finance" value="' + quote.kind + '">' +
+            '<label>Term<select name="term">' +
+            quote.terms.map((w) => '<option value="' + w + '"' + (w === quote.termWeeks ? " selected" : "") + ">" + (quote.kind === "mortgage" ? Math.round(w / 52) + " years" : Math.round(w / 4) + " months") + "</option>").join("") +
+            "</select></label>" +
+            '<p class="pw-finance-quote">Down ' + catalogMoney(quote.downPayment) + " · loan " + catalogMoney(quote.principal) + " · APR " + ((quote.apr || 0) * 100).toFixed(2) + "% · " + catalogMoney(quote.payment) + " / 4 wk</p>" +
+            '<button type="submit"' + (affordFinance ? "" : " disabled") + ">Finance (" + (quote.kind === "auto" ? "Auto Loan" : "Mortgage") + ")</button>" +
+            "</form></div>";
+        } else {
+          action = '<button type="button" data-action="buyPersonalAsset" data-id="' + a.id + '"' + (affordCash ? "" : " disabled") + ">" +
             (a.resale > 0 ? "Buy" : "Fund") + " · " + catalogMoney(a.cost) + "</button>";
+        }
         return (
           '<div class="action-card" data-personal-item="' + a.id + '" data-pw-category="' + cat +
           '" data-pw-band="' + band + '" data-pw-cost="' + a.cost + '" data-pw-affordable="' + (afford ? "1" : "0") +
           '" data-pw-owned="' + (owned ? "1" : "0") + '" data-pw-search="' + escHtml(search) + '">' +
-          "<h4>" + escHtml(a.label) + (owned ? ' <span class="badge-gold">Owned</span>' : "") + "</h4>" +
+          "<h4>" + escHtml(a.label) + (owned ? ' <span class="badge-gold">Owned</span>' : "") + (lien ? ' <span class="badge-muted">Financed</span>' : "") + "</h4>" +
           '<p class="action-card-desc">' + escHtml(a.blurb) + "</p>" +
           '<p class="personal-wealth-price">' + catalogMoney(a.cost) +
           (a.resale > 0 ? " · resale " + catalogMoney(a.cost * a.resale) : " · gift") +
           (a.upkeep ? " · upkeep " + catalogMoney(a.upkeep) + "/wk" : "") +
+          (lien ? " · loan " + catalogMoney(lien.balance) : "") +
           "</p>" +
           action +
           "</div>"

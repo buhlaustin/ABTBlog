@@ -792,6 +792,8 @@ function rankings(n) {
 }
 import { catalog } from "./catalog.js";
 import { rememberEducationDraft, quotedCollegeTuition, educationDraft } from "./personal-life-ui.js";
+import { refreshPersonalCreditPreview } from "./personal-credit-ui.js";
+import { canFinanceTuition } from "./personal-credit.js";
 import { personalMoney } from "./personal-wealth.js";
 import { degreeMaxYears } from "./universities.js";
 import { graduateEnrollmentBlocked, initPersonalLifeJournal } from "./personal-life.js";
@@ -5514,20 +5516,29 @@ function refreshEducationQuote() {
   const enrollCard = app.querySelector('[data-personal-life-item="college-tuition"]');
   if (!enrollCard) return;
   const costLine = enrollCard.querySelector("p:last-of-type");
-  if (costLine) costLine.textContent = label + " annual tuition from personal cash · billed each year while enrolled (max " + maxYears + " years)";
+  if (costLine) costLine.textContent = label + " annual tuition · pay from personal cash or a student loan · billed each year while enrolled (max " + maxYears + " years)";
   const enrollBtn = enrollCard.querySelector("button");
   if (!enrollBtn) return;
   const blocked = graduateEnrollmentBlocked(s, initPersonalLifeJournal(s), degree);
   const cash = s.career?.personalWealth || 0;
+  const financeInput = enrollCard.querySelector('input[name="finance"]');
   if (blocked) {
     enrollBtn.disabled = true;
     enrollBtn.textContent = blocked;
   } else if (cash + 1e-9 < tuition) {
-    enrollBtn.disabled = true;
-    enrollBtn.textContent = "Needs " + label + " personal cash";
+    if (canFinanceTuition(s, tuition)) {
+      enrollBtn.disabled = false;
+      enrollBtn.textContent = "Enroll with student loan · " + label;
+      if (financeInput) financeInput.value = "student-loan";
+      else enrollCard.querySelector("form")?.insertAdjacentHTML("beforeend", '<input type="hidden" name="finance" value="student-loan">');
+    } else {
+      enrollBtn.disabled = true;
+      enrollBtn.textContent = "Needs " + label + " personal cash";
+    }
   } else {
     enrollBtn.disabled = false;
     enrollBtn.textContent = "Enroll · " + label + " this year";
+    if (financeInput) financeInput.remove();
   }
 }
 app.oninput = (e) => {
@@ -5547,6 +5558,9 @@ app.oninput = (e) => {
   if (e.target instanceof HTMLElement && ["pl-institution", "pl-major", "pl-degree"].includes(e.target.id)) {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
     refreshEducationQuote();
+  }
+  if (e.target instanceof HTMLElement && e.target.closest("[data-personal-credit], .pc-offer, .pc-form")) {
+    refreshPersonalCreditPreview(app);
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-pw-search")) {
     p4aState.personalWealthQuery = e.target.value;
