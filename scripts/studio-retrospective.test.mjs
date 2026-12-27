@@ -8,8 +8,10 @@ import {
   retrospectiveText,
   biographyFilename,
 } from "../work/studio-empire/retrospective.js";
+import { retrospectivePanel } from "../work/studio-empire/retrospective-ui.js";
 import { buildBiographyPdf, pdfSafeText, wrapText } from "../work/studio-empire/retrospective-pdf.js";
 import { PERSONAL_CAREER_TABS } from "../work/studio-empire/phase4a-ui.js";
+import { founderFilmography, initCareer, checkCareerMilestones, syncCareerTimeline } from "../work/studio-empire/career.js";
 
 function fresh() {
   return create(
@@ -191,4 +193,110 @@ test("PDF text helpers wrap and sanitize", () => {
   assert.equal(pdfSafeText("2016\u20132020 \u00b7 Bachelor\u2019s \ud83c\udfc6"), "2016-2020 \u00b7 Bachelor's ");
   const small = Buffer.from(buildBiographyPdf(fresh())).toString("latin1");
   assert.ok(small.startsWith("%PDF-1.4"));
+});
+
+function retroHelpers() {
+  const esc = (x) => String(x).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const btn = (label, action, id = "", cls = "") => '<button data-action="' + action + '" data-id="' + id + '" class="' + cls + '">' + label + "</button>";
+  const panel = (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>";
+  return { esc, btn, panel };
+}
+
+test("festival distributionOnly debut appears in filmography and retrospective with matching count and gross", () => {
+  const s = fresh();
+  s.week = 52 * 4 + 10;
+  const debut = {
+    id: 1,
+    title: "Summer in Vienna",
+    company: null,
+    distributionOnly: true,
+    rightsPackage: "Worldwide theatrical",
+    release: 20,
+    actualRelease: 20,
+    stage: "Library",
+    dom: 42000,
+    int: 18000,
+    quality: 74,
+    critics: 76,
+    founderRoles: ["Producer"],
+  };
+  s.films.push(debut);
+  for (let i = 2; i <= 16; i++) {
+    s.films.push({
+      id: i,
+      title: "Studio Picture " + i,
+      company: null,
+      release: 20 + i * 4,
+      actualRelease: 20 + i * 4,
+      stage: "Library",
+      dom: 10000 + i * 100,
+      int: 4000 + i * 50,
+      quality: 70,
+      founderRoles: ["Producer"],
+    });
+  }
+  s.films.push(
+    { id: 90, title: "Rival Pickup", company: 0, distributionOnly: true, release: 24, stage: "Library", dom: 9, int: 9, founderRoles: ["Producer"] },
+    { id: 91, title: "Cancelled Pickup", company: null, distributionOnly: true, release: 24, stage: "Cancelled", dom: 8, int: 8, founderRoles: ["Producer"] },
+    { id: 92, title: "Shelved Pickup", company: null, distributionOnly: true, release: 24, stage: "Shelved", dom: 7, int: 7, founderRoles: ["Producer"] },
+    { id: 93, title: "Unreleased Pickup", company: null, distributionOnly: true, release: 400, stage: "Marketing", founderRoles: ["Producer"] },
+    { id: 94, title: "Series Pickup", company: null, distributionOnly: true, series: true, release: 24, stage: "Library", dom: 6, int: 6, founderRoles: ["Showrunner"] },
+  );
+
+  const filmography = founderFilmography(s, "All").filter((x) => x.kind === "Film" && x.stage !== "Shelved");
+  const r = buildRetrospective(s);
+  const filmEvents = r.events.filter((e) => e.kind === "Film");
+  const filmographyGross = filmography.reduce((n, x) => n + (x.totalGross || 0), 0);
+
+  assert.equal(filmography.length, 16);
+  assert.ok(filmography.some((x) => x.title === "Summer in Vienna"), "debut festival pickup is in Personal Filmography");
+  assert.equal(r.header.filmsReleased, 16);
+  assert.equal(filmEvents.length, 16);
+  assert.ok(r.events.some((e) => e.title === "Released Summer in Vienna"), "debut festival pickup is on the retrospective timeline");
+  assert.equal(r.header.careerBoxOffice, filmographyGross);
+  assert.ok(!r.events.some((e) => /Rival Pickup|Cancelled Pickup|Shelved Pickup|Unreleased Pickup|Series Pickup/.test(e.title)));
+
+  const html = retrospectivePanel(s, {}, retroHelpers());
+  assert.match(html, /Released Summer in Vienna/);
+  assert.match(html, /Studio Picture 16/);
+  assert.equal((html.match(/class="retro-event retro-film"/g) || []).length >= 16, true);
+});
+
+test("Lifetime Achievement and Hall of Fame appear once even when career timeline already lists them", () => {
+  const s = fresh();
+  s.week = 200;
+  const c = initCareer(s);
+  c.lifetimeAchievement = { week: 160, year: 2019, citation: "Honored for enduring creative excellence and box office impact." };
+  c.hallOfFame = { week: 180, year: 2019, citation: "Inducted into the Cinema Hall of Fame." };
+  c.milestones.push(
+    { id: "lifetime_achievement", label: "Lifetime Achievement Award", detail: "Conferred the Academy Lifetime Achievement Award.", week: 160 },
+    { id: "hall_of_fame", label: "Hall of Fame Inductee", detail: "Inducted into the Cinema Hall of Fame.", week: 180 },
+    { id: "lifetime_achievement", label: "Lifetime Achievement Award", detail: "Duplicate milestone.", week: 161 },
+    { id: "hall_of_fame", label: "Hall of Fame Inductee", detail: "Duplicate milestone.", week: 181 },
+  );
+  c.timeline.push(
+    { id: "ms_lifetime_achievement", week: 160, year: 2019, category: "Legacy", title: "Lifetime Achievement Award", detail: "Conferred the Academy Lifetime Achievement Award." },
+    { id: "ms_hall_of_fame", week: 180, year: 2019, category: "Legacy", title: "Hall of Fame Inductee", detail: "Inducted into the Cinema Hall of Fame." },
+    { id: "m_lifetime_achievement", week: 160, year: 2019, category: "Legacy", title: "Academy Lifetime Achievement Award", detail: "Older save duplicate." },
+    { id: "m_hall_of_fame", week: 180, year: 2019, category: "Legacy", title: "Cinema Hall of Fame Induction", detail: "Older save duplicate." },
+  );
+
+  const beforeCareer = initCareer(s);
+  assert.equal(beforeCareer.milestones.filter((m) => m.id === "lifetime_achievement").length, 1);
+  assert.equal(beforeCareer.milestones.filter((m) => m.id === "hall_of_fame").length, 1);
+  checkCareerMilestones(s);
+  syncCareerTimeline(s);
+  checkCareerMilestones(s);
+  assert.equal(s.career.milestones.filter((m) => m.id === "lifetime_achievement").length, 1);
+  assert.equal(s.career.milestones.filter((m) => m.id === "hall_of_fame").length, 1);
+  assert.equal(s.career.timeline.filter((t) => t.id === "ms_lifetime_achievement").length, 1);
+  assert.equal(s.career.timeline.filter((t) => t.id === "ms_hall_of_fame").length, 1);
+
+  const r = buildRetrospective(s);
+  const lifetime = r.events.filter((e) => /lifetime achievement/i.test(e.title));
+  const hof = r.events.filter((e) => /hall of fame/i.test(e.title));
+  assert.equal(lifetime.length, 1, lifetime.map((e) => e.title).join(" | "));
+  assert.equal(hof.length, 1, hof.map((e) => e.title).join(" | "));
+  assert.equal(lifetime[0].title, "Academy Lifetime Achievement Award");
+  assert.equal(hof[0].title, "Cinema Hall of Fame Induction");
 });

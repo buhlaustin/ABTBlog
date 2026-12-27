@@ -137,13 +137,45 @@ export function retrospectiveNetWorth(s) {
 }
 
 function isStudioFilm(f) {
-  return f && typeof f === "object" && f.company == null && !f.distributionOnly;
+  // Player studio productions and festival acquisitions (including
+  // distributionOnly pickups) both belong on the released slate.
+  return f && typeof f === "object" && f.company == null;
 }
 
 function releasedStudioFilms(s) {
   const week = numOr(s?.week);
   return arr(s?.films).filter(
     (f) => isStudioFilm(f) && f.stage !== "Cancelled" && f.stage !== "Shelved" && f.release != null && f.release <= week && !f.series,
+  );
+}
+
+function honorId(t) {
+  return String(t?.id || "").toLowerCase();
+}
+
+function honorTitle(t) {
+  return String(t?.title || t?.label || "");
+}
+
+function isLifetimeHonor(t) {
+  const id = honorId(t);
+  return (
+    id === "lifetime" ||
+    id === "lifetime_achievement" ||
+    id === "ms_lifetime_achievement" ||
+    id === "m_lifetime_achievement" ||
+    /lifetime achievement/i.test(honorTitle(t))
+  );
+}
+
+function isHallOfFameHonor(t) {
+  const id = honorId(t);
+  return (
+    id === "hof" ||
+    id === "hall_of_fame" ||
+    id === "ms_hall_of_fame" ||
+    id === "m_hall_of_fame" ||
+    /hall of fame/i.test(honorTitle(t))
   );
 }
 
@@ -209,15 +241,22 @@ export function buildRetrospective(s) {
     add("cl_" + (h.id ?? h.week + "_" + h.title), h.week, "corporate", h.title || "Corporate Life update", h.detail || "", { corporateKind: h.kind || "event" });
   }
   // Career timeline corporate / financing / legacy milestones (founding, IPO, Hall of Fame...)
+  // Lifetime Achievement and Hall of Fame are added once below from the career
+  // flags (or a leftover timeline entry on older saves), so skip them here.
   for (const t of arr(c.timeline)) {
     if (!t) continue;
     if (t.id === "founded" || String(t.id || "").startsWith("round_") || t.id === "ipo") continue;
+    if (isLifetimeHonor(t) || isHallOfFameHonor(t)) continue;
     if (["Corporate", "Financing", "Legacy"].includes(t.category)) {
       add("ct_" + t.id, t.week, t.category === "Legacy" ? "awards" : "corporate", t.title, t.detail);
     }
   }
-  if (c.lifetimeAchievement) add("lifetime", c.lifetimeAchievement.week, "awards", "Academy Lifetime Achievement Award", c.lifetimeAchievement.citation || "");
-  if (c.hallOfFame) add("hof", c.hallOfFame.week, "awards", "Cinema Hall of Fame Induction", c.hallOfFame.citation || "");
+  const timelineLifetime = arr(c.timeline).find(isLifetimeHonor);
+  const timelineHof = arr(c.timeline).find(isHallOfFameHonor);
+  const lifetime = c.lifetimeAchievement || (timelineLifetime ? { week: timelineLifetime.week, citation: timelineLifetime.detail } : null);
+  const hof = c.hallOfFame || (timelineHof ? { week: timelineHof.week, citation: timelineHof.detail } : null);
+  if (lifetime) add("lifetime", lifetime.week, "awards", "Academy Lifetime Achievement Award", lifetime.citation || "");
+  if (hof) add("hof", hof.week, "awards", "Cinema Hall of Fame Induction", hof.citation || "");
 
   // ---- Personal Life & Lifestyle ----
   const pl = c.personalLife && typeof c.personalLife === "object" && !Array.isArray(c.personalLife) ? c.personalLife : null;
