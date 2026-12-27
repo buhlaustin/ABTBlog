@@ -94,7 +94,8 @@ function assertSeatInspector(html, { name, formId, sandboxEdit }) {
   assert.match(html, /% equity/);
   assert.match(html, /Effectiveness /);
   assert.match(html, /Base salary /);
-  assert.match(html, /Contract term /);
+  assert.doesNotMatch(html, /Contract term /);
+  assert.doesNotMatch(html, /-year term/);
   assert.match(html, /In office since /);
   if (name) assert.match(html, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   if (sandboxEdit) {

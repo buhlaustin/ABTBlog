@@ -207,7 +207,6 @@ export function initExecSuite(s) {
           profitParticipationPct: 0,
           equityPct: 0,
           contractStart: 0,
-          contractYears: 99,
           severanceMonths: 0,
           satisfaction: 90,
           effectiveness: 82,
@@ -255,7 +254,6 @@ export function initExecSuite(s) {
       profitParticipationPct: 0,
       equityPct: 0,
       contractStart: 0,
-      contractYears: 99,
       severanceMonths: 0,
       satisfaction: 90,
       effectiveness: 82,
@@ -581,7 +579,6 @@ export function hireExecutive(s, d, pay, availableCash) {
   const performanceBonusPct = num(d.performanceBonusPct ?? 10, 0, 50);
   const profitParticipationPct = floatNum(d.profitParticipationPct ?? 0, 0, 10);
   const equityPct = d.equityPct != null && d.equityPct !== "" ? floatNum(d.equityPct, 0, 10) : cand.askEquityPct;
-  const contractYears = num(d.contractYears ?? 3, 1, 7);
   const severanceMonths = num(d.severanceMonths ?? 6, 0, 24);
 
   // Acceptance check unless Sandbox accept
@@ -628,7 +625,6 @@ export function hireExecutive(s, d, pay, availableCash) {
     profitParticipationPct,
     equityPct: grantedPct,
     contractStart: s.week || 0,
-    contractYears,
     severanceMonths,
     satisfaction: 82,
     effectiveness: 75,
@@ -693,7 +689,6 @@ export function appointPlayerExecutive(s, { role }) {
     profitParticipationPct: 0,
     equityPct: 0,
     contractStart: s.week || 0,
-    contractYears: 99,
     severanceMonths: 0,
     satisfaction: 88,
     effectiveness: 75,
@@ -726,10 +721,6 @@ export function renegotiateExecutive(s, d, pay) {
   }
   if (d.profitParticipationPct != null && d.profitParticipationPct !== "") {
     seat.profitParticipationPct = floatNum(d.profitParticipationPct, 0, 15);
-  }
-  if (d.contractYears != null && d.contractYears !== "") {
-    seat.contractYears = num(d.contractYears, 1, 7);
-    seat.contractStart = s.week || 0;
   }
   if (d.equityGrantPct != null && Number(d.equityGrantPct) > 0 && seat.holderType !== "player") {
     const res = grantEquityShares(s, {
@@ -828,7 +819,7 @@ export function execSuiteWeek(s, pay) {
     computeExecEffectiveness(s, seat);
   }
 
-  // Annual executive lifecycle: aging, retirement, contract expiry, resignations, rival poaching, bonuses
+  // Annual executive lifecycle: aging, retirement, resignations, rival poaching, bonuses
   if ((s.week || 0) > 0 && (s.week || 0) % 52 === 0) {
     const yearNet = sum(
       (s.ledger || []).filter((x) => x[0] > s.week - 52),
@@ -860,7 +851,6 @@ export function execSuiteWeek(s, pay) {
       }
 
       // Low satisfaction resignation or rival poaching
-      const yearsServed = Math.floor((s.week - (seat.contractStart || 0)) / 52);
       const rollVal = detRand((s.seed || 1) + s.week, seat.id || 1);
       if (!s.rules?.noExit && !s.rules?.stableTeam) {
         if (seat.satisfaction < 42 && rollVal < 0.45) {
@@ -870,12 +860,6 @@ export function execSuiteWeek(s, pay) {
           ex.history.push({ week: s.week, type: "Poached", name: seat.name, role: managedRoleLabel(s, roleId), destination: dest });
           ex.rivalMoves.push({ week: s.week, name: seat.name, role: managedRoleLabel(s, roleId), from: s.studio, to: dest });
           news(s, dest + " poached " + seat.name + " from " + s.studio + " (" + managedRoleLabel(s, roleId) + ")");
-          continue;
-        }
-        if (yearsServed >= (seat.contractYears || 3) && rollVal < 0.35) {
-          setManagedSeat(ex, roleId, null);
-          ex.history.push({ week: s.week, type: "Contract Expired", name: seat.name, role: managedRoleLabel(s, roleId) });
-          news(s, seat.name + "'s contract as " + managedRoleLabel(s, roleId) + " expired");
         }
       }
     }
@@ -988,7 +972,6 @@ export function createCustomExecutive(s, d = {}) {
       profitParticipationPct: 0,
       equityPct,
       contractStart: s.week || 0,
-      contractYears: 5,
       severanceMonths: 6,
       satisfaction: 92,
       effectiveness: Math.round(skill * 0.9),
@@ -1084,7 +1067,6 @@ function seatFromDepartmentHead(p, roleId, s) {
     profitParticipationPct: 0,
     equityPct: 0,
     contractStart: p.started ?? s.week ?? 0,
-    contractYears: 99,
     severanceMonths: 0,
     satisfaction: 85,
     effectiveness: 75,
@@ -1280,7 +1262,6 @@ function makeIncumbentSeat(s, sub) {
     profitParticipationPct: 0,
     equityPct: 0,
     contractStart: s.week || 0,
-    contractYears: 4,
     severanceMonths: 6,
     satisfaction: 84,
     effectiveness: 78,

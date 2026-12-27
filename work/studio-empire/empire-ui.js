@@ -251,7 +251,6 @@ export function office(
     const salary = x.deferredComp ? "Deferred ($0)" : money(x.salary ?? x.baseSalary ?? 0) + " / yr";
     const sat = x.satisfaction ?? x.rep;
     const started = x.started ?? x.contractStart;
-    const term = x.contractYears != null ? x.contractYears + (x.contractYears === 1 ? " year" : " years") : "—";
     return [
       x.age != null ? "Age " + x.age : null,
       x.experience != null ? x.experience + " yrs experience" : null,
@@ -263,7 +262,6 @@ export function office(
       sat != null ? "Satisfaction " + sat + "/100" : null,
       "Base salary " + salary,
       (x.equityPct || 0).toFixed(2) + "% equity",
-      "Contract term " + term,
       started != null ? "In office since " + date(s, started) : null,
     ]
       .filter(Boolean)
@@ -459,7 +457,6 @@ export function office(
             satisfaction,
             rep: satisfaction ?? holder.rep,
             effectiveness: holder.effectiveness ?? mapped?.effectiveness,
-            contractYears: holder.contractYears ?? mapped?.contractYears,
             contractStart: holder.contractStart ?? mapped?.contractStart ?? holder.started,
           };
         }
@@ -532,7 +529,7 @@ export function office(
         <div><strong>${esc(x.name)}${directed(x)}${x.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${x.tier ? ' <span class="badge-muted">' + esc(x.tier) + "</span>" : ""}</strong>
         <span>Age ${x.age ?? "—"} · ${x.experience ?? "—"} yrs experience · Satisfaction ${sat ?? "—"}/100 · ${(x.equityPct || 0).toFixed(2)}% equity</span>
         ${x.specialty ? `<span>Specialty: ${esc(x.specialty)}${x.formerStudio ? " · " + esc(x.formerStudio) : ""}</span>` : x.formerStudio ? `<span>${esc(x.formerStudio)}</span>` : ""}
-        ${incumbent ? `<span>In office since ${date(s, x.started ?? x.contractStart ?? 0)}${x.contractYears != null ? " · " + x.contractYears + "-year term" : ""}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(teamPayroll - current.salary + x.salary)} dept payroll if hired</span>` : ""}</div>
+        ${incumbent ? `<span>In office since ${date(s, x.started ?? x.contractStart ?? 0)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(teamPayroll - current.salary + x.salary)} dept payroll if hired</span>` : ""}</div>
         <div class="exec-pay"><span class="exec-pay-amt">${x.deferredComp ? "Deferred ($0)" : money(x.salary ?? x.baseSalary ?? 0) + " / yr"}</span>
         ${incumbent ? (x.unifiedSeat ? btn("Vacate / Terminate", "terminateExecutive", DEPARTMENT_TO_EXEC_ROLE[selectedSeat.id] || selectedSeat.roleId) : btn("Dismiss", "dismiss", x.id)) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
         ${execDetailsBlock(x, incumbent || !x.unifiedSeat ? editStaff(x) : "")}
@@ -567,7 +564,7 @@ export function office(
             <div><strong>${esc(current.name)}${directed(current)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${current.tier ? ' <span class="badge-muted">' + esc(current.tier) + "</span>" : ""}</strong>
             <span>Age ${current.age ?? "—"} · ${current.experience ?? "—"} yrs experience · Satisfaction ${current.satisfaction ?? current.rep ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
             ${current.specialty ? `<span>Specialty: ${esc(current.specialty)}${current.formerStudio ? " · " + esc(current.formerStudio) : ""}</span>` : current.formerStudio ? `<span>${esc(current.formerStudio)}</span>` : ""}
-            <span>In office since ${date(s, current.started ?? current.contractStart ?? 0)}${current.contractYears != null ? " · " + current.contractYears + "-year term" : ""}</span></div>
+            <span>In office since ${date(s, current.started ?? current.contractStart ?? 0)}</span></div>
             <div class="exec-pay"><span class="exec-pay-amt">${current.deferredComp ? "Deferred ($0)" : money(current.salary ?? current.baseSalary ?? 0) + " / yr"}</span>
             <button type="button" data-action="terminateExecutive" data-role="${esc(selectedSeat.roleId)}">Vacate / Terminate</button></div>
             ${execDetailsBlock(current, editStaff(current))}
