@@ -29,6 +29,7 @@ import {
   paginateList,
   BOOKING_PAGE_SIZE,
   listBookings,
+  listSelfDistributionBookings,
   optionActivationState,
 } from "./distribution.js";
 import { simDate } from "./history.js";
@@ -445,8 +446,7 @@ function agreementDetailHtml(s, a, h) {
 function selfDistributionHtml(s, h) {
   const { panel, stats, esc, money } = h;
   const reach = selfDistributionReach(s);
-  const bookings = (s.distribution.bookings || [])
-    .filter((b) => !b.agreementId)
+  const bookings = listSelfDistributionBookings(s)
     .slice()
     .sort((x, y) => (y.releaseWeek || 0) - (x.releaseWeek || 0));
   const films = bookings
