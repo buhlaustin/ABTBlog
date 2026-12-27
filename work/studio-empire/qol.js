@@ -3,15 +3,16 @@ import { check, news, sum, date, monthIndex } from "./world.js";
 import { loans, interest, installment, due } from "./finance.js";
 import { facilityWeeklyUpkeep, filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { skill } from "./empire.js";
-import { initCorporate } from "./corporate.js";
+import { initCorporate, autoLicenseFlag, filmAutoLicenseEnabled } from "./corporate.js";
 import {
   listCalendarEntries,
   unscheduledCompletedFilms,
   inspectReschedule,
   filmDomesticWeek,
 } from "./release-schedule.js";
-import { blocked, offers } from "./commerce.js";
+import { blocked, offers, channels } from "./commerce.js";
 import { competition } from "./network.js";
+import { canCollectChannel } from "./festival.js";
 
 export const MARKETING_TIERS = ["Tentpole", "Standard", "Minimal", "Awards"];
 export const PRIORITIES = ["High", "Normal", "Low"];
@@ -58,12 +59,7 @@ export function bulkProductionAction(s, d) {
       f.marketingTier = d.tier;
       updated++;
     } else if (op === "toggleAutoLicense") {
-      const enabled =
-        d.enabled === true ||
-        d.enabled === "true" ||
-        d.enabled === "1" ||
-        d.enabled === 1;
-      f.autoLicense = enabled;
+      f.autoLicense = autoLicenseFlag(d.enabled);
       updated++;
     } else if (op === "toggleHold") {
       if (!["Library", "Cancelled", "In theaters", "Shelved"].includes(f.stage)) {
@@ -426,11 +422,9 @@ export function getContractExpirationAlerts(s, horizonWeeks = 26) {
   }
 
   // 4. Expiring Film Licensing Deals (when auto-licensing is off)
-  const defaultAuto = !!s.corporate?.autoLicenseDefault;
   for (const f of s.films || []) {
     if (f.stage !== "Library") continue;
-    const autoOn = f.autoLicense ?? defaultAuto;
-    if (autoOn) continue;
+    if (filmAutoLicenseEnabled(s, f)) continue;
     for (const deal of f.deals || []) {
       if (deal.end > w && deal.end - w <= 12) {
         const weeksLeft = deal.end - w;
@@ -605,31 +599,22 @@ export function getFinancialCommitments(s, horizonWeeks = 26) {
 
 // ---- 5. Automatic Licensing Renewals ----
 
-export function processAutoLicensingWeek(s, f, pay) {
-  if (!f || f.stage !== "Library") return null;
-  const c = initCorporate(s);
-  const enabled = f.autoLicense ?? c.autoLicenseDefault;
-  if (!enabled) return null;
-  if (s.week < (f.license || 0) || s.week < (f.legacyUntil || 0)) return null;
+function licensingStage(f) {
+  return f.stage === "Library" || (f.stage === "In theaters" && f.activeReRelease != null);
+}
 
-  // Ensure offers are populated if an existing deal just expired or none are active
-  const hasActiveStreaming = (f.deals || []).some(
-    (d) => d.end > s.week && d.channel.includes("streaming"),
+function openLicensingChannels(s, f) {
+  return channels.filter(
+    (channel) => !blocked(s, f, channel) && canCollectChannel(f, channel),
   );
-  if (hasActiveStreaming && (f.deals || []).some((d) => d.end > s.week)) {
-    return null;
-  }
+}
 
-  if (!f.offers || !f.offers.length) {
-    offers(s, f);
-  }
-  const available = (f.offers || []).filter((o) => !blocked(s, f, o.channel));
-  if (!available.length) return null;
+function unblockedOffers(s, f) {
+  return (f.offers || []).filter((o) => o && !blocked(s, f, o.channel));
+}
 
-  // Pick highest-value non-blocked offer
-  available.sort((a, b) => (b.upfront || 0) - (a.upfront || 0));
-  const best = available[0];
-  const idx = f.offers.indexOf(best);
+function signAutoLicenseOffer(s, f, pay, c, best) {
+  const idx = (f.offers || []).indexOf(best);
   if (idx >= 0) f.offers.splice(idx, 1);
 
   const buyer = competition(s).find((x) => x.name === best.buyer);
@@ -659,17 +644,50 @@ export function processAutoLicensingWeek(s, f, pay) {
     duration: best.duration,
   };
   c.autoLicenseLog.push(logEntry);
-  if (c.autoLicenseLog.length > 50) c.autoLicenseLog.shift();
-  news(
-    s,
-    "Auto-renewed " +
-      f.title +
-      " · " +
-      best.channel +
-      " with " +
-      best.buyer,
-  );
+  if (c.autoLicenseLog.length > 250) c.autoLicenseLog.shift();
   return logEntry;
+}
+
+export function processAutoLicensingWeek(s, f, pay) {
+  if (!f || !licensingStage(f)) return null;
+  const c = initCorporate(s);
+  if (!filmAutoLicenseEnabled(s, f)) return null;
+  if (s.week < (f.license || 0) || s.week < (f.legacyUntil || 0)) return null;
+  if (!openLicensingChannels(s, f).length) return null;
+
+  const renewed = [];
+  for (let i = 0; i < channels.length; i++) {
+    let available = unblockedOffers(s, f);
+    if (!available.length) {
+      if (!openLicensingChannels(s, f).length) break;
+      offers(s, f);
+      available = unblockedOffers(s, f);
+      if (!available.length) break;
+    }
+    available.sort((a, b) => (b.upfront || 0) - (a.upfront || 0));
+    renewed.push(signAutoLicenseOffer(s, f, pay, c, available[0]));
+  }
+
+  if (!renewed.length) return null;
+  if (renewed.length === 1) {
+    const best = renewed[0];
+    news(
+      s,
+      "Auto-renewed " + f.title + " · " + best.channel + " with " + best.buyer,
+    );
+  } else {
+    news(
+      s,
+      "Auto-renewed " +
+        f.title +
+        " · " +
+        renewed.length +
+        " channels (" +
+        renewed.map((r) => r.channel).join(", ") +
+        ")",
+    );
+  }
+  return renewed.length === 1 ? renewed[0] : renewed;
 }
 
 export function qolAction(s, a, d) {

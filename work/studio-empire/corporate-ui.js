@@ -14,6 +14,7 @@ import {
   FOUNDED_SUBSIDIARY_KINDS,
   subsidiaryCanBeFilmLabel,
   subsidiaryCanBeTvLabel,
+  filmAutoLicenseEnabled,
 } from "./corporate.js";
 import {
   MARKETING_TIERS,
@@ -28,6 +29,7 @@ import {
   inspectReschedule,
   canRescheduleFilm,
 } from "./release-schedule.js";
+import { acquiredLibraryFilms } from "./acquired-library.js";
 
 const SUB_BADGE_STYLE =
   "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
@@ -602,14 +604,14 @@ export function coProductionPanel(
           "</details>"
         : "") +
       '<div class="auto-lic-row"><span>Automatic licensing renewal for this film: <strong>' +
-      ((f.autoLicense ?? c.autoLicenseDefault) ? "Enabled" : "Disabled") +
+      (filmAutoLicenseEnabled(s, f) ? "Enabled" : "Disabled") +
       "</strong></span> " +
       btn(
-        (f.autoLicense ?? c.autoLicenseDefault)
+        filmAutoLicenseEnabled(s, f)
           ? "Disable Auto-License"
           : "Enable Auto-License",
         "setFilmAutoLicense",
-        f.id + ":" + (!(f.autoLicense ?? c.autoLicenseDefault) ? "1" : "0"),
+        f.id + ":" + (!filmAutoLicenseEnabled(s, f) ? "1" : "0"),
       ) +
       "</div>",
   );
@@ -822,7 +824,10 @@ export function visualReleaseCalendarPanel(
 
 export function autoLicensingPanel(s, { panel, table, btn, esc, money }) {
   const c = initCorporate(s);
-  const libFilms = (s.films || []).filter((f) => f.stage === "Library");
+  const libFilms = [
+    ...(s.films || []).filter((f) => f.stage === "Library"),
+    ...acquiredLibraryFilms(s),
+  ];
   return panel(
     "Automatic Licensing Renewals",
     '<div class="auto-lic-row"><span>Studio-wide default: <strong>' +
@@ -835,14 +840,14 @@ export function autoLicensingPanel(s, { panel, table, btn, esc, money }) {
         "gold",
       ) +
       "</div>" +
-      "<p><small>When enabled, expired streaming/licensing contracts on Library titles automatically renew with the highest-value non-blocked buyer and record cleanly in the financial ledger.</small></p>" +
+      "<p><small>When enabled, expired licensing deals on Library titles automatically renew on every open channel, using the highest-value available buyer for each. Exclusive windows stay exclusive.</small></p>" +
       (libFilms.length
         ? table(
             "Library Film|Auto-Renew|Active Deals|Action",
             libFilms.slice(0, 15).map((f) => {
-              const on = f.autoLicense ?? c.autoLicenseDefault;
+              const on = filmAutoLicenseEnabled(s, f);
               return [
-                esc(f.title),
+                esc(f.title) + (f.acquiredCatalog ? " · Catalog" : ""),
                 on ? '<span class="badge-ok">Auto</span>' : '<span class="badge-muted">Manual</span>',
                 (f.deals || []).filter((d) => d.end > s.week).length,
                 btn(
