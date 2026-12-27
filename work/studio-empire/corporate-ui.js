@@ -35,6 +35,17 @@ import {
   canRescheduleFilm,
 } from "./release-schedule.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
+import { linkedPlayerFilm } from "./indie-auction.js";
+
+function calendarFilmTitle(s, item, h, text) {
+  const source =
+    (s.films || []).find((f) => f.id === item.id) ||
+    (s.competition || []).find((f) => f.id === item.id) ||
+    item;
+  const linked = linkedPlayerFilm(s, source);
+  if (linked?.indieSale && h.filmLink) return h.filmLink(linked);
+  return h.esc(text);
+}
 
 const SUB_BADGE_STYLE =
   "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
@@ -625,7 +636,7 @@ export function coProductionPanel(
 
 export function visualReleaseCalendarPanel(
   s,
-  { panel, stats, btn, esc, form, field, select, table },
+  { panel, stats, btn, esc, form, field, select, table, filmLink },
   selectedYear,
   filters = {},
 ) {
@@ -777,7 +788,7 @@ export function visualReleaseCalendarPanel(
                     .map(
                       (pf) =>
                         '<div class="cal-item cal-player">★ ' +
-                        esc(pf.title) +
+                        calendarFilmTitle(s, pf, { esc, filmLink }, pf.title) +
                         (pf.formats?.length ? " · " + esc(pf.formats.filter((fmt) => fmt !== "Standard 2D").join(" + ")) : "") +
                         (pf.window && pf.window !== "Domestic" ? " · " + esc(pf.window) : "") +
                         (pf.studio && pf.subsidiaryId != null ? " · " + esc(pf.studio) : "") +
@@ -801,18 +812,28 @@ export function visualReleaseCalendarPanel(
                     .join("")
                 : "") +
               (m.rivalReleases.length
-                ? m.rivalReleases
-                    .slice(0, 3)
-                    .map(
-                      (rf) =>
-                        '<div class="cal-item cal-rival">' +
-                        esc(rf.studio + ": " + rf.title) +
-                        "</div>",
-                    )
-                    .join("") +
-                  (m.rivalReleases.length > 3
-                    ? '<div class="cal-more">+' + (m.rivalReleases.length - 3) + " more rival(s)</div>"
-                    : "")
+                ? (() => {
+                    const soldIndie = m.rivalReleases.filter((rf) => {
+                      const source = (s.competition || []).find((x) => x.id === rf.id);
+                      return source?.indieAuctionFilmId != null;
+                    });
+                    const otherRivals = m.rivalReleases.filter((rf) => !soldIndie.includes(rf));
+                    const shown = [...soldIndie, ...otherRivals.slice(0, 3)];
+                    const extra = Math.max(0, otherRivals.length - 3);
+                    return (
+                      shown
+                        .map(
+                          (rf) =>
+                            '<div class="cal-item cal-rival">' +
+                            esc(rf.studio) +
+                            ": " +
+                            calendarFilmTitle(s, rf, { esc, filmLink }, rf.title) +
+                            "</div>",
+                        )
+                        .join("") +
+                      (extra > 0 ? '<div class="cal-more">+' + extra + " more rival(s)</div>" : "")
+                    );
+                  })()
                 : '<div class="cal-empty">Open window</div>') +
               (m.conflicts.length
                 ? '<div class="cal-warn">⚠ ' + esc(m.conflicts[0]) + "</div>"

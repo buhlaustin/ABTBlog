@@ -584,7 +584,7 @@ export function personalCareerPanel(s, uiState, h) {
             ? h.table(
                 "Title|Type|Year|Status|Roles|Festival|WW Gross|Critics / Audience|Awards|Personal Comp",
                 pageItems.map((x) => [
-                  (typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title)) +
+                  (typeof x.id === "number" && x.soldTo && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title)) +
                     (x.playerCredit || x.filmmaker
                       ? "<br><small>" +
                         (x.indieEntry ? "Independent filmmaker" : "Filmmaker") +

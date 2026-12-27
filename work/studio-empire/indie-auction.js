@@ -440,6 +440,29 @@ export function finishSoldIndieFilm(s, competitionFilm) {
   return f;
 }
 
+export function isSoldIndieFilm(f) {
+  return Boolean(f && (f.soldViaIndieAuction || f.indieSale));
+}
+
+export function soldIndieBuyerRelease(s, f) {
+  if (!f) return null;
+  const films = s?.competition || [];
+  if (f.buyerCompetitionId != null) {
+    const byId = films.find((x) => x.id === f.buyerCompetitionId);
+    if (byId) return byId;
+  }
+  return films.find((x) => x.indieAuctionFilmId === f.id) || null;
+}
+
+export function linkedPlayerFilm(s, x) {
+  if (!x) return null;
+  if (x.indieAuctionFilmId != null) {
+    return (s?.films || []).find((f) => f.id === x.indieAuctionFilmId) || null;
+  }
+  if (x.company == null) return x;
+  return null;
+}
+
 export function recordIndieFestivalCareer(s, f, label, award, review) {
   if (!f || f.company != null) return;
   creditFestivalSubmissionToPlayer(s, f);

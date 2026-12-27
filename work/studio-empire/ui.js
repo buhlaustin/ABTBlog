@@ -118,7 +118,6 @@ import {
   decorateInputs,
   dollars,
 } from "./currency.js";
-import { releases } from "./calendar.js";
 import {
   sandboxUI,
   applyPreset,
@@ -198,7 +197,10 @@ import {
   normalizeFilmDetailTab,
   firstRunAssignmentLines,
   firstRunBookingPreview,
+  soldIndieFilmDetailHtml,
 } from "./film-detail-ui.js";
+import { releaseCalendarHtml, weeklyBoxOfficeHtml, chartFilmTitle } from "./charts-ui.js";
+import { isSoldIndieFilm } from "./indie-auction.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -751,50 +753,10 @@ const feed = (n) =>
     )
     .join("");
 function calendar(n) {
-  const items = releases(s)
-    .filter((x) => x.release > s.week)
-    .sort((a, b) => a.release - b.release);
-  return table(
-    "Premiere|Title|Studio|Genre",
-    items
-      .slice(0, n)
-      .map((x) => [
-        date(s, x.release),
-        x.company == null ? filmLink(x) : esc(x.title),
-        esc(x.company != null && s.companies[x.company] ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : s.studio),
-        x.genre,
-      ]),
-  );
+  return releaseCalendarHtml(s, n, { table, filmLink, esc, money });
 }
 function rankings(n) {
-  const items = [];
-  for (const x of [...s.competition, ...s.films]) {
-    const rr = x.company == null ? reReleaseChartWeek(x, s.week) : null;
-    if (rr) {
-      items.push({ x, w: rr.entry, week: rr.weekNo, rr });
-    } else if (x.weekly[s.week - x.release]) {
-      items.push({ x, w: x.weekly.at(-1), week: x.weekly.length });
-    }
-  }
-  items.sort((a, b) => b.w.total - a.w.total);
-  return table(
-    "#|Film|Week|Domestic|Worldwide|Change",
-    items.slice(0, n).map(({ x, w, week, rr }, i) => [
-      i + 1,
-      (x.company == null ? filmLink(x) : esc(x.title)) +
-        (rr
-          ? ' <span class="badge" title="' +
-            esc(reReleaseLabel(x, rr.rr, rr.index)) +
-            '">(Re-Release' +
-            (rr.rr.edition && rr.rr.edition !== "Standard" ? " · " + esc(rr.rr.edition) : "") +
-            ")</span>"
-          : ""),
-      week,
-      money(w.dom || 0),
-      money(w.total),
-      w.change + "%",
-    ]),
-  );
+  return weeklyBoxOfficeHtml(s, n, { table, filmLink, esc, money });
 }
 import { catalog } from "./catalog.js";
 import { rememberEducationDraft, quotedCollegeTuition, educationDraft } from "./personal-life-ui.js";
@@ -803,7 +765,7 @@ import { canFinanceTuition } from "./personal-credit.js";
 import { personalMoney } from "./personal-wealth.js";
 import { degreeMaxYears } from "./universities.js";
 import { graduateEnrollmentBlocked, initPersonalLifeJournal } from "./personal-life.js";
-import { reReleaseChartWeek, reReleaseLabel, activeReRelease } from "./novux.js";
+import { activeReRelease } from "./novux.js";
 let industry;
 const libraryScreen = () =>
   catalog(s, filters, { esc, select, btn, stats, panel, go, table });
@@ -3194,6 +3156,14 @@ function filmCancelAttachHtml(f) {
   );
 }
 function report(f) {
+  if (isSoldIndieFilm(f)) {
+    return (
+      soldIndieFilmDetailHtml(s, f, filmDetailHelpers(), {
+        tab: filmDetailTab,
+        menu: industry.menu(),
+      })
+    );
+  }
   const tab = normalizeFilmDetailTab(filmDetailTab);
   const helpers = filmDetailHelpers();
   const nearbyWeek = filmNearbyWeek(f);
@@ -3455,7 +3425,7 @@ function renderInner() {
     talent,
     brands,
     () =>
-      visualReleaseCalendarPanel(s, { panel, stats, btn, esc, form, field, select, table }, calSelectedYear, calFilters) +
+      visualReleaseCalendarPanel(s, { panel, stats, btn, esc, form, field, select, table, filmLink }, calSelectedYear, calFilters) +
       longSlate() +
       industry.calendar() +
       panel("Release calendar", calendar()) +
@@ -3467,7 +3437,7 @@ function renderInner() {
             .filter((x) => x.release > s.week)
             .map((x) => [
               esc(s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival studio"),
-              esc(x.title),
+              chartFilmTitle(s, x, { filmLink, esc }),
               (x.crew || []).map(person).join(" · "),
             ]),
         ),

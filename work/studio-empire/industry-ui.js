@@ -9,6 +9,7 @@ import {
   isEarlyIndieFilm,
   filmmakerName,
   splitSaleProceeds,
+  linkedPlayerFilm,
 } from "./indie-auction.js";
 import { studioDisplayNameAt } from "./history.js";
 import { media, value, seedAcquiredLibraryOffers } from "./commerce.js";
@@ -91,6 +92,11 @@ export function screens(s, h) {
     filmLink,
   } = h;
   const label = (f) => esc(f.title) + (f.manual ? " †" : "");
+  const filmTitle = (f) => {
+    if (!f) return "";
+    const linked = linkedPlayerFilm(s, f);
+    return linked && filmLink ? filmLink(linked) : label(f);
+  };
   const optField = (lbl, key, val = "") =>
     `<label>${lbl}<input name="${key}" value="${esc(val)}" maxlength="150"></label>`;
   const block = (title, body) =>
@@ -834,7 +840,7 @@ export function screens(s, h) {
           ? lines(
               premiereReports.map(
                 ({ film, line }) =>
-                  label(film) +
+                  filmTitle(film) +
                   " · " +
                   esc(filmmakerName(s, film)) +
                   " · " +
@@ -902,7 +908,7 @@ export function screens(s, h) {
                   '<article class="fest-auction-card" data-indie-auction="' +
                   f.id +
                   '"><div class="fest-card-head"><h4>' +
-                  label(f) +
+                  filmTitle(f) +
                   '</h4><span class="fest-status fest-status-submitted">Auction open · ' +
                   countdownLabel(weeksLeft) +
                   "</span></div>" +
@@ -1003,7 +1009,7 @@ export function screens(s, h) {
               .map(
                 (f) =>
                   '<div class="line">' +
-                  label(f) +
+                  filmTitle(f) +
                   " · sold to " +
                   esc(f.indieSale.buyer) +
                   " · " +
@@ -1030,7 +1036,7 @@ export function screens(s, h) {
       const pid = personId !== undefined ? personId : credit(f, cat);
       return (
         (pid != null ? person(pid) + " · " : "") +
-        label(f) +
+        filmTitle(f) +
         " (" +
         esc(studio(s, f)) +
         ")"
@@ -1043,6 +1049,7 @@ export function screens(s, h) {
           s.films
             .filter(
               (x) =>
+                !x.indieSale &&
                 x.release <= s.week &&
                 Math.floor(x.release / 52) === Math.floor(s.week / 52),
             )
@@ -1629,7 +1636,7 @@ export function screens(s, h) {
           .filter((f) => f.release <= s.week)
           .map((f) => [
             when(f.release),
-            label(f),
+            filmTitle(f),
             money(f.dom + f.int),
             money(f.revenue - f.cost),
           ]),
@@ -1637,7 +1644,7 @@ export function screens(s, h) {
       lines(
         (p.awards || []).map(
           (a) =>
-            label(all(s).find((f) => f.id === a.film)) +
+            filmTitle(all(s).find((f) => f.id === a.film)) +
             " · " +
             when(a.week) +
             " · " +
@@ -1767,7 +1774,7 @@ export function campaignList(s, { query = "", scope = "All releases" } = {}) {
   const q = query.trim().toLowerCase();
   return s.films
     .filter((f) => {
-      if (!f.release || !f.title.toLowerCase().includes(q)) return false;
+      if (f.indieSale || !f.release || !f.title.toLowerCase().includes(q)) return false;
       if (scope === "Scheduled") return f.stage === "Scheduled";
       if (scope === "No placements")
         return f.stage === "Scheduled" && !f.spots?.length;

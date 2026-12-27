@@ -131,7 +131,8 @@ export function seasonCommand(s, f, a, d, pay) {
       check(
         f?.release <= s.week &&
           Math.floor(f.release / 52) === Math.floor(s.week / 52) &&
-          !f.entered,
+          !f.entered &&
+          !f.indieSale,
         "Enter a current-year release",
       );
       const cost = num(d.cost);
