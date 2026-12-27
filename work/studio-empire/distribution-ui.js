@@ -484,7 +484,9 @@ function selfDistributionHtml(s, h) {
   );
 }
 
-function formatClauseFields(s, { sandbox = false } = {}) {
+function formatClauseFields(s, { sandbox = false, draft = null } = {}) {
+  const ft = draft?.formatTerms || null;
+  const selectedFormats = new Set(ft?.formats || []);
   const pills = [
     '<label class="format-pill"><input type="checkbox" name="format_standard" checked> ' + STANDARD_THEATRICAL_FORMAT + "</label>",
   ];
@@ -505,7 +507,9 @@ function formatClauseFields(s, { sandbox = false } = {}) {
         FORMAT_FIELD_NAMES[fmt] +
         '" data-format-toggle="' +
         fmt +
-        '"> ' +
+        '"' +
+        (selectedFormats.has(fmt) ? " checked" : "") +
+        "> " +
         fmt +
         (avail.available ? "" : " · opens in " + FORMAT_CATALOG[fmt].fromYear) +
         "</label>",
@@ -526,7 +530,9 @@ function formatClauseFields(s, { sandbox = false } = {}) {
         FORMAT_FIELD_NAMES[fmt] +
         '" data-format-toggle="' +
         fmt +
-        '"> ' +
+        '"' +
+        (selectedFormats.has(fmt) ? " checked" : "") +
+        "> " +
         fmt +
         (avail.available ? "" : " · not unlocked yet") +
         "</label>",
@@ -541,7 +547,9 @@ function formatClauseFields(s, { sandbox = false } = {}) {
       fmt +
       ' guaranteed screens <input type="number" name="' +
       spec.screenKey +
-      '" value="0" min="0" max="5000"></label>'
+      '" value="' +
+      (ft?.guaranteedScreens?.[fmt] || 0) +
+      '" min="0" max="5000"></label>'
     );
   }).join("");
   return (
@@ -554,11 +562,15 @@ function formatClauseFields(s, { sandbox = false } = {}) {
     screens +
     "</div>" +
     '<div class="deal-section-grid deal-section-grid-3">' +
-    '<label>Premium format studio share % <input type="number" name="premiumStudioShare" value="" min="0" max="100" placeholder="Same as studio share"></label>' +
+    '<label>Premium format studio share % <input type="number" name="premiumStudioShare" value="' +
+    (ft?.premiumStudioShare != null ? Math.round(ft.premiumStudioShare * 100) : "") +
+    '" min="0" max="100" placeholder="Same as studio share"></label>' +
     '<label>Format exclusivity <select name="formatExclusivity">' +
-    FORMAT_EXCLUSIVITY_MODES.map((m) => '<option value="' + m + '">' + (FORMAT_EXCLUSIVITY_LABELS[m] || m) + "</option>").join("") +
+    FORMAT_EXCLUSIVITY_MODES.map((m) => '<option value="' + m + '"' + ((ft?.exclusivity || "none") === m ? " selected" : "") + ">" + (FORMAT_EXCLUSIVITY_LABELS[m] || m) + "</option>").join("") +
     "</select></label>" +
-    '<label>Exclusive format window (weeks) <input type="number" name="formatExclusivityWeeks" value="2" min="0" max="12"></label>' +
+    '<label>Exclusive format window (weeks) <input type="number" name="formatExclusivityWeeks" value="' +
+    (ft?.exclusivityWeeks || 2) +
+    '" min="0" max="12"></label>' +
     "</div>" +
     (sandbox
       ? "<p><small>Sandbox can write Novux format clauses before R&amp;D is finished. Films still need the matching unlock, or a theater format such as IMAX, before those screens can play.</small></p>"
@@ -624,9 +636,9 @@ function marketingChoices() {
   return MARKETING_RESPONSIBILITIES.map((mode) => [mode, MARKETING_LABELS[mode] || mode]);
 }
 
-function partnerSelect(label, name, rows, { enabled = false, esc = (x) => x } = {}) {
+function partnerSelect(label, name, rows, { enabled = false, esc = (x) => x, selected = "" } = {}) {
   const options = [["", "N/A"], ...rows]
-    .map(([id, text]) => '<option value="' + esc(id) + '"' + (!enabled && id === "" ? " selected" : "") + ">" + esc(text) + "</option>")
+    .map(([id, text]) => '<option value="' + esc(id) + '"' + ((enabled && String(id) === String(selected)) || (!enabled && id === "") ? " selected" : "") + ">" + esc(text) + "</option>")
     .join("");
   return (
     '<label data-deal-field="' +
@@ -645,8 +657,9 @@ function partnerSelect(label, name, rows, { enabled = false, esc = (x) => x } = 
   );
 }
 
-function cinemaChainPicker(s, esc, { enabled = false } = {}) {
+function cinemaChainPicker(s, esc, { enabled = false, selected = [] } = {}) {
   const chains = availableExhibitors(s);
+  const picked = new Set((selected || []).map(String));
   return (
     '<div class="deal-chain-picks' +
     (enabled ? "" : " is-na") +
@@ -672,6 +685,7 @@ function cinemaChainPicker(s, esc, { enabled = false } = {}) {
           (c.bookingNoticeWeeks || 8) +
           '"' +
           (enabled ? "" : " disabled") +
+          (enabled && picked.has(String(c.id)) ? " checked" : "") +
           "> " +
           esc(c.name) +
           "</label>"
@@ -690,7 +704,7 @@ function dealTypeHint(kind) {
   );
 }
 
-function dealPartnerFields(s, h, kind) {
+function dealPartnerFields(s, h, kind, draft = null) {
   const { esc } = h;
   const exhibitorsOn = kind === "exhibition";
   const distributorOn = kind === "third-party";
@@ -698,9 +712,9 @@ function dealPartnerFields(s, h, kind) {
   const distributors = availableDistributors(s).map((d) => [d.id, d.name]);
   return (
     dealTypeHint(kind) +
-    cinemaChainPicker(s, esc, { enabled: exhibitorsOn }) +
-    partnerSelect("Distributor", "distributor", distributors, { enabled: distributorOn, esc }) +
-    partnerSelect("Co-distribution partner", "partner", distributors, { enabled: partnerOn, esc })
+    cinemaChainPicker(s, esc, { enabled: exhibitorsOn, selected: draft?.cinemaChains || [] }) +
+    partnerSelect("Distributor", "distributor", distributors, { enabled: distributorOn, esc, selected: draft?.distributor || "" }) +
+    partnerSelect("Co-distribution partner", "partner", distributors, { enabled: partnerOn, esc, selected: draft?.partner || "" })
   );
 }
 
@@ -881,7 +895,7 @@ function dealPreviewHtml() {
   return '<div class="deal-preview-card" data-deal-preview><p><strong>Deal preview</strong></p><p>Choose a partner to preview the pictures, screens, split, and term.</p></div>';
 }
 
-function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition" } = {}) {
+function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition", draft = null } = {}) {
   const datesNow = currentAgreementDateDefaults(s);
   const dates = sandbox
     ? hintedField(h, "Signed year", "signedYear", datesNow.signedYear, 1900, 2200, "Defaults to the current game year.") +
@@ -892,28 +906,40 @@ function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition
       '</select></label><small class="deal-field-hint">Defaults to the current game month. The day of the month is not used.</small></div>' +
       hintedField(h, "Ends year", "endYear", datesNow.endYear, 1900, 2200, "Defaults to four years after the current game year.")
     : "";
+  const domesticOn = draft ? draft.domestic !== false : true;
+  const internationalOn = draft ? Boolean(draft.international) : true;
+  const capacitySelection = draft
+    ? {
+        chains: (draft.cinemaChains || []).map((id) => findExhibitor(id)).filter(Boolean),
+        distributor: draft.distributor ? findDistributor(draft.distributor) : draft.partner ? findDistributor(draft.partner) : null,
+      }
+    : {};
   return (
-    partnerCapacityHtml(kind) +
+    partnerCapacityHtml(kind, capacitySelection) +
     dates +
-    hintedField(h, "Guaranteed domestic screens", "guaranteedDomesticScreens", terms.guaranteedDomesticScreens || 1200, 1, 20000, capacityHint(kind, {}, "guaranteedDomesticScreens")) +
-    hintedField(h, "Guaranteed worldwide screens", "guaranteedScreens", terms.guaranteedScreens, 1, 20000, capacityHint(kind, {}, "guaranteedScreens")) +
-    hintedField(h, "Guaranteed theaters", "guaranteedTheaters", terms.guaranteedTheaters, 1, 20000, capacityHint(kind, {}, "guaranteedTheaters")) +
-    hintedField(h, "Minimum run (weeks)", "minRunWeeks", sandbox ? 5 : 4, 1, 32, capacityHint(kind, {}, "minRunWeeks")) +
-    hintedField(h, "Booking notice (weeks)", "bookingNoticeWeeks", terms.bookingNoticeWeeks, 0, 26, capacityHint(kind, {}, "bookingNoticeWeeks")) +
-    h.select("Exclusivity", "exclusivity", exclusivityChoices(), sandbox ? "first-release" : undefined) +
-    hintedField(h, "Guaranteed pictures", "guaranteedFilms", 1, 1, 12, "Pictures the studio must deliver on this agreement.") +
-    hintedField(h, "Option pictures", "optionFilms", sandbox ? 4 : 0, 0, 12, "Locked extra pictures. Activate an option on the agreement to use one, or set a box-office threshold to open them automatically.") +
-    hintedField(h, "Extra pictures without an option", "optionalFilms", 0, 0, 12, "Additional pictures that can be booked without activating an option.") +
+    hintedField(h, "Guaranteed domestic screens", "guaranteedDomesticScreens", draft?.guaranteedDomesticScreens || terms.guaranteedDomesticScreens || 1200, 1, 20000, capacityHint(kind, {}, "guaranteedDomesticScreens")) +
+    hintedField(h, "Guaranteed worldwide screens", "guaranteedScreens", draft?.guaranteedScreens || terms.guaranteedScreens, 1, 20000, capacityHint(kind, {}, "guaranteedScreens")) +
+    hintedField(h, "Guaranteed theaters", "guaranteedTheaters", draft?.guaranteedTheaters || terms.guaranteedTheaters, 1, 20000, capacityHint(kind, {}, "guaranteedTheaters")) +
+    hintedField(h, "Minimum run (weeks)", "minRunWeeks", draft?.minRunWeeks || (sandbox ? 5 : 4), 1, 32, capacityHint(kind, {}, "minRunWeeks")) +
+    hintedField(h, "Booking notice (weeks)", "bookingNoticeWeeks", draft?.bookingNoticeWeeks ?? terms.bookingNoticeWeeks, 0, 26, capacityHint(kind, {}, "bookingNoticeWeeks")) +
+    h.select("Exclusivity", "exclusivity", exclusivityChoices(), draft?.exclusivity || (sandbox ? "first-release" : undefined)) +
+    hintedField(h, "Guaranteed pictures", "guaranteedFilms", draft?.guaranteedFilms || 1, 1, 12, "Pictures the studio must deliver on this agreement.") +
+    hintedField(h, "Option pictures", "optionFilms", draft?.optionFilms ?? (sandbox ? 4 : 0), 0, 12, "Locked extra pictures. Activate an option on the agreement to use one, or set a box-office threshold to open them automatically.") +
+    hintedField(h, "Extra pictures without an option", "optionalFilms", draft?.optionalFilms || 0, 0, 12, "Additional pictures that can be booked without activating an option.") +
     hintedField(
       h,
       "Worldwide gross that opens options ($K)",
       "performanceThreshold",
-      sandbox ? 50000 : 0,
+      draft?.performanceThreshold ?? (sandbox ? 50000 : 0),
       0,
       10000000,
-      thresholdPreviewText(sandbox ? 50000 : 0, h.money || formatMoney),
+      thresholdPreviewText(draft?.performanceThreshold ?? (sandbox ? 50000 : 0), h.money || formatMoney),
     ) +
-    '<div class="deal-rights-row"><label><input type="checkbox" name="domestic" checked> Domestic rights</label><label><input type="checkbox" name="international" checked> International rights</label></div>' +
+    '<div class="deal-rights-row"><label><input type="checkbox" name="domestic"' +
+    (domesticOn ? " checked" : "") +
+    "> Domestic rights</label><label><input type=\"checkbox\" name=\"international\"" +
+    (internationalOn ? " checked" : "") +
+    "> International rights</label></div>" +
     dealPreviewHtml()
   );
 }
@@ -1124,6 +1150,11 @@ function applyDealMarketDefaults(form, kind) {
 
 export function syncDistributionDealForms(root = document) {
   root.querySelectorAll('form[data-action="distNegotiate"], form[data-action="distSandboxCreate"]').forEach((form) => {
+    if (form.querySelector('input[name="renewedFromId"]')) {
+      form.dataset.dealReady = "1";
+      form.dataset.renewal = "1";
+      return;
+    }
     if (!form.dataset.dealReady) {
       form.dataset.dealReady = "1";
       syncDistributionDealForm(form);
@@ -1131,6 +1162,53 @@ export function syncDistributionDealForms(root = document) {
       syncDistributionDealForm(form, { seedDefaults: false });
     }
   });
+}
+
+function negotiateAgreementHtml(s, h, films, entities) {
+  const { form, field, select } = h;
+  const draft = s.distribution?.pendingRenewal || null;
+  const negotiateKind = draft?.kind || "exhibition";
+  const negotiateTerms = draft
+    ? {
+        studioShare: (draft.studioShare || 0) / 100,
+        exhibitorShare: (draft.exhibitorShare || 0) / 100,
+        distributionFee: (draft.distributionFee || 0) / 100,
+        guaranteedScreens: draft.guaranteedScreens,
+        guaranteedDomesticScreens: draft.guaranteedDomesticScreens,
+        guaranteedTheaters: draft.guaranteedTheaters,
+        bookingNoticeWeeks: draft.bookingNoticeWeeks,
+      }
+    : defaultDealTerms(negotiateKind);
+  return (
+    (draft
+      ? '<p class="renewal-banner">' + h.esc(draft.banner || "Renewing this agreement — partner is open to improved terms") + "</p>"
+      : "") +
+    form(
+      "distNegotiate",
+      (draft ? '<input type="hidden" name="renewedFromId" value="' + h.esc(draft.agreementId) + '">' : "") +
+        dealSection(
+          "Deal & Counterparty",
+          select("Deal type", "kind", dealTypeChoices(), negotiateKind) +
+            dealPartnerFields(s, h, negotiateKind, draft) +
+            select("Studio label", "entityId", entities, draft?.entityId ?? undefined),
+        ) +
+        dealSection(
+          "Dates, Territories & Commitments",
+          commitmentFieldsHtml(s, h, negotiateTerms, { sandbox: false, kind: negotiateKind, draft }),
+        ) +
+        dealSection(
+          "Revenue Split, Fees & Financing",
+          field("Studio ticket share %", "studioShare", draft?.studioShare ?? Math.round(negotiateTerms.studioShare * 100), 0, 100) +
+            field("Exhibitor share %", "exhibitorShare", draft?.exhibitorShare ?? Math.round(negotiateTerms.exhibitorShare * 100), 0, 100) +
+            field("Distribution fee %", "distributionFee", draft?.distributionFee ?? Math.round((negotiateTerms.distributionFee || 0) * 100), 0, 50) +
+            select("Marketing paid by", "marketing", marketingChoices(), draft?.marketing) +
+            field("Advance ($K)", "advance", draft?.advance || 0, 0, 1000000),
+        ) +
+        dealSection("Premium Format Clauses (Optional)", formatClauseFields(s, { draft }), 3) +
+        (films.length ? dealSection("Attach a film", select("Attach film", "filmId", [["", "None"], ...films])) : ""),
+      draft ? "Sign renewal" : "Sign agreement",
+    )
+  );
 }
 
 export function distributionPanel(s, h) {
@@ -1215,32 +1293,7 @@ export function distributionPanel(s, h) {
         : "")
     : "<p>No distribution credit facilities are open.</p>";
 
-  const negotiateKind = "exhibition";
-  const negotiateTerms = defaultDealTerms(negotiateKind);
-  const negotiate = form(
-    "distNegotiate",
-    dealSection(
-      "Deal & Counterparty",
-      select("Deal type", "kind", dealTypeChoices(), negotiateKind) +
-        dealPartnerFields(s, h, negotiateKind) +
-        select("Studio label", "entityId", entities),
-    ) +
-      dealSection(
-        "Dates, Territories & Commitments",
-        commitmentFieldsHtml(s, h, negotiateTerms, { sandbox: false, kind: negotiateKind }),
-      ) +
-      dealSection(
-        "Revenue Split, Fees & Financing",
-        field("Studio ticket share %", "studioShare", Math.round(negotiateTerms.studioShare * 100), 0, 100) +
-          field("Exhibitor share %", "exhibitorShare", Math.round(negotiateTerms.exhibitorShare * 100), 0, 100) +
-          field("Distribution fee %", "distributionFee", Math.round((negotiateTerms.distributionFee || 0) * 100), 0, 50) +
-          select("Marketing paid by", "marketing", marketingChoices()) +
-          field("Advance ($K)", "advance", 0, 0, 1000000),
-      ) +
-      dealSection("Premium Format Clauses (Optional)", formatClauseFields(s), 3) +
-      (films.length ? dealSection("Attach a film", select("Attach film", "filmId", [["", "None"], ...films])) : ""),
-    "Sign agreement",
-  );
+  const negotiate = negotiateAgreementHtml(s, h, films, entities);
 
   const attach = films.length && listAgreements(s, { status: "Active" }).length
     ? form(
@@ -1325,7 +1378,7 @@ export function distributionPanel(s, h) {
         offerTable,
     );
   } else if (activeTab === "negotiate") {
-    body = panel("Negotiate a new agreement", negotiate);
+    body = panel(s.distribution?.pendingRenewal ? "Renew agreement" : "Negotiate a new agreement", negotiate);
   } else if (activeTab === "custom") {
     body = sandbox;
   } else if (activeTab === "credit") {

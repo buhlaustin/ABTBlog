@@ -4824,6 +4824,7 @@ async function handle(a, d) {
             notify("Distribution agreement signed");
           }
           if (a === "distRenew" || a === "distActivateOption" || a === "distExerciseOption") {
+            if (a === "distRenew" && s.distribution?.pendingRenewal) setDistributionTab("negotiate");
             notify(s.distribution?.lastFeedback || (a === "distRenew" ? "Distribution agreement renewal processed" : "Distribution option updated"));
           }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {

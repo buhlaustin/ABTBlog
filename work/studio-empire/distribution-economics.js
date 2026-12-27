@@ -324,13 +324,31 @@ function filmGross(f) {
   return Math.max(0, (f?.dom || 0) + (f?.int || 0) || (f?.weekly || []).reduce((n, w) => n + (w.total || 0), 0));
 }
 
+function relatedAgreementRecords(s, agreement) {
+  const records = [];
+  const seen = new Set();
+  let current = agreement;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    records.push(current);
+    current =
+      current.renewedFromId != null
+        ? (s.distribution?.agreements || []).find((row) => row.id === current.renewedFromId)
+        : null;
+  }
+  return records;
+}
+
 export function agreementPerformance(s, agreement) {
   const a = agreement;
-  const films = (a?.filmIds || [])
+  const related = relatedAgreementRecords(s, a);
+  const relatedIds = new Set(related.map((row) => row.id));
+  const filmIds = [...new Set(related.flatMap((row) => row.filmIds || []))];
+  const films = filmIds
     .map((id) => (s.films || []).find((f) => f.id === id))
     .filter(Boolean);
   const released = films.filter((f) => f.actualRelease != null || ["In theaters", "Library", "Streaming"].includes(f.stage));
-  const settlements = (s.distribution?.settlements || []).filter((row) => row.agreementId === a?.id);
+  const settlements = (s.distribution?.settlements || []).filter((row) => relatedIds.has(row.agreementId));
   const bookings = (s.distribution?.bookings || []).filter((b) => b.agreementId === a?.id);
   const aggregateGross = released.reduce((n, f) => n + filmGross(f), 0);
   const studioReceipts = settlements.reduce((n, row) => n + (row.studioReceipts || 0), 0);
@@ -451,6 +469,7 @@ export function agreementOutlook(s, agreement) {
     studioShare: roundShare(clamp(currentShare + (improved ? 0.03 : score >= 60 ? 0.01 : 0), 0.3, 0.68)),
     guaranteedScreens: Math.round((a?.terms?.guaranteedScreens || 0) * (improved ? 1.12 : 1)),
     guaranteedDomesticScreens: Math.round((a?.terms?.guaranteedDomesticScreens || 0) * (improved ? 1.12 : 1)),
+    distributionFee: roundShare(Math.max(0, (a?.terms?.distributionFee || 0) - (improved ? 0.01 : 0))),
     extraWeeks: improved ? 156 : 104,
     reason: improved
       ? (a?.counterparty?.name || "The partner") +

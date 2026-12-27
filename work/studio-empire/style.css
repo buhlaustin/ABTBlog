@@ -3394,6 +3394,12 @@ form[data-action="distSandboxCreate"] {
 .agreement-feedback {
   color: #f6f2e8;
 }
+.renewal-banner {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(246, 242, 232, 0.18);
+  background: rgba(246, 242, 232, 0.06);
+}
 .option-slot-list,
 .agreement-history {
   margin: 8px 0 12px;
