@@ -8,6 +8,7 @@ import { getUniverse, getPhase, allPhases, planUniverse } from "./universes.js";
 import { castPopularity } from "./casting.js";
 import { publishBacklotEvent } from "./archives.js";
 import { initTelevision } from "./tv.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 export const SLATE_LAYOUTS = [
   { id: "phase-reveal", label: "Phase Reveal", description: "Alternating above/below a central branded timeline bar with finale emphasis" },
@@ -236,7 +237,7 @@ export function collectSlateCandidates(s, { includeSecret = true } = {}) {
   // 2. Active unlinked Films on the player's slate (not already represented by a roadmap plan)
   for (const f of s.films || []) {
     if (linkedFilmIds.has(f.id)) continue;
-    if (["Library", "Cancelled", "Shelved"].includes(f.stage)) continue;
+    if (isSoldStudioFilm(f) || ["Library", "Cancelled", "Shelved"].includes(f.stage)) continue;
     const brandId = f.primaryBrand ?? f.brands?.[0] ?? null;
     const brand = brandId != null ? s.brands?.[brandId] : null;
     const uniId = f.universe ?? brand?.universe ?? null;

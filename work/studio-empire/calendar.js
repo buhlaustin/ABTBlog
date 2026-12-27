@@ -30,6 +30,7 @@ import { initSlatePresentations } from "./slate-presentation.js";
 import { migrateDistribution } from "./distribution.js";
 import { migrateFestival } from "./festival.js";
 import { migrateStreamingLicenses } from "./streaming-licenses.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { migrateAudiences } from "./audience.js";
 // Existing five festivals stay in their original index order so saved submissions keep working.
 export const festivalCatalog = [
@@ -119,6 +120,7 @@ export function agenda(s) {
     if (
       !f.release &&
       f.stage !== "Cancelled" &&
+      !isSoldStudioFilm(f) &&
       !s.plans.some((r) => r.film === f.id)
     )
       add(f.announced ? "Announced" : "Tentative", f.title, f.targetWeek);

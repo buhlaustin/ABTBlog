@@ -1,4 +1,5 @@
 import { check, clamp, genres, generatedGenres, news, sum } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 function eventRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 1, 2654435761) ^ Math.imul(salt + 1, 2246822519)) >>> 0;
@@ -235,7 +236,7 @@ export function evaluateMitigation(s, eventType, extra = {}) {
     case "audience_shift": {
       const surgeGenres = extra.surgeGenres || [];
       const aligned = (s.films || []).some(
-        (f) => !["Library", "Cancelled"].includes(f.stage) && surgeGenres.includes(f.genre),
+        (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled"].includes(f.stage) && surgeGenres.includes(f.genre),
       );
       if (aligned) {
         score += 0.45;

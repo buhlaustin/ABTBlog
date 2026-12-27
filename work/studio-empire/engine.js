@@ -1,4 +1,5 @@
 import { acquiredLibraryFilm, acquiredLibraryFilms } from "./acquired-library.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import {
   initDistribution,
   distributionAction,
@@ -239,7 +240,7 @@ export const lineAvailable = (s) =>
   Math.max(0, borrowingLimit(s) - (s.drawn || 0));
 export const gross = (f) => f.dom + f.int;
 export const profit = (f) => f.revenue - f.cost;
-export const active = (f) => !["Library", "Cancelled", "Shelved", "Sold"].includes(f.stage);
+export const active = (f) => Boolean(f) && !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage);
 export const fee = (p, role = null) => (!p ? 0 : role ? roleAskingFee(p, role) : p.options ? p.lock : p.fee);
 export const free = (s, p) =>
   !p ? false :

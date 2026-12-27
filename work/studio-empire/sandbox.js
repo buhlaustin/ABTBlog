@@ -5,6 +5,7 @@ import { moveDate, future } from "./windows.js";
 import { ALL_TALENT_ROLES, setPersonMultiRoles } from "./talent.js";
 import { eligible, eligibleShow } from "./season.js";
 import { rivals, check, name, num, genres, refresh, news } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 export const groups = {
   Empire: {
     openStreaming: "Bypass platform requirements",
@@ -372,6 +373,7 @@ export function edit(s, f, a, d, pay) {
     case "sbFilm": {
       check(
         f &&
+          !isSoldStudioFilm(f) &&
           !["Library", "Cancelled", "In theaters"].includes(f.stage) &&
           genres.includes(d.genre),
       );
@@ -405,7 +407,7 @@ export function edit(s, f, a, d, pay) {
     }
     case "sbOutcome": {
       check(
-        f && d.enable && !["Cancelled", "Library"].includes(f.stage),
+        f && d.enable && !isSoldStudioFilm(f) && !["Cancelled", "Library"].includes(f.stage),
         "Enable overrides before settlement",
       );
       check(

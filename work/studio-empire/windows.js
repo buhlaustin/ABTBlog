@@ -1,6 +1,7 @@
 import { releases } from "./calendar.js";
 import { check, num, date, monthIndex, news, clamp } from "./world.js";
 import { checkReleaseEligibility, updateBookingReleaseWeek } from "./distribution.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { canonicalAudience } from "./audience.js";
 export const profiles = {
   Horror: [90, 88, 85, 95, 95, 100, 100, 105, 118, 145, 105, 90],
@@ -189,6 +190,7 @@ export function moveDate(s, f, w, strict = false, opts = {}) {
 export function planDate(s, f, w, announce, theme, opts = {}) {
   check(
     f &&
+      !isSoldStudioFilm(f) &&
       !["Cancelled", "Library", "In theaters", "Streaming"].includes(f.stage) &&
       (f.release == null || f.release > s.week),
   );

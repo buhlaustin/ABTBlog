@@ -24,6 +24,8 @@ import {
   findDistributor,
   attachedAgreement,
   agreementsForFilm,
+  eligibleFilmsForDistribution,
+  filmEligibleForDistributionAssignment,
   getAgreement,
   agreementOutlook,
   paginateList,
@@ -604,9 +606,7 @@ export function syncFormatClauseFields(form) {
 }
 
 function filmChoices(s) {
-  return (s.films || [])
-    .filter((f) => !f.original && !["Cancelled", "Library", "Streaming"].includes(f.stage))
-    .map((f) => [f.id, f.title + " · " + f.stage]);
+  return eligibleFilmsForDistribution(s).map((f) => [f.id, f.title + " · " + f.stage]);
 }
 
 function entityChoices(s) {
@@ -944,12 +944,6 @@ function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition
   );
 }
 
-function unreleasedFilms(s) {
-  return (s.films || []).filter(
-    (f) => !f.original && !["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage),
-  );
-}
-
 export function filmDistributionChoices(s, f) {
   const attached = attachedAgreement(s, f);
   const rows = [["", "Default Self-Distribution"]];
@@ -963,7 +957,7 @@ export function filmDistributionChoices(s, f) {
 }
 
 export function filmDistributionAssignmentHtml(s, f, h) {
-  if (!f || f.original || ["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage)) return "";
+  if (!filmEligibleForDistributionAssignment(s, f)) return "";
   const { form, select, btn, esc } = h;
   const attached = attachedAgreement(s, f);
   const reach = selfDistributionReach(s);
@@ -1247,13 +1241,6 @@ export function distributionPanel(s, h) {
     "<p>Next growth: " +
     esc(reach.nextGrowth) +
     ".</p></div>";
-  const assignmentRows = unreleasedFilms(s);
-  const assignments = assignmentRows.length
-    ? assignmentRows
-        .map((film) => panel(esc(film.title) + " · distribution assignment", filmDistributionAssignmentHtml(s, film, h)))
-        .join("")
-    : "<p>No unreleased theatrical films need a distribution assignment.</p>";
-
   const deals = agreementListHtml(s, h);
 
   const facilities = (s.distribution.facilities || []).length
@@ -1395,7 +1382,6 @@ export function distributionPanel(s, h) {
           overview +
           selfReachCard,
       ) +
-      panel("Film distribution assignments", assignments) +
       panel("Current agreements", "<p>Open an agreement to review commitments, partner satisfaction, performance, and bookings.</p>" + deals + attach);
   }
 

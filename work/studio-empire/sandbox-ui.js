@@ -7,6 +7,7 @@ import { presets, defaults, groups, sliders } from "./sandbox.js";
 import { shows } from "./calendar.js";
 import { categories } from "./season.js";
 import { groups as arcs } from "./studio.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 const key = "studio-empire:scenarios";
 function custom() {
@@ -237,7 +238,7 @@ export function sandboxUI(s, h) {
     return details(
       "Advanced outcome editor · " + f.title,
       "<p>Set future results only. Leave fields blank for simulation. Amounts in $K (thousands). Directed records carry †.</p>" +
-        (!["Library", "Cancelled"].includes(f.stage)
+        (!isSoldStudioFilm(f) && !["Library", "Cancelled"].includes(f.stage)
           ? form(
               "sbOutcome",
               enable +
@@ -398,7 +399,7 @@ export function sandboxUI(s, h) {
           "<p>Fast-forward uses normal contracts and expenses with automatic choices for missing steps. Resolve incidents first.</p>" +
           s.films
             .filter(
-              (f) => !["Library", "Cancelled", "In theaters"].includes(f.stage),
+              (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "In theaters"].includes(f.stage),
             )
             .map(film)
             .join("") +

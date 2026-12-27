@@ -13,6 +13,7 @@ import {
 import { blocked, offers, channels } from "./commerce.js";
 import { competition } from "./network.js";
 import { canCollectChannel } from "./festival.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 export const MARKETING_TIERS = ["Tentpole", "Standard", "Minimal", "Awards"];
 export const PRIORITIES = ["High", "Normal", "Low"];
@@ -62,7 +63,7 @@ export function bulkProductionAction(s, d) {
       f.autoLicense = autoLicenseFlag(d.enabled);
       updated++;
     } else if (op === "toggleHold") {
-      if (!["Library", "Cancelled", "In theaters", "Shelved"].includes(f.stage)) {
+      if (!isSoldStudioFilm(f) && !["Library", "Cancelled", "In theaters", "Shelved"].includes(f.stage)) {
         const wantHold =
           d.hold != null
             ? d.hold === true || d.hold === "true" || d.hold === "1"
@@ -83,7 +84,7 @@ export function bulkProductionAction(s, d) {
 
 export function productionBottlenecks(s) {
   const activeFilms = (s.films || []).filter(
-    (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage),
+    (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage),
   );
   const issues = [];
   const filmCapFull = activeFilming(s) >= filmingCapacity(s);
@@ -508,7 +509,7 @@ export function getFinancialCommitments(s, horizonWeeks = 26) {
 
   // Active production tranches (f.remaining spread across remaining shoot weeks)
   for (const f of s.films || []) {
-    if (f.remaining > 0 && !["Library", "Cancelled", "Shelved"].includes(f.stage)) {
+    if (f.remaining > 0 && !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage)) {
       const weeksLeft = Math.max(1, f.left || 4);
       const perWeek = Math.ceil(f.remaining / weeksLeft);
       let rem = f.remaining;

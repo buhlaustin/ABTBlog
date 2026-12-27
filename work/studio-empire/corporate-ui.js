@@ -1,4 +1,5 @@
 import { date } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { renderAcquisitionDueDiligence } from "./ma-diligence-ui.js";
 import {
   initCorporate,
@@ -575,7 +576,7 @@ export function coProductionPanel(
     .map((c, i) => ({ i, c }))
     .filter(({ c }) => !c.acquired);
   const cp = f.coProduction;
-  const canEdit = !["In theaters", "Library", "Cancelled"].includes(f.stage);
+  const canEdit = !isSoldStudioFilm(f) && !["In theaters", "Library", "Cancelled"].includes(f.stage);
   const c = initCorporate(s);
 
   return panel(

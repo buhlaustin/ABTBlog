@@ -16,6 +16,7 @@ import { personalCreditPanel } from "./personal-credit-ui.js";
 import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
 import { date, genres } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import {
   BIRTH_MONTHS,
   canEditFounderBirth,
@@ -831,7 +832,7 @@ export function personalCareerPanel(s, uiState, h) {
 export const CAREER_LB_PAGE_SIZE = 50;
 
 export function founderRolesFilmPanel(s, f, h) {
-  if (!f || f.company != null || ["Library", "Cancelled"].includes(f.stage)) return "";
+  if (!f || f.company != null || isSoldStudioFilm(f) || ["Library", "Cancelled"].includes(f.stage)) return "";
   const current = filmFounderRoles(f);
   const isTv = Boolean(f.series);
   const boxes = CREATIVE_ROLES.map((role, i) => {
