@@ -18,6 +18,7 @@ import { publish } from "./editor.js";
 import { networkWeek, networkAction, summary } from "./network.js";
 import { computeAuthoritativeFinancials } from "./corporate.js";
 import { workforceSummary } from "./staffing.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 export const roles = {
   Finance: "Lower overhead and tighter forecasts",
@@ -551,7 +552,7 @@ export function empireAction(s, f, a, d, pay) {
           !s.films.some(
             (f) =>
               f.brands.includes(b.id) &&
-              !["Library", "Cancelled"].includes(f.stage),
+              !isSoldStudioFilm(f) && !["Library", "Cancelled"].includes(f.stage),
           ),
         "Only acquired or released franchises with no active production can be sold",
       );
@@ -802,7 +803,7 @@ export function meeting(s, commitment) {
       sum(released, (f) => f.audienceScore || 0) / Math.max(1, released.length),
     ),
     Upcoming: s.films
-      .filter((f) => !["Library", "Cancelled", "In theaters"].includes(f.stage))
+      .filter((f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "In theaters"].includes(f.stage))
       .map((f) => f.title)
       .slice(0, 6)
       .join(", "),

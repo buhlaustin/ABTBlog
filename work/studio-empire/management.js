@@ -23,6 +23,7 @@ import { getAllDatabaseFilms, filmDbIdForSim } from "./film-database.js";
 import { computeStudioMetrics, studioDisplayNameAt } from "./history.js";
 import { computeLifecycleProfile, eligibleFinancingPaths } from "./startup-finance.js";
 import { loans, due, borrowingLimit, interest } from "./finance.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { money } from "./currency.js";
 import { initRealEstate } from "./realestate.js";
 
@@ -225,7 +226,7 @@ export function buildCorporateCommitments(s) {
       rate: l.rate || 0,
     }));
   const coProductions = (s.films || [])
-    .filter((f) => f.coprod && f.stage !== "Cancelled" && f.stage !== "Library")
+    .filter((f) => f.coprod && !isSoldStudioFilm(f) && f.stage !== "Cancelled" && f.stage !== "Library")
     .map((f) => ({
       filmId: f.id,
       title: f.title,
@@ -439,7 +440,7 @@ export function managementBulkAction(s, d, pay, availableCash) {
     for (const id of ids) {
       const f = s.films.find((x) => x.id === id);
       if (!f) continue;
-      if (op === "bulkShelve" && !["Released", "In theaters", "Library", "Cancelled", "Shelved"].includes(f.stage)) {
+      if (op === "bulkShelve" && !isSoldStudioFilm(f) && !["Released", "In theaters", "Library", "Cancelled", "Shelved"].includes(f.stage)) {
         f.prevStage = f.stage;
         f.stage = "Shelved";
         count++;
@@ -460,7 +461,7 @@ export function managementBulkAction(s, d, pay, availableCash) {
     let count = 0;
     for (const id of ids) {
       const f = s.films.find((x) => x.id === id);
-      if (!f || f.stage === "Cancelled" || f.stage === "Library") continue;
+      if (!f || isSoldStudioFilm(f) || f.stage === "Cancelled" || f.stage === "Library") continue;
       if (!s.rules?.freeAds && !s.rules?.unlimited && pay) {
         pay(s, f, "Bulk marketing boost", -boostCost, true);
       }
@@ -647,7 +648,7 @@ export function buildStrategicAlerts(s) {
   }
 
   // 4. Understaffed departments (when studio has active productions)
-  const activeFilmsCount = (s.films || []).filter((f) => !["Library", "Cancelled", "Shelved"].includes(f.stage)).length;
+  const activeFilmsCount = (s.films || []).filter((f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage)).length;
   const zeroDepts = wf.byDepartment.filter((d) => !d.suspended && d.headcount === 0);
   if (activeFilmsCount > 0 && zeroDepts.length >= 4) {
     alerts.push({
@@ -706,7 +707,7 @@ export function buildStrategicAlerts(s) {
 
   // 7. Upcoming major releases
   const upcomingReleases = (s.films || []).filter(
-    (f) => f.release != null && f.release > week && f.release <= week + 6 && !["Cancelled", "Library", "Shelved"].includes(f.stage),
+    (f) => !isSoldStudioFilm(f) && f.release != null && f.release > week && f.release <= week + 6 && !["Cancelled", "Library", "Shelved"].includes(f.stage),
   );
   if (upcomingReleases.length > 0) {
     alerts.push({
@@ -856,7 +857,7 @@ export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope =
     return true;
   });
   const releasedFilms = scopedFilms.filter((f) => f.release != null && f.release <= (s.week || 0));
-  const activePipeline = scopedFilms.filter((f) => !["Library", "Shelved"].includes(f.stage));
+  const activePipeline = scopedFilms.filter((f) => !isSoldStudioFilm(f) && !["Library", "Shelved", "Cancelled"].includes(f.stage));
   const totalWwGross = releasedFilms.reduce((a, f) => a + (f.dom || 0) + (f.int || 0), 0);
   const totalStudioReceipts = releasedFilms.reduce((a, f) => a + (f.revenue || 0), 0);
   const totalFilmCost = releasedFilms.reduce((a, f) => a + (f.cost || 0), 0);

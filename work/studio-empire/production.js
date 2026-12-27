@@ -12,6 +12,7 @@ import {
 import { ipPortfolioValuation } from "./ip.js";
 import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 export const MAX_FACILITY = 10;
 
@@ -965,7 +966,7 @@ export function studioValuation(s) {
   const liabilities = (s.debt || 0) + activeBondPrincipalOf(s);
   const wip = sum(
     (s.films || []).filter(
-      (f) => !["Library", "Cancelled"].includes(f.stage) && !f.writtenOff,
+      (f) => !["Library", "Cancelled"].includes(f.stage) && !f.writtenOff && !isSoldStudioFilm(f),
     ),
     (f) => {
       const spend = Math.max(0, f.cost || 0);
@@ -976,7 +977,7 @@ export function studioValuation(s) {
     },
   );
   const library = sum(
-    (s.films || []).filter((f) => f.stage === "Library"),
+    (s.films || []).filter((f) => f.stage === "Library" && !isSoldStudioFilm(f)),
     (f) => Math.round((f.revenue || 0) * 0.25),
   );
   const facilities =
@@ -994,7 +995,7 @@ export function studioValuation(s) {
   const totalWip = wip + tvVal.wip;
   const totalLibrary = library + tvVal.library;
   const ip = ownedIps + brandEquity + ipPortfolioValuation(s);
-  const releasedFilmsCount = (s.films || []).filter((f) => f.stage === "Library").length;
+  const releasedFilmsCount = (s.films || []).filter((f) => f.stage === "Library" && !isSoldStudioFilm(f)).length;
   const airedTvSeasons = (s.tv?.series || []).reduce(
     (n, ser) => n + (ser.seasons || []).filter((se) => se.aired || (se.episodesAired || 0) > 0).length,
     0,

@@ -12,6 +12,7 @@ import { initNovux, isTechUnlocked } from "./novux.js";
 import { initOpex } from "./opex.js";
 import { studioValuation } from "./production.js";
 import { money } from "./currency.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { publish } from "./editor.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
@@ -856,7 +857,7 @@ function trailingOperatingRevenue(s, lookbackWeeks = 52) {
 function releasedCreditsCount(s) {
   const w = s.week || 0;
   const films = (s.films || []).filter(
-    (f) => f.stage === "Library" || f.stage === "In theaters" || (f.release != null && f.release <= w && f.stage !== "Cancelled"),
+    (f) => !isSoldStudioFilm(f) && (f.stage === "Library" || f.stage === "In theaters" || (f.release != null && f.release <= w && f.stage !== "Cancelled")),
   ).length;
   const tv = (s.tv?.series || []).filter(
     (sh) => sh.status === "Airing" || sh.status === "Ended" || (sh.seasons || []).length > 0,
@@ -1381,10 +1382,10 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
 
   const unlockedTechs = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked);
   const unlockedTechCount = unlockedTechs.length;
-  const activeFilms = (s.films || []).filter((f) => f.stage !== "Cancelled" && f.stage !== "Shelved");
+  const activeFilms = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.stage !== "Cancelled" && f.stage !== "Shelved");
   const productionOrReleasedFilms = (s.films || []).filter((f) => PRODUCTION_ACTIVE_STAGES.has(f.stage));
   const releasedFilms = (s.films || []).filter(
-    (f) => f.stage === "Library" || f.stage === "In theaters" || (f.release != null && f.release <= week),
+    (f) => !isSoldStudioFilm(f) && (f.stage === "Library" || f.stage === "In theaters" || (f.release != null && f.release <= week)),
   );
   const isPublic = Boolean(s.ownership?.publicCompany?.isPublic);
   const val = currentEquityValuation(s);
@@ -1687,8 +1688,8 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
 
   const hasVirtualStageTech = isTechUnlocked(s, "novux_sphere");
   const unlockedTechCount = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked).length;
-  const releasedFilms = (s.films || []).filter((f) => f.release && f.release <= (s.week || 0)).length;
-  const activeProjects = (s.films || []).filter((f) => f.stage !== "Cancelled").length;
+  const releasedFilms = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.release && f.release <= (s.week || 0)).length;
+  const activeProjects = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.stage !== "Cancelled").length;
   const val = currentEquityValuation(s);
 
   let odds = path.baseOdds;
@@ -1744,7 +1745,7 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   const libraryVal = Math.max(0, sv.library || 0);
   const ipVal = Math.max(0, sv.ip || 0);
   const activeBudgets = sum(
-    (s.films || []).filter((f) => f.stage !== "Cancelled" && f.stage !== "Shelved" && f.stage !== "Library"),
+    (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.stage !== "Cancelled" && f.stage !== "Shelved" && f.stage !== "Library"),
     (f) => Math.max(0, f.budget || f.cost || 0),
   );
   const repMult = 1 + clampNum((s.rep || 0) / 150, 0, 0.5);

@@ -4,6 +4,7 @@ import { check, clamp, news } from "./world.js";
 import { money } from "./currency.js";
 import { recordPersonalEarning, filmFounderRoles, initCareer } from "./career.js";
 import { festivalByLabel } from "./calendar.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 
 export const INDIE_AUCTION_VERSION = 1;
 export const INDIE_AUCTION_WEEKS = 4;
@@ -448,7 +449,7 @@ export function finishSoldIndieFilm(s, competitionFilm) {
 }
 
 export function isSoldIndieFilm(f) {
-  return Boolean(f && (f.soldViaIndieAuction || f.indieSale));
+  return isSoldStudioFilm(f);
 }
 
 export function soldIndieBuyerRelease(s, f) {

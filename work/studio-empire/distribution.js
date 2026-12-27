@@ -31,6 +31,7 @@ import { check, news, date } from "./world.js";
 import { studios } from "./studios.js";
 import { simDate } from "./history.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import {
   PREMIUM_FORMATS,
   STANDARD_THEATRICAL_FORMAT,
@@ -1603,6 +1604,36 @@ export function agreementsForFilm(s, f) {
   );
 }
 
+const RELEASED_DISTRIBUTION_STAGES = ["Cancelled", "Library", "Streaming", "In theaters"];
+
+export function isSoldDistributionFilm(f) {
+  return isSoldStudioFilm(f);
+}
+
+export function filmDistributionAssignmentBlockReason(s, f) {
+  if (!f) return "Choose a film";
+  if (isSoldDistributionFilm(f)) return "This film was sold at the Indie Auction";
+  if (f.original || f.series) return "This title does not use theatrical distribution agreements";
+  if (f.strategy === "Streaming") return "Streaming titles do not use theatrical agreements";
+  if (
+    RELEASED_DISTRIBUTION_STAGES.includes(f.stage) ||
+    f.released ||
+    (f.release != null && s && f.release <= (s.week || 0)) ||
+    f.buyerReleaseWeek != null
+  ) {
+    return "Released films keep their distribution terms";
+  }
+  return "";
+}
+
+export function filmEligibleForDistributionAssignment(s, f) {
+  return !filmDistributionAssignmentBlockReason(s, f);
+}
+
+export function eligibleFilmsForDistribution(s) {
+  return (s?.films || []).filter((f) => filmEligibleForDistributionAssignment(s, f));
+}
+
 export function attachedAgreement(s, f) {
   if (!f) return null;
   initDistribution(s);
@@ -1839,6 +1870,8 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
     String(a.entityId ?? "") === String(filmEntityId(f) ?? ""),
     "This agreement belongs to a different studio label",
   );
+  const blocked = filmDistributionAssignmentBlockReason(s, f);
+  check(!blocked, blocked || "This film cannot be assigned a theatrical distribution agreement");
   check(!f.original && f.strategy !== "Streaming", "Streaming titles do not use theatrical agreements");
   if ((a.filmIds || []).includes(f.id)) {
     f.distributionAgreementId = a.id;
@@ -1864,6 +1897,8 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
 export function detachFilmFromAgreement(s, filmId) {
   const f = (s.films || []).find((x) => x.id === +filmId);
   check(f, "Choose a film");
+  const blocked = filmDistributionAssignmentBlockReason(s, f);
+  check(!blocked, blocked || "Released films keep their distribution terms");
   const a = attachedAgreement(s, f);
   f.preferSelfDistribution = true;
   f.legacyDistribution = false;
@@ -1897,6 +1932,8 @@ export function detachFilmFromAgreement(s, filmId) {
 export function assignFilmDistribution(s, filmId, agreementId) {
   const f = (s.films || []).find((x) => x.id === +filmId);
   check(f, "Choose a film");
+  const blocked = filmDistributionAssignmentBlockReason(s, f);
+  check(!blocked, blocked || "Released films keep their distribution terms");
   check(!["In theaters", "Library", "Streaming", "Cancelled"].includes(f.stage), "Released films keep their distribution terms");
   if (agreementId == null || agreementId === "" || agreementId === "self" || agreementId === "default-self") {
     return detachFilmFromAgreement(s, f.id);

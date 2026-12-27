@@ -14,6 +14,7 @@ import {
   cashFlowFinancingLines,
 } from "./corporate.js";
 import { date } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 
 function fmtDelta(val, money, pct = null) {
@@ -404,7 +405,7 @@ export function executiveOverviewPanel(s, state, h) {
       page: state.prodPage || 1,
       pageSize: 15,
     });
-    const activeFilmIds = prods.items.filter((x) => x.kind === "Film" && !["Library", "Cancelled"].includes(x.status)).map((x) => x.id).join(",");
+    const activeFilmIds = prods.items.filter((x) => x.kind === "Film" && x.status !== "Sold" && !["Library", "Cancelled"].includes(x.status)).map((x) => x.id).join(",");
 
     bodyHtml =
       panel(

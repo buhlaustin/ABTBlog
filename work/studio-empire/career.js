@@ -1,6 +1,7 @@
 import { ownedPersonalAssetsValue } from "./personal-assets-catalog.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { PRODUCER_ROSTER, studioValuation } from "./production.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
 import { computePersonCareer } from "./talent.js";
 import { capTable } from "./ownership.js";
@@ -233,7 +234,7 @@ export function setFounderRoles(s, f, rolesInput) {
   initCareer(s);
   check(f && f.company == null, "Choose one of your studio's productions");
   check(
-    !["Library", "Cancelled"].includes(f.stage),
+    !isSoldStudioFilm(f) && !["Library", "Cancelled"].includes(f.stage),
     "Cannot change creative credits after release",
   );
   let roles = Array.isArray(rolesInput)

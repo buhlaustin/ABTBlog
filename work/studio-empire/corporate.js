@@ -1,4 +1,5 @@
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { studioValuation, activeBondPrincipalOf, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
 import { recordPersonalEarning } from "./career.js";
 import {
@@ -1389,7 +1390,7 @@ export function subsidiarySummary(s, sub) {
   const playerSubTv = (s.television?.series || []).filter((sh) => sh && sh.subsidiaryId != null && String(sh.subsidiaryId) === String(sub.id));
   const playerSubTvRevenue = sum(playerSubTv, (sh) => sh.totalRevenue || 0);
   const activeSlate = playerSubFilms.filter(
-    (f) => !["Library", "Cancelled", "Shelved"].includes(f.stage),
+    (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage),
   );
   const playerSubGross = sum(playerSubFilms, (f) => (f.dom || 0) + (f.int || 0));
   const historicalCatalogGross = sum(
@@ -1730,7 +1731,10 @@ export function computeBalanceSheet(s) {
   const bondsPayable = activeBondPrincipalOf(s);
   const ownerLoansPayable = ownerLoanBalanceOf(s);
   const debt = (s.debt || 0) + bondsPayable;
-  const productionReserves = sum(s.films || [], (f) => f.remaining || 0);
+  const productionReserves = sum(
+    (s.films || []).filter((f) => !isSoldStudioFilm(f)),
+    (f) => f.remaining || 0,
+  );
   const talentGuarantees = commitment(s) || 0;
   const contractualCommitments = productionReserves + talentGuarantees;
   const upcomingSpots = sum(s.films || [], (f) =>
@@ -1867,7 +1871,7 @@ export function eligibleCoProducers(s, f, partnerCompany) {
 export function configureCoProduction(s, f, d) {
   check(f, "Select a film");
   check(
-    !["In theaters", "Library", "Cancelled"].includes(f.stage),
+    !isSoldStudioFilm(f) && !["In theaters", "Library", "Cancelled"].includes(f.stage),
     "Co-production terms must be set before theatrical release",
   );
   if (d.remove || d.partnerCompany === "" || d.partnerCompany == null) {

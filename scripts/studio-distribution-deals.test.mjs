@@ -21,7 +21,7 @@ import {
   distributorMarketTerms,
   exhibitorMarketTerms,
 } from "../work/studio-empire/distribution.js";
-import { distributionPanel, sandboxDistributionBuilder, setDistributionTab, setSelectedAgreement } from "../work/studio-empire/distribution-ui.js";
+import { distributionPanel, filmDistributionAssignmentHtml, sandboxDistributionBuilder, setDistributionTab, setSelectedAgreement } from "../work/studio-empire/distribution-ui.js";
 
 function career(opts = {}, seed = 2016) {
   return create(
@@ -168,6 +168,7 @@ test("available partners table and custom builder hide raw slug IDs and self-dis
   assert.match(overview, /Distribution Credit/);
   assert.match(overview, /Self-Distribution/);
   assert.match(overview, /Default Self-Distribution Reach/);
+  assert.doesNotMatch(overview, /Film distribution assignments/);
   assert.doesNotMatch(overview, /<h3>Release bookings<\/h3>/);
   assert.doesNotMatch(overview, /<h3>Distribution credit<\/h3>/);
   setDistributionTab("partners");
@@ -366,7 +367,10 @@ test("unreleased films can return to default self-distribution and guaranteed-sl
   s = command(s, "distAssign", { filmId: f.id, agreementId: a.id });
   setDistributionTab("overview");
   setSelectedAgreement(null);
-  const html = distributionPanel(s, helpers);
+  const overview = distributionPanel(s, helpers);
+  assert.doesNotMatch(overview, /Film distribution assignments/);
+  assert.doesNotMatch(overview, /Return to Self-Distribution/);
+  const html = filmDistributionAssignmentHtml(s, s.films.find((x) => x.id === f.id), helpers);
   assert.match(html, /Default Self-Distribution/);
   assert.match(html, /Return to Self-Distribution/);
   const detached = detachFilmFromAgreement(s, f.id);

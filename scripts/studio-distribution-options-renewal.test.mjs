@@ -413,8 +413,9 @@ test("exhausting every usable picture slot fulfills the agreement early", () => 
 test("unexercised options and unused extra pictures keep the agreement active", () => {
   const s = career();
   const a = signOptionDeal(s, { guaranteedFilms: 1, optionFilms: 2, optionalFilms: 1 });
-  const film = marketingFilm(s, { title: "Guaranteed Picture", stage: "Library", actualRelease: 8, dom: 12000, int: 8000 });
+  const film = marketingFilm(s, { title: "Guaranteed Picture", actualRelease: 8, dom: 12000, int: 8000 });
   attachFilmToAgreement(s, a.id, film.id);
+  film.stage = "Library";
   completeTheatricalRun(s, film);
   const live = getAgreement(s, a.id);
   assert.equal(live.status, "Active");
@@ -424,8 +425,9 @@ test("unexercised options and unused extra pictures keep the agreement active", 
   exerciseAgreementOption(s, live.id, () => {});
   const opened = getAgreement(s, live.id);
   assert.equal(opened.status, "Active");
-  const optionFilm = marketingFilm(s, { title: "Option Picture", stage: "Library", actualRelease: 12, dom: 9000, int: 4000 });
+  const optionFilm = marketingFilm(s, { title: "Option Picture", actualRelease: 12, dom: 9000, int: 4000 });
   attachFilmToAgreement(s, opened.id, optionFilm.id);
+  optionFilm.stage = "Library";
   completeTheatricalRun(s, optionFilm);
   assert.equal(getAgreement(s, opened.id).status, "Active");
 });
@@ -433,8 +435,9 @@ test("unexercised options and unused extra pictures keep the agreement active", 
 test("in-flight theatrical settlements continue after an agreement is fulfilled", () => {
   const s = career();
   const a = signOptionDeal(s, { guaranteedFilms: 1, optionFilms: 0, optionalFilms: 0, studioShare: 52, exhibitorShare: 48 });
-  const film = marketingFilm(s, { title: "Still Playing", stage: "In theaters" });
+  const film = marketingFilm(s, { title: "Still Playing" });
   attachFilmToAgreement(s, a.id, film.id);
+  film.stage = "In theaters";
   const fulfilled = getAgreement(s, a.id);
   assert.equal(fulfilled.status, "Fulfilled");
   const share = theatricalStudioShare(s, film);

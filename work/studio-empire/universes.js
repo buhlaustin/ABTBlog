@@ -6,6 +6,7 @@ import {
   isDeletedBrand,
   restoreBrand,
 } from "./franchises.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 const optText = (v) => String(v ?? "").trim().slice(0, 240);
 
 export const UNIVERSE_STATUSES = ["Active", "Concluded", "Retired"];
@@ -1105,6 +1106,7 @@ export function universeAction(s, f, a, d, pay) {
       const film = s.films.find((x) => x.id === +d.film) || f;
       check(
         film &&
+          !isSoldStudioFilm(film) &&
           !["Library", "In theaters", "Streaming", "Cancelled"].includes(
             film.stage,
           ),

@@ -186,7 +186,7 @@ import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreeme
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
-import { initDistribution, listAgreements } from "./distribution.js";
+import { filmEligibleForDistributionAssignment, initDistribution, listAgreements } from "./distribution.js";
 import {
   filmDetailTabsHtml,
   filmDetailHeaderHtml,
@@ -201,6 +201,7 @@ import {
 } from "./film-detail-ui.js";
 import { releaseCalendarHtml, weeklyBoxOfficeHtml, chartFilmTitle } from "./charts-ui.js";
 import { isSoldIndieFilm } from "./indie-auction.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
@@ -699,7 +700,8 @@ const attach = (f) =>
   !f.distributionOnly &&
   !f.brands.length &&
   franchises().length &&
-  f.stage !== "Cancelled"
+  f.stage !== "Cancelled" &&
+  !isSoldStudioFilm(f)
     ? form(
         "attach",
         select("Franchise", "brand", franchises()),
@@ -1477,7 +1479,7 @@ function scheduleSummary(f) {
   );
 }
 function scheduleForm(f) {
-  if (["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage))
+  if (isSoldStudioFilm(f) || ["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage))
     return "";
   const t = target(s, f),
     wait = Math.max(1, (t.week ?? s.week + 26) - s.week);
@@ -2206,9 +2208,9 @@ function brands() {
               select("Add existing franchise", "brand", brandOptions(s)) +
               '<button type="submit">Add franchise</button></form>'
             : "") +
-          (s.films.some((x) => x.stage !== "Cancelled")
+          (s.films.some((x) => x.stage !== "Cancelled" && !isSoldStudioFilm(x))
             ? '<form class="compact-form" data-action="setFilmCrossover" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-              select("Film", "film", s.films.filter((x) => x.stage !== "Cancelled").map((x) => [x.id, x.title + " · " + x.stage])) +
+              select("Film", "film", s.films.filter((x) => x.stage !== "Cancelled" && !isSoldStudioFilm(x)).map((x) => [x.id, x.title + " · " + x.stage])) +
               select("Crossover type", "crossoverType", CROSSOVER_TYPES.map((t) => [t, t === "None" ? "Standalone" : t + " Crossover"])) +
               (brandOptions(s).length
                 ? select("Primary / Host franchise (optional)", "primaryBrand", [["", "— Universe-level / None —"], ...brandOptions(s)]) +
@@ -3054,7 +3056,7 @@ function filmFranchiseMetaHtml(f) {
   const pcList = (f.postCredits || [])
     .map((pc) => "<li>" + esc(pc.teaseType) + ": " + esc(pc.targetLabel) + (pc.note ? " — " + esc(pc.note) : "") + (pc.applied ? " (aired)" : " (queued)") + "</li>")
     .join("");
-  const canPostCredit = !["Library", "In theaters", "Streaming", "Cancelled"].includes(f.stage);
+  const canPostCredit = !isSoldStudioFilm(f) && !["Library", "In theaters", "Streaming", "Cancelled"].includes(f.stage);
   const pcTargets = [
     ...s.plans.filter((r) => !r.closed).map((r) => [r.id, "Plan: " + r.title]),
   ];
@@ -3167,10 +3169,9 @@ function report(f) {
   const tab = normalizeFilmDetailTab(filmDetailTab);
   const helpers = filmDetailHelpers();
   const nearbyWeek = filmNearbyWeek(f);
-  const assignment =
-    ["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage) || f.original
-      ? ""
-      : panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }));
+  const assignment = filmEligibleForDistributionAssignment(s, f)
+    ? panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))
+    : "";
   const stageControls = f.event ? "" : controls(f);
   let body = "";
   if (tab === "overview") {
