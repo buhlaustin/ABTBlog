@@ -79,6 +79,7 @@ test("View all renders every Personal Filmography entry instead of the 10-per-pa
   assert.ok(pagedPanel.includes('data-action="careerFilmViewAll"') && pagedPanel.includes(">View all</button>"));
   assert.ok(pagedPanel.includes(">Next</button>"));
   assert.ok(pagedPanel.includes('data-action="copyCareerFilmography"') && pagedPanel.includes(">Copy as text</button>"));
+  assert.ok(pagedPanel.includes("justify-content:flex-start"), "toolbar keeps View all and Copy as text beside the pager");
   assert.equal(pagedPanel.includes("Drama Title 01"), false, "oldest titles stay off page 1");
 
   const all = personalCareerPanel(s, { careerSubTab: "filmography", careerFilmViewAll: true }, helpers);
