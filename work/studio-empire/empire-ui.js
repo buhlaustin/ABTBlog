@@ -238,14 +238,54 @@ export function office(
       );
     return body ? panel("Creative decisions", body) : "";
   }
+  function careerLine(x = {}) {
+    if (x.careerHistory) return x.careerHistory;
+    if (Array.isArray(x.history) && x.history.length) return x.history.join(" → ");
+    if (x.formerStudio) return "Former executive at " + x.formerStudio;
+    if (x.holderType === "player") return "Founder self-appointed";
+    return "Executive appointment";
+  }
+  function execDetailRows(x = {}) {
+    const salary = x.deferredComp ? "Deferred ($0)" : money(x.salary ?? x.baseSalary ?? 0) + " / yr";
+    const sat = x.satisfaction ?? x.rep;
+    const started = x.started ?? x.contractStart;
+    const term = x.contractYears != null ? x.contractYears + (x.contractYears === 1 ? " year" : " years") : "—";
+    return [
+      x.age != null ? "Age " + x.age : null,
+      x.experience != null ? x.experience + " yrs experience" : null,
+      x.tier ? esc(x.tier) : null,
+      x.specialty ? "Specialty: " + esc(x.specialty) : null,
+      x.formerStudio ? "Former studio: " + esc(x.formerStudio) : null,
+      "Career: " + esc(careerLine(x)),
+      x.effectiveness != null ? "Effectiveness " + Math.round(x.effectiveness) + "/100" : null,
+      sat != null ? "Satisfaction " + sat + "/100" : null,
+      "Base salary " + salary,
+      (x.equityPct || 0).toFixed(2) + "% equity",
+      "Contract term " + term,
+      started != null ? "In office since " + date(s, started) : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  function execDetailsBlock(x, extra = "") {
+    return details("Career history & details", execDetailRows(x) + extra);
+  }
   function editStaff(x = {}) {
     // Seat-backed executives (custom sandbox appointments, C-Suite hires,
-    // founder self-appointments) are stored on s.execSuite.seats, not in
-    // s.empire.staff. Their seat id is a candidate sequence number, so the
-    // form targets the seat by role instead of a staff index.
+    // founder self-appointments, portfolio and subsidiary presidents) are
+    // stored on s.execSuite, not in s.empire.staff. Their seat id is a
+    // candidate sequence number, so the form targets the seat by role.
     const seatBacked = !!x.unifiedSeat && !!x.role;
-    const position = seatBacked ? (EXEC_ROLE_TO_DEPARTMENT[x.role] || x.role) : x.role;
     const formId = seatBacked ? "seat:" + x.role : (x.id ?? "new");
+    const salary = x.salary ?? x.baseSalary ?? 520;
+    const reputation = x.satisfaction ?? x.rep ?? 70;
+    const positionLabel =
+      x.title ||
+      EXEC_ROLE_MAP[x.role]?.label ||
+      (String(x.role || "").startsWith("sub:") ? "Subsidiary President" : x.role);
+    const positionField = seatBacked
+      ? select("Position", "role", [[x.role, positionLabel]], x.role)
+      : select("Position", "role", Object.keys(roles), x.role);
     return !s.rules
       ? ""
       : details(
@@ -253,18 +293,24 @@ export function office(
           form(
             "directExec",
             field("Name", "title", x.name) +
-              select("Position", "role", Object.keys(roles), position) +
+              positionField +
               field("Age", "age", x.age ?? 44, 18, 99) +
               field("Experience", "experience", x.experience ?? 15, 0, 80) +
               field("Skill", "skill", x.skill ?? 70, 0, 100) +
-              field("Reputation", "rep", x.rep ?? 70, 0, 100) +
+              field("Reputation / Satisfaction", "rep", reputation, 0, 100) +
               field(
                 "Annual salary ($K, thousands)",
                 "salary",
-                x.salary ?? 520,
+                salary,
                 0,
                 1e7,
-              ),
+              ) +
+              '<label>Equity (%)<input required name="equityPct" value="' +
+              esc(x.equityPct ?? 0) +
+              '" type="number" min="0" max="25" step="0.01"></label>' +
+              field("Specialty", "specialty", x.specialty || "Studio Leadership") +
+              field("Former Studio", "formerStudio", x.formerStudio || "Independent") +
+              field("Career History", "careerHistory", careerLine(x)),
             "Save executive",
             formId,
           ),
@@ -380,7 +426,10 @@ export function office(
         salary: seat.deferredComp ? 0 : seat.baseSalary || 0,
         rep: seat.rep ?? seat.satisfaction ?? 80,
         started: seat.contractStart ?? 0,
-        history: [seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
+        history: [
+          seat.careerHistory ||
+            (seat.holderType === "player" ? "Founder self-appointed" : "Executive appointment"),
+        ],
       };
     };
 
@@ -395,14 +444,33 @@ export function office(
       if (Object.prototype.hasOwnProperty.call(roles, seatDef.id)) {
         const holder = chief(s, seatDef.id);
         if (!holder) return null;
-        if (Array.isArray(holder.history)) return holder;
+        const mapped = ex.seats?.[seatDef.roleId];
+        if (Array.isArray(holder.history)) {
+          const satisfaction = mapped?.satisfaction ?? holder.satisfaction ?? holder.rep;
+          return {
+            ...holder,
+            specialty: holder.specialty || mapped?.specialty,
+            formerStudio: holder.formerStudio || mapped?.formerStudio,
+            careerHistory: holder.careerHistory || mapped?.careerHistory,
+            tier: holder.tier || mapped?.tier,
+            equityPct: holder.equityPct ?? mapped?.equityPct ?? 0,
+            satisfaction,
+            rep: satisfaction ?? holder.rep,
+            effectiveness: holder.effectiveness ?? mapped?.effectiveness,
+            contractYears: holder.contractYears ?? mapped?.contractYears,
+            contractStart: holder.contractStart ?? mapped?.contractStart ?? holder.started,
+          };
+        }
         return {
           ...holder,
           unifiedSeat: true,
           salary: holder.deferredComp ? 0 : holder.baseSalary || 0,
           rep: holder.rep ?? holder.satisfaction ?? 80,
           started: holder.contractStart ?? 0,
-          history: [holder.holderType === "player" ? "Founder self-appointed" : "Executive appointment"],
+          history: [
+            holder.careerHistory ||
+              (holder.holderType === "player" ? "Founder self-appointed" : "Executive appointment"),
+          ],
         };
       }
       const seat = ex.seats?.[seatDef.roleId];
@@ -456,14 +524,16 @@ export function office(
       function profile(x) {
         const incumbent = x === current;
         const delta = current ? x.skill - current.skill : 0;
+        const sat = x.satisfaction ?? x.rep;
         return `<div class="exec-profile ${incumbent ? "incumbent" : ""}" data-executive="${x.id}">
         <div class="exec-grade">${x.skill}<small>Skill</small></div>
-        <div><strong>${esc(x.name)}${directed(x)}</strong>
-        <span>Rep ${x.rep} · ${x.experience} yrs experience</span>
-        ${incumbent ? `<span>In office since ${date(s, x.started)}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(teamPayroll - current.salary + x.salary)} dept payroll if hired</span>` : ""}</div>
-        <div class="exec-pay"><span class="exec-pay-amt">${money(x.salary)} / yr</span>
+        <div><strong>${esc(x.name)}${directed(x)}${x.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${x.tier ? ' <span class="badge-muted">' + esc(x.tier) + "</span>" : ""}</strong>
+        <span>Age ${x.age ?? "—"} · ${x.experience ?? "—"} yrs experience · Satisfaction ${sat ?? "—"}/100 · ${(x.equityPct || 0).toFixed(2)}% equity</span>
+        ${x.specialty ? `<span>Specialty: ${esc(x.specialty)}${x.formerStudio ? " · " + esc(x.formerStudio) : ""}</span>` : x.formerStudio ? `<span>${esc(x.formerStudio)}</span>` : ""}
+        ${incumbent ? `<span>In office since ${date(s, x.started ?? x.contractStart ?? 0)}${x.contractYears != null ? " · " + x.contractYears + "-year term" : ""}</span>` : current ? `<span>${delta > 0 ? "+" : ""}${delta} skill · ${money(teamPayroll - current.salary + x.salary)} dept payroll if hired</span>` : ""}</div>
+        <div class="exec-pay"><span class="exec-pay-amt">${x.deferredComp ? "Deferred ($0)" : money(x.salary ?? x.baseSalary ?? 0) + " / yr"}</span>
         ${incumbent ? (x.unifiedSeat ? btn("Vacate / Terminate", "terminateExecutive", DEPARTMENT_TO_EXEC_ROLE[selectedSeat.id] || selectedSeat.roleId) : btn("Dismiss", "dismiss", x.id)) : locked ? "" : btn(current ? "Replace incumbent" : "Hire", "appoint", x.id, "gold")}</div>
-        ${details("Career history · " + esc(x.history.at(-1)), `Age ${x.age} · ${esc(x.history.join(" → "))}` + editStaff(x))}
+        ${execDetailsBlock(x, incumbent || !x.unifiedSeat ? editStaff(x) : "")}
         </div>`;
       }
 
@@ -492,21 +562,24 @@ export function office(
       const currentHtml = current
         ? `<div class="exec-profile incumbent" data-executive="${esc(selectedSeat.roleId)}">
             <div class="exec-grade">${Math.round(current.skill || 80)}<small>Skill</small></div>
-            <div><strong>${esc(current.name)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}</strong>
-            <span>Satisfaction ${current.satisfaction ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
-            <span>In office since ${date(s, current.started)}</span></div>
-            <div class="exec-pay"><span class="exec-pay-amt">${current.deferredComp ? "Deferred ($0)" : money(current.salary) + " / yr"}</span>
+            <div><strong>${esc(current.name)}${directed(current)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${current.tier ? ' <span class="badge-muted">' + esc(current.tier) + "</span>" : ""}</strong>
+            <span>Age ${current.age ?? "—"} · ${current.experience ?? "—"} yrs experience · Satisfaction ${current.satisfaction ?? current.rep ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
+            ${current.specialty ? `<span>Specialty: ${esc(current.specialty)}${current.formerStudio ? " · " + esc(current.formerStudio) : ""}</span>` : current.formerStudio ? `<span>${esc(current.formerStudio)}</span>` : ""}
+            <span>In office since ${date(s, current.started ?? current.contractStart ?? 0)}${current.contractYears != null ? " · " + current.contractYears + "-year term" : ""}</span></div>
+            <div class="exec-pay"><span class="exec-pay-amt">${current.deferredComp ? "Deferred ($0)" : money(current.salary ?? current.baseSalary ?? 0) + " / yr"}</span>
             <button type="button" data-action="terminateExecutive" data-role="${esc(selectedSeat.roleId)}">Vacate / Terminate</button></div>
+            ${execDetailsBlock(current, editStaff(current))}
           </div>`
         : `<div class="exec-vacant-bar"><span>This seat is currently vacant. Hire from the executive slate below or step in yourself.</span><button type="button" data-action="appointPlayerExecutive" data-role="${esc(selectedSeat.roleId)}">Appoint Self</button></div>`;
 
       const candCards = sortedCands.slice(pageIdx * size, (pageIdx + 1) * size).map((c) => `<div class="exec-profile" data-executive="${c.id}">
         <div class="exec-grade">${c.skill}<small>Skill</small></div>
         <div><strong>${esc(c.name)}${c.tier ? ' <span class="badge-muted">' + esc(c.tier) + "</span>" : ""}${c.custom ? ' <span class="badge-gold">Custom</span>' : ""}</strong>
-        <span>${c.experience} yrs exp · Age ${c.age} · Ask ${c.askEquityPct.toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
+        <span>${c.experience} yrs exp · Age ${c.age} · Ask ${(c.askEquityPct || 0).toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
         ${c.specialty ? "<span>Specialty: " + esc(c.specialty) + "</span>" : ""}</div>
         <div class="exec-pay"><span class="exec-pay-amt">${money(c.askSalary)} / yr</span>
         ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(selectedSeat.roleId)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
+        ${execDetailsBlock({ ...c, salary: c.askSalary, equityPct: c.askEquityPct, satisfaction: c.satisfaction })}
       </div>`).join("");
 
       inspectorBody =
