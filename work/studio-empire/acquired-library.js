@@ -19,7 +19,13 @@ export const ACQUIRED_ID_BASE = -1000000;
 const subsidiaries = (s) => s?.corporate?.subsidiaries || [];
 
 function rivalStudioSubsidiaries(s) {
-  return subsidiaries(s).filter((sub) => sub && sub.companyIndex != null);
+  return subsidiaries(s).filter((sub) => sub && sub.companyIndex != null && sub.active !== false);
+}
+
+function ownedCatalogRecord(s, f) {
+  if (!f || f.stage !== "Library") return false;
+  if (f.subsidiaryId == null || f.subsidiaryId === "") return true;
+  return activeSubsidiaryIds(s).has(String(f.subsidiaryId));
 }
 
 function activeSubsidiaryIds(s) {
@@ -153,14 +159,11 @@ export function syncAcquiredLibrary(s) {
   return store;
 }
 
-/** Owned acquired catalog titles (subsidiary still active). */
+/** Owned acquired catalog titles (active subsidiary, or parent after a fold). */
 export function acquiredLibraryFilms(s) {
   if (!s?.corporate) return [];
   syncAcquiredLibrary(s);
-  const active = activeSubsidiaryIds(s);
-  return (s.corporate.acquiredLibrary || []).filter(
-    (f) => f && f.stage === "Library" && active.has(String(f.subsidiaryId)),
-  );
+  return (s.corporate.acquiredLibrary || []).filter((f) => ownedCatalogRecord(s, f));
 }
 
 export function acquiredLibraryFilm(s, id) {
@@ -169,7 +172,7 @@ export function acquiredLibraryFilm(s, id) {
   syncAcquiredLibrary(s);
   const f = (s.corporate.acquiredLibrary || []).find((x) => x.id === n) || null;
   if (!f) return null;
-  return activeSubsidiaryIds(s).has(String(f.subsidiaryId)) ? f : null;
+  return ownedCatalogRecord(s, f) ? f : null;
 }
 
 export function isAcquiredCatalogFilm(f) {

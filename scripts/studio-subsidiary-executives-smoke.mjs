@@ -75,10 +75,11 @@ async function runCheck(viewport, label) {
   await createSub("Sample Sub", "Imprint");
   await openExecutives();
   const chart = leadership();
-  assert.equal(await chart.locator('.exec-sub-seats button[data-org-seat="subsidiary"]').count(), 1, label + ": Sample Sub president is inside the Leadership team chart");
+  assert.equal(await chart.locator('.exec-seats button[data-org-seat="subsidiary"]').count(), 1, label + ": Sample Sub president is inside the Leadership team chart");
+  assert.equal(await chart.locator(".exec-sub-seats").count(), 0, label + ": subsidiary seats share the main org-chart grid");
   assert.match(await chart.innerText(), /President, Sample Sub/, label + ": President, Sample Sub appears inside the Leadership team box");
   assert.equal(await p.locator("h3", { hasText: /^Subsidiary Leadership$/ }).count(), 0, label + ": 1-4 subsidiaries do not repeat a second leadership table");
-  await chart.locator('.exec-sub-seats button[data-org-seat="subsidiary"]').click();
+  await chart.locator('.exec-seats button[data-org-seat="subsidiary"]').click();
   let body = await p.locator("main.desk").innerText();
   assert.match(body, /President, Sample Sub/, label + ": selecting the subsidiary card opens its inspection panel");
   assert.ok((await p.locator('button[data-action="hireExecutive"][data-role^="sub:"]').count()) >= 1, label + ": vacant subsidiary seats can be hired from the inspector");
@@ -94,15 +95,15 @@ async function runCheck(viewport, label) {
     await createSub(name);
   }
   await openExecutives();
-  assert.equal(await leadership().locator('.exec-sub-seats button[data-org-seat="subsidiary"]').count(), 4, label + ": 4 subsidiaries stay as individual org-chart cards");
+  assert.equal(await leadership().locator('.exec-seats button[data-org-seat="subsidiary"]').count(), 4, label + ": 4 subsidiaries stay as individual org-chart cards");
   assert.doesNotMatch(await p.locator("main.desk").innerText(), /President, Portfolio Companies/i, label + ": portfolio president stays hidden at 4 subsidiaries");
 
   await createSub("Central Label");
   await openExecutives();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /President, Portfolio Companies/i, label + ": 5+ subsidiaries add the portfolio president seat");
-  assert.equal(await leadership().locator('.exec-sub-seats button[data-org-seat="portfolio"]').count(), 1, label + ": portfolio president is inside the Leadership team chart");
-  assert.equal(await leadership().locator('.exec-sub-seats button[data-org-seat="subsidiary"]').count(), 0, label + ": individual subsidiary cards leave the visual tree at 5+");
+  assert.equal(await leadership().locator('.exec-seats button[data-org-seat="portfolio"]').count(), 1, label + ": portfolio president is inside the Leadership team chart");
+  assert.equal(await leadership().locator('.exec-seats button[data-org-seat="subsidiary"]').count(), 0, label + ": individual subsidiary cards leave the visual tree at 5+");
   const details = p.locator("details.subsidiary-leadership").first();
   assert.equal(await details.count(), 1, label + ": Subsidiary Leadership portfolio is collapsible");
   if (!(await details.evaluate((e) => e.open))) await details.locator("summary").click();
@@ -113,7 +114,7 @@ async function runCheck(viewport, label) {
   await assertActionsFit(p, details.locator(".seat-actions button"), label);
   const subControls = await p.locator('button[data-role^="sub:"]').count();
   assert.ok(subControls >= 5, label + ": individual subsidiary hire/replace controls remain");
-  await leadership().locator('.exec-sub-seats button[data-org-seat="portfolio"]').click();
+  await leadership().locator('.exec-seats button[data-org-seat="portfolio"]').click();
   const portHire = p.locator('button[data-action="hireExecutive"][data-role="President, Portfolio Companies"]').first();
   assert.ok((await portHire.count()) >= 1, label + ": portfolio president can be hired");
   const appointPort = p.locator('button[data-action="appointPlayerExecutive"][data-role="President, Portfolio Companies"]').first();

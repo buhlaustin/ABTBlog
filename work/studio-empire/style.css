@@ -550,13 +550,6 @@ td form {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
-.exec-sub-seats {
-  margin-top: 16px;
-}
-.exec-sub-seats::before,
-.exec-sub-seats button::before {
-  display: none;
-}
 .exec-seats button {
   margin: 0;
   text-align: left;

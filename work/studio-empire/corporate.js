@@ -23,6 +23,7 @@ import { initDistribution } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
+import { syncAcquiredLibrary } from "./acquired-library.js";
 
 export const STUDIO_NAME_MAX = 60;
 
@@ -1251,6 +1252,40 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
   return sub;
 }
 
+function rollSubsidiaryTitlesToParent(s, sub) {
+  const id = String(sub.id);
+  for (const film of s.films || []) {
+    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === id) delete film.subsidiaryId;
+  }
+  for (const show of s.television?.series || []) {
+    if (show && show.subsidiaryId != null && String(show.subsidiaryId) === id) show.subsidiaryId = null;
+  }
+  for (const rec of s.corporate?.acquiredLibrary || []) {
+    if (rec && rec.subsidiaryId != null && String(rec.subsidiaryId) === id) rec.subsidiaryId = null;
+  }
+  for (const film of s.competition || []) {
+    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === id) film.subsidiaryId = null;
+  }
+  for (const brand of s.brands || []) {
+    if (brand && brand.subsidiaryId != null && String(brand.subsidiaryId) === id) brand.subsidiaryId = null;
+  }
+  for (const ip of s.empire?.ips || []) {
+    if (ip && ip.subsidiaryId != null && String(ip.subsidiaryId) === id) ip.subsidiaryId = null;
+  }
+}
+
+export function foldSubsidiary(s, subsidiaryId) {
+  const c = initCorporate(s);
+  const sub = (c.subsidiaries || []).find((x) => x && String(x.id) === String(subsidiaryId) && x.active !== false);
+  check(sub, "Active subsidiary not found");
+  syncAcquiredLibrary(s);
+  rollSubsidiaryTitlesToParent(s, sub);
+  sub.active = false;
+  sub.foldedWeek = s.week || 0;
+  news(s, s.studio + " folded subsidiary " + sub.name + ". Its films, series, and catalog titles returned to the main studio.");
+  return sub;
+}
+
 // Subsidiary / label tagging shared by films (film.subsidiaryId) and TV series (show.subsidiaryId).
 // null/undefined = Main Studio (parent). Cash always stays in the main studio balance (s.cash).
 export function subsidiaryChoices(s, { includeInactive = false } = {}) {
@@ -1265,7 +1300,7 @@ export function subsidiaryFor(s, subsidiaryId) {
 export function subsidiaryNameFor(s, subsidiaryId) {
   const sub = subsidiaryFor(s, subsidiaryId);
   if (!sub) return null;
-  return sub.name + (sub.active === false ? " (divested)" : "");
+  return sub.name + (sub.active === false ? (sub.foldedWeek != null ? " (folded)" : " (divested)") : "");
 }
 
 function resolveSubsidiaryTarget(s, raw, { filmLabel = false, tvLabel = false } = {}) {
@@ -1386,7 +1421,7 @@ export function subsidiarySummary(s, sub) {
 // Consolidated parent roll-up with ZERO double-counting of film grosses or revenues.
 export function consolidatedParentSummary(s) {
   const c = initCorporate(s);
-  const subs = c.subsidiaries.map((sub) => subsidiarySummary(s, sub));
+  const subs = c.subsidiaries.filter((sub) => sub && sub.active !== false).map((sub) => subsidiarySummary(s, sub));
 
   // Deduplicated film set: every player film in s.films appears ONCE (whether parent or subsidiary-tagged).
   // Acquired rival catalog films live in s.competition (distinct IDs < 0) and are tracked separately as historical catalog.
@@ -2456,6 +2491,9 @@ export function corporateAction(s, f, a, d, pay) {
     }
     case "createSubsidiary":
       createSubsidiary(s, d.name, d.kind, pay);
+      return true;
+    case "foldSubsidiary":
+      foldSubsidiary(s, d.subsidiaryId ?? d.id);
       return true;
     case "assignFilmSubsidiary":
       assignFilmSubsidiary(s, f, d.subsidiaryId);
