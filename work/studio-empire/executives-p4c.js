@@ -818,27 +818,45 @@ export function execSuiteAction(s, a, d, pay, availableCash) {
   }
 }
 
+function resolveCustomExecutiveRole(s, rawRole, mode) {
+  const role = String(rawRole || "").trim();
+  if (EXEC_ROLE_IDS.includes(role) && role !== "President") return role;
+  if (mode === "pool") {
+    if (role === PORTFOLIO_PRESIDENT_ROLE || role === SUBSIDIARY_PRESIDENT_ROLE) return role;
+  } else if (role === PORTFOLIO_PRESIDENT_ROLE) {
+    check(usesPortfolioPresident(s), "President, Portfolio Companies is available once you own more than four subsidiaries");
+    return role;
+  } else if (isSubsidiarySeatRole(role)) {
+    const sub = activeOwnedSubsidiaries(s).find((x) => String(x.id) === String(subsidiaryIdFromRole(role)));
+    check(sub, "Choose an active subsidiary president seat");
+    return subsidiarySeatRole(sub.id);
+  }
+  return "CFO";
+}
+
 export function createCustomExecutive(s, d = {}) {
   check(s.mode === "Sandbox", "Custom Executive Creator is available in Sandbox Mode");
   const ex = initExecSuite(s);
-  const roleId = EXEC_ROLE_IDS.includes(d.role) && d.role !== "President" ? d.role : "CFO";
+  const mode = d.mode === "appoint" ? "appoint" : "pool";
+  const roleId = resolveCustomExecutiveRole(s, d.role, mode);
+  const roleLabel = managedRoleLabel(s, roleId);
   const execName = String(d.name || d.execName || "").trim();
   check(execName.length >= 2, "Enter an executive name (at least 2 characters)");
   const skill = clampNum(d.skill ?? 85, 1, 99);
   const experience = clampNum(d.experience ?? 12, 0, 45);
   const baseSalary = clampNum(d.baseSalary ?? d.salary ?? 1200, 0, 100000);
   const equityPct = Math.round(clampNum(d.equityPct ?? 0.5, 0, 25) * 100) / 100;
-  const specialty = String(d.specialty || EXEC_ROLE_MAP[roleId]?.impactArea || "Studio Leadership").trim().slice(0, 80);
+  const specialty = String(d.specialty || roleSpec(roleId)?.impactArea || roleLabel || "Studio Leadership").trim().slice(0, 80);
   const formerStudio = String(d.formerStudio || "Independent").trim().slice(0, 60);
-  const mode = d.mode === "appoint" ? "appoint" : "pool";
   const age = Math.min(66, 26 + experience);
   const tier =
     skill >= 90 ? "Industry Heavyweight" : skill >= 80 ? "Veteran Studio SVP" : skill >= 69 ? "Established VP" : "Rising Indie Exec";
 
   if (mode === "appoint") {
-    const prev = ex.seats[roleId];
+    check(isHireableRole(s, roleId), "Choose a valid seat to appoint this executive");
+    const prev = getManagedSeat(ex, roleId);
     if (prev && prev.holderType === "hired") {
-      ex.history.push({ week: s.week || 0, type: "Replaced", name: prev.name, role: roleId });
+      ex.history.push({ week: s.week || 0, type: "Replaced", name: prev.name, role: roleLabel });
     }
     const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
     if (dept) releaseLegacyHead(s, dept, null);
@@ -846,6 +864,7 @@ export function createCustomExecutive(s, d = {}) {
     const seat = {
       id: ++ex.seq,
       role: roleId,
+      title: roleLabel,
       holderType: "hired",
       name: execName,
       tier,
@@ -868,16 +887,19 @@ export function createCustomExecutive(s, d = {}) {
       satisfaction: 92,
       effectiveness: Math.round(skill * 0.9),
       status: "Active",
+      source: "csuite",
+      payroll: "opex",
       custom: true,
+      subsidiaryId: isSubsidiarySeatRole(roleId) ? subsidiaryIdFromRole(roleId) : undefined,
     };
     if (equityPct > 0) {
       initOwnership(s);
-      grantEquityShares(s, { name: execName + " (" + roleId + ")", targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
+      grantEquityShares(s, { name: execName + " (" + roleLabel + ")", targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
     }
-    ex.seats[roleId] = seat;
+    setManagedSeat(ex, roleId, seat);
     computeExecEffectiveness(s, seat);
-    ex.history.push({ week: s.week || 0, type: "Custom Appointed", name: execName, role: roleId });
-    news(s, "Sandbox: Appointed custom executive " + execName + " as " + roleId + " (" + money(baseSalary) + "/yr)");
+    ex.history.push({ week: s.week || 0, type: "Custom Appointed", name: execName, role: roleLabel });
+    news(s, "Sandbox: Appointed custom executive " + execName + " as " + roleLabel + " (" + money(baseSalary) + "/yr)");
     return seat;
   }
 
@@ -899,7 +921,7 @@ export function createCustomExecutive(s, d = {}) {
     custom: true,
   };
   ex.candidates.unshift(cand);
-  news(s, "Sandbox: Added custom executive " + execName + " to the " + roleId + " recruiting pool");
+  news(s, "Sandbox: Added custom executive " + execName + " to the " + roleLabel + " recruiting pool");
   return cand;
 }
 
@@ -1217,16 +1239,28 @@ export function reconcileSubsidiaryLeadership(s, pay = null) {
   for (const key of Object.keys(ex.subsidiarySeats)) {
     if (activeIds.has(String(key))) continue;
     const seat = ex.subsidiarySeats[key];
+    const roleId = subsidiarySeatRole(key);
+    const folded = (s.corporate?.subsidiaries || []).some(
+      (sub) => sub && String(sub.id) === String(key) && sub.foldedWeek != null,
+    );
     if (seat) {
       ex.history = Array.isArray(ex.history) ? ex.history : [];
       ex.history.push({
         week: s.week || 0,
-        type: "Divested",
+        type: folded ? "Departed" : "Divested",
         name: seat.name,
         role: seat.title || "President, subsidiary",
       });
     }
     delete ex.subsidiarySeats[key];
+    if (ex.seats && roleId in ex.seats) delete ex.seats[roleId];
+    ex.playerExtraRoles = (ex.playerExtraRoles || []).filter((r) => r !== roleId && r !== "sub:" + key);
+  }
+  for (const roleId of Object.keys(ex.seats || {})) {
+    if (!isSubsidiarySeatRole(roleId)) continue;
+    if (activeIds.has(String(subsidiaryIdFromRole(roleId)))) continue;
+    delete ex.seats[roleId];
+    ex.playerExtraRoles = (ex.playerExtraRoles || []).filter((r) => r !== roleId);
   }
 
   if (active.length > PORTFOLIO_SUBSIDIARY_THRESHOLD) {

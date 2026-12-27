@@ -318,7 +318,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
       "Owned IP & Subsidiaries",
       (cons.subsidiaries.length
         ? table(
-            "Subsidiary|Type|Catalog Films|Studio Films|TV Series|Active Slate|Catalog Rev Earned|Valuation",
+            "Subsidiary|Type|Catalog Films|Studio Films|TV Series|Active Slate|Catalog Rev Earned|Valuation|Action",
             cons.subsidiaries.map((sub) => [
               "<strong>" + esc(sub.name) + "</strong>" +
                 ((sub.filmTitles || []).length || (sub.tvTitles || []).length
@@ -336,9 +336,13 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
               sub.activeSlateCount,
               money(sub.catalogRevenueEarned),
               money(sub.valuation),
+              btn("Fold Subsidiary", "foldSubsidiary", sub.id),
             ]),
           )
         : '<p class="panel-lead">No acquired publishers, rival studios, or subsidiary labels yet. Explore External IP &amp; Publishers or Rival Studio Acquisitions, or launch a new imprint below.</p>') +
+        (cons.subsidiaries.length
+          ? '<p class="panel-hint">Folding a subsidiary closes that label and returns its films, series, and catalog titles to the main studio.</p>'
+          : "") +
         "<details open><summary>Launch New Subsidiary Imprint ($250K)</summary>" +
         form(
           "createSubsidiary",

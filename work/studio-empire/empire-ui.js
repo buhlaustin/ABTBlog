@@ -518,33 +518,43 @@ export function office(
     }
 
     // Compact full leadership roster table (12 seats) for at-a-glance comp/equity/actions
-    const rosterRows = EXEC_ROLES.map((r) => {
-      const seat = ex.seats[r.id];
-      const dept = EXEC_ROLE_TO_DEPARTMENT[r.id];
+    const rosterRow = (label, division, seat, roleId) => {
       if (!seat) {
         return [
-          "<strong>" + esc(r.label) + "</strong>",
-          dept ? esc(dept) : esc(r.department),
+          "<strong>" + esc(label) + "</strong>",
+          esc(division),
           '<span class="badge-muted">Vacant</span>',
           "—",
           "—",
           "—",
-          '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(r.id) + '">Appoint Self</button>',
+          roleId === "President"
+            ? '<span class="badge-muted">Top Seat</span>'
+            : '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(roleId) + '">Appoint Self</button>',
         ];
       }
       const effScore = computeExecEffectiveness(s, seat);
       return [
-        "<strong>" + esc(r.label) + "</strong>",
-        dept ? esc(dept) : esc(r.department),
+        "<strong>" + esc(label) + "</strong>",
+        esc(division),
         esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""),
         seat.deferredComp ? "Deferred ($0)" : money(seat.baseSalary || 0) + "/yr",
         (seat.equityPct || 0).toFixed(2) + "%",
         effScore + "/100",
-        r.id === "President"
+        roleId === "President"
           ? '<span class="badge-muted">Top Seat</span>'
-          : '<button type="button" data-action="terminateExecutive" data-role="' + esc(r.id) + '">Vacate / Terminate</button>',
+          : '<button type="button" data-action="terminateExecutive" data-role="' + esc(roleId) + '">Vacate / Terminate</button>',
       ];
-    });
+    };
+    const rosterRows = [
+      ...EXEC_ROLES.map((r) => {
+        const seat = ex.seats[r.id];
+        const dept = EXEC_ROLE_TO_DEPARTMENT[r.id];
+        return rosterRow(r.label, dept || r.department, seat, r.id);
+      }),
+      ...(portfolioMode
+        ? [rosterRow(PORTFOLIO_PRESIDENT_ROLE, "Portfolio Companies", ex.seats?.[PORTFOLIO_PRESIDENT_ROLE], PORTFOLIO_PRESIDENT_ROLE)]
+        : subsidiaryLeadershipRows(s).map((row) => rosterRow(row.label, row.kind || "Subsidiary", row.seat, row.roleId))),
+    ];
 
     const filledRoles = EXEC_ROLE_IDS.filter((id) => id !== "President" && ex.seats[id]).map((id) => [
       id,
@@ -565,6 +575,20 @@ export function office(
         ".</p>";
 
     const customExecRoles = EXEC_ROLES.filter((r) => r.id !== "President").map((r) => [r.id, r.label]);
+    const poolExecRoles = [
+      ...customExecRoles,
+      [SUBSIDIARY_PRESIDENT_ROLE, SUBSIDIARY_PRESIDENT_ROLE],
+      [PORTFOLIO_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE],
+    ];
+    const appointExecRoles = [
+      ...customExecRoles,
+      ...(portfolioMode ? [[PORTFOLIO_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE]] : []),
+      ...subsidiaryLeadershipRows(s).map((row) => [row.roleId, row.label]),
+    ];
+    const poolDefaultRole = selectedSeat.poolRole || selectedSeat.roleId;
+    const appointDefaultRole = appointExecRoles.some(([id]) => String(id) === String(selectedSeat.roleId))
+      ? selectedSeat.roleId
+      : appointExecRoles[0][0];
     const sandboxCustomExecPanel = s.mode === "Sandbox"
       ? panel(
           "Sandbox · Custom Executive Creator",
@@ -575,11 +599,11 @@ export function office(
               "sbCreateCustomExecutive",
               '<input type="hidden" name="mode" value="pool">' +
                 field("Executive Name", "name", "") +
-                select("Role", "role", customExecRoles, selectedSeat.roleId) +
+                select("Role", "role", poolExecRoles, poolDefaultRole) +
                 field("Skill (1–99)", "skill", 88, 1, 99) +
                 field("Experience (years)", "experience", 14, 0, 45) +
                 field("Base Salary ($K/yr)", "baseSalary", 1200, 0, 100000) +
-                field("Equity (%)", "equityPct", 0.5, 0, 25) +
+                '<label>Equity (%)<input required name="equityPct" type="number" min="0" max="25" step="0.01" value="0.5"></label>' +
                 field("Specialty", "specialty", "Franchise Slate Strategy") +
                 field("Former Studio", "formerStudio", "Universal Pictures"),
               "Add to Recruiting Pool",
@@ -589,11 +613,11 @@ export function office(
               "sbCreateCustomExecutive",
               '<input type="hidden" name="mode" value="appoint">' +
                 field("Executive Name", "name", "") +
-                select("Role", "role", customExecRoles, selectedSeat.roleId) +
+                select("Role", "role", appointExecRoles, appointDefaultRole) +
                 field("Skill (1–99)", "skill", 92, 1, 99) +
                 field("Experience (years)", "experience", 16, 0, 45) +
                 field("Base Salary ($K/yr)", "baseSalary", 1400, 0, 100000) +
-                field("Equity (%)", "equityPct", 0.75, 0, 25) +
+                '<label>Equity (%)<input required name="equityPct" type="number" min="0" max="25" step="0.01" value="0.75"></label>' +
                 field("Specialty", "specialty", "Global Studio Operations") +
                 field("Former Studio", "formerStudio", "Warner Bros. Pictures"),
               "Appoint Directly to Seat",
@@ -623,8 +647,7 @@ export function office(
           <span>President, ${esc(s.studio)}</span>
           <small class="exec-pres-comp">${pres?.deferredComp ? "Deferred Comp (" + money(pres.deferredAccrued || 0) + ")" : pres?.baseSalary ? money(pres.baseSalary) + "/yr" : "Founder · $0 salary"}</small>
         </div>
-        <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}</div>
-        ${extraSeatsHtml ? `<div class="exec-seats exec-sub-seats" role="group" aria-label="${portfolioMode ? "Portfolio companies president" : "Subsidiary presidents reporting to the president"}">${extraSeatsHtml}</div>` : ""}
+        <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}${extraSeatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
       subsidiaryLeadershipPanel(s, { panel, table, esc, money }, { hideDirectReports: true, portfolioListOnly: true }) +
