@@ -824,7 +824,8 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
     { label: "Corporate Life", value: inc.corporateLifeCosts, color: "#9b7ede" },
     { label: "Facilities", value: inc.facilitiesUpkeepCosts, color: "#e09f3e" },
     { label: "R&D", value: inc.rdCosts, color: "#4cc9f0" },
-    { label: "Overhead & Interest", value: inc.overheadInterestCosts + inc.otherOperatingCosts, color: "#e07a5f" },
+    { label: "Overhead & Interest", value: inc.overheadInterestCosts, color: "#e07a5f" },
+    { label: "Other Operating", value: inc.otherOperatingCosts, color: "#bc6c25" },
   ].filter((x) => x.value > 0);
 
   return { buckets, opexMix };
@@ -1023,10 +1024,12 @@ export function formatExecutiveSummaryText(s, { period = "trailing_52w", scope =
     "  Net Operating Income:     " + money(inc.netOperatingIncome) + " (" + inc.operatingMarginPct + "% margin)",
     "",
     "CASH FLOW SUMMARY",
+    "  Opening Cash:             " + money(cf.openingCash),
     "  Operating Cash Flow:      " + money(cf.operatingCashFlow),
     "  Investing Cash Flow:      " + money(cf.investingCashFlow),
-    "  Financing Cash Flow:      " + money(cf.financingCashFlow) + " (Debt Inflows: " + money(cf.debtInflows) + " | Equity Inflows: " + money(cf.equityInflows) + ")",
-    "  Ending Cash:              " + money(cf.endingCash),
+    "  Financing Cash Flow:      " + money(cf.financingCashFlow) + " (Debt Inflows: " + money(cf.debtInflows) + " | Equity Inflows: " + money(cf.equityInflows) + " | Other Financing: " + money(cf.otherFinancing || 0) + ")",
+    ...(cf.cashReconciliation ? ["  Cash reconciliation:      " + money(cf.cashReconciliation)] : []),
+    "  Closing Cash:             " + money(cf.closingCash ?? cf.endingCash),
     "",
     "BALANCE SHEET & WORKFORCE",
     "  Total Assets:             " + money(bs.assets.total),

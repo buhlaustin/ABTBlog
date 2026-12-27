@@ -9,6 +9,11 @@ import {
   computeBalanceSheet,
   generateFinancialReport,
   formatFinancialReportText,
+  incomeStatementRevenueLines,
+  incomeStatementExpenseLines,
+  cashFlowOperatingLines,
+  cashFlowInvestingLines,
+  cashFlowFinancingLines,
   subsidiaryChoices,
   subsidiaryNameFor,
   FOUNDED_SUBSIDIARY_KINDS,
@@ -182,6 +187,7 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
         ["Term Loans", money(l.termLoans)],
         ["Credit Line Drawn", money(l.creditLineDrawn)],
         ["Corporate Bonds & Acquisition Debt", money(l.bondsPayable)],
+        ...(l.ownerLoansPayable ? [["Owner Loans", money(l.ownerLoansPayable)]] : []),
         ["Production Reserves", money(l.productionReserves)],
         ["Talent Guarantees", money(l.talentGuarantees)],
         ["Deferred & Accrued Obligations", money(l.deferredObligations)],
@@ -925,7 +931,7 @@ export function financialReportModal(
       ["Period Revenue", money(inc.totalRevenue)],
       ["Period Expenses", money(inc.totalExpenses)],
       ["Net Operating Income", money(inc.netOperatingIncome)],
-      ["Ending Cash", money(cf.endingCash)],
+      ["Closing Cash", money(cf.closingCash ?? cf.endingCash)],
       ["Total Assets", money(bs.assets.total)],
       ["Total Net Worth", money(bs.equity.netWorth)],
     ]) +
@@ -934,26 +940,27 @@ export function financialReportModal(
     esc(b.period) +
     ")</h4>" +
     table("Line Item|Amount", [
-      ["Theatrical Rentals", money(inc.theatricalRevenue)],
-      ["Streaming & Licensing", money(inc.streamingLicensingRevenue)],
-      ["Catalog & Subsidiaries", money(inc.catalogSubsidiaryRevenue)],
-      ["Other Operating Revenue", money(inc.otherOperatingRevenue)],
+      ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
       ["<strong>Total Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
-      ["Production & Talent Costs", money(-inc.productionCosts)],
-      ["Marketing & Distribution", money(-inc.marketingCosts)],
-      ["Overhead & Interest", money(-inc.overheadInterestCosts)],
-      ["Facilities & Exec Comp", money(-inc.execFacilitiesCosts)],
+      ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+      ["<strong>Total Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
       ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
     ]) +
     "</div><div><h4>Cash Flow Summary (" +
     esc(b.period) +
     ")</h4>" +
     table("Cash Flow Activity|Amount", [
+      ["Opening Cash", money(cf.openingCash)],
       ["Operating Cash Flow", money(cf.operatingCashFlow)],
-      ["Investing Cash Flow (Acquisitions/Facilities)", money(cf.investingCashFlow)],
-      ["Financing Cash Flow (Debt/Equity/Dividends)", money(cf.financingCashFlow)],
+      ...cashFlowOperatingLines(cf, inc).map((row) => [row.label, money(row.amount)]),
+      ["Investing Cash Flow", money(cf.investingCashFlow)],
+      ...cashFlowInvestingLines(cf).map((row) => [row.label, money(row.amount)]),
+      ["Financing Cash Flow", money(cf.financingCashFlow)],
+      ...cashFlowFinancingLines(cf).map((row) => [row.label, money(row.amount)]),
+      ...(cf.scopeCashAdjustment ? [["Cash movements outside this view", money(cf.scopeCashAdjustment)]] : []),
+      ...(cf.cashReconciliation ? [["Cash reconciliation", money(cf.cashReconciliation)]] : []),
       ["<strong>Net Cash Change</strong>", "<strong>" + money(cf.netCashChange) + "</strong>"],
-      ["<strong>Ending Cash Balance</strong>", "<strong>" + money(cf.endingCash) + "</strong>"],
+      ["<strong>Closing Cash</strong>", "<strong>" + money(cf.closingCash ?? cf.endingCash) + "</strong>"],
     ]) +
     "<h4>Balance Sheet Snapshot</h4>" +
     table("Summary|Amount", [
