@@ -12,10 +12,15 @@ import {
   attachFilmToAgreement,
   optionActivationState,
   exerciseAgreementOption,
-  renewAgreement,
   renewalDecision,
   migrateDistribution,
+  completeTheatricalRun,
+  settleTheatricalWeek,
+  maybeFulfillAgreement,
+  drawDistributionCredit,
+  theatricalStudioShare,
 } from "../work/studio-empire/distribution.js";
+import { agreementPerformance } from "../work/studio-empire/distribution-economics.js";
 import {
   distributionPanel,
   sandboxDistributionBuilder,
@@ -171,21 +176,25 @@ function recordHits(s, a, count) {
   }
 }
 
-test("activating a distribution option opens a slot, extends the term, and records history", () => {
+test("activating a distribution option opens a slot within the existing term and records history", () => {
   let s = career();
   const a = signOptionDeal(s);
   assert.equal(a.slots.filter((slot) => slot.status === "option-locked").length, 2);
   const before = a.endWeek;
   const state = optionActivationState(s, a);
   assert.equal(state.ok, true);
+  assert.match(state.reason, /current term/i);
+  assert.doesNotMatch(state.reason, /extend/i);
   s = command(s, "distActivateOption", { id: a.id, weeks: a.id });
   const updated = getAgreement(s, a.id);
   assert.equal(updated.slots.filter((slot) => slot.status === "option-locked").length, 1);
   assert.equal(updated.slots.filter((slot) => slot.status === "option-open").length, 1);
   assert.equal(updated.optionsExercised, 1);
-  assert.equal(updated.endWeek, before + 52);
+  assert.equal(updated.endWeek, before);
   assert.match(updated.history.at(-1).text, /Activated option picture/);
+  assert.doesNotMatch(updated.history.at(-1).text, /runs through|extend/i);
   assert.match(updated.lastActionFeedback, /Option activated/);
+  assert.doesNotMatch(updated.lastActionFeedback, /runs through|extend/i);
   const film = marketingFilm(s, { title: "Option Picture" });
   attachFilmToAgreement(s, updated.id, film.id);
   const attached = getAgreement(s, updated.id);
@@ -213,10 +222,12 @@ test("option activation explains why it is unavailable and refuses ineligible ag
   const film = marketingFilm(s, { title: "Uses the option" });
   used.slots.find((slot) => slot.kind === "guaranteed").filmId = marketingFilm(s, { title: "Guaranteed" }).id;
   attachFilmToAgreement(s, used.id, film.id);
-  assert.match(optionActivationState(s, getAgreement(s, used.id)).reason, /already been used/i);
+  const usedAfter = getAgreement(s, used.id);
+  assert.equal(optionActivationState(s, usedAfter).ok, false);
+  assert.match(optionActivationState(s, usedAfter).reason, /already been used|fulfilled/i);
 });
 
-test("renewing from the click payload uses the offer term, updates commitments, and survives old saves", () => {
+test("renewing from the click payload opens negotiation with improved terms and archives the prior deal", () => {
   let s = career();
   const a = signOptionDeal(s, { optionFilms: 1, guaranteedFilms: 1 });
   recordHits(s, a, 5);
@@ -226,13 +237,44 @@ test("renewing from the click payload uses the offer term, updates commitments, 
   const decision = renewalDecision(s, a);
   assert.equal(decision.ok, true);
   s = command(s, "distRenew", { id: String(a.id), action: "distRenew", weeks: String(a.id) });
-  const renewed = getAgreement(s, a.id);
-  assert.equal(renewed.status, "Active");
-  assert.ok(renewed.endWeek >= beforeEnd + 104);
-  assert.ok(renewed.terms.studioShare > beforeShare);
-  assert.ok(renewed.slots.some((slot) => slot.kind === "guaranteed" && !slot.filmId && slot.status === "guaranteed"));
-  assert.equal(renewed.lastRenewal.accepted, true);
-  assert.match(renewed.lastActionFeedback, /renewed/i);
+  const prior = getAgreement(s, a.id);
+  assert.equal(prior.status, "Fulfilled");
+  assert.equal(prior.endWeek, beforeEnd);
+  assert.equal(prior.terms.studioShare, beforeShare);
+  assert.ok(s.distribution.pendingRenewal);
+  assert.equal(s.distribution.pendingRenewal.agreementId, a.id);
+  assert.match(s.distribution.pendingRenewal.banner, /Renewing .+ partner is open to/i);
+  assert.ok(s.distribution.pendingRenewal.studioShare > Math.round(beforeShare * 100));
+  setDistributionTab("negotiate");
+  const negotiate = distributionPanel(s, helpers);
+  assert.match(negotiate, /Renewing /);
+  assert.match(negotiate, /partner is open to/);
+  assert.match(negotiate, /name="renewedFromId"/);
+  assert.match(negotiate, /chain_regal"[^>]*checked|checked[^>]*chain_regal/);
+  assert.match(negotiate, /Sign renewal/);
+
+  s = command(s, "distNegotiate", {
+    kind: "exhibition",
+    exhibitor: "regal",
+    renewedFromId: a.id,
+    guaranteedFilms: 1,
+    optionFilms: 1,
+    studioShare: s.distribution.pendingRenewal.studioShare,
+    exhibitorShare: s.distribution.pendingRenewal.exhibitorShare,
+    domestic: true,
+    international: false,
+  });
+  const archived = getAgreement(s, a.id);
+  const next = listAgreements(s).find((row) => row.id !== a.id);
+  assert.equal(archived.status, "Fulfilled");
+  assert.equal(archived.renewedToId, next.id);
+  assert.equal(next.renewedFromId, archived.id);
+  assert.equal(next.status, "Active");
+  assert.equal(s.distribution.pendingRenewal, null);
+  assert.ok(next.terms.studioShare > beforeShare);
+  const carried = agreementPerformance(s, next);
+  assert.ok(carried.filmsDelivered >= 5);
+  assert.ok(carried.aggregateGross >= 250000);
 
   const legacy = career();
   const old = signOptionDeal(legacy);
@@ -242,9 +284,10 @@ test("renewing from the click payload uses the offer term, updates commitments, 
   const loaded = getAgreement(migrated, old.id);
   assert.ok(Array.isArray(loaded.history));
   const after = command(migrated, "distRenew", { id: loaded.id, weeks: loaded.id });
-  assert.equal(getAgreement(after, loaded.id).status, "Active");
+  assert.equal(getAgreement(after, loaded.id).status, "Expired");
+  assert.ok(after.distribution.pendingRenewal);
   migrateDistribution(after);
-  assert.equal(getAgreement(after, loaded.id).status, "Active");
+  assert.equal(getAgreement(after, loaded.id).status, "Expired");
 });
 
 test("a weak partnership can decline renewal with recorded feedback", () => {
@@ -297,6 +340,8 @@ test("agreement list and detail render activate and renew controls with option s
   assert.match(detail, /Renew agreement/);
   assert.match(detail, /Option locked/);
   assert.match(detail, /must be activated before use/);
+  assert.match(detail, /current term/);
+  assert.doesNotMatch(detail, /extends the agreement/);
   assert.match(detail, /agreement-kpis/);
   assert.match(detail, /commitment-grid/);
   assert.match(detail, /agreement-badge/);
@@ -347,5 +392,143 @@ test("sandbox and negotiate forms default to the current month and year and show
   assert.match(builder, /Extra pictures without an option/);
   assert.match(builder, /\$50M/);
   assert.match(builder, /Partner capacity|Select one or more cinema chains/);
+  setDistributionTab("overview");
+});
+
+function ledgerPay(s, _f, _type, amount) {
+  s.cash += amount;
+}
+
+test("exhausting every usable picture slot fulfills the agreement early", () => {
+  const s = career();
+  const a = signOptionDeal(s, { guaranteedFilms: 1, optionFilms: 0, optionalFilms: 0 });
+  const film = marketingFilm(s, { title: "Only Picture" });
+  attachFilmToAgreement(s, a.id, film.id);
+  const fulfilled = getAgreement(s, a.id);
+  assert.equal(fulfilled.status, "Fulfilled");
+  assert.match(fulfilled.history.at(-1).text, /fulfilled early/i);
+  assert.ok(s.week <= fulfilled.endWeek);
+});
+
+test("unexercised options and unused extra pictures keep the agreement active", () => {
+  const s = career();
+  const a = signOptionDeal(s, { guaranteedFilms: 1, optionFilms: 2, optionalFilms: 1 });
+  const film = marketingFilm(s, { title: "Guaranteed Picture", stage: "Library", actualRelease: 8, dom: 12000, int: 8000 });
+  attachFilmToAgreement(s, a.id, film.id);
+  completeTheatricalRun(s, film);
+  const live = getAgreement(s, a.id);
+  assert.equal(live.status, "Active");
+  assert.equal(live.slots.filter((slot) => slot.status === "option-locked").length, 2);
+  assert.equal(live.slots.filter((slot) => slot.kind === "optional" && !slot.filmId).length, 1);
+
+  exerciseAgreementOption(s, live.id, () => {});
+  const opened = getAgreement(s, live.id);
+  assert.equal(opened.status, "Active");
+  const optionFilm = marketingFilm(s, { title: "Option Picture", stage: "Library", actualRelease: 12, dom: 9000, int: 4000 });
+  attachFilmToAgreement(s, opened.id, optionFilm.id);
+  completeTheatricalRun(s, optionFilm);
+  assert.equal(getAgreement(s, opened.id).status, "Active");
+});
+
+test("in-flight theatrical settlements continue after an agreement is fulfilled", () => {
+  const s = career();
+  const a = signOptionDeal(s, { guaranteedFilms: 1, optionFilms: 0, optionalFilms: 0, studioShare: 52, exhibitorShare: 48 });
+  const film = marketingFilm(s, { title: "Still Playing", stage: "In theaters" });
+  attachFilmToAgreement(s, a.id, film.id);
+  const fulfilled = getAgreement(s, a.id);
+  assert.equal(fulfilled.status, "Fulfilled");
+  const share = theatricalStudioShare(s, film);
+  assert.equal(share, 0.52);
+  const before = (s.distribution.settlements || []).length;
+  const receipts = [];
+  settleTheatricalWeek(
+    s,
+    film,
+    10000,
+    ledgerPay,
+    (_state, _film, _label, amount) => receipts.push(amount),
+  );
+  assert.equal(s.distribution.settlements.length, before + 1);
+  assert.equal(s.distribution.settlements.at(-1).agreementId, fulfilled.id);
+  assert.ok(receipts[0] > 0);
+  film.stage = "Library";
+  film.actualRelease = s.week;
+  completeTheatricalRun(s, film);
+  assert.equal(getAgreement(s, fulfilled.id).status, "Fulfilled");
+  assert.equal(getAgreement(s, fulfilled.id).slots[0].status, "fulfilled");
+});
+
+test("early fulfillment leaves an open credit line available through the original term", () => {
+  const s = career({ cash: 80000 });
+  const spec = parseAgreementSpec(s, {
+    kind: "exhibition",
+    exhibitor: "regal",
+    guaranteedFilms: 1,
+    optionFilms: 0,
+    optionalFilms: 0,
+    studioShare: 52,
+    exhibitorShare: 48,
+    domestic: true,
+    international: false,
+    revolver: 2000,
+    revolverYears: 5,
+  });
+  const a = createAgreement(s, spec, ledgerPay, { sign: true });
+  const facility = s.distribution.facilities.find((row) => row.agreementId === a.id);
+  assert.ok(facility);
+  assert.equal(facility.status, "Open");
+  const film = marketingFilm(s, { title: "Credit Picture" });
+  attachFilmToAgreement(s, a.id, film.id);
+  const fulfilled = getAgreement(s, a.id);
+  assert.equal(fulfilled.status, "Fulfilled");
+  assert.ok(s.week <= fulfilled.endWeek);
+  const stillOpen = s.distribution.facilities.find((row) => row.id === facility.id);
+  assert.equal(stillOpen.status, "Open");
+  const cashBefore = s.cash;
+  drawDistributionCredit(s, stillOpen.id, 250, ledgerPay);
+  assert.equal(s.cash, cashBefore + 250);
+  assert.equal(s.distribution.facilities.find((row) => row.id === facility.id).drawn, 250);
+  setDistributionTab("credit");
+  const credit = distributionPanel(s, helpers);
+  assert.match(credit, /Draw/);
+  assert.match(credit, /revolving credit/);
+  setDistributionTab("overview");
+
+  const stale = career();
+  const staleDeal = signOptionDeal(stale, { guaranteedFilms: 1, optionFilms: 0, optionalFilms: 0 });
+  staleDeal.slots[0].filmId = 99;
+  staleDeal.slots[0].status = "fulfilled";
+  staleDeal.status = "Active";
+  migrateDistribution(stale);
+  assert.equal(getAgreement(stale, staleDeal.id).status, "Fulfilled");
+});
+
+test("a declined renewal stays on the current agreement and does not open negotiation", () => {
+  const s = career();
+  const a = signOptionDeal(s, { guaranteedFilms: 2, optionFilms: 0 });
+  for (let i = 0; i < 2; i++) {
+    const film = marketingFilm(s, {
+      title: "Flop " + (i + 1),
+      stage: "Library",
+      budget: 20000,
+      ads: 50,
+      dom: 800,
+      int: 400,
+      actualRelease: 40 + i,
+    });
+    a.filmIds.push(film.id);
+    film.distributionAgreementId = a.id;
+    a.slots[i].filmId = film.id;
+    a.slots[i].status = "fulfilled";
+    a.fulfillment.push({ filmId: film.id, title: film.title, week: 50 + i, worldwide: 1200, domestic: 800, released: true });
+  }
+  a.status = "Fulfilled";
+  const next = command(s, "distRenew", { id: a.id });
+  assert.equal(next.distribution.pendingRenewal, null);
+  assert.match(getAgreement(next, a.id).lastActionFeedback, /declined/i);
+  setDistributionTab("negotiate");
+  const negotiate = distributionPanel(next, helpers);
+  assert.doesNotMatch(negotiate, /Renewing /);
+  assert.doesNotMatch(negotiate, /name="renewedFromId"/);
   setDistributionTab("overview");
 });
