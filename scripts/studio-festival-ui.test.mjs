@@ -160,6 +160,8 @@ test("Acquisitions Market detail view replaces the list and keeps acquire contro
 
   const detailHtml = page(s, { festSubTab: "market", festAcqDetailId: listing.id });
   assert.match(detailHtml, /data-fest-acq-detail="/);
+  assert.match(detailHtml, /<div class="fest-acq-hero">/);
+  assert.doesNotMatch(detailHtml, /<header class="fest-acq-hero">/);
   assert.match(detailHtml, /Back to Acquisitions Market/);
   assert.doesNotMatch(detailHtml, /data-fest-grid/);
   assert.doesNotMatch(detailHtml, /data-fest-market/);
@@ -201,15 +203,24 @@ test("Indie Auction cards show studio badges, deal types, royalty terms, and the
   assert.equal(open.indieAuction?.open, true);
   const html = page(s, { festSubTab: "auction" });
   assert.match(html, /fest-studio-badge/);
-  assert.match(html, /Upfront Cash/);
-  assert.match(html, /Upfront \+ Royalty/);
+  assert.match(html, /<div class="fest-studio-head">/);
+  assert.doesNotMatch(html, /<header class="fest-studio-head">/);
+  assert.match(html, /Upfront cash/);
+  assert.match(html, /Upfront \+ royalty/);
   assert.match(html, /90%/);
   assert.match(html, /10%/);
   assert.match(html, /Future royalties also split 90% studio \/ 10% president/);
+  assert.match(html, /Top cash offer/);
   const bid = open.indieAuction.bids[0];
   const split = splitSaleProceeds(bid.upfront);
   assert.match(html, new RegExp(money(split.studioShare).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(html, new RegExp(money(split.presidentShare).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(html, /Keep the film/);
-  assert.match(html, /Sell full rights/);
+  assert.match(html, /Accept \$[^<]+ cash/);
+  assert.match(html, /Accept \$[^<]+ \+ \d+%/);
+  assert.match(html, /form data-action="indieAuctionAccept"/);
+  assert.match(html, /name="deal" value="upfront"/);
+  assert.match(html, /name="deal" value="royalty"/);
+  assert.doesNotMatch(html, /Sell full rights/);
+  assert.doesNotMatch(html, /<select name="deal">/);
 });

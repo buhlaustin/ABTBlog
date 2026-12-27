@@ -686,7 +686,7 @@ export function screens(s, h) {
         (x.sold ? "Sold" : open ? "Available" : "Closed") +
         "</span>" +
         "</div>" +
-        '<header class="fest-acq-hero">' +
+        '<div class="fest-acq-hero">' +
         "<h3>" +
         esc(x.title) +
         "</h3>" +
@@ -698,7 +698,7 @@ export function screens(s, h) {
         esc(x.label) +
         (x.origin ? " · " + esc(x.origin) : "") +
         "</p>" +
-        "</header>" +
+        "</div>" +
         '<section class="fest-acq-section"><h4>Synopsis</h4><p>' +
         esc(listingPremise(x)) +
         "</p></section>" +
@@ -897,6 +897,7 @@ export function screens(s, h) {
               .map((f) => {
                 const bids = f.indieAuction?.bids || [];
                 const weeksLeft = Math.max(0, (f.indieAuction.closesWeek || s.week) - s.week);
+                const topCash = bids.reduce((max, bid) => Math.max(max, Number(bid.upfront) || 0), 0);
                 return (
                   '<article class="fest-auction-card" data-indie-auction="' +
                   f.id +
@@ -924,31 +925,46 @@ export function screens(s, h) {
                         .join("")
                         .slice(0, 3)
                         .toUpperCase();
+                      const isTopCash = bids.length > 1 && (Number(bid.upfront) || 0) === topCash;
                       return (
-                        '<article class="fest-bid-card" data-indie-bid="' +
+                        '<article class="fest-bid-card' +
+                        (isTopCash ? " fest-bid-card-top" : "") +
+                        '" data-indie-bid="' +
                         bid.company +
                         '">' +
-                        '<header class="fest-studio-head">' +
+                        '<div class="fest-studio-head">' +
                         '<span class="fest-studio-badge" aria-hidden="true">' +
                         esc(initials) +
                         "</span>" +
-                        "<div><strong>" +
+                        '<div class="fest-studio-id"><strong>' +
                         esc(bid.studio) +
                         "</strong>" +
                         '<p class="fest-meta">' +
                         (company?.prestige != null ? "Studio prestige " + company.prestige : "Competing studio") +
-                        "</p></div></header>" +
+                        "</p></div>" +
+                        (isTopCash ? '<span class="fest-top-cash">Top cash offer</span>' : "") +
+                        "</div>" +
                         '<div class="fest-deal-grid">' +
                         '<div class="fest-deal">' +
-                        "<h5>Upfront Cash</h5>" +
+                        "<h5>Upfront cash</h5>" +
                         "<strong>" +
                         money(bid.upfront) +
                         "</strong>" +
                         '<p class="fest-split">' +
                         splitNote(bid.upfront) +
-                        "</p></div>" +
+                        "</p>" +
+                        '<form data-action="indieAuctionAccept" data-id="' +
+                        f.id +
+                        '">' +
+                        '<input type="hidden" name="company" value="' +
+                        bid.company +
+                        '">' +
+                        '<input type="hidden" name="deal" value="upfront">' +
+                        '<button type="submit" class="gold">Accept ' +
+                        money(bid.upfront) +
+                        " cash</button></form></div>" +
                         '<div class="fest-deal">' +
-                        "<h5>Upfront + Royalty</h5>" +
+                        "<h5>Upfront + royalty</h5>" +
                         "<strong>" +
                         money(bid.royaltyUpfront) +
                         " + " +
@@ -958,27 +974,18 @@ export function screens(s, h) {
                         splitNote(bid.royaltyUpfront) +
                         "</p>" +
                         '<p class="fest-meta">Future royalties also split 90% studio / 10% president.</p>' +
-                        "</div></div>" +
-                        form(
-                          "indieAuctionAccept",
-                          '<input type="hidden" name="company" value="' +
-                            bid.company +
-                            '">' +
-                            select("Deal", "deal", [
-                              ["upfront", "Upfront cash · " + money(bid.upfront)],
-                              [
-                                "royalty",
-                                "Upfront cash + royalty · " +
-                                  money(bid.royaltyUpfront) +
-                                  " + " +
-                                  bid.royaltyPct +
-                                  "%",
-                              ],
-                            ]),
-                          "Sell full rights",
-                          f.id,
-                        ) +
-                        "</article>"
+                        '<form data-action="indieAuctionAccept" data-id="' +
+                        f.id +
+                        '">' +
+                        '<input type="hidden" name="company" value="' +
+                        bid.company +
+                        '">' +
+                        '<input type="hidden" name="deal" value="royalty">' +
+                        "<button type=\"submit\">Accept " +
+                        money(bid.royaltyUpfront) +
+                        " + " +
+                        bid.royaltyPct +
+                        "%</button></form></div></div></article>"
                       );
                     })
                     .join("") +
