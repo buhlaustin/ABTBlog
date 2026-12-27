@@ -12,6 +12,11 @@ import {
   filmTheatricalFootprint,
   selfDistributionReach,
 } from "./distribution.js";
+import {
+  isSoldIndieFilm,
+  linkedPlayerFilm,
+  soldIndieBuyerRelease,
+} from "./indie-auction.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -34,7 +39,7 @@ function pill(text, cls = "") {
 
 function stageBadgeClass(stage) {
   if (["In theaters", "Streaming", "Library"].includes(stage)) return "badge-ok";
-  if (["Cancelled", "Shelved"].includes(stage)) return "badge-muted";
+  if (["Cancelled", "Shelved", "Sold"].includes(stage)) return "badge-muted";
   if (stage === "Marketing" || stage === "Scheduled") return "badge-gold";
   return "badge-muted";
 }
@@ -63,6 +68,7 @@ export function filmDetailHeaderHtml(s, f, h) {
     pill(esc(filmAudience(f)), "film-pill-audience"),
     f.kind ? pill(esc(f.kind)) : "",
     f.original ? pill("Platform original") : "",
+    f.indieSale?.buyer ? pill("Sold to " + esc(f.indieSale.buyer), "film-pill-franchise") : "",
     ...brands.map((title) => pill(esc(title), "film-pill-franchise")),
   ]
     .filter(Boolean)
@@ -90,7 +96,11 @@ export function filmDetailHeaderHtml(s, f, h) {
       ? '<p class="film-detail-released">Released · ' +
         date(s, f.actualRelease ?? f.release) +
         "</p>"
-      : "") +
+      : f.indieSale && f.buyerReleaseWeek != null
+        ? '<p class="film-detail-released">Buyer release · ' +
+          date(s, f.buyerReleaseWeek) +
+          "</p>"
+        : "") +
     "</div>"
   );
 }
@@ -268,21 +278,24 @@ export function listNearbyReleases(s, f, week, radius = 2) {
   const rows = [];
   for (const x of releases(s)) {
     if (x.id === f.id && x.company == null) continue;
+    if (isSoldIndieFilm(x)) continue;
+    if (x.indieAuctionFilmId != null && x.indieAuctionFilmId === f.id) continue;
     if (x.stage === "Cancelled") continue;
     if (x.strategy === "Streaming") continue;
     const opening = openingWeek(s, x);
     if (opening == null) continue;
     const delta = opening - week;
     if (Math.abs(delta) > radius) continue;
+    const linked = linkedPlayerFilm(s, x);
     rows.push({
-      id: x.id,
+      id: linked?.id ?? x.id,
       title: x.title,
       week: opening,
       delta,
       genre: x.genre || "",
       studio: studioLabel(s, x, opening),
-      own: x.company == null,
-      film: x.company == null ? x : null,
+      own: Boolean(linked),
+      film: linked,
     });
   }
   return rows.sort((a, b) => a.week - b.week || String(a.title).localeCompare(b.title));
@@ -315,7 +328,7 @@ export function nearbyCompetitionHtml(s, f, week, h, opts = {}) {
         ? "<ul>" +
           shown
             .map((row) => {
-              const title = row.own && row.film && filmLink ? filmLink(row.film) : esc(row.title);
+              const title = row.film && filmLink ? filmLink(row.film) : esc(row.title);
               return (
                 "<li>" +
                 title +
@@ -429,5 +442,168 @@ export function firstRunBookingPreview(s, f, d, helpers = {}) {
     .filter(Boolean)
     .join(" · ");
   return { ...x, text, screens };
+}
+
+export function soldIndieDisplayFilm(s, f) {
+  const buyer = soldIndieBuyerRelease(s, f);
+  if (!buyer) return { ...f, weekly: f.weekly || [] };
+  const opened = buyer.release != null && buyer.release <= s.week;
+  return {
+    ...f,
+    release: opened ? buyer.release : f.release,
+    actualRelease: opened ? buyer.release : f.actualRelease,
+    buyerReleaseWeek: buyer.release ?? f.buyerReleaseWeek,
+    weekly: buyer.weekly || [],
+    dom: buyer.dom || f.dom || 0,
+    int: buyer.int || f.int || 0,
+    critics: opened ? (buyer.critics ?? f.critics) : f.critics,
+    audienceScore: opened ? (buyer.audienceScore ?? f.audienceScore) : f.audienceScore,
+    strategy: f.strategy || "Theatrical",
+  };
+}
+
+export function soldIndieSaleHtml(s, f, h) {
+  const { esc, money, panel, date: dateFn } = h;
+  const sale = f.indieSale || {};
+  const when = dateFn || date;
+  const royaltyDeal = sale.deal === "royalty" || sale.royaltyPct;
+  const deal = royaltyDeal
+    ? money(sale.upfront || 0) + " upfront + " + (sale.royaltyPct || 0) + "% royalty"
+    : money(sale.upfront || 0) + " cash buyout";
+  const rows = [
+    ["Buyer", esc(sale.buyer || "Buying studio")],
+    ["Rights", esc(sale.rights || "Full film rights")],
+    ["Deal", deal],
+    ["Studio share", money(sale.studioShare || 0)],
+    ["President share", money(sale.presidentShare || 0)],
+  ];
+  if (royaltyDeal) {
+    rows.push(["Royalties received", money(sale.royaltyPaid || 0)]);
+    rows.push(["Studio royalty share", money(sale.royaltyStudio || 0)]);
+    rows.push(["President royalty share", money(sale.royaltyPresident || 0)]);
+  }
+  if (f.buyerReleaseWeek != null) rows.push(["Buyer release", when(s, f.buyerReleaseWeek)]);
+  rows.push(["Worldwide gross", money((f.dom || 0) + (f.int || 0))]);
+  return panel(
+    "Indie Auction sale",
+    '<div class="film-kpi-grid" aria-label="Indie Auction sale terms">' +
+      rows
+        .map(
+          ([label, value]) =>
+            '<div class="film-kpi"><small>' +
+            label +
+            "</small><strong>" +
+            value +
+            "</strong></div>",
+        )
+        .join("") +
+      "</div>" +
+      "<p>Full film rights now belong to " +
+      esc(sale.buyer || "the buying studio") +
+      ". Creative credit stays with the filmmaker.</p>",
+  );
+}
+
+export function soldIndieFestivalHtml(s, f, h) {
+  const { esc, panel } = h;
+  const honors = Array.isArray(f.festivalHonors) ? f.festivalHonors : [];
+  if (!f.premiere && !honors.length && !f.honors) {
+    return panel("Festival honors", "<p>No festival premiere is recorded for this film.</p>");
+  }
+  const lines = [];
+  if (f.premiere) {
+    lines.push(
+      esc(f.premiere) +
+        (f.festivalReview != null ? " · " + f.festivalReview + "/100" : "") +
+        (f.honors ? " · Jury prize" : ""),
+    );
+  }
+  for (const honor of honors) {
+    lines.push(
+      esc(honor.festival || f.premiere || "Festival") +
+        (honor.review != null ? " · " + honor.review + "/100" : "") +
+        (honor.prize ? " · " + esc(honor.prize) : honor.award ? " · Jury prize" : ""),
+    );
+  }
+  return panel(
+    "Festival honors",
+    lines.map((line) => '<div class="line">' + line + "</div>").join(""),
+  );
+}
+
+function soldIndieBoxOfficeHtml(s, f, h) {
+  const { money, panel, table, date: dateFn } = h;
+  const when = dateFn || date;
+  const view = soldIndieDisplayFilm(s, f);
+  if (view.release == null || view.release > s.week) {
+    return panel(
+      "Buyer box office",
+      filmReleaseMetricsHtml(s, view, { money }) +
+        "<p>Weekly grosses appear here after the buying studio opens the film.</p>",
+    );
+  }
+  return panel(
+    "Buyer box office · " + when(s, view.release),
+    filmReleaseMetricsHtml(s, view, { money }) +
+      (view.weekly.length
+        ? table(
+            "Week|Domestic|International|Gross|Change",
+            view.weekly.map((w, i) => [
+              when(s, view.release + i),
+              money(w.dom),
+              money(w.int),
+              money(w.total),
+              w.change + "%",
+            ]),
+          )
+        : "<p>The theatrical run is underway. Weekly totals will fill in as the buying studio reports them.</p>"),
+  );
+}
+
+export function soldIndieFilmDetailHtml(s, f, h, opts = {}) {
+  const { panel } = h;
+  const tab = normalizeFilmDetailTab(opts.tab);
+  const view = soldIndieDisplayFilm(s, f);
+  let body = "";
+  if (tab === "overview") {
+    body =
+      soldIndieSaleHtml(s, view, h) +
+      panel("Credits", filmCreditsHtml(s, f, h)) +
+      soldIndieFestivalHtml(s, f, h) +
+      (opts.menu || "");
+  } else if (tab === "creative") {
+    body = panel("Credits", filmCreditsHtml(s, f, h));
+  } else if (tab === "production") {
+    body = panel(
+      "Production history",
+      (f.history || []).map((t) => '<div class="line">' + h.esc(t) + "</div>").join("") ||
+        "<p>No production notes recorded.</p>",
+    );
+  } else if (tab === "marketing") {
+    body = panel("Campaign metrics", filmReleaseMetricsHtml(s, view, h));
+  } else if (tab === "distribution") {
+    body = panel(
+      "Buyer release",
+      "<p>" +
+        h.esc(f.indieSale?.buyer || "The buying studio") +
+        " controls theatrical distribution after the Indie Auction sale.</p>" +
+        (view.buyerReleaseWeek != null
+          ? "<p>Scheduled opening · " + (h.date || date)(s, view.buyerReleaseWeek) + "</p>"
+          : ""),
+    );
+  } else {
+    body = soldIndieBoxOfficeHtml(s, f, h);
+  }
+  return (
+    '<div class="film-detail" data-sold-indie-film="' +
+    f.id +
+    '">' +
+    filmDetailHeaderHtml(s, view, h) +
+    filmFinanceKpisHtml(view, h) +
+    filmDetailTabsHtml(tab, h) +
+    '<div class="film-detail-body" role="tabpanel">' +
+    body +
+    "</div></div>"
+  );
 }
 

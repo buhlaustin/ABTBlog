@@ -549,7 +549,7 @@ function normalizeSimFilm(s, f) {
   const year = (s.year || 2016) + Math.floor((f.release || 0) / 52);
   const grossK = (f.dom || 0) + (f.int || 0);
   const budgetK = f.cost || f.budget || 0;
-  const studioLabel = isPlayer ? s.studio : simStudioName(s, f);
+  const studioLabel = f.indieSale?.buyer || (isPlayer ? s.studio : simStudioName(s, f));
   const personById = (id) => s.people?.[id];
 
   // Collect talent credits with role labels + clickable personIds
@@ -814,10 +814,17 @@ export function getAllDatabaseFilms(s, opts = {}) {
   // 1. Simulated films (Player + Rival)
   if (s) {
     for (const f of allSimFilms(s)) {
+      if (f.indieAuctionFilmId) continue;
       if (f.release == null || f.release > s.week) continue;
       const isReleased =
         f.company == null
-          ? Boolean(f.weekly?.length || f.stage === "Library" || f.original || (f.revenue || 0) > 0)
+          ? Boolean(
+              f.weekly?.length ||
+                f.stage === "Library" ||
+                f.original ||
+                (f.revenue || 0) > 0 ||
+                (f.indieSale && ((f.dom || 0) + (f.int || 0) > 0 || f.release <= s.week)),
+            )
           : Boolean((f.dom || 0) + (f.int || 0) > 0 || (f.revenue || 0) > 0 || f.release <= s.week);
       if (!isReleased) continue;
       const entry = normalizeSimFilm(s, f);

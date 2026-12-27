@@ -69,6 +69,7 @@ export function isReleasedFilm(f) {
 
 export function canRescheduleFilm(s, f) {
   if (!f || f.stage === "Cancelled" || f.writtenOff) return false;
+  if (f.indieSale || f.stage === "Sold") return false;
   if (isReleasedFilm(f)) return false;
   if (f.stage === "Shelved") return false;
   return true;
@@ -440,7 +441,7 @@ export function listCalendarEntries(s, filters = {}) {
   migrateReleaseSchedule(s);
   const entries = [];
   for (const f of s.films || []) {
-    if (!f || f.stage === "Cancelled") continue;
+    if (!f || f.stage === "Cancelled" || f.indieSale || f.stage === "Sold") continue;
     const domestic = filmDomesticWeek(f);
     const intl = filmIntlWeek(f);
     const status = filmReleaseStatus(s, f);
@@ -620,6 +621,8 @@ export function unscheduledCompletedFilms(s) {
       !isReleasedFilm(f) &&
       f.stage !== "Cancelled" &&
       f.stage !== "Shelved" &&
+      f.stage !== "Sold" &&
+      !f.indieSale &&
       (f.unscheduled || ((f.stage === "Marketing" || f.heldBooking) && f.release == null)),
   );
 }
