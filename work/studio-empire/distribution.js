@@ -302,7 +302,10 @@ export function initDistribution(s) {
   d.settlements = Array.isArray(d.settlements) ? d.settlements : [];
   d.facilities = Array.isArray(d.facilities) ? d.facilities : [];
   d.rights = Array.isArray(d.rights) ? d.rights : [];
-  for (const a of d.agreements) backfillAgreementEconomics(a);
+  for (const a of d.agreements) {
+    backfillAgreementRecord(a);
+    backfillAgreementEconomics(a);
+  }
   for (const b of d.bookings) backfillBookingEconomics(b);
   for (const f of s.films || []) {
     backfillFilmSchedule(f);
@@ -339,9 +342,33 @@ export function migrateDistribution(s) {
     }
     backfillBookingEconomics(b);
   }
-  for (const a of s.distribution?.agreements || []) backfillAgreementEconomics(a);
+  for (const a of s.distribution?.agreements || []) {
+    backfillAgreementRecord(a);
+    backfillAgreementEconomics(a);
+  }
   s.distribution.version = DISTRIBUTION_MODEL_VERSION;
   return s;
+}
+
+function backfillAgreementRecord(a) {
+  if (!a) return a;
+  if (!Array.isArray(a.history)) a.history = [];
+  if (!Array.isArray(a.filmIds)) a.filmIds = [];
+  if (!Array.isArray(a.fulfillment)) a.fulfillment = [];
+  if (!a.terms || typeof a.terms !== "object") a.terms = {};
+  if (!Array.isArray(a.performanceOptions)) a.performanceOptions = [];
+  const guaranteed = Math.max(0, int(a.guaranteedFilms, 0));
+  const options = Math.max(0, int(a.optionFilms, 0));
+  const optional = Math.max(0, int(a.optionalFilms, 0));
+  if (!Array.isArray(a.slots) || !a.slots.length) {
+    a.slots = normalizeSlots(Math.max(1, guaranteed || 1), options, optional);
+    if (!a.guaranteedFilms) a.guaranteedFilms = 1;
+  } else {
+    if (a.optionFilms == null) a.optionFilms = a.slots.filter((slot) => slot.kind === "option").length;
+    if (a.optionalFilms == null) a.optionalFilms = a.slots.filter((slot) => slot.kind === "optional").length;
+    if (a.guaranteedFilms == null) a.guaranteedFilms = a.slots.filter((slot) => slot.kind === "guaranteed").length;
+  }
+  return a;
 }
 
 function backfillFilmSchedule(f) {
@@ -951,14 +978,14 @@ export function parseAgreementSpec(s, raw = {}) {
     raw.signedWeek != null
       ? int(raw.signedWeek, s.week)
       : raw.signedYear
-        ? weekForCalendarDate(s, raw.signedYear, raw.signedMonth, raw.signedDay)
+        ? weekForCalendarDate(s, raw.signedYear, raw.signedMonth, raw.signedDay ?? 1)
         : s.week;
   const startWeek = raw.startWeek != null ? int(raw.startWeek, s.week) : s.week;
   const endWeek =
     raw.endWeek != null
       ? int(raw.endWeek, startWeek + 52)
       : raw.endYear
-        ? weekForCalendarDate(s, raw.endYear, 12, 31)
+        ? weekForCalendarDate(s, raw.endYear, raw.endMonth || 12, raw.endDay || 31)
         : startWeek + Math.max(52, int(raw.termWeeks, 156));
   const performance = [];
   const threshold = int(raw.performanceThreshold ?? raw.worldwideThreshold, 0);
@@ -1160,31 +1187,211 @@ export function signAgreement(s, id, pay) {
   return a;
 }
 
+function lockedOptionSlots(a) {
+  return (a?.slots || []).filter((slot) => slot.kind === "option" && slot.status === "option-locked" && !slot.filmId);
+}
+
+function openUnusedOptionSlots(a) {
+  return (a?.slots || []).filter((slot) => slot.kind === "option" && slot.status === "option-open" && !slot.filmId);
+}
+
+export function optionActivationState(s, agreement) {
+  const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
+  if (!a) return { ok: false, remaining: 0, openUnused: 0, reason: "Choose a distribution agreement." };
+  backfillAgreementRecord(a);
+  const remaining = lockedOptionSlots(a).length;
+  const openUnused = openUnusedOptionSlots(a).length;
+  if (a.status === "Terminated") {
+    return { ok: false, remaining, openUnused, reason: "This agreement was ended, so its options cannot be activated." };
+  }
+  if (a.status === "Draft") {
+    return { ok: false, remaining, openUnused, reason: "Sign the agreement before activating options." };
+  }
+  if (a.status === "Expired" || (a.endWeek != null && s.week > a.endWeek && a.status !== "Active")) {
+    return { ok: false, remaining, openUnused, reason: "This agreement has expired. Renew it before activating options." };
+  }
+  if (a.status === "Fulfilled") {
+    return { ok: false, remaining, openUnused, reason: "This agreement is fulfilled. Renew it before activating more options." };
+  }
+  if (a.status !== "Active") {
+    return { ok: false, remaining, openUnused, reason: "Options can only be activated on an active agreement." };
+  }
+  if (remaining) {
+    return {
+      ok: true,
+      remaining,
+      openUnused,
+      reason:
+        remaining +
+        " option picture" +
+        (remaining === 1 ? "" : "s") +
+        " can be activated. Activating one opens a picture slot and extends the agreement by one year.",
+    };
+  }
+  if (openUnused) {
+    return {
+      ok: false,
+      remaining,
+      openUnused,
+      reason:
+        openUnused +
+        " option picture" +
+        (openUnused === 1 ? " is" : "s are") +
+        " already active. Attach a film to use " +
+        (openUnused === 1 ? "it" : "them") +
+        ".",
+    };
+  }
+  const optionCount = a.optionFilms || (a.slots || []).filter((slot) => slot.kind === "option").length;
+  if (!optionCount) return { ok: false, remaining, openUnused, reason: "This agreement has no option pictures." };
+  return { ok: false, remaining, openUnused, reason: "Every option on this agreement has already been used." };
+}
+
+export function exerciseAgreementOption(s, id, pay) {
+  const a = getAgreement(s, id);
+  check(a, "Agreement not found");
+  backfillAgreementRecord(a);
+  const state = optionActivationState(s, a);
+  check(state.ok, state.reason);
+  const slot = lockedOptionSlots(a)[0];
+  slot.status = "option-open";
+  slot.exercisedWeek = s.week;
+  a.optionsExercised = (a.optionsExercised || 0) + 1;
+  a.endWeek = Math.max(a.endWeek || s.week, s.week) + 52;
+  const fee = Math.max(0, int(a.terms?.optionFee, 0));
+  if (fee > 0 && typeof pay === "function") pay(s, null, "Distribution option fee · " + a.title, -fee);
+  const remaining = lockedOptionSlots(a).length;
+  a.history.push({
+    week: s.week,
+    text:
+      "Activated option picture " +
+      slot.n +
+      ". " +
+      remaining +
+      " option" +
+      (remaining === 1 ? "" : "s") +
+      " remaining. Agreement now runs through " +
+      date(s, a.endWeek),
+  });
+  news(s, (a.counterparty?.name || "A partner") + " option activated on " + a.title);
+  a.lastActionFeedback =
+    "Option activated. One more picture can be booked, and the agreement now runs through " + date(s, a.endWeek) + ".";
+  s.distribution.lastFeedback = a.lastActionFeedback;
+  return a;
+}
+
+function restoreExpiredSlots(a) {
+  for (const slot of a.slots || []) {
+    if (slot.status !== "expired" || slot.filmId) continue;
+    if (slot.kind === "option") slot.status = "option-locked";
+    else if (slot.kind === "optional") slot.status = "optional";
+    else slot.status = "guaranteed";
+  }
+}
+
+function addRenewalCommitment(a) {
+  const openGuaranteed = (a.slots || []).some(
+    (slot) => slot.kind === "guaranteed" && !slot.filmId && slot.status !== "fulfilled" && slot.status !== "expired",
+  );
+  if (openGuaranteed) return false;
+  const n = (a.slots || []).reduce((max, slot) => Math.max(max, slot.n || 0), 0) + 1;
+  a.slots.push({ n, kind: "guaranteed", status: "guaranteed", filmId: null });
+  a.guaranteedFilms = (a.guaranteedFilms || 0) + 1;
+  return true;
+}
+
+export function renewalDecision(s, agreement) {
+  const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
+  if (!a) return { ok: false, declined: true, reason: "Choose an agreement to renew." };
+  backfillAgreementRecord(a);
+  if (!(a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled")) {
+    return { ok: false, declined: true, reason: "This agreement cannot be renewed." };
+  }
+  const outlook = agreementOutlook(s, a);
+  const offer = outlook.renewalOffer || {};
+  if (a.status === "Terminated") {
+    return { ok: false, declined: true, outlook, offer, reason: "An ended agreement cannot be renewed." };
+  }
+  if (outlook.renewalLikelihood < 28 || outlook.satisfaction < 38) {
+    return {
+      ok: false,
+      declined: true,
+      outlook,
+      offer,
+      reason:
+        (a.counterparty?.name || "The partner") +
+        " declined to renew. Results on this agreement are too weak for another term.",
+    };
+  }
+  return { ok: true, declined: false, outlook, offer, reason: offer.reason || "The partner is open to renewing." };
+}
+
 export function renewAgreement(s, id, extraWeeks, pay) {
   const a = getAgreement(s, id);
   check(a && (a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled"), "Choose an agreement to renew");
-  const outlook = agreementOutlook(s, a);
-  const offer = outlook.renewalOffer;
-  a.endWeek = Math.max(a.endWeek, s.week) + Math.max(26, int(extraWeeks, offer?.extraWeeks || 52));
+  backfillAgreementRecord(a);
+  const decision = renewalDecision(s, a);
+  const outlook = decision.outlook || agreementOutlook(s, a);
+  const offer = decision.offer || outlook.renewalOffer;
+  if (!decision.ok) {
+    a.lastRenewal = { accepted: false, week: s.week, reason: decision.reason, likelihood: outlook.renewalLikelihood };
+    a.history.push({ week: s.week, text: decision.reason });
+    a.lastActionFeedback = decision.reason;
+    s.distribution.lastFeedback = decision.reason;
+    news(s, decision.reason);
+    return a;
+  }
+  const weeks =
+    extraWeeks == null || extraWeeks === ""
+      ? Math.max(26, int(offer?.extraWeeks, 104))
+      : Math.max(26, int(extraWeeks, offer?.extraWeeks || 104));
+  a.endWeek = Math.max(a.endWeek || s.week, s.week) + weeks;
   a.status = "Active";
+  restoreExpiredSlots(a);
+  const addedCommitment = addRenewalCommitment(a);
   if (offer?.improved) {
     a.terms.studioShare = offer.studioShare;
     a.terms.netStudioShare = offer.studioShare;
     if (offer.guaranteedScreens) a.terms.guaranteedScreens = offer.guaranteedScreens;
     if (offer.guaranteedDomesticScreens) a.terms.guaranteedDomesticScreens = offer.guaranteedDomesticScreens;
-    a.history.push({
-      week: s.week,
-      text:
-        (a.counterparty?.name || "The partner") +
-        " renewed on improved terms: " +
-        Math.round(offer.studioShare * 100) +
-        "% studio share",
-    });
-    news(s, (a.counterparty?.name || "A partner") + " offered improved renewal terms after strong results");
-  } else {
-    a.history.push({ week: s.week, text: "Renewed through " + date(s, a.endWeek) });
-    news(s, a.title + " renewed");
+  } else if ((outlook.satisfaction || 0) >= 60 && offer?.studioShare) {
+    a.terms.studioShare = offer.studioShare;
+    a.terms.netStudioShare = offer.studioShare;
   }
+  const termYears = Math.max(1, Math.round(weeks / 52));
+  const feedback = offer?.improved
+    ? (a.counterparty?.name || "The partner") +
+      " renewed on improved terms through " +
+      date(s, a.endWeek) +
+      ": " +
+      Math.round((a.terms.studioShare || 0) * 100) +
+      "% studio share."
+    : (a.counterparty?.name || "The partner") +
+      " renewed this agreement for " +
+      termYears +
+      " more year" +
+      (termYears === 1 ? "" : "s") +
+      ", through " +
+      date(s, a.endWeek) +
+      ".";
+  a.history.push({
+    week: s.week,
+    text:
+      feedback +
+      (addedCommitment ? " A new guaranteed picture was added for the renewed term." : ""),
+  });
+  a.lastRenewal = {
+    accepted: true,
+    week: s.week,
+    extraWeeks: weeks,
+    improved: Boolean(offer?.improved),
+    studioShare: a.terms.studioShare,
+    reason: feedback,
+  };
+  a.lastActionFeedback = feedback;
+  s.distribution.lastFeedback = feedback;
+  news(s, offer?.improved ? (a.counterparty?.name || "A partner") + " offered improved renewal terms after strong results" : a.title + " renewed");
+  void pay;
   return a;
 }
 
@@ -1938,8 +2145,14 @@ export function distributionAction(s, action, d, pay) {
     case "distDetach":
       detachFilmFromAgreement(s, d.filmId || d.id);
       return true;
-    case "distRenew":
-      renewAgreement(s, d.id, d.weeks, pay);
+    case "distRenew": {
+      const weeksLookLikeId = d.weeks != null && d.weeks !== "" && String(d.weeks) === String(d.id);
+      renewAgreement(s, d.id, weeksLookLikeId ? undefined : d.weeks, pay);
+      return true;
+    }
+    case "distExerciseOption":
+    case "distActivateOption":
+      exerciseAgreementOption(s, d.id, pay);
       return true;
     case "distEnd":
       terminateAgreement(s, d.id);

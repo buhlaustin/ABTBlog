@@ -15,6 +15,7 @@ import {
   FORMAT_EXCLUSIVITY_MODES,
   FORMAT_EXCLUSIVITY_LABELS,
   formatCommitmentSummary,
+  agreementFormatTerms,
   exhibitorMarketTerms,
   distributorMarketTerms,
   selfMarketTerms,
@@ -28,8 +29,10 @@ import {
   paginateList,
   BOOKING_PAGE_SIZE,
   listBookings,
+  optionActivationState,
 } from "./distribution.js";
 import { simDate } from "./history.js";
+import { money as formatMoney } from "./currency.js";
 import {
   PREMIUM_FORMATS,
   THIRD_PARTY_FORMATS,
@@ -72,6 +75,35 @@ export function setSelfBookingPage(page) {
   selfBookingPage = Math.max(1, Number(page) || 1);
 }
 
+function unusedLockedOptions(a) {
+  return (a.slots || []).filter((slot) => slot.kind === "option" && slot.status === "option-locked" && !slot.filmId).length;
+}
+
+function optionSlotLabel(slot) {
+  if (slot.kind !== "option") return slot.kind;
+  if (slot.status === "option-locked") return "Option locked";
+  if (slot.status === "option-open") return "Option active";
+  if (slot.status === "exercised") return "Option in use";
+  if (slot.status === "fulfilled") return "Option fulfilled";
+  if (slot.status === "expired") return "Option expired";
+  return slot.status;
+}
+
+function agreementActionsHtml(s, a, h) {
+  const { btn, esc } = h;
+  const optionState = optionActivationState(s, a);
+  const canRenew = a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled";
+  return (
+    '<div class="agreement-card-actions">' +
+    (optionState.ok ? btn("Activate option", "distActivateOption", a.id, "gold") : "") +
+    (canRenew ? btn("Renew agreement", "distRenew", a.id) : "") +
+    (!optionState.ok && (a.optionFilms || unusedLockedOptions(a) || optionState.openUnused)
+      ? '<p class="agreement-action-note">' + esc(optionState.reason) + "</p>"
+      : "") +
+    "</div>"
+  );
+}
+
 function agreementListHtml(s, h) {
   const { esc, money, btn } = h;
   const rows = listAgreements(s);
@@ -95,12 +127,18 @@ function agreementListHtml(s, h) {
           (a.filmIds || []).length +
           " / " +
           ((a.slots || []).length || 0) +
-          " films · expires " +
+          " films · " +
+          unusedLockedOptions(a) +
+          " unused option" +
+          (unusedLockedOptions(a) === 1 ? "" : "s") +
+          " · expires " +
           date(s, a.endWeek) +
           (a.financing?.grant?.amount ? " · grant " + money(a.financing.grant.amount) : "") +
           " · " +
           esc(formatCommitmentSummary(a) || "Standard 2D") +
-          "</p></article>",
+          "</p>" +
+          agreementActionsHtml(s, a, h) +
+          "</article>",
       )
       .join("") +
     "</div>"
@@ -148,77 +186,218 @@ function paginatedBookingsHtml(s, bookings, page, action, h) {
   );
 }
 
+function kpiCard(label, value, note = "") {
+  return (
+    '<div class="agreement-kpi"><small>' +
+    label +
+    "</small><strong>" +
+    value +
+    "</strong>" +
+    (note ? "<span>" + note + "</span>" : "") +
+    "</div>"
+  );
+}
+
+function meterHtml(used, total) {
+  const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((used / total) * 100))) : 0;
+  return '<div class="commitment-meter" aria-hidden="true"><span style="width:' + pct + '%"></span></div>';
+}
+
+function commitmentCard(label, value, body = "") {
+  return (
+    '<article class="commitment-card"><small>' +
+    label +
+    "</small><strong>" +
+    value +
+    "</strong>" +
+    body +
+    "</article>"
+  );
+}
+
+function formatBreakdownHtml(a, esc) {
+  const ft = agreementFormatTerms(a);
+  if (!ft) {
+    return commitmentCard("Formats", "Standard 2D", "<p>No premium format commitments on this agreement.</p>");
+  }
+  const premium = (ft.formats || []).filter((fmt) => fmt !== "Standard 2D");
+  const rows = (premium.length ? premium : ft.formats || [])
+    .map((fmt) => {
+      const screens = ft.guaranteedScreens?.[fmt];
+      return (
+        "<li><span>" +
+        esc(fmt) +
+        "</span><b>" +
+        (screens ? screens.toLocaleString() + " screens" : "Included") +
+        "</b></li>"
+      );
+    })
+    .join("");
+  const notes = [];
+  if (ft.premiumStudioShare != null) notes.push(Math.round(ft.premiumStudioShare * 100) + "% premium share");
+  if (ft.exclusivity && ft.exclusivity !== "none") {
+    notes.push(
+      (ft.exclusivity === "opening" ? ft.exclusivityWeeks + "-week opening " : "Run ") + "format exclusivity",
+    );
+  }
+  return commitmentCard(
+    "Formats",
+    premium.length ? premium.join(" + ") : "Standard 2D",
+    (rows ? '<ul class="format-breakdown">' + rows + "</ul>" : "") +
+      (notes.length ? "<p>" + esc(notes.join(" · ")) + "</p>" : ""),
+  );
+}
+
 function agreementDetailHtml(s, a, h) {
   const { panel, stats, btn, esc, money } = h;
   const outlook = agreementOutlook(s, a);
   const perf = outlook.performance;
   const terms = a.terms || {};
   const bookings = listBookings(s, { agreementId: a.id }).slice().sort((x, y) => (y.releaseWeek || 0) - (x.releaseWeek || 0));
-  const formats = formatCommitmentSummary(a) || "Standard 2D";
   const territories = [
     a.territories?.domestic !== false && terms.domestic !== false ? "Domestic" : null,
     a.territories?.international || terms.international ? "International" : null,
   ]
     .filter(Boolean)
     .join(" / ") || "Domestic";
+  const optionState = optionActivationState(s, a);
+  const optionSlots = (a.slots || []).filter((slot) => slot.kind === "option");
+  const guaranteedSlots = (a.slots || []).filter((slot) => slot.kind === "guaranteed");
+  const extraSlots = (a.slots || []).filter((slot) => slot.kind === "optional");
+  const guaranteedUsed = guaranteedSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
+  const optionsUsed = optionSlots.filter((slot) => slot.filmId || ["exercised", "fulfilled", "option-open"].includes(slot.status)).length;
+  const extraUsed = extraSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
+  const fee = terms.distributionFee || 0;
+  const studioNote = fee
+    ? "Net studio share after the exhibitor split and distributor fee"
+    : "Net studio share after the exhibitor split";
+  const optionPanel =
+    '<div class="agreement-action-bar">' +
+    "<p>" +
+    esc(optionState.reason) +
+    "</p>" +
+    (optionState.ok ? btn("Activate option", "distActivateOption", a.id, "gold") : "") +
+    "</div>" +
+    (optionSlots.length
+      ? '<div class="option-chip-row">' +
+        optionSlots
+          .map((slot) => {
+            const film = slot.filmId ? (s.films || []).find((f) => f.id === slot.filmId) : null;
+            return (
+              '<span class="option-chip option-chip-' +
+              esc(slot.status) +
+              '">Picture ' +
+              slot.n +
+              " · " +
+              esc(optionSlotLabel(slot)) +
+              (film ? " · " + esc(film.title) : "") +
+              "</span>"
+            );
+          })
+          .join("") +
+        "</div>"
+      : "<p>This agreement has no option pictures.</p>") +
+    ((a.performanceOptions || []).some((rule) => !rule.triggered)
+      ? "<p>A box-office threshold can also open remaining locked options automatically after a qualifying release.</p>"
+      : "");
+  const historyRows = (a.history || []).slice(-8).reverse();
+  const commitments =
+    '<div class="commitment-grid">' +
+    commitmentCard(
+      "Film slate",
+      guaranteedUsed + " / " + (a.guaranteedFilms || guaranteedSlots.length || 0) + " guaranteed",
+      meterHtml(guaranteedUsed, a.guaranteedFilms || guaranteedSlots.length || 0) +
+        "<p>" +
+        (a.optionFilms || optionSlots.length || 0) +
+        " option picture" +
+        ((a.optionFilms || optionSlots.length || 0) === 1 ? "" : "s") +
+        " that must be activated before use · " +
+        optionsUsed +
+        " opened or used. " +
+        (a.optionalFilms || extraSlots.length || 0) +
+        " extra picture" +
+        ((a.optionalFilms || extraSlots.length || 0) === 1 ? "" : "s") +
+        " can be added without an option · " +
+        extraUsed +
+        " used.</p>",
+    ) +
+    commitmentCard(
+      "Screens",
+      (terms.guaranteedDomesticScreens || 0).toLocaleString() +
+        " domestic · " +
+        (terms.guaranteedInternationalScreens || 0).toLocaleString() +
+        " international",
+      meterHtml(
+        (terms.guaranteedDomesticScreens || 0) + (terms.guaranteedInternationalScreens || 0),
+        terms.networkCapacity || terms.guaranteedScreens || 1,
+      ) +
+        "<p>" +
+        (terms.networkCapacity || terms.guaranteedScreens || 0).toLocaleString() +
+        " partner network capacity. Guaranteed screens are the floor for one film, not the full circuit.</p>",
+    ) +
+    commitmentCard(
+      "Delivery",
+      (terms.bookingNoticeWeeks || 0) + " weeks notice",
+      "<p>" + (terms.minRunWeeks || 0) + "-week minimum theatrical run.</p>",
+    ) +
+    commitmentCard(
+      "Marketing",
+      esc(MARKETING_LABELS[terms.marketing] || terms.marketing || "Studio pays"),
+      "<p>" +
+        (terms.marketingMinimum ? "Minimum campaign " + money(terms.marketingMinimum) : "No minimum campaign spend") +
+        ".</p>",
+    ) +
+    formatBreakdownHtml(a, esc) +
+    commitmentCard(
+      "Financing",
+      a.financing?.grant?.amount || a.financing?.advance?.amount
+        ? [a.financing?.grant?.amount ? "Grant " + money(a.financing.grant.amount) : "", a.financing?.advance?.amount ? "Advance " + money(a.financing.advance.amount) : ""]
+            .filter(Boolean)
+            .join(" · ")
+        : "No grant or advance",
+      "<p>" +
+        (a.financing?.revolver?.limit
+          ? "Revolving credit " + money(a.financing.revolver.limit)
+          : "No revolving credit on this agreement") +
+        ".</p>",
+    ) +
+    "</div>";
   return (
     '<section class="agreement-profile">' +
     '<div class="agreement-profile-header">' +
     btn("← Back to Agreements", "distAgreementBack", "", "studio-back") +
     '<div class="agreement-profile-title"><h3>' +
     esc(a.title) +
-    "</h3><p>" +
-    esc(a.counterparty?.name || "Partner") +
-    " · " +
-    esc(DEAL_TYPE_LABELS[a.kind] || a.kind) +
-    " · " +
+    '</h3><div class="agreement-badge-row">' +
+    '<span class="agreement-badge">' +
     esc(a.status) +
-    "</p></div></div>" +
-    stats([
-      ["Status", a.status],
-      ["Partner", a.counterparty?.name || "—"],
-      ["Territory", territories],
-      ["Formats", formats],
-      ["Expires", date(s, a.endWeek)],
-      ["Studio receipts", moneyShare(terms.studioShare)],
-      ["Exhibitor share", moneyShare(terms.exhibitorShare)],
-      ["Distributor fee", moneyShare(terms.distributionFee || 0)],
-    ]) +
-    panel(
-      "Contractual commitments",
-      "<p>Film slate: " +
-        (a.guaranteedFilms || 0) +
-        " guaranteed, " +
-        (a.optionFilms || 0) +
-        " option, " +
-        (a.optionalFilms || 0) +
-        " optional.</p>" +
-        "<p>Delivery: " +
-        (terms.bookingNoticeWeeks || 0) +
-        " weeks booking notice and a " +
-        (terms.minRunWeeks || 0) +
-        "-week minimum run.</p>" +
-        "<p>Marketing: " +
-        esc(MARKETING_LABELS[terms.marketing] || terms.marketing || "Studio pays") +
-        (terms.marketingMinimum ? " · minimum campaign " + money(terms.marketingMinimum) : "") +
-        ".</p>" +
-        "<p>Screens: " +
-        (terms.networkCapacity || terms.guaranteedScreens || 0).toLocaleString() +
-        " partner network capacity · " +
-        (terms.guaranteedDomesticScreens || 0).toLocaleString() +
-        " guaranteed domestic · " +
-        (terms.guaranteedInternationalScreens || 0).toLocaleString() +
-        " guaranteed international. A chain’s full inventory is not booked automatically.</p>" +
-        (a.financing?.grant?.amount ? "<p>Grant: " + money(a.financing.grant.amount) + "</p>" : "") +
-        (a.financing?.advance?.amount ? "<p>Advance: " + money(a.financing.advance.amount) + "</p>" : ""),
+    "</span>" +
+    '<span class="agreement-badge">' +
+    esc(a.counterparty?.name || "Partner") +
+    "</span>" +
+    '<span class="agreement-badge">' +
+    esc(DEAL_TYPE_LABELS[a.kind] || a.kind) +
+    "</span></div></div></div>" +
+    (a.lastActionFeedback ? '<p class="agreement-feedback">' + esc(a.lastActionFeedback) + "</p>" : "") +
+    '<div class="agreement-kpis">' +
+    kpiCard("Territory", territories) +
+    kpiCard("Expires", date(s, a.endWeek)) +
+    kpiCard("Studio receipts", moneyShare(terms.studioShare), studioNote) +
+    kpiCard("Exhibitor share", moneyShare(terms.exhibitorShare), "Theaters keep this share of ticket sales") +
+    kpiCard(
+      "Distributor fee",
+      moneyShare(fee),
+      fee ? "Taken from the studio’s film rental before receipts" : "No outside distributor fee on this deal",
     ) +
+    "</div>" +
+    panel("Contractual commitments", commitments) +
     panel(
       "Partner satisfaction and renewal outlook",
-      stats([
-        ["Satisfaction", outlook.satisfaction + " · " + outlook.satisfactionLabel],
-        ["Renewal likelihood", outlook.renewalLikelihood + "%"],
-        ["Successful films", outlook.successfulFilms],
-      ]) +
+      '<div class="agreement-kpis agreement-kpis-compact">' +
+        kpiCard("Satisfaction", outlook.satisfaction + " · " + outlook.satisfactionLabel) +
+        kpiCard("Renewal likelihood", outlook.renewalLikelihood + "%") +
+        kpiCard("Successful films", String(outlook.successfulFilms)) +
+        "</div>" +
         "<ul class=\"outlook-drivers\">" +
         outlook.drivers.map((d) => "<li>" + esc(d) + "</li>").join("") +
         "</ul>" +
@@ -232,10 +411,21 @@ function agreementDetailHtml(s, a, h) {
             outlook.renewalOffer.guaranteedScreens.toLocaleString() +
             " guaranteed screens.</p>"
           : "") +
+        '<div class="agreement-action-bar">' +
         (a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled"
-          ? btn("Renew agreement", "distRenew", a.id)
-          : "") +
-        (a.status === "Active" ? " " + btn("End agreement", "distEnd", a.id) : ""),
+          ? btn("Renew agreement", "distRenew", a.id, "gold")
+          : "<p>This agreement cannot be renewed while it is " + esc(String(a.status || "unavailable").toLowerCase()) + ".</p>") +
+        (a.status === "Active" ? btn("End agreement", "distEnd", a.id) : "") +
+        "</div>",
+    ) +
+    panel("Option pictures", optionPanel) +
+    panel(
+      "Agreement history",
+      historyRows.length
+        ? "<ul class=\"agreement-history\">" +
+          historyRows.map((row) => "<li>" + date(s, row.week) + " · " + esc(row.text) + "</li>").join("") +
+          "</ul>"
+        : "<p>No agreement events recorded yet.</p>",
     ) +
     panel(
       "Performance history",
@@ -519,6 +709,215 @@ function defaultDealTerms(kind) {
   return distributorMarketTerms(null, marketYear);
 }
 
+export function currentAgreementDateDefaults(s) {
+  const now = simDate(s, s.week);
+  return {
+    signedYear: now.year,
+    signedMonth: now.month,
+    endYear: now.year + 4,
+  };
+}
+
+function monthChoices() {
+  return [
+    [1, "January"],
+    [2, "February"],
+    [3, "March"],
+    [4, "April"],
+    [5, "May"],
+    [6, "June"],
+    [7, "July"],
+    [8, "August"],
+    [9, "September"],
+    [10, "October"],
+    [11, "November"],
+    [12, "December"],
+  ];
+}
+
+function hintedField(h, label, key, value, min, max, hint) {
+  return (
+    '<div class="deal-field">' +
+    h.field(label, key, value, min, max) +
+    (hint ? '<small class="deal-field-hint" data-hint-for="' + key + '">' + hint + "</small>" : "") +
+    "</div>"
+  );
+}
+
+function partnerCapacitySnapshot(kind, { chains = [], distributor = null } = {}) {
+  if (kind === "exhibition") {
+    if (!chains.length) {
+      return {
+        ready: false,
+        title: "Cinema chain capacity",
+        empty: "Select one or more cinema chains to see their combined screens, theaters, and typical terms.",
+      };
+    }
+    const terms = exhibitorMarketTerms(chains, marketYear);
+    const screens = chains.reduce((n, c) => n + (c.screens || 0), 0);
+    return {
+      ready: true,
+      title: chains.map((c) => c.name).join(" + "),
+      terms,
+      domesticScreens: terms.networkDomesticCapacity || 0,
+      internationalScreens: terms.networkInternationalCapacity || 0,
+      worldwideScreens: terms.networkCapacity || screens,
+      theaters: Math.max(1, Math.round((terms.networkCapacity || screens) / 3.2)),
+    };
+  }
+  if (!distributor) {
+    return {
+      ready: false,
+      title: kind === "co-distribution" ? "Co-distribution partner capacity" : "Distributor capacity",
+      empty: "Select a partner to see their screens, theaters, fee, and typical terms.",
+    };
+  }
+  const terms = distributorMarketTerms(distributor, marketYear);
+  return {
+    ready: true,
+    title: distributor.name,
+    terms,
+    domesticScreens: terms.networkDomesticCapacity || distributor.domesticScreens || 0,
+    internationalScreens: terms.networkInternationalCapacity || distributor.internationalScreens || 0,
+    worldwideScreens: terms.networkCapacity || 0,
+    theaters: Math.max(1, Math.round((terms.networkCapacity || 0) / 1.35)),
+  };
+}
+
+function partnerCapacityHtml(kind, selection = {}) {
+  const snap = partnerCapacitySnapshot(kind, selection);
+  if (!snap.ready) {
+    return (
+      '<div class="partner-capacity-card" data-partner-capacity>' +
+      "<p><strong>" +
+      snap.title +
+      "</strong></p><p>" +
+      snap.empty +
+      "</p></div>"
+    );
+  }
+  const terms = snap.terms;
+  return (
+    '<div class="partner-capacity-card" data-partner-capacity>' +
+    "<p><strong>" +
+    snap.title +
+    " capacity</strong></p>" +
+    '<dl class="partner-offer-grid">' +
+    "<div><dt>Domestic screens</dt><dd>" +
+    snap.domesticScreens.toLocaleString() +
+    "</dd></div>" +
+    "<div><dt>International screens</dt><dd>" +
+    snap.internationalScreens.toLocaleString() +
+    "</dd></div>" +
+    "<div><dt>Worldwide screens</dt><dd>" +
+    snap.worldwideScreens.toLocaleString() +
+    "</dd></div>" +
+    "<div><dt>Theaters</dt><dd>" +
+    snap.theaters.toLocaleString() +
+    "</dd></div>" +
+    "<div><dt>Typical studio share</dt><dd>" +
+    Math.round((terms.studioShare || 0) * 100) +
+    "%</dd></div>" +
+    "<div><dt>Distributor fee</dt><dd>" +
+    Math.round((terms.distributionFee || 0) * 100) +
+    "%</dd></div>" +
+    "<div><dt>Booking notice</dt><dd>" +
+    (terms.bookingNoticeWeeks || 0) +
+    " weeks</dd></div>" +
+    "<div><dt>Typical minimum run</dt><dd>" +
+    (terms.minRunWeeks || 0) +
+    " weeks</dd></div>" +
+    "</dl>" +
+    "<p>Partner capacity: " +
+    snap.domesticScreens.toLocaleString() +
+    " domestic / " +
+    snap.worldwideScreens.toLocaleString() +
+    " worldwide screens across " +
+    snap.theaters.toLocaleString() +
+    " theaters. Guaranteed screens are a contractual floor for one film, not the partner’s full circuit.</p>" +
+    "</div>"
+  );
+}
+
+function capacityHint(kind, selection, field) {
+  const snap = partnerCapacitySnapshot(kind, selection);
+  if (!snap.ready) return "Choose a partner to see the matching capacity and typical range.";
+  const terms = snap.terms;
+  if (field === "guaranteedDomesticScreens") {
+    return (
+      "Partner capacity: " +
+      snap.domesticScreens.toLocaleString() +
+      " domestic screens. Typical guarantee: " +
+      (terms.guaranteedDomesticScreens || 0).toLocaleString() +
+      "."
+    );
+  }
+  if (field === "guaranteedScreens") {
+    return (
+      "Partner capacity: " +
+      snap.domesticScreens.toLocaleString() +
+      " domestic / " +
+      snap.worldwideScreens.toLocaleString() +
+      " worldwide screens across " +
+      snap.theaters.toLocaleString() +
+      " theaters."
+    );
+  }
+  if (field === "guaranteedTheaters") {
+    return "Partner circuit: about " + snap.theaters.toLocaleString() + " theaters. Typical guarantee: " + (terms.guaranteedTheaters || 0).toLocaleString() + ".";
+  }
+  if (field === "bookingNoticeWeeks") return "This partner typically asks for " + (terms.bookingNoticeWeeks || 0) + " weeks of booking notice.";
+  if (field === "minRunWeeks") return "Typical minimum theatrical run with this partner: " + (terms.minRunWeeks || 0) + " weeks.";
+  return "";
+}
+
+function thresholdPreviewText(value, moneyFn = formatMoney) {
+  const n = Math.max(0, Number(value) || 0);
+  if (!n) return "Leave this at 0 if you want to activate option pictures yourself. A threshold can also open remaining locked options automatically after a film reaches that worldwide gross.";
+  return "Locked option pictures also open automatically after a film reaches " + moneyFn(n) + " worldwide.";
+}
+
+function dealPreviewHtml() {
+  return '<div class="deal-preview-card" data-deal-preview><p><strong>Deal preview</strong></p><p>Choose a partner to preview the pictures, screens, split, and term.</p></div>';
+}
+
+function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition" } = {}) {
+  const datesNow = currentAgreementDateDefaults(s);
+  const dates = sandbox
+    ? hintedField(h, "Signed year", "signedYear", datesNow.signedYear, 1900, 2200, "Defaults to the current game year.") +
+      '<div class="deal-field"><label>Signed month<select name="signedMonth">' +
+      monthChoices()
+        .map(([id, label]) => '<option value="' + id + '"' + (id === datesNow.signedMonth ? " selected" : "") + ">" + label + "</option>")
+        .join("") +
+      '</select></label><small class="deal-field-hint">Defaults to the current game month. The day of the month is not used.</small></div>' +
+      hintedField(h, "Ends year", "endYear", datesNow.endYear, 1900, 2200, "Defaults to four years after the current game year.")
+    : "";
+  return (
+    partnerCapacityHtml(kind) +
+    dates +
+    hintedField(h, "Guaranteed domestic screens", "guaranteedDomesticScreens", terms.guaranteedDomesticScreens || 1200, 1, 20000, capacityHint(kind, {}, "guaranteedDomesticScreens")) +
+    hintedField(h, "Guaranteed worldwide screens", "guaranteedScreens", terms.guaranteedScreens, 1, 20000, capacityHint(kind, {}, "guaranteedScreens")) +
+    hintedField(h, "Guaranteed theaters", "guaranteedTheaters", terms.guaranteedTheaters, 1, 20000, capacityHint(kind, {}, "guaranteedTheaters")) +
+    hintedField(h, "Minimum run (weeks)", "minRunWeeks", sandbox ? 5 : 4, 1, 32, capacityHint(kind, {}, "minRunWeeks")) +
+    hintedField(h, "Booking notice (weeks)", "bookingNoticeWeeks", terms.bookingNoticeWeeks, 0, 26, capacityHint(kind, {}, "bookingNoticeWeeks")) +
+    h.select("Exclusivity", "exclusivity", exclusivityChoices(), sandbox ? "first-release" : undefined) +
+    hintedField(h, "Guaranteed pictures", "guaranteedFilms", 1, 1, 12, "Pictures the studio must deliver on this agreement.") +
+    hintedField(h, "Option pictures", "optionFilms", sandbox ? 4 : 0, 0, 12, "Locked extra pictures. Activate an option on the agreement to use one, or set a box-office threshold to open them automatically.") +
+    hintedField(h, "Extra pictures without an option", "optionalFilms", 0, 0, 12, "Additional pictures that can be booked without activating an option.") +
+    hintedField(
+      h,
+      "Worldwide gross that opens options ($K)",
+      "performanceThreshold",
+      sandbox ? 50000 : 0,
+      0,
+      10000000,
+      thresholdPreviewText(sandbox ? 50000 : 0, h.money || formatMoney),
+    ) +
+    '<div class="deal-rights-row"><label><input type="checkbox" name="domestic" checked> Domestic rights</label><label><input type="checkbox" name="international" checked> International rights</label></div>' +
+    dealPreviewHtml()
+  );
+}
+
 function unreleasedFilms(s) {
   return (s.films || []).filter(
     (f) => !f.original && !["Cancelled", "Library", "Streaming", "In theaters"].includes(f.stage),
@@ -576,7 +975,7 @@ export function filmDistributionAssignmentHtml(s, f, h) {
   );
 }
 
-export function syncDistributionDealForm(form) {
+export function syncDistributionDealForm(form, { seedDefaults = true } = {}) {
   if (!form) return;
   const kindSel = form.querySelector('select[name="kind"]');
   if (!kindSel) return;
@@ -620,8 +1019,71 @@ export function syncDistributionDealForm(form) {
     fee.closest("label")?.classList.toggle("is-na", !feeOn);
   }
 
-  applyDealMarketDefaults(form, kind);
+  if (seedDefaults) applyDealMarketDefaults(form, kind);
   syncFormatClauseFields(form);
+  refreshDealFormContext(form);
+}
+
+function selectedDealPartners(form, kind) {
+  if (kind === "exhibition") {
+    const chains = [...form.querySelectorAll('[data-deal-field="chains"] input[type="checkbox"]:checked')]
+      .map((box) => findExhibitor(box.name.slice(6)))
+      .filter(Boolean);
+    return { chains, distributor: null };
+  }
+  if (kind === "third-party") {
+    return { chains: [], distributor: findDistributor(form.querySelector('select[name="distributor"]')?.value) };
+  }
+  if (kind === "co-distribution") {
+    return { chains: [], distributor: findDistributor(form.querySelector('select[name="partner"]')?.value) };
+  }
+  return { chains: [], distributor: null };
+}
+
+function refreshDealFormContext(form) {
+  const kind = form.querySelector('select[name="kind"]')?.value || "exhibition";
+  const selection = selectedDealPartners(form, kind);
+  const capacity = form.querySelector("[data-partner-capacity]");
+  if (capacity) capacity.outerHTML = partnerCapacityHtml(kind, selection);
+  for (const key of ["guaranteedDomesticScreens", "guaranteedScreens", "guaranteedTheaters", "bookingNoticeWeeks", "minRunWeeks"]) {
+    const hint = form.querySelector('[data-hint-for="' + key + '"]');
+    if (hint) hint.textContent = capacityHint(kind, selection, key);
+  }
+  const threshold = form.querySelector('input[name="performanceThreshold"]');
+  const thresholdHint = form.querySelector('[data-hint-for="performanceThreshold"]');
+  if (thresholdHint) thresholdHint.textContent = thresholdPreviewText(threshold?.value || 0);
+  const preview = form.querySelector("[data-deal-preview]");
+  if (preview) preview.outerHTML = liveDealPreviewHtml(form, kind, selection);
+}
+
+function liveDealPreviewHtml(form, kind, selection) {
+  const snap = partnerCapacitySnapshot(kind, selection);
+  const partner = snap.ready ? snap.title : "No partner selected";
+  const guaranteed = form.querySelector('input[name="guaranteedFilms"]')?.value || "1";
+  const options = form.querySelector('input[name="optionFilms"]')?.value || "0";
+  const extras = form.querySelector('input[name="optionalFilms"]')?.value || "0";
+  const screens = form.querySelector('input[name="guaranteedScreens"]')?.value || "0";
+  const share = form.querySelector('input[name="studioShare"]')?.value || "0";
+  const endYear = form.querySelector('input[name="endYear"]')?.value;
+  return (
+    '<div class="deal-preview-card" data-deal-preview>' +
+    "<p><strong>Deal preview</strong></p>" +
+    "<p>" +
+    partner +
+    " · " +
+    guaranteed +
+    " guaranteed, " +
+    options +
+    " option, " +
+    extras +
+    " extra pictures · " +
+    Number(screens || 0).toLocaleString() +
+    " guaranteed worldwide screens · " +
+    share +
+    "% studio share" +
+    (endYear ? " · ends " + endYear : "") +
+    ".</p></div>"
+  );
 }
 
 function applyDealMarketDefaults(form, kind) {
@@ -651,6 +1113,8 @@ function applyDealMarketDefaults(form, kind) {
   if (domesticScreens) domesticScreens.value = String(terms.guaranteedDomesticScreens || Math.round((terms.guaranteedScreens || 3000) * 0.45));
   if (theaters) theaters.value = String(terms.guaranteedTheaters || 2500);
   if (notice) notice.value = String(terms.bookingNoticeWeeks ?? 6);
+  const minRun = form.querySelector('input[name="minRunWeeks"]');
+  if (minRun && terms.minRunWeeks) minRun.value = String(terms.minRunWeeks);
   if (fee && kind !== "self") fee.value = String(Math.round((terms.distributionFee || 0) * 100));
   const domestic = form.querySelector('input[name="domestic"]');
   const international = form.querySelector('input[name="international"]');
@@ -664,9 +1128,7 @@ export function syncDistributionDealForms(root = document) {
       form.dataset.dealReady = "1";
       syncDistributionDealForm(form);
     } else {
-      const kind = form.querySelector('select[name="kind"]')?.value;
-      const hint = form.querySelector("[data-deal-hint]");
-      if (hint && kind) hint.textContent = DEAL_TYPE_HINTS[kind] || "";
+      syncDistributionDealForm(form, { seedDefaults: false });
     }
   });
 }
@@ -765,17 +1227,7 @@ export function distributionPanel(s, h) {
     ) +
       dealSection(
         "Dates, Territories & Commitments",
-        field("Guaranteed domestic screens", "guaranteedDomesticScreens", negotiateTerms.guaranteedDomesticScreens || 1200, 1, 20000) +
-          field("Guaranteed worldwide screens", "guaranteedScreens", negotiateTerms.guaranteedScreens, 1, 20000) +
-          field("Guaranteed theaters", "guaranteedTheaters", negotiateTerms.guaranteedTheaters, 1, 10000) +
-          field("Minimum run (weeks)", "minRunWeeks", 4, 1, 32) +
-          field("Booking notice (weeks)", "bookingNoticeWeeks", negotiateTerms.bookingNoticeWeeks, 0, 26) +
-          select("Exclusivity", "exclusivity", exclusivityChoices()) +
-          field("Guaranteed films", "guaranteedFilms", 1, 1, 12) +
-          field("Option films", "optionFilms", 0, 0, 12) +
-          field("Optional films", "optionalFilms", 0, 0, 12) +
-          field("Box office threshold to open options ($K)", "performanceThreshold", 0, 0, 10000000) +
-          '<div class="deal-rights-row"><label><input type="checkbox" name="domestic" checked> Domestic rights</label><label><input type="checkbox" name="international" checked> International rights</label></div>',
+        commitmentFieldsHtml(s, h, negotiateTerms, { sandbox: false, kind: negotiateKind }),
       ) +
       dealSection(
         "Revenue Split, Fees & Financing",
@@ -900,6 +1352,7 @@ export function distributionPanel(s, h) {
 export function sandboxDistributionBuilder(s, h) {
   const { panel, field, select, form } = h;
   if (s.mode !== "Sandbox") return "";
+  marketYear = simDate(s, s.week).year;
   const entities = entityChoices(s);
   const sandboxKind = "exhibition";
   const sandboxTerms = defaultDealTerms(sandboxKind);
@@ -917,21 +1370,7 @@ export function sandboxDistributionBuilder(s, h) {
         ) +
           dealSection(
             "Dates, Territories & Commitments",
-            field("Signed year", "signedYear", s.year, 1900, 2200) +
-              field("Signed month", "signedMonth", 7, 1, 12) +
-              field("Signed day", "signedDay", 22, 1, 31) +
-              field("Ends year", "endYear", s.year + 4, 1900, 2200) +
-              field("Guaranteed domestic screens", "guaranteedDomesticScreens", sandboxTerms.guaranteedDomesticScreens || 1200, 1, 20000) +
-              field("Guaranteed worldwide screens", "guaranteedScreens", sandboxTerms.guaranteedScreens, 1, 20000) +
-              field("Guaranteed theaters", "guaranteedTheaters", sandboxTerms.guaranteedTheaters, 1, 10000) +
-              field("Minimum run (weeks)", "minRunWeeks", 5, 1, 32) +
-              field("Booking notice (weeks)", "bookingNoticeWeeks", sandboxTerms.bookingNoticeWeeks, 0, 26) +
-              select("Exclusivity", "exclusivity", exclusivityChoices(), "first-release") +
-              field("Guaranteed films", "guaranteedFilms", 1, 1, 12) +
-              field("Option films", "optionFilms", 4, 0, 12) +
-              field("Optional films", "optionalFilms", 0, 0, 12) +
-              field("Worldwide threshold to open options ($K)", "performanceThreshold", 50000, 0, 10000000) +
-              '<div class="deal-rights-row"><label><input type="checkbox" name="domestic" checked> Domestic rights</label><label><input type="checkbox" name="international" checked> International rights</label></div>',
+            commitmentFieldsHtml(s, h, sandboxTerms, { sandbox: true, kind: sandboxKind }),
             3,
           ) +
           dealSection(

@@ -131,8 +131,8 @@ async function runViewport(viewport, label) {
   await custom.locator('select[name="kind"]').selectOption("exhibition");
   await custom.locator('input[name="chain_regal"]').check();
   await custom.locator('input[name="signedYear"]').fill("2016");
-  await custom.locator('input[name="signedMonth"]').fill("7");
-  await custom.locator('input[name="signedDay"]').fill("22");
+  await custom.locator('select[name="signedMonth"]').selectOption("7");
+  assert.equal(await custom.locator('input[name="signedDay"]').count(), 0, label + " signed day field removed");
   await custom.locator('input[name="endYear"]').fill("2020");
   await custom.locator('input[name="studioShare"]').fill("45");
   await custom.locator('input[name="exhibitorShare"]').fill("55");
