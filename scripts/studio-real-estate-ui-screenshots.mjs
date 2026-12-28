@@ -59,7 +59,11 @@ async function prepareGame(p) {
     const id = s.realEstate.assets[0].id;
     for (let i = 0; i < 4; i++) s = command(s, "upgradeRealEstate", { id });
     s = command(s, "buyRealEstate", { type: "studio_lot" });
+    s = command(s, "buyRealEstate", { type: "vfx_facility" });
+    s = command(s, "buyRealEstate", { type: "virtual_production" });
+    s = command(s, "constructRealEstate", { type: "post_facility" });
     s = command(s, "leaseRealEstate", { type: "indie_micro_stage" });
+    s = command(s, "leaseRealEstate", { type: "intl_campus" });
     s = command(s, "toggleLeaseExcess", { enabled: true });
     for (let w = 0; w < 8 && !(s.realEstate.activeRivalLeases?.length > 0); w++) {
       s = command(s, "advance", { weeks: 1 });
@@ -175,6 +179,26 @@ async function captureViewport(vp) {
     if (tab.setup === "portfolio") {
       const cancel = p.locator('button[data-action="cancelSellRealEstate"]').first();
       if (await cancel.count()) await cancel.click();
+      await p.waitForTimeout(120);
+
+      assert.ok((await p.locator(".re-port-toolbar").count()) >= 1, vp.tag + ": portfolio toolbar present");
+      assert.ok((await p.locator(".re-type-meta").count()) >= 1, vp.tag + ": facility type subtitle present");
+      const listFile = path.join(outDir, `re-portfolio-list-${vp.tag}.png`);
+      await p.locator(".re-panel").screenshot({ path: listFile });
+      results.push({ file: listFile, metrics, tab: "portfolio-list" });
+      console.log("saved", listFile);
+
+      await p.locator('button[data-action="realEstateView"][data-id="grouped"]').click();
+      await p.waitForTimeout(150);
+      const groupedMetrics = await measureOverflow(p);
+      assert.equal(groupedMetrics.overflow, false, vp.tag + " portfolio-grouped: horizontal overflow");
+      assert.equal(groupedMetrics.clipped, 0, vp.tag + " portfolio-grouped: clipped controls " + groupedMetrics.clipped);
+      assert.ok((await p.locator(".re-group").count()) >= 1, vp.tag + ": grouped type headers present");
+      const groupedFile = path.join(outDir, `re-portfolio-grouped-${vp.tag}.png`);
+      await p.locator(".re-panel").screenshot({ path: groupedFile });
+      results.push({ file: groupedFile, metrics: groupedMetrics, tab: "portfolio-grouped" });
+      console.log("saved", groupedFile);
+      await p.locator('button[data-action="realEstateView"][data-id="list"]').click();
     }
   }
 

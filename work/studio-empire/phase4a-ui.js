@@ -1,5 +1,6 @@
 import { facilityCountLabel } from "./production.js";
 import { money as formatMoney } from "./currency.js";
+import { available } from "./engine.js";
 import {
   CREATIVE_ROLES,
   initCareer,
@@ -45,6 +46,13 @@ import {
   computeExcessCapacity,
   reservedRivalFilmingSlots,
   reservedRivalPostSlots,
+  hasGenericRealEstateNames,
+  filterPortfolioAssets,
+  sortPortfolioAssets,
+  groupPortfolioAssets,
+  normalizePortfolioFilters,
+  quoteUpgradeAllRealEstate,
+  REAL_ESTATE_NAME_MAX,
 } from "./realestate.js";
 
 export const REAL_ESTATE_SUB_TABS = [
@@ -1037,6 +1045,188 @@ function portfolioAssetActions(a, h, pendingSellId) {
   );
 }
 
+function portfolioRenameControl(a, h, renamingId) {
+  if (String(renamingId) === String(a.id)) {
+    return (
+      '<form class="re-rename-form" data-action="renameRealEstate" data-id="' +
+      a.id +
+      '">' +
+      '<input name="name" maxlength="' +
+      REAL_ESTATE_NAME_MAX +
+      '" value="' +
+      h.esc(a.name) +
+      '" aria-label="Facility name">' +
+      '<button type="submit" class="gold">Save</button>' +
+      h.btn("Cancel", "cancelRenameRealEstate", a.id, "re-rename-cancel") +
+      "</form>"
+    );
+  }
+  return h.btn("Rename", "promptRenameRealEstate", a.id, "re-rename-btn");
+}
+
+function portfolioFacilityCell(a, h, renamingId) {
+  const spec = REAL_ESTATE_CATALOG[a.type];
+  const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
+  return (
+    '<div class="re-prop-cell">' +
+    "<strong>" +
+    h.esc(a.name) +
+    "</strong>" +
+    '<div class="re-prop-meta">' +
+    '<span class="re-type-meta">' +
+    h.esc(spec?.name || a.type) +
+    "</span>" +
+    '<span class="re-own-pill ' +
+    ownClass +
+    '">' +
+    h.esc(a.ownership) +
+    "</span></div>" +
+    portfolioRenameControl(a, h, renamingId) +
+    "</div>"
+  );
+}
+
+function portfolioAssetRow(a, h, pendingSellId, renamingId) {
+  const val = assetBookValue(a);
+  const fSlots = assetFilmingSlots(a);
+  const pSlots = assetPostSlots(a);
+  const upk = assetWeeklyUpkeep(a);
+  return [
+    portfolioFacilityCell(a, h, renamingId),
+    a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
+    "+" + fSlots + "f / +" + pSlots + "p",
+    "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
+    a.ownership === "Owned" ? h.money(val) : "—",
+    h.money(upk) + "/wk",
+    portfolioAssetActions(a, h, pendingSellId),
+  ];
+}
+
+function portfolioFilterSelect(name, value, options, h) {
+  return (
+    '<select name="' +
+    name +
+    '" class="re-port-select" aria-label="' +
+    h.esc(name) +
+    '">' +
+    options
+      .map(
+        ([id, label]) =>
+          '<option value="' +
+          h.esc(id) +
+          '"' +
+          (String(id) === String(value) ? " selected" : "") +
+          ">" +
+          h.esc(label) +
+          "</option>",
+      )
+      .join("") +
+    "</select>"
+  );
+}
+
+function portfolioToolbar(s, re, uiState, h, visibleAssets) {
+  const filters = normalizePortfolioFilters({
+    query: uiState.realEstateQuery,
+    ownership: uiState.realEstateOwnership,
+    category: uiState.realEstateCategory,
+    status: uiState.realEstateStatus,
+    sort: uiState.realEstateSort,
+    view: uiState.realEstateView,
+  });
+  const presentTypes = REAL_ESTATE_TYPES.filter((type) => re.assets.some((a) => a.type === type));
+  const typeOptions = [
+    ["all", "All Types"],
+    ["filming", "Filming"],
+    ["post", "Post"],
+    ["virtual", "Virtual"],
+    ["international", "International"],
+    ...presentTypes.map((type) => [type, REAL_ESTATE_CATALOG[type].name]),
+  ];
+  const quote = quoteUpgradeAllRealEstate(
+    s,
+    visibleAssets.map((a) => a.id),
+  );
+  const cash = available(s);
+  const canBulk = quote.count > 0 && (s.rules?.unlimited || quote.totalCost <= cash);
+  const bulkLabel =
+    quote.count > 0
+      ? "Upgrade Upgradable (+1 Tier) · " + quote.count + " · " + h.money(quote.totalCost)
+      : "Upgrade Upgradable (+1 Tier)";
+  const bulkBtn = canBulk
+    ? h.btn(bulkLabel, "upgradeAllRealEstate", quote.targets.map((a) => a.id).join(","), "gold re-bulk-upgrade")
+    : '<button type="button" class="re-bulk-upgrade" disabled title="' +
+      (quote.count === 0 ? "No upgradable facilities in this view" : "Need " + h.money(quote.totalCost) + " available") +
+      '">' +
+      bulkLabel +
+      "</button>";
+  const ownBtn = (id, label) =>
+    '<button type="button" class="re-seg-btn' +
+    (filters.ownership === id ? " selected" : "") +
+    '" data-action="realEstateOwnership" data-id="' +
+    id +
+    '">' +
+    label +
+    "</button>";
+  const viewBtn = (id, label) =>
+    '<button type="button" class="re-seg-btn' +
+    (filters.view === id ? " selected" : "") +
+    '" data-action="realEstateView" data-id="' +
+    id +
+    '">' +
+    label +
+    "</button>";
+
+  return (
+    '<div class="re-port-toolbar" role="toolbar" aria-label="Portfolio filters">' +
+    '<input type="search" class="re-port-search" name="rePortfolioQuery" value="' +
+    h.esc(filters.query) +
+    '" placeholder="Search name or type" aria-label="Search facilities">' +
+    '<div class="re-seg" role="group" aria-label="Ownership">' +
+    ownBtn("all", "All") +
+    ownBtn("owned", "Owned") +
+    ownBtn("leased", "Leased") +
+    "</div>" +
+    portfolioFilterSelect("rePortfolioCategory", filters.category, typeOptions, h) +
+    portfolioFilterSelect(
+      "rePortfolioStatus",
+      filters.status,
+      [
+        ["all", "All Status"],
+        ["ready", "Ready"],
+        ["constructing", "Constructing"],
+        ["upgradable", "Upgradable"],
+        ["max", "Max Tier"],
+      ],
+      h,
+    ) +
+    portfolioFilterSelect(
+      "rePortfolioSort",
+      filters.sort,
+      [
+        ["default", "Default"],
+        ["name", "Name (A–Z)"],
+        ["tier", "Tier (High → Low)"],
+        ["book", "Book Value (High → Low)"],
+        ["upkeep", "Upkeep (High → Low)"],
+        ["slots", "Slots (High → Low)"],
+        ["type", "Type"],
+      ],
+      h,
+    ) +
+    '<div class="re-seg" role="group" aria-label="View">' +
+    viewBtn("list", "List") +
+    viewBtn("grouped", "Group by Type") +
+    "</div>" +
+    '<div class="re-port-actions">' +
+    bulkBtn +
+    (hasGenericRealEstateNames(s)
+      ? h.btn("Give creative names", "rebrandGenericRealEstate", "", "re-rebrand-btn")
+      : "") +
+    "</div></div>"
+  );
+}
+
 export function realEstatePanel(s, uiState = {}, h) {
   // Backward-compatible: older callers passed (s, h) with helpers as the 2nd arg.
   if (h == null && uiState && typeof uiState.panel === "function") {
@@ -1062,6 +1252,7 @@ export function realEstatePanel(s, uiState = {}, h) {
     ? uiState.realEstateSubTab
     : "portfolio";
   const pendingSellId = uiState.realEstatePendingSell ?? null;
+  const renamingId = uiState.realEstateRenamingId ?? null;
   const qtyByType = uiState.realEstateQty || {};
 
   const tabBar =
@@ -1116,38 +1307,60 @@ export function realEstatePanel(s, uiState = {}, h) {
 
   let body = "";
   if (activeSub === "portfolio") {
-    const ownedRows = re.assets.map((a) => {
-      const spec = REAL_ESTATE_CATALOG[a.type];
-      const val = assetBookValue(a);
-      const fSlots = assetFilmingSlots(a);
-      const pSlots = assetPostSlots(a);
-      const upk = assetWeeklyUpkeep(a);
-      const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
-      return [
-        '<div class="re-prop-cell">' +
-          "<strong>" +
-          h.esc(a.name) +
-          "</strong>" +
-          '<span class="re-own-pill ' +
-          ownClass +
-          '">' +
-          h.esc(a.ownership) +
-          "</span></div>",
-        a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
-        "+" + fSlots + "f / +" + pSlots + "p",
-        "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
-        a.ownership === "Owned" ? h.money(val) : "—",
-        h.money(upk) + "/wk",
-        portfolioAssetActions(a, h, pendingSellId),
-      ];
+    const filters = normalizePortfolioFilters({
+      query: uiState.realEstateQuery,
+      ownership: uiState.realEstateOwnership,
+      category: uiState.realEstateCategory,
+      status: uiState.realEstateStatus,
+      sort: uiState.realEstateSort,
+      view: uiState.realEstateView,
     });
+    const visible = sortPortfolioAssets(filterPortfolioAssets(re.assets, filters), filters.sort);
+    const cols = "Facility|Status|Slots|Tier|Book|Upkeep|Actions";
+    let tableHtml = "";
+    if (!re.assets.length) {
+      tableHtml =
+        "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>";
+    } else if (!visible.length) {
+      tableHtml = '<p class="re-hint">No facilities match these filters.</p>';
+    } else if (filters.view === "grouped") {
+      tableHtml = groupPortfolioAssets(visible)
+        .map((group) => {
+          const rows = group.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renamingId));
+          return (
+            '<details class="re-group" open>' +
+            "<summary>" +
+            "<strong>" +
+            h.esc(group.spec?.name || group.type) +
+            "</strong>" +
+            '<span class="re-group-meta">' +
+            group.count +
+            " facilit" +
+            (group.count === 1 ? "y" : "ies") +
+            " · +" +
+            group.filmingSlots +
+            "f / +" +
+            group.postSlots +
+            "p · " +
+            h.money(group.bookValue) +
+            " book · " +
+            h.money(group.weeklyUpkeep) +
+            "/wk</span></summary>" +
+            '<div class="re-portfolio-table">' +
+            h.table(cols, rows) +
+            "</div></details>"
+          );
+        })
+        .join("");
+    } else {
+      const ownedRows = visible.map((a) => portfolioAssetRow(a, h, pendingSellId, renamingId));
+      tableHtml =
+        '<div class="re-portfolio-table">' + h.table(cols, ownedRows) + "</div>";
+    }
     body =
       "<h4>Owned &amp; leased facilities</h4>" +
-      (ownedRows.length
-        ? '<div class="re-portfolio-table">' +
-          h.table("Property|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
-          "</div>"
-        : "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>");
+      (re.assets.length ? portfolioToolbar(s, re, uiState, h, visible) : "") +
+      tableHtml;
   } else if (activeSub === "acquire") {
     const scopeLabel = (spec) => {
       if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";

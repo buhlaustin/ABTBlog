@@ -65,6 +65,8 @@ try {
   body = await p.locator("main.desk").innerText();
   assert.doesNotMatch(await p.locator("aside").innerText(), /Real Estate & Novux/);
   assert.match(body, /Studio Infrastructure & Real Estate/i);
+  await p.getByRole("button", { name: "Acquire & Build", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Virtual Production Facility/i);
   assert.match(body, /International Production Campus/i);
   await click("Research & Development");
@@ -79,9 +81,13 @@ try {
 
   // Lease a Soundstage Complex and toggle excess capacity leasing
   await click("Real Estate");
-  await p.locator('button[data-action="leaseRealEstate"][data-id="soundstage"]').click();
+  await p.getByRole("button", { name: "Acquire & Build", exact: true }).click();
+  await p.locator('button[data-action="leaseRealEstate"][data-id^="soundstage"]').first().click();
+  await p.getByRole("button", { name: "Portfolio", exact: true }).click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Leased Soundstage Complex/i);
+  assert.match(body, /Soundstage Complex/i);
+  assert.match(body, /Leased/i);
+  assert.doesNotMatch(body, /Leased Soundstage Complex #/i);
   await p.locator('button[data-action="toggleLeaseExcess"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Pause Rival Capacity Leasing/i);

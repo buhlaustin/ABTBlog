@@ -161,6 +161,9 @@ test("sub-tab rendering: KPI strip + four tabs; content switches without stackin
   const portfolio = realEstatePanel(s, { realEstateSubTab: "portfolio" }, h);
   assert.match(portfolio, /Studio Infrastructure &amp; Real Estate|Studio Infrastructure & Real Estate/);
   assert.match(portfolio, /class="stats re-kpi"/);
+  assert.match(portfolio, /re-port-toolbar/);
+  assert.match(portfolio, /re-type-meta/);
+  assert.doesNotMatch(portfolio, /Soundstage Complex #1/);
   assert.match(portfolio, /data-action="realEstateSubTab" data-id="portfolio"/);
   assert.match(portfolio, /data-action="realEstateSubTab" data-id="acquire"/);
   assert.match(portfolio, /data-action="realEstateSubTab" data-id="leasing"/);

@@ -214,7 +214,7 @@ import { isSoldStudioFilm } from "./sold-film.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateRenamingId: null, realEstateQty: {}, realEstateQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list" };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
@@ -3136,6 +3136,14 @@ function render() {
     document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-re-qty-type");
   const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
   const reQtyCaret = reQtyActive ? document.activeElement.selectionStart : null;
+  const reSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "rePortfolioQuery";
+  const reSearchCaret = reSearchActive ? document.activeElement.selectionStart : null;
+  const reRenameActive =
+    document.activeElement instanceof HTMLInputElement &&
+    document.activeElement.closest("form")?.dataset.action === "renameRealEstate";
+  const reRenameCaret = reRenameActive ? document.activeElement.selectionStart : null;
+  const reRenameId = reRenameActive ? document.activeElement.closest("form")?.dataset.id : null;
   const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   renderInner();
   if (typeof window !== "undefined" && savedScrollY > 0) {
@@ -3174,6 +3182,24 @@ function render() {
       box.focus();
       try {
         if (reQtyCaret != null) box.setSelectionRange(reQtyCaret, reQtyCaret);
+      } catch {}
+    }
+  }
+  if (reSearchActive) {
+    const box = app.querySelector('input[name="rePortfolioQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (reSearchCaret != null) box.setSelectionRange(reSearchCaret, reSearchCaret);
+      } catch {}
+    }
+  }
+  if (reRenameActive && reRenameId) {
+    const box = app.querySelector('form[data-action="renameRealEstate"][data-id="' + reRenameId + '"] input[name="name"]');
+    if (box) {
+      box.focus();
+      try {
+        if (reRenameCaret != null) box.setSelectionRange(reRenameCaret, reRenameCaret);
       } catch {}
     }
   }
@@ -4298,6 +4324,7 @@ async function handle(a, d) {
           ? d.id
           : "portfolio";
         p4aState.realEstatePendingSell = null;
+        p4aState.realEstateRenamingId = null;
         break;
       case "setRealEstateQty": {
         const type = String(d.id || "");
@@ -4305,8 +4332,22 @@ async function handle(a, d) {
         p4aState.realEstateQty = { ...(p4aState.realEstateQty || {}), [type]: qty };
         break;
       }
+      case "realEstateOwnership":
+        p4aState.realEstateOwnership = ["all", "owned", "leased"].includes(d.id) ? d.id : "all";
+        break;
+      case "realEstateView":
+        p4aState.realEstateView = d.id === "grouped" ? "grouped" : "list";
+        break;
+      case "promptRenameRealEstate":
+        p4aState.realEstateRenamingId = d.id != null && d.id !== "" ? d.id : null;
+        p4aState.realEstatePendingSell = null;
+        break;
+      case "cancelRenameRealEstate":
+        p4aState.realEstateRenamingId = null;
+        break;
       case "promptSellRealEstate":
         p4aState.realEstatePendingSell = d.id != null && d.id !== "" ? d.id : null;
+        p4aState.realEstateRenamingId = null;
         break;
       case "cancelSellRealEstate":
         p4aState.realEstatePendingSell = null;
@@ -4727,6 +4768,12 @@ async function handle(a, d) {
             const raw = String(d.id || "");
             const [typePart, qtyPart] = raw.includes("|") ? raw.split("|") : [raw, d.qty || "1"];
             d = { ...d, type: typePart, qty: Math.max(1, Math.min(25, Math.trunc(Number(qtyPart) || 1))) };
+          }
+          if (a === "upgradeAllRealEstate") {
+            d = { ...d, ids: String(d.id || "") };
+          }
+          if (a === "renameRealEstate") {
+            p4aState.realEstateRenamingId = null;
           }
           if (a === "sellRealEstate") {
             // Direct sell only via confirmSellRealEstate; ignore accidental direct sells.
@@ -5180,7 +5227,7 @@ app.onclick = (e) => {
     p4aState.realEstatePendingSell != null &&
     !(
       b &&
-      ["promptSellRealEstate", "confirmSellRealEstate", "cancelSellRealEstate", "upgradeRealEstate"].includes(
+      ["promptSellRealEstate", "confirmSellRealEstate", "cancelSellRealEstate", "upgradeRealEstate", "upgradeAllRealEstate"].includes(
         b.dataset.action,
       )
     )
@@ -5376,6 +5423,11 @@ app.addEventListener("input", (e) => {
     const type = e.target.getAttribute("data-re-qty-type");
     const qty = Math.max(1, Math.min(25, Math.trunc(Number(e.target.value) || 1)));
     p4aState.realEstateQty = { ...(p4aState.realEstateQty || {}), [type]: qty };
+    render();
+    return;
+  }
+  if (e.target.name === "rePortfolioQuery") {
+    p4aState.realEstateQuery = e.target.value;
     render();
     return;
   }
@@ -5907,6 +5959,21 @@ app.oninput = (e) => {
   if (name === "studioFilmQuery" || name === "studioFilmType" || name === "studioFilmSort") {
     p3bState[name] = value;
     p3bState.studioFilmPage = 1;
+    render();
+    return;
+  }
+  if (name === "rePortfolioCategory") {
+    p4aState.realEstateCategory = value || "all";
+    render();
+    return;
+  }
+  if (name === "rePortfolioStatus") {
+    p4aState.realEstateStatus = value || "all";
+    render();
+    return;
+  }
+  if (name === "rePortfolioSort") {
+    p4aState.realEstateSort = value || "default";
     render();
     return;
   }

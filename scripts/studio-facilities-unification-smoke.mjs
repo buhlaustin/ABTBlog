@@ -76,7 +76,8 @@ async function runCheck(viewport, label) {
   await p.locator('button[data-action="buyRealEstate"][data-id^="studio_lot"]').first().click();
   await p.getByRole("button", { name: "Portfolio", exact: true }).click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Studio Lot #1/i, label + ": bought Studio Lot appears in unified portfolio");
+  assert.match(body, /Studio Lot/i, label + ": bought Studio Lot appears in unified portfolio");
+  assert.doesNotMatch(body, /Studio Lot #1/i, label + ": creative facility name replaced generic #1 label");
 
   // Crews & Overview → hire a production crew
   await p.getByRole("button", { name: "Crews & Overview", exact: true }).click();
