@@ -2,6 +2,7 @@ import { ownedPersonalAssetsValue } from "./personal-assets-catalog.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { PRODUCER_ROSTER, studioValuation } from "./production.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { isFestivalAcquisition } from "./festival-acquisition.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
 import { computePersonCareer } from "./talent.js";
 import { capTable } from "./ownership.js";
@@ -580,6 +581,7 @@ export function founderFilmography(s, filterOrOpts = "All") {
     })
     .map((f) => {
       const roles = filmFounderRoles(f);
+      const acquired = isFestivalAcquisition(f);
       const ww = (f.dom || 0) + (f.int || 0);
       const awards = c.awards.filter((a) => a.filmId === f.id);
       const legacyEarn = sum(
@@ -611,9 +613,13 @@ export function founderFilmography(s, filterOrOpts = "All") {
         wins: awards.filter((a) => a.won).length,
         nominations: awards.length,
         earnings: legacyEarn + ledgerEarn,
-        filmmaker: f.filmmaker || (f.indieEntry || f.attributedTo === "player" || f.premiere ? s.producer : null),
-        indieEntry: Boolean(f.indieEntry || f.indieFilmmaker),
-        playerCredit: Boolean(f.attributedTo === "player" || f.filmmaker || f.indieEntry || f.indieFilmmaker || f.premiere),
+        filmmaker: acquired
+          ? null
+          : f.filmmaker || (f.indieEntry || f.attributedTo === "player" || f.premiere ? s.producer : null),
+        indieEntry: acquired ? false : Boolean(f.indieEntry || f.indieFilmmaker),
+        playerCredit: acquired
+          ? false
+          : Boolean(f.attributedTo === "player" || f.filmmaker || f.indieEntry || f.indieFilmmaker || f.premiere),
         festival: f.premiere || null,
         festivalReview: f.festivalReview ?? null,
         festivalHonors: Array.isArray(f.festivalHonors) ? f.festivalHonors : [],
@@ -740,7 +746,9 @@ export function syncCareerTimeline(s) {
         honor.week || s.week,
         "Festival",
         (honor.award ? "Jury prize · " : "Festival premiere · ") + f.title,
-        (f.filmmaker || s.producer || "The filmmaker") +
+        (isFestivalAcquisition(f)
+          ? s.studio || "The studio"
+          : f.filmmaker || s.producer || "The filmmaker") +
           " premiered " +
           f.title +
           " at " +

@@ -7,6 +7,9 @@ import { eligibleTalentPool, calendarYear, feeFitsBudget } from "./talent-eligib
 import { recordFestivalAcquisitionRights } from "./distribution.js";
 import { resolveAudience } from "./audience.js";
 import { migrateIndieAuction } from "./indie-auction.js";
+import { isFestivalAcquisition } from "./festival-acquisition.js";
+
+export { isFestivalAcquisition };
 
 export const FESTIVAL_MARKET_VERSION = 1;
 export const FESTIVAL_PAGE_SIZE = 12;
@@ -476,6 +479,7 @@ export function acquireFestivalFilm(s, listing, rightsName, pay) {
     marketingObligation: Math.round(price * pack.marketingFactor),
     rightsExpireWeek: pack.termWeeks ? s.week + pack.termWeeks : null,
     acquisitionCost: price,
+    festivalAcquisition: true,
     stage: "Marketing",
     history: [listing.label + " acquisition · " + pack.label],
     contracts: [],
@@ -571,6 +575,7 @@ export function migrateFestival(s) {
     }
   }
   for (const f of s.films || []) {
+    if (isFestivalAcquisition(f)) f.festivalAcquisition = true;
     if (!f?.premiere) continue;
     if (f.rightsPackage) continue;
     if (f.distributionOnly) {
