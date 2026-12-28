@@ -191,7 +191,7 @@ import {
   applySlateBuilderField,
   refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
-import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
@@ -214,9 +214,9 @@ import { isSoldStudioFilm } from "./sold-film.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "" };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
 const pages = [
   "Dashboard",
   "Productions",
@@ -3305,7 +3305,15 @@ function render() {
   const studioFilmSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "studioFilmQuery";
   const studioFilmSearchCaret = studioFilmSearchActive ? document.activeElement.selectionStart : null;
+  const reQtyActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-re-qty-type");
+  const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
+  const reQtyCaret = reQtyActive ? document.activeElement.selectionStart : null;
+  const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   renderInner();
+  if (typeof window !== "undefined" && savedScrollY > 0) {
+    window.scrollTo(0, savedScrollY);
+  }
   if (lbSearchActive) {
     const box = app.querySelector('input[name="careerLbQuery"]');
     if (box) {
@@ -3330,6 +3338,15 @@ function render() {
       box.focus();
       try {
         if (studioFilmSearchCaret != null) box.setSelectionRange(studioFilmSearchCaret, studioFilmSearchCaret);
+      } catch {}
+    }
+  }
+  if (reQtyActive && reQtyType) {
+    const box = app.querySelector('input[data-re-qty-type="' + reQtyType + '"]');
+    if (box) {
+      box.focus();
+      try {
+        if (reQtyCaret != null) box.setSelectionRange(reQtyCaret, reQtyCaret);
       } catch {}
     }
   }
@@ -3514,7 +3531,7 @@ function renderInner() {
     suite.views[2],
     suite.views[3],
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, form, field, esc, money, filmLink }),
-    () => realEstatePanel(s, { panel, stats, table, form, btn, esc, money }),
+    () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
@@ -4007,6 +4024,7 @@ function navigate(i) {
   p4dState.selectedFilmId = null;
   if (i !== 35) p4dState.maDiligenceTarget = null;
   if (i !== 21) p4dState.festAcqDetailId = null;
+  if (i === 24) resetAnnualReportView();
   original = false;
   window.scrollTo(0, 0);
 }
@@ -4241,6 +4259,22 @@ async function handle(a, d) {
         notify("Financial report copied");
         break;
       }
+      case "annualReportYear":
+        setAnnualReportYear(d.id === "" || d.id == null ? null : d.id);
+        window.scrollTo(0, 0);
+        break;
+      case "annualReportTab":
+        setAnnualReportTab(d.id || "scorecard");
+        break;
+      case "copyAnnualReport": {
+        const txt = formatClosedAnnualReportText(s, d.id, money);
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+        } catch {}
+        setAnnualReportCopied(true);
+        notify("Annual report copied");
+        break;
+      }
       case "printFinReport":
         try {
           window.print();
@@ -4416,6 +4450,33 @@ async function handle(a, d) {
       case "licenseIpPrefill":
         p4bState.ipSubTab = "license";
         p4bState.ipLicenseIpId = d.id || "";
+        break;
+      case "realEstateSubTab":
+        p4aState.realEstateSubTab = ["portfolio", "acquire", "leasing", "crews"].includes(d.id)
+          ? d.id
+          : "portfolio";
+        p4aState.realEstatePendingSell = null;
+        break;
+      case "setRealEstateQty": {
+        const type = String(d.id || "");
+        const qty = Math.max(1, Math.min(25, Math.trunc(Number(d.qty) || 1)));
+        p4aState.realEstateQty = { ...(p4aState.realEstateQty || {}), [type]: qty };
+        break;
+      }
+      case "promptSellRealEstate":
+        p4aState.realEstatePendingSell = d.id != null && d.id !== "" ? d.id : null;
+        break;
+      case "cancelSellRealEstate":
+        p4aState.realEstatePendingSell = null;
+        break;
+      case "confirmSellRealEstate":
+        p4aState.realEstatePendingSell = null;
+        s = command(s, "sellRealEstate", { id: d.id });
+        try {
+          lastAutosave = await persist(auto(), s, lastAutosave);
+        } catch {
+          saveFailed = true;
+        }
         break;
       case "retroFilter":
         p4aState.retroFilter = d.id || "all";
@@ -4815,7 +4876,17 @@ async function handle(a, d) {
             }
           }
           if (a === "raiseInvestment") d = { ...d, roundId: d.id };
-          if (["buyRealEstate", "constructRealEstate", "leaseRealEstate"].includes(a)) d = { ...d, type: d.id };
+          if (["buyRealEstate", "constructRealEstate", "leaseRealEstate"].includes(a)) {
+            const raw = String(d.id || "");
+            const [typePart, qtyPart] = raw.includes("|") ? raw.split("|") : [raw, d.qty || "1"];
+            d = { ...d, type: typePart, qty: Math.max(1, Math.min(25, Math.trunc(Number(qtyPart) || 1))) };
+          }
+          if (a === "sellRealEstate") {
+            // Direct sell only via confirmSellRealEstate; ignore accidental direct sells.
+            p4aState.realEstatePendingSell = d.id != null && d.id !== "" ? d.id : null;
+            render();
+            return;
+          }
           if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
@@ -4848,6 +4919,12 @@ async function handle(a, d) {
           }
           if (a === "corpLifeTab") {
             p4dState.corpLifeTab = d.id || "culture";
+            if (p4dState.corpLifeTab === "culture") p4dState.corpLifeCultureTab = "profile";
+            render();
+            return;
+          }
+          if (a === "corpLifeCultureTab") {
+            p4dState.corpLifeCultureTab = d.id || "profile";
             render();
             return;
           }
@@ -5233,6 +5310,22 @@ app.onclick = (e) => {
     return;
   }
   const b = e.target.closest("button[data-action]");
+  // Two-step Sell confirmation: clicking elsewhere cancels the pending prompt.
+  if (
+    p4aState.realEstatePendingSell != null &&
+    !(
+      b &&
+      ["promptSellRealEstate", "confirmSellRealEstate", "cancelSellRealEstate", "upgradeRealEstate"].includes(
+        b.dataset.action,
+      )
+    )
+  ) {
+    p4aState.realEstatePendingSell = null;
+    if (!b) {
+      render();
+      return;
+    }
+  }
   if (!b) return;
   if (b.dataset.action === "addCastSlot") {
     const form = b.closest("form");
@@ -5414,6 +5507,13 @@ const applyIpMarketFilters = () => {
 };
 app.addEventListener("input", (e) => {
   if (!(e.target instanceof HTMLElement)) return;
+  if (e.target.hasAttribute("data-re-qty-type")) {
+    const type = e.target.getAttribute("data-re-qty-type");
+    const qty = Math.max(1, Math.min(25, Math.trunc(Number(e.target.value) || 1)));
+    p4aState.realEstateQty = { ...(p4aState.realEstateQty || {}), [type]: qty };
+    render();
+    return;
+  }
   if (e.target.name === "streamQuery" && e.target.closest(".streaming-market-tools")) {
     setStreamingMarket({ query: e.target.value });
     render();
