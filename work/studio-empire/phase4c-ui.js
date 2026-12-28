@@ -56,64 +56,121 @@ function cardForm(action, html, label, btnClass = "", id = "") {
   );
 }
 
-export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }) {
+export const CAP_TABLE_SUB_TABS = [
+  ["cap", "Cap Table"],
+  ["financing", "Financing Hub"],
+  ["credit", "Credit & Liquidity"],
+  ["capital", "Capital Structure"],
+  ["ipo", "IPO"],
+  ["history", "History"],
+];
+
+/** UI-only: hide financing outcome banners after more than 10 in-game weeks. */
+export const CAP_TABLE_ALERT_MAX_AGE_WEEKS = 10;
+
+export function capTableAlertKey(kind, week, name) {
+  return String(kind || "") + ":" + Number(week || 0) + ":" + String(name || "");
+}
+
+export function isCapTableAlertStale(week, currentWeek, maxAge = CAP_TABLE_ALERT_MAX_AGE_WEEKS) {
+  return Number(currentWeek || 0) - Number(week || 0) > maxAge;
+}
+
+function wrapCapScroll(html, extraClass) {
+  return String(html || "").replace(
+    '<div class="scroll">',
+    '<div class="scroll ' + extraClass + '">',
+  );
+}
+
+export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, state = {}) {
   const own = initOwnership(s);
   const ct = capTable(s);
   const st = initStartupFinance(s);
   const ipoCheck = canGoPublic(s);
   const pub = own.publicCompany;
   const bondDebt = activeBondPrincipal(s);
+  const activeTab = CAP_TABLE_SUB_TABS.some(([id]) => id === state.capTableTab)
+    ? state.capTableTab
+    : "cap";
+  const dismissedAlert = String(state.capTableDismissedAlert || "");
 
-  // Unmistakable confirmation banner for YC / accelerator / startup financing & closed funding rounds
+  // Unmistakable confirmation banner for YC / accelerator / startup financing & closed funding rounds.
+  // Auto-expires after CAP_TABLE_ALERT_MAX_AGE_WEEKS; manual dismiss is UI-only (does not alter save data).
   let outcomeBanner = "";
   const lastApp = st.lastOutcome;
   const lastRnd = own.lastRoundOutcome;
   const showRoundFirst = lastRnd && (!lastApp || lastRnd.week >= lastApp.week);
+  const currentWeek = s.week || 0;
+
+  const bannerShell = (kindClass, key, headHtml, bodyHtml) =>
+    '<div class="notice-banner ' +
+    kindClass +
+    '" role="status" data-alert-key="' +
+    esc(key) +
+    '">' +
+    '<button type="button" class="notice-banner-dismiss" data-action="dismissCapTableAlert" data-id="' +
+    esc(key) +
+    '" aria-label="Dismiss alert">×</button>' +
+    '<div class="notice-banner-head">' +
+    headHtml +
+    "</div>" +
+    "<p>" +
+    bodyHtml +
+    "</p>" +
+    "</div>";
 
   if (showRoundFirst && lastRnd) {
-    outcomeBanner =
-      '<div class="notice-banner is-success" role="status">' +
-      '<div class="notice-banner-head"><span class="badge-ok">Funding Closed</span><strong>' +
-      esc(lastRnd.roundName) +
-      " closed with " +
-      esc(lastRnd.investorName) +
-      "</strong></div>" +
-      "<p><strong>+" +
-      money(lastRnd.amount) +
-      "</strong> wired to studio cash for <strong>" +
-      Number(lastRnd.equityPct).toFixed(2) +
-      "% equity</strong> at a " +
-      money(lastRnd.postMoney) +
-      " post-money valuation. Covered in Industry News.</p>" +
-      "</div>";
+    const key = capTableAlertKey("round", lastRnd.week, lastRnd.roundName);
+    if (!isCapTableAlertStale(lastRnd.week, currentWeek) && dismissedAlert !== key) {
+      outcomeBanner = bannerShell(
+        "is-success",
+        key,
+        '<span class="badge-ok">Funding Closed</span><strong>' +
+          esc(lastRnd.roundName) +
+          " closed with " +
+          esc(lastRnd.investorName) +
+          "</strong>",
+        "<strong>+" +
+          money(lastRnd.amount) +
+          "</strong> wired to studio cash for <strong>" +
+          Number(lastRnd.equityPct).toFixed(2) +
+          "% equity</strong> at a " +
+          money(lastRnd.postMoney) +
+          " post-money valuation. Covered in Industry News.",
+      );
+    }
   } else if (lastApp) {
-    if (lastApp.approved) {
-      const terms = lastApp.dilutive
-        ? Number(lastApp.equityPct).toFixed(2) + "% equity"
-        : "non-dilutive backing";
-      outcomeBanner =
-        '<div class="notice-banner is-success" role="status">' +
-        '<div class="notice-banner-head"><span class="badge-ok">Accepted &amp; Funded</span><strong>' +
-        esc(lastApp.name) +
-        " backed " +
-        esc(s.studio) +
-        "</strong></div>" +
-        "<p><strong>+" +
-        money(lastApp.amount) +
-        "</strong> added to studio cash (" +
-        terms +
-        "). Your studio's milestone has been published in Industry News.</p>" +
-        "</div>";
-    } else {
-      outcomeBanner =
-        '<div class="notice-banner is-declined" role="status">' +
-        '<div class="notice-banner-head"><span class="badge-warn">Application Declined</span><strong>' +
-        esc(lastApp.name) +
-        " passed this cycle</strong></div>" +
-        "<p>" +
-        esc(lastApp.reason) +
-        "</p>" +
-        "</div>";
+    const key = capTableAlertKey("app", lastApp.week, lastApp.name);
+    if (!isCapTableAlertStale(lastApp.week, currentWeek) && dismissedAlert !== key) {
+      if (lastApp.approved) {
+        const terms = lastApp.dilutive
+          ? Number(lastApp.equityPct).toFixed(2) + "% equity"
+          : "non-dilutive backing";
+        outcomeBanner = bannerShell(
+          "is-success",
+          key,
+          '<span class="badge-ok">Accepted &amp; Funded</span><strong>' +
+            esc(lastApp.name) +
+            " backed " +
+            esc(s.studio) +
+            "</strong>",
+          "<strong>+" +
+            money(lastApp.amount) +
+            "</strong> added to studio cash (" +
+            terms +
+            "). Your studio's milestone has been published in Industry News.",
+        );
+      } else {
+        outcomeBanner = bannerShell(
+          "is-declined",
+          key,
+          '<span class="badge-warn">Application Declined</span><strong>' +
+            esc(lastApp.name) +
+            " passed this cycle</strong>",
+          esc(lastApp.reason),
+        );
+      }
     }
   }
 
@@ -188,23 +245,23 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   const lc = fin.profile;
   const crowdProjects = eligibleCrowdfundingProjects(s);
 
-  const lifecycleStats = stats([
-    ["Maturity Stage", esc(lc.stageLabel)],
-    ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
-    ["Maturity Index", lc.maturityScore + "/100"],
-    ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
-    ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
-    ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
-  ]);
-
-  const startupHeader = stats([
-    ["Starting Preset", esc(st.preset)],
-    ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
-    ["Pitch Readiness", st.pitchScore + "/100"],
-    ["Concept Readiness", st.conceptReadiness + "/100"],
-    ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
-    ["Dilutive Raised", money(st.totalRaisedDilutive || 0)],
-  ]);
+  // One 12-card KPI strip → forced 4×3 desktop grid so labels like "Bootstrapped" never mid-word wrap.
+  const financingKpis = String(
+    stats([
+      ["Maturity Stage", esc(lc.stageLabel)],
+      ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
+      ["Maturity Index", lc.maturityScore + "/100"],
+      ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
+      ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
+      ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
+      ["Starting Preset", esc(st.preset)],
+      ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
+      ["Pitch Readiness", st.pitchScore + "/100"],
+      ["Concept Readiness", st.conceptReadiness + "/100"],
+      ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
+      ["Dilutive Raised", money(st.totalRaisedDilutive || 0)],
+    ]),
+  ).replace('class="stats"', 'class="stats cap-financing-kpis"');
 
   const freePrepBtns =
     '<div class="action-bar">' +
@@ -420,7 +477,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     ]);
 
   const capitalGrid =
-    '<div class="action-grid">' +
+    '<div class="action-grid cap-structure-grid">' +
     '<div class="action-card">' +
     "<h4>Funding Rounds</h4>" +
     '<p class="action-card-desc">Raise primary growth capital from outside investors in exchange for newly issued shares.</p>' +
@@ -462,75 +519,131 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     "</div>" +
     (bondRows.length
       ? '<h4 class="sub-heading">Active Corporate Bonds</h4>' +
-        table("Bond|Principal|Coupon|Maturity|Status|Action", bondRows)
+        wrapCapScroll(table("Bond|Principal|Coupon|Maturity|Status|Action", bondRows), "cap-bonds-table")
       : "");
 
-  return (
-    outcomeBanner +
-    panel(
+  const subNav =
+    '<div class="sub-tabs cap-startup-tabs" role="tablist" aria-label="Cap Table & Startup views">' +
+    CAP_TABLE_SUB_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (activeTab === id) +
+        '" class="' +
+        (activeTab === id ? "selected" : "") +
+        '" data-action="capTableTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>";
+
+  let bodyHtml = "";
+  if (activeTab === "cap") {
+    bodyHtml = panel(
       "Capitalization Table & Ownership",
-      summary +
+      wrapCapScroll(
         table(
           "Shareholder|Category|Shares|Ownership %|Invested|Implied Value|Dividends",
           capRows,
         ),
-    ) +
-    panel(
+        "cap-ownership-table",
+      ),
+    );
+  } else if (activeTab === "financing") {
+    bodyHtml = panel(
       "Corporate Lifecycle & Financing Hub",
       '<p class="panel-lead">' +
         esc(lc.stageSummary) +
         " " +
         esc(lc.nextStageHint) +
         "</p>" +
-        lifecycleStats +
-        startupHeader +
+        financingKpis +
         freePrepBtns +
         '<h4 class="sub-heading">Dilutive Capital — Equity &amp; Venture (' +
         dilutiveAvailableRows.length +
-        ' open · ' +
+        " open · " +
         esc(lc.stageLabel) +
         ")</h4>" +
         (dilutiveAvailableRows.length
-          ? table("Path|Program / Investor|Est. Amount|Dilution|Est. Odds|Action", dilutiveAvailableRows)
-          : '<p class="panel-empty">No dilutive programs currently open in this stage — see Upcoming Opportunities or Capital Structure below.</p>') +
+          ? wrapCapScroll(
+              table("Path|Program / Investor|Est. Amount|Dilution|Est. Odds|Action", dilutiveAvailableRows),
+              "cap-financing-table",
+            )
+          : '<p class="panel-empty">No dilutive programs currently open in this stage — see Upcoming Opportunities or Capital Structure.</p>') +
         '<h4 class="sub-heading">Non-Dilutive Capital — Grants, Advances &amp; Production/Slate Debt (' +
         nonDilutiveAvailableRows.length +
-        ' open · ' +
+        " open · " +
         esc(lc.stageLabel) +
         ")</h4>" +
         (nonDilutiveAvailableRows.length
-          ? table("Path|Program / Facility|Est. Amount|Terms|Est. Odds|Action", nonDilutiveAvailableRows)
-          : '<p class="panel-empty">No non-dilutive programs currently open in this stage — use Corporate Cards / Revolving Credit below or check Upcoming Opportunities.</p>') +
+          ? wrapCapScroll(
+              table("Path|Program / Facility|Est. Amount|Terms|Est. Odds|Action", nonDilutiveAvailableRows),
+              "cap-financing-table",
+            )
+          : '<p class="panel-empty">No non-dilutive programs currently open in this stage — use Credit &amp; Liquidity or check Upcoming Opportunities.</p>') +
         (upcomingRows.length
           ? '<details class="sub-details"><summary>Upcoming &amp; Stage-Locked Opportunities (' +
             upcomingRows.length +
             ")</summary>" +
-            table("Type|Path|Program|Est. Amount|Terms|Eligibility Requirement", upcomingRows) +
+            wrapCapScroll(
+              table("Type|Path|Program|Est. Amount|Terms|Eligibility Requirement", upcomingRows),
+              "cap-financing-table",
+            ) +
             "</details>"
           : "") +
         (retiredCompletedRows.length
           ? '<details class="sub-details"><summary>Completed &amp; Retired Programs (' +
             retiredCompletedRows.length +
             ")</summary>" +
-            table("Path|Program|Status|Notes", retiredCompletedRows) +
+            wrapCapScroll(table("Path|Program|Status|Notes", retiredCompletedRows), "cap-financing-table") +
             "</details>"
-          : "") +
-        (fundingHistRows.length
-          ? '<h4 class="sub-heading">Permanent Funding History</h4>' +
-            table("Date|Path|Investor / Program|Amount|Terms|Notes", fundingHistRows)
-          : "") +
-        (milestoneRows.length
-          ? '<h4 class="sub-heading">Corporate Lifecycle Milestones</h4>' +
-            table("Date|Milestone|Summary", milestoneRows)
-          : "") +
-        (appHistoryRows.length
-          ? '<h4 class="sub-heading">Recent Applications</h4>' +
-            table("Week|Program|Outcome|Odds|Notes", appHistoryRows)
           : ""),
-    ) +
-    panel("Studio Credit & Revolving Liquidity Stack", creditSummary + creditStackGrid) +
-    panel("Capital Structure", capitalGrid) +
-    panel("Public Company & IPO", ipoHtml)
+    );
+  } else if (activeTab === "credit") {
+    bodyHtml = panel("Studio Credit & Revolving Liquidity Stack", creditSummary + creditStackGrid);
+  } else if (activeTab === "capital") {
+    bodyHtml = panel("Capital Structure", capitalGrid);
+  } else if (activeTab === "ipo") {
+    bodyHtml = panel("Public Company & IPO", ipoHtml);
+  } else {
+    bodyHtml =
+      panel(
+        "Permanent Funding History",
+        fundingHistRows.length
+          ? wrapCapScroll(
+              table("Date|Path|Investor / Program|Amount|Terms|Notes", fundingHistRows),
+              "cap-history-table",
+            )
+          : '<p class="panel-empty">No permanent funding events recorded yet.</p>',
+      ) +
+      panel(
+        "Corporate Lifecycle Milestones",
+        milestoneRows.length
+          ? wrapCapScroll(table("Date|Milestone|Summary", milestoneRows), "cap-history-table")
+          : '<p class="panel-empty">No corporate lifecycle milestones yet.</p>',
+      ) +
+      panel(
+        "Recent Applications",
+        appHistoryRows.length
+          ? wrapCapScroll(table("Week|Program|Outcome|Odds|Notes", appHistoryRows), "cap-history-table")
+          : '<p class="panel-empty">No financing applications yet.</p>',
+      );
+  }
+
+  return (
+    '<div class="cap-startup-shell">' +
+    outcomeBanner +
+    '<div class="cap-startup-summary">' +
+    summary +
+    "</div>" +
+    subNav +
+    '<div class="cap-startup-body" data-cap-tab="' +
+    esc(activeTab) +
+    '">' +
+    bodyHtml +
+    "</div>" +
+    "</div>"
   );
 }
 

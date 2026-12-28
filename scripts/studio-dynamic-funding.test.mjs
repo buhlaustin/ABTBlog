@@ -255,7 +255,7 @@ test("6. Legacy save migration compatibility & Cap Table UI renders Dilutive, No
   const cp = computeCreditProfile(migrated);
   assert.ok(cp.cardLimit >= 5 && cp.revolverLimit >= 25, "Migrated legacy save must compute valid credit profile");
 
-  const html = capTableAndStartupPanel(migrated, {
+  const helpers = {
     panel: (t, b) => "<section><h3>" + t + "</h3>" + b + "</section>",
     stats: (rows) => rows.map(([k, v]) => k + ":" + v).join(" | "),
     table: (h, rows) => "<table>" + h + rows.map((r) => r.join("|")).join("\n") + "</table>",
@@ -265,13 +265,16 @@ test("6. Legacy save migration compatibility & Cap Table UI renders Dilutive, No
     select: (l) => "<label>" + l + "</label>",
     esc: (x) => String(x ?? ""),
     money,
-  });
+  };
 
-  assert.match(html, /Dilutive Capital — Equity &amp; Venture/i);
-  assert.match(html, /Non-Dilutive Capital — Grants, Advances &amp; Production\/Slate Debt/i);
-  assert.match(html, /Studio Credit &amp; Revolving Liquidity Stack|Studio Credit & Revolving Liquidity Stack/i);
-  assert.match(html, /Corporate Credit Card/i);
-  assert.match(html, /Revolving Credit Facility/i);
-  assert.match(html, /Request Credit Increase/i);
-  assert.match(html, /Personal Guarantee/i);
+  const financingHtml = capTableAndStartupPanel(migrated, helpers, { capTableTab: "financing" });
+  assert.match(financingHtml, /Dilutive Capital — Equity &amp; Venture/i);
+  assert.match(financingHtml, /Non-Dilutive Capital — Grants, Advances &amp; Production\/Slate Debt/i);
+
+  const creditHtml = capTableAndStartupPanel(migrated, helpers, { capTableTab: "credit" });
+  assert.match(creditHtml, /Studio Credit &amp; Revolving Liquidity Stack|Studio Credit & Revolving Liquidity Stack/i);
+  assert.match(creditHtml, /Corporate Credit Card/i);
+  assert.match(creditHtml, /Revolving Credit Facility/i);
+  assert.match(creditHtml, /Request Credit Increase/i);
+  assert.match(creditHtml, /Personal Guarantee/i);
 });

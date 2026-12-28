@@ -59,8 +59,8 @@ const fresh = () =>
     5151,
   );
 
-function leadershipHtml(s, department = "Finance") {
-  return office(s, { ...helpers, filters: { department } }).views[2]();
+function leadershipHtml(s, department = "Finance", executivesSubTab = "org") {
+  return office(s, { ...helpers, filters: { department, executivesSubTab } }).views[2]();
 }
 
 function leadershipChart(html) {
@@ -123,7 +123,7 @@ test("sandbox custom creator lists and accepts portfolio and subsidiary executiv
   const sub = activeOwnedSubsidiaries(s)[0];
   const seatRole = subsidiarySeatRole(sub.id);
 
-  let html = leadershipHtml(s);
+  let html = leadershipHtml(s, "Finance", "sandbox");
   const creator = customCreatorHtml(html);
   assert.match(creator, /President, Portfolio Companies/);
   assert.match(creator, /Subsidiary President/);
@@ -181,14 +181,15 @@ test("sandbox custom creator lists and accepts portfolio and subsidiary executiv
   assert.ok(appointed.specialty);
   assert.equal(s.execSuite.seats.CFO?.name === "Appointed Label Head", false);
 
-  html = leadershipHtml(s, seatRole);
+  html = leadershipHtml(s, seatRole, "org");
   const chart = leadershipChart(html);
   assert.match(chart, /Appointed Label Head/);
   assert.match(chart, /President, Northlight Label/);
-  const roster = rosterHtml(html);
+  const roster = rosterHtml(leadershipHtml(s, seatRole, "roster"));
   assert.match(roster, /President, Northlight Label/);
   assert.match(roster, /Appointed Label Head/);
-  assert.match(html, /Custom Appointed/);
+  assert.match(leadershipHtml(s, seatRole, "comp"), /Custom Appointed/);
+  assert.ok(s.execSuite.history.some((h) => h.type === "Custom Appointed" && h.name === "Appointed Label Head"));
   assert.ok(s.news.some((n) => n.text.includes("President, Northlight Label")));
 
   for (const name of ["Bravo Label", "Charlie Label", "Delta Label", "Echo Label"]) {
@@ -196,7 +197,7 @@ test("sandbox custom creator lists and accepts portfolio and subsidiary executiv
   }
   initExecSuite(s);
   assert.equal(usesPortfolioPresident(s), true);
-  html = leadershipHtml(s);
+  html = leadershipHtml(s, "Finance", "sandbox");
   assert.match(customCreatorHtml(html), /President, Portfolio Companies/);
 
   s = command(s, "sbCreateCustomExecutive", {
@@ -211,10 +212,11 @@ test("sandbox custom creator lists and accepts portfolio and subsidiary executiv
     formerStudio: "Warner Bros. Pictures",
   });
   assert.equal(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE]?.name, "Appointed Portfolio");
-  html = leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE);
+  html = leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE, "org");
   assert.match(leadershipChart(html), /Appointed Portfolio/);
-  assert.match(rosterHtml(html), /Appointed Portfolio/);
-  assert.match(rosterHtml(html), /President, Portfolio Companies/);
+  const portRoster = rosterHtml(leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE, "roster"));
+  assert.match(portRoster, /Appointed Portfolio/);
+  assert.match(portRoster, /President, Portfolio Companies/);
 });
 
 test("org chart renders subsidiary and portfolio seats inside the single exec-seats grid", () => {

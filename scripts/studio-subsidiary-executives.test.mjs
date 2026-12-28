@@ -31,8 +31,8 @@ const helpers = {
   filmLink: () => "",
 };
 
-function leadershipHtml(s, department = "Finance") {
-  return office(s, { ...helpers, filters: { department } }).views[2]();
+function leadershipHtml(s, department = "Finance", executivesSubTab = "org") {
+  return office(s, { ...helpers, filters: { department, executivesSubTab } }).views[2]();
 }
 
 function leadershipChart(html) {
@@ -126,12 +126,12 @@ test("1-4 subsidiary presidents render as clickable seats inside the Leadership 
   assert.match(chart, /data-org-seat="subsidiary"/);
   assert.match(chart, new RegExp('data-id="' + roleId + '"'));
   assert.doesNotMatch(html, /<h3>Subsidiary Leadership<\/h3>/);
-  html = leadershipHtml(s, roleId);
+  html = leadershipHtml(s, roleId, "org");
   assert.match(html, /President, Sample Sub · Imprint/);
   assert.match(html, new RegExp('data-action="appointPlayerExecutive" data-role="' + roleId + '"'));
   assert.match(html, new RegExp('data-action="hireExecutive"[^>]*data-role="' + roleId + '"'));
   s = command(s, "appointPlayerExecutive", { role: roleId });
-  html = leadershipHtml(s, roleId);
+  html = leadershipHtml(s, roleId, "org");
   assert.match(html, /Austin Buhl/);
   assert.match(html, /Vacate \/ Terminate/);
 });
@@ -184,9 +184,10 @@ test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds 
   assert.match(chart, /President, Portfolio Companies/);
   assert.match(chart, /data-org-seat="portfolio"/);
   assert.doesNotMatch(chart, /President, Alpha Label/);
-  assert.match(visual, /<details class="subsidiary-leadership"( open)?>/);
-  assert.match(visual, /Subsidiary Leadership \(5\)/);
-  for (const name of names) assert.match(visual, new RegExp("President, " + name));
+  const subTab = leadershipHtml(s, "Finance", "subsidiary");
+  assert.match(subTab, /<details class="subsidiary-leadership"( open)?>/);
+  assert.match(subTab, /Subsidiary Leadership \(5\)/);
+  for (const name of names) assert.match(subTab, new RegExp("President, " + name));
   const selected = leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE);
   assert.match(selected, /President, Portfolio Companies · Portfolio/);
   assert.match(selected, /data-action="appointPlayerExecutive" data-role="President, Portfolio Companies"/);
@@ -287,14 +288,14 @@ test("portfolio mode lets the player inspect a specific subsidiary and hire a ch
   const chosen = ranked[1];
   assert.notEqual(chosen.id, firstCand.id);
 
-  let html = leadershipHtml(s);
-  const chart = leadershipChart(html);
+  let html = leadershipHtml(s, "Finance", "subsidiary");
+  const chart = leadershipChart(leadershipHtml(s));
   assert.doesNotMatch(chart, /President, Novux Pictures/);
   assert.match(html, new RegExp('data-action="department" data-id="' + target.roleId + '"'));
   assert.match(html, /Select Candidate/);
   assert.match(html, /Appoint Self/);
 
-  html = leadershipHtml(s, target.roleId);
+  html = leadershipHtml(s, target.roleId, "subsidiary");
   assert.match(html, /<details class="subsidiary-leadership" open>/);
   assert.match(html, /subsidiary-seat-selected/);
   assert.match(html, /President, Novux Pictures · Imprint/);
@@ -325,10 +326,10 @@ test("portfolio mode lets the player inspect a specific subsidiary and hire a ch
   assert.equal(seatFor(s, { id: other.id }), null, "hiring one subsidiary does not fill a different vacant seat");
   assert.equal(s.execSuite.candidates.some((c) => c.id === chosen.id), false);
 
-  html = leadershipHtml(s, target.roleId);
+  html = leadershipHtml(s, target.roleId, "subsidiary");
   assert.match(html, new RegExp(chosen.name));
   assert.match(html, /Vacate \/ Terminate/);
-  html = leadershipHtml(s, other.roleId);
+  html = leadershipHtml(s, other.roleId, "subsidiary");
   assert.match(html, /President, Sky Ranch Facilities · Imprint/);
   assert.match(html, /currently vacant/);
 });

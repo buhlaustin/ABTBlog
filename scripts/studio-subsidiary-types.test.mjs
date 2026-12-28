@@ -99,7 +99,7 @@ test("founding each new subsidiary type creates a president seat, survives save/
     assert.equal(sub.kind, kind);
     initExecSuite(s);
     assert.equal(s.execSuite.subsidiarySeats[String(sub.id)], null);
-    const html = office(s, { ...helpers, filters: {} }).views[2]();
+    const html = office(s, { ...helpers, filters: { executivesSubTab: "subsidiary" } }).views[2]();
     assert.match(html, new RegExp("President, " + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
   assert.equal(s.corporate.subsidiaries.length, NEW_KINDS.length);
@@ -169,8 +169,9 @@ test("non-label operating divisions get org-chart president seats and stay out o
   assert.ok(s.corporate.subsidiaries.length > 4, "operating divisions count toward the portfolio threshold");
   assert.equal(s.execSuite.seats["President, Portfolio Companies"], null);
 
-  const html = office(s, { ...helpers, filters: {} }).views[2]();
-  assert.match(html, /President, Portfolio Companies/);
+  const orgHtml = office(s, { ...helpers, filters: { executivesSubTab: "org" } }).views[2]();
+  assert.match(orgHtml, /President, Portfolio Companies/);
+  const html = office(s, { ...helpers, filters: { executivesSubTab: "subsidiary" } }).views[2]();
   for (const sub of s.corporate.subsidiaries) {
     assert.equal(s.execSuite.subsidiarySeats[String(sub.id)], null);
     assert.match(html, new RegExp("President, " + sub.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
