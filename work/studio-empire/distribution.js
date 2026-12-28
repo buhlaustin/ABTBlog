@@ -263,6 +263,58 @@ function formFlag(raw, key, fallback) {
   return Boolean(fallback);
 }
 
+function providedNumber(value) {
+  return value != null && value !== "";
+}
+
+function resolveScreenGuarantees(raw, defaults, territories) {
+  const domesticOn = territories?.domestic !== false;
+  const internationalOn = Boolean(territories?.international);
+  const guaranteedDomesticScreens = Math.max(
+    1,
+    int(
+      raw.guaranteedDomesticScreens,
+      defaults.guaranteedDomesticScreens || Math.max(1, Math.round((defaults.guaranteedScreens || 3000) * 0.35)),
+    ),
+  );
+  let guaranteedScreens = Math.max(1, int(raw.guaranteedScreens, defaults.guaranteedScreens));
+  let guaranteedInternationalScreens;
+  if (providedNumber(raw.guaranteedInternationalScreens)) {
+    guaranteedInternationalScreens = Math.max(0, int(raw.guaranteedInternationalScreens, 0));
+  } else if (!internationalOn) {
+    guaranteedInternationalScreens = 0;
+  } else if (providedNumber(raw.guaranteedScreens)) {
+    const domesticCount = domesticOn ? guaranteedDomesticScreens : 0;
+    guaranteedInternationalScreens = Math.max(0, guaranteedScreens - domesticCount);
+  } else {
+    guaranteedInternationalScreens = Math.max(0, int(defaults.guaranteedInternationalScreens, 0));
+  }
+  const domesticCount = domesticOn ? guaranteedDomesticScreens : 0;
+  guaranteedScreens = Math.max(1, guaranteedScreens, domesticCount + guaranteedInternationalScreens);
+  return { guaranteedScreens, guaranteedDomesticScreens, guaranteedInternationalScreens };
+}
+
+function syncAgreementScreenGuarantees(agreement) {
+  if (!agreement?.terms) return agreement;
+  const terms = agreement.terms;
+  const domesticOn = agreement.territories?.domestic !== false && terms.domestic !== false;
+  const internationalOn = Boolean(agreement.territories?.international || terms.international);
+  const domesticCount = domesticOn ? Math.max(0, terms.guaranteedDomesticScreens || 0) : 0;
+  if (!internationalOn) terms.guaranteedInternationalScreens = 0;
+  else {
+    terms.guaranteedInternationalScreens = Math.max(
+      0,
+      (terms.guaranteedScreens || 0) - domesticCount,
+    );
+  }
+  terms.guaranteedScreens = Math.max(
+    1,
+    terms.guaranteedScreens || 0,
+    domesticCount + (terms.guaranteedInternationalScreens || 0),
+  );
+  return agreement;
+}
+
 export function weekForCalendarDate(s, year, month, day) {
   const y = int(year, s.year);
   const m = Math.max(1, Math.min(12, int(month, 1)));
@@ -1061,17 +1113,13 @@ export function parseAgreementSpec(s, raw = {}) {
       exhibitorShare,
       distributionFee,
       guaranteedTheaters: Math.max(1, int(raw.guaranteedTheaters, defaults.guaranteedTheaters)),
-      guaranteedScreens: Math.max(1, int(raw.guaranteedScreens, defaults.guaranteedScreens)),
-      guaranteedDomesticScreens: Math.max(
-        1,
-        int(
-          raw.guaranteedDomesticScreens,
-          defaults.guaranteedDomesticScreens || Math.max(1, Math.round((defaults.guaranteedScreens || 3000) * 0.35)),
-        ),
-      ),
-      guaranteedInternationalScreens: Math.max(
-        0,
-        int(raw.guaranteedInternationalScreens, defaults.guaranteedInternationalScreens || 0),
+      ...resolveScreenGuarantees(
+        raw,
+        defaults,
+        {
+          domestic: formFlag(raw, "domestic", defaults.domestic),
+          international: formFlag(raw, "international", defaults.international),
+        },
       ),
       typicalDomesticScreens: defaults.typicalDomesticScreens,
       typicalInternationalScreens: defaults.typicalInternationalScreens,
@@ -1429,6 +1477,7 @@ export function renewAgreement(s, id, extraWeeks, pay) {
     a.terms.netStudioShare = offer.studioShare;
     if (offer.guaranteedScreens) a.terms.guaranteedScreens = offer.guaranteedScreens;
     if (offer.guaranteedDomesticScreens) a.terms.guaranteedDomesticScreens = offer.guaranteedDomesticScreens;
+    syncAgreementScreenGuarantees(a);
   } else if ((outlook.satisfaction || 0) >= 60 && offer?.studioShare) {
     a.terms.studioShare = offer.studioShare;
     a.terms.netStudioShare = offer.studioShare;
