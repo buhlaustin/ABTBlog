@@ -210,7 +210,7 @@ import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -3528,7 +3528,7 @@ function renderInner() {
     () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
@@ -4916,6 +4916,16 @@ async function handle(a, d) {
             }
             return;
           }
+          if (a === "capTableTab") {
+            p4dState.capTableTab = d.id || "cap";
+            render();
+            return;
+          }
+          if (a === "dismissCapTableAlert") {
+            p4dState.capTableDismissedAlert = d.id || "";
+            render();
+            return;
+          }
           if (a === "corpLifeTab") {
             p4dState.corpLifeTab = d.id || "culture";
             if (p4dState.corpLifeTab === "culture") p4dState.corpLifeCultureTab = "profile";
@@ -4991,6 +5001,7 @@ async function handle(a, d) {
           }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {
             const out = s.startup.lastOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               out.approved
                 ? "Accepted by " + out.name + "! +" + money(out.amount) + (out.dilutive ? " (" + out.equityPct + "% equity)" : " (non-dilutive)")
@@ -4999,6 +5010,7 @@ async function handle(a, d) {
           }
           if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
             const rnd = s.ownership.lastRoundOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               "Closed " + rnd.roundName + " — +" + money(rnd.amount) + " from " + rnd.investorName + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
             );
