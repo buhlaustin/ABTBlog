@@ -30,8 +30,22 @@ import {
   usesPortfolioPresident,
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
+  isSubsidiarySeatRole,
 } from "./executives-p4c.js";
 import { subsidiaryLeadershipPanel, executiveCompensationForm } from "./phase4c-ui.js";
+
+export const EXECUTIVES_SUB_TABS = [
+  ["org", "Org Chart & Recruiting"],
+  ["subsidiary", "Subsidiary Leadership"],
+  ["roster", "Full Roster"],
+  ["comp", "Compensation & Equity"],
+  ["sandbox", "Sandbox Creator"],
+];
+
+export function resolveExecutivesSubTab(filters = {}, { sandbox = false } = {}) {
+  const available = EXECUTIVES_SUB_TABS.filter(([id]) => id !== "sandbox" || sandbox).map(([id]) => id);
+  return available.includes(filters.executivesSubTab) ? filters.executivesSubTab : "org";
+}
 import {
   renderStreamingHub,
   setStreamingTab,
@@ -592,6 +606,7 @@ export function office(
   }
   function executives() {
     const { department = "Finance", order = "Skill", index = 0 } = filters;
+    const activeSub = resolveExecutivesSubTab(filters, { sandbox: s.mode === "Sandbox" });
     const ex = initExecSuite(s);
     const eff = execEfficiencyModifiers(s);
     const pres = ex.seats.President;
@@ -923,37 +938,83 @@ export function office(
       .reverse()
       .map((h) => ["W" + h.week, esc(h.type), esc(h.name), esc(h.role)]);
 
-    return (
-      stats([
-        ["Filled Seats", filledCount + " / " + EXEC_ROLE_IDS.length],
-        ["Annual Payroll", money(totalAnnualPayroll)],
-        ["Weekly Payroll", money(totalAnnualPayroll / 52)],
-        ["CFO Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% Finance & Legal"],
-        ["COO Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% Admin & Ops"],
-        ["CTO Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% Tech & R&D"],
-      ]) +
-      panel(
-        "Leadership team",
-        `<div class="exec-president">
+    const inspectorPanel = panel(
+      selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
+      inspectorBody,
+    );
+    const orgChartPanel = panel(
+      "Leadership team",
+      `<div class="exec-president">
           <strong>${esc(s.producer)}</strong>
           <span>President, ${esc(s.studio)}${formatFounderAge(s) ? " · Age " + esc(formatFounderAge(s)) : ""}</span>
           <small class="exec-pres-comp">${pres?.deferredComp ? "Deferred Comp (" + money(pres.deferredAccrued || 0) + ")" : pres?.baseSalary ? money(pres.baseSalary) + "/yr" : "Founder · $0 salary"}</small>
         </div>
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}${extraSeatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
-      ) +
-      subsidiaryLeadershipPanel(s, { panel, table, esc, money }, { hideDirectReports: true, portfolioListOnly: true, selectedRoleId: selectedSeat.roleId }) +
+    );
+    const subsidiaryPanel =
+      subsidiaryLeadershipPanel(
+        s,
+        { panel, table, esc, money },
+        {
+          hideDirectReports: false,
+          portfolioListOnly: portfolioMode,
+          selectedRoleId: selectedSeat.roleId,
+        },
+      ) ||
+      panel(
+        "Subsidiary Leadership",
+        '<p class="panel-hint">No subsidiaries yet. Launch or acquire a label to appoint subsidiary presidents.</p>',
+      );
+    const selectedIsSubsidiary = selectedSeat.extra === "subsidiary" || isSubsidiarySeatRole(selectedSeat.roleId);
 
-      panel(
-        selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,
-        inspectorBody,
-      ) +
-      panel(
+    const availableTabs = EXECUTIVES_SUB_TABS.filter(([id]) => id !== "sandbox" || s.mode === "Sandbox");
+    const tabBar =
+      '<div class="sub-tabs exec-sub-tabs" role="tablist" aria-label="Executives views">' +
+      availableTabs
+        .map(
+          ([id, label]) =>
+            '<button type="button" role="tab" aria-selected="' +
+            (activeSub === id) +
+            '" class="' +
+            (activeSub === id ? "selected" : "") +
+            '" data-action="executivesSubTab" data-id="' +
+            id +
+            '">' +
+            label +
+            "</button>",
+        )
+        .join("") +
+      "</div>";
+
+    const kpiStrip =
+      '<div class="stats exec-kpi" role="group" aria-label="Executives summary">' +
+      [
+        ["Filled Seats", filledCount + " / " + EXEC_ROLE_IDS.length],
+        ["Annual Payroll", money(totalAnnualPayroll)],
+        ["Weekly Payroll", money(totalAnnualPayroll / 52)],
+        ["CFO Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% Finance & Legal"],
+        ["COO Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% Admin & Ops"],
+        ["CTO Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% Tech & R&D"],
+      ]
+        .map(([label, value]) => "<div><small>" + esc(label) + "</small><b>" + value + "</b></div>")
+        .join("") +
+      "</div>";
+
+    let body = "";
+    if (activeSub === "org") {
+      body = orgChartPanel + inspectorPanel;
+    } else if (activeSub === "subsidiary") {
+      body = subsidiaryPanel + (selectedIsSubsidiary ? inspectorPanel : "");
+    } else if (activeSub === "roster") {
+      body = panel(
         "Executive Leadership Roster",
-        table("Role|Division|Holder|Base Salary|Equity|Effectiveness|Action", rosterRows),
-      ) +
-      sandboxCustomExecPanel +
-      panel(
+        '<div class="exec-roster-table">' +
+          table("Role|Division|Holder|Base Salary|Equity|Effectiveness|Action", rosterRows) +
+          "</div>",
+      );
+    } else if (activeSub === "comp") {
+      body = panel(
         "Executive Compensation & Equity",
         '<p class="panel-lead">Adjust base salary, performance bonus, profit participation, or equity grants for any filled C-Suite leadership seat. President compensation is managed under ' +
           btn("Founder → Compensation &amp; Talents", "page", 36, "link") +
@@ -962,7 +1023,18 @@ export function office(
           (histRows.length
             ? details("Executive Lifecycle & Moves (" + histRows.length + ")", table("Week|Event|Executive|Role", histRows))
             : ""),
-      )
+      );
+    } else {
+      body = sandboxCustomExecPanel || panel("Sandbox · Custom Executive Creator", "<p>Sandbox mode only.</p>");
+    }
+
+    return (
+      '<div class="exec-panel">' +
+      kpiStrip +
+      tabBar +
+      '<div class="exec-tab-body">' +
+      body +
+      "</div></div>"
     );
   }
   function reports() {
