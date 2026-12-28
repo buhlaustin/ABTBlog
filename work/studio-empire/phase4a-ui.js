@@ -1117,6 +1117,10 @@ function novuxLicenseScopeLabel(tech) {
   return tech.licenseScope === "film" ? "Film / format" : "Studio-wide";
 }
 
+function novuxTable(h, cols, rows, extraClass = "") {
+  return '<div class="novux-table' + (extraClass ? " " + extraClass : "") + '">' + h.table(cols, rows) + "</div>";
+}
+
 function novuxTermRemaining(s, contract) {
   const left = Math.max(0, (contract.endWeek || 0) - (s.week || 0));
   const years = Math.floor(left / 52);
@@ -1284,20 +1288,22 @@ export function novuxPanel(s, h, ui = {}) {
 
   const kpi = h.panel(
     "Novux Technology Portfolio",
-    h.stats([
-      ["Unlocked Technologies", unlockedCount + " / 17"],
-      ["Active R&D Tracks", researchingCount],
-      ["Novux Sphere Proven Films", n.sphereProvenFilms],
-      ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
-      ["Active Enterprise Contracts", enterpriseActive.length],
-      ["Annual Enterprise Run-Rate", h.money(runRate)],
-      ["Film / Format Deals", n.licenses.length],
-      ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
-    ]),
+    '<div class="novux-kpis">' +
+      h.stats([
+        ["Unlocked Technologies", unlockedCount + " / 17"],
+        ["Active R&D Tracks", researchingCount],
+        ["Novux Sphere Proven Films", n.sphereProvenFilms],
+        ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
+        ["Active Enterprise Contracts", enterpriseActive.length],
+        ["Annual Enterprise Run-Rate", h.money(runRate)],
+        ["Film / Format Deals", n.licenses.length],
+        ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
+      ]) +
+      "</div>",
   );
 
   if (tab === "rd") {
-    return kpi + tabBar + h.panel("R&D Portfolio", h.table("Technology|License Scope|R&D Cost|Duration|Status|Capability|Action", techRows));
+    return kpi + tabBar + h.panel("R&D Portfolio", novuxTable(h, "Technology|License Scope|R&D Cost|Duration|Status|Capability|Action", techRows, "novux-rd-table"));
   }
 
   const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
@@ -1349,7 +1355,7 @@ export function novuxPanel(s, h, ui = {}) {
       h.panel(
         "Licensing History",
         historyRows.length
-          ? h.table("When|Type|Technology|Partner Studio|Project / Term|Collected", historyRows)
+          ? novuxTable(h, "When|Type|Technology|Partner Studio|Project / Term|Collected", historyRows, "novux-history-table")
           : "<p>No licensing deals yet. Auto-licensing will sign film and studio contracts as rival projects and partners appear.</p>",
       )
     );
@@ -1405,16 +1411,16 @@ export function novuxPanel(s, h, ui = {}) {
         "</small></div>" +
         '<details class="novux-partner-auto"><summary>Partner auto-licensing</summary>' +
         (studioToggleRows.length
-          ? h.table("Partner Studio|Auto-Licensing|Action", studioToggleRows)
+          ? novuxTable(h, "Partner Studio|Auto-Licensing|Action", studioToggleRows, "novux-partner-table")
           : "<p>No rival studios are available.</p>") +
         "</details>" +
         "<h4>Active Studio-Wide Enterprise Contracts</h4>" +
         (enterpriseRows.length
-          ? h.table("Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows)
+          ? novuxTable(h, "Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows, "novux-enterprise-table")
           : "<p>No active studio-wide contracts yet. Unlocked production tools will sign automatically with rival studios.</p>") +
         "<h4>Recent Film / Format Licensing Deals</h4>" +
         (recentFilmRows.length
-          ? h.table("Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows)
+          ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
           : "<p>No film or format deals yet. Premium formats license automatically when rival tentpoles approach release.</p>") +
         novuxCustomDealBuilder(s, h, ui, licensableTechs),
     )
