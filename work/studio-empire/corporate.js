@@ -2270,7 +2270,7 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
   // 4. Operating Expenses (amount < 0)
   if (n < 0) {
     const abs = -n;
-    if (/Operating Expenses · (Employee Benefits|Corporate Events|Corporate Communications)/i.test(t)) {
+    if (/Operating Expenses · (Employee Benefits|Culture Initiatives|Corporate Events|Corporate Communications)/i.test(t)) {
       return { section: "operatingExpense", bucket: "corporateLife", amount: abs };
     }
     if (/Real estate upkeep|Early lease termination|Facilities upkeep|Vault storage/i.test(t)) {

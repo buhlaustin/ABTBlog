@@ -55,12 +55,22 @@ async function runCheck(viewport, label) {
   const cultureText = await p.locator("main.desk").innerText();
   assert.match(cultureText, /Workforce Culture & Morale Overview/);
   assert.match(cultureText, /Company Culture Profile/);
-  assert.match(cultureText, /Corporate Communications & Restructuring Protocol/);
+  assert.match(cultureText, /Studio Culture Archetype/);
   assert.match(cultureText, /Current Active Effect/i);
   assert.match(cultureText, /How to Shape It/i);
   assert.match(cultureText, /auteur director\/writer fee pull/i);
   assert.match(cultureText, /top-tier star\/director pull/i);
   assert.ok(!cultureText.includes('">'), label + ': Culture page must not show stray "> text');
+  await click("Initiatives");
+  const initiativesText = await p.locator("main.desk").innerText();
+  assert.match(initiativesText, /Director's Cut Mandate/);
+  assert.match(initiativesText, /Awards-Season Prestige Push/);
+  await click("Shifts");
+  const shiftsText = await p.locator("main.desk").innerText();
+  assert.match(shiftsText, /Recent Culture Shifts/);
+  await click("Communications");
+  const communicationsText = await p.locator("main.desk").innerText();
+  assert.match(communicationsText, /Corporate Communications & Restructuring Protocol/);
   const protocolSelect = p.locator('form[data-action="setDefaultRestructuringComm"] select[name="modeId"]');
   const channelSelect = p.locator('form[data-action="issueCorporateCommunication"] select[name="modeId"]');
   assert.equal(await protocolSelect.count(), 1, label + ": Default protocol must render a working select");
@@ -84,6 +94,11 @@ async function runCheck(viewport, label) {
   const eventsText = await p.locator("main.desk").innerText();
   assert.match(eventsText, /Private Film Screening/);
   assert.match(eventsText, /Holiday Party/);
+  assert.match(eventsText, /Host \(/);
+  assert.equal(await p.locator(".corp-event-card").count() > 0, true, label + ": Events must render cards");
+  assert.equal(await p.locator("table").count(), 0, label + ": Events must not use the old cramped table");
+  const eventsBox = await p.locator("main.desk").evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  assert.ok(eventsBox.scrollWidth <= eventsBox.clientWidth + 2, label + ": Events page must not clip or require horizontal scrolling");
   assert.ok(!eventsText.includes('">'), label + ': Events page must not show stray "> text');
   if (artifactDir) {
     await p.screenshot({ path: artifactDir + "/" + label.replace(/\s+/g, "_").toLowerCase() + "_events.png", fullPage: true });
@@ -97,6 +112,8 @@ async function runCheck(viewport, label) {
   const benText = await p.locator("main.desk").innerText();
   assert.match(benText, /Company-Wide Employee Benefits/);
   assert.match(benText, /Equity Incentives/);
+  assert.match(benText, /Parental & Family Leave/);
+  assert.match(benText, /Guild Dues Reimbursement/);
   assert.ok(!benText.includes('">'), label + ': Benefits page must not show stray "> text');
   assert.ok(await p.locator('form[data-action="setBenefitPolicy"] select[name="tierId"]').count() >= 1, label + ": Benefits must render working selects");
   if (artifactDir) {
@@ -126,6 +143,7 @@ async function runCheck(viewport, label) {
   assert.match(disabledText, /Corporate Life · Disabled in Sandbox/);
   await click("Re-enable Corporate Life");
   await click("Culture");
+  await click("Profile");
   const reenabledText = await p.locator("main.desk").innerText();
   assert.match(reenabledText, /Workforce Culture & Morale Overview/);
 
