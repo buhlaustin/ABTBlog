@@ -45,6 +45,10 @@ import {
   computeExcessCapacity,
   reservedRivalFilmingSlots,
   reservedRivalPostSlots,
+  hasGenericRealEstateNames,
+  organizePortfolioAssets,
+  portfolioUpgradeQuote,
+  normalizePortfolioFilters,
 } from "./realestate.js";
 
 export const REAL_ESTATE_SUB_TABS = [
@@ -998,6 +1002,178 @@ function realEstateQtyControls(type, spec, h, qtyByType = {}) {
   );
 }
 
+function realEstateAvailableCash(s) {
+  const reserved = (s.films || []).reduce((n, f) => n + (f.remaining || 0), 0);
+  return (s.cash || 0) - reserved;
+}
+
+function portfolioToolbarButton(label, action, id, cls, disabled) {
+  return (
+    '<button type="button" class="' +
+    cls +
+    '" data-action="' +
+    action +
+    '" data-id="' +
+    id +
+    '"' +
+    (disabled ? " disabled" : "") +
+    ">" +
+    label +
+    "</button>"
+  );
+}
+
+function portfolioFilterSelect(name, value, options) {
+  return (
+    '<label class="re-tool-field"><select name="' +
+    name +
+    '" aria-label="' +
+    name +
+    '">' +
+    options
+      .map(
+        ([id, label]) =>
+          '<option value="' +
+          id +
+          '"' +
+          (id === value ? " selected" : "") +
+          ">" +
+          label +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
+
+function portfolioToolbar(s, uiState, h, filters) {
+  const re = initRealEstate(s);
+  const cash = realEstateAvailableCash(s);
+  const unlimited = Boolean(s.rules?.unlimited);
+  const stepQuote = portfolioUpgradeQuote(s, "step");
+  const maxQuote = portfolioUpgradeQuote(s, "max");
+  const stepAffordable = unlimited || stepQuote.cost <= cash;
+  const maxAffordable = unlimited || maxQuote.cost <= cash;
+  const stepDisabled = stepQuote.count === 0 || !stepAffordable;
+  const maxDisabled = maxQuote.count === 0 || !maxAffordable;
+  const stepLabel =
+    stepQuote.count === 0
+      ? "Upgrade all +1 · none ready"
+      : !stepAffordable
+        ? "Upgrade all +1 · need " + h.money(stepQuote.cost)
+        : "Upgrade all +1 · " + stepQuote.count + " · " + h.money(stepQuote.cost);
+  const maxLabel =
+    maxQuote.count === 0
+      ? "Max out all T5 · none ready"
+      : !maxAffordable
+        ? "Max out all T5 · need " + h.money(maxQuote.cost)
+        : "Max out all T5 · " + maxQuote.count + " · " + h.money(maxQuote.cost);
+  const typeOptions = [
+    ["all", "All Types"],
+    ["filming", "Filming"],
+    ["post", "Post"],
+    ["virtual", "Virtual"],
+    ["international", "International"],
+    ...REAL_ESTATE_TYPES.map((type) => [type, REAL_ESTATE_CATALOG[type].name]),
+  ];
+  return (
+    '<div class="re-portfolio-toolbar">' +
+    '<div class="re-toolbar-row">' +
+    '<label class="re-tool-field re-tool-search"><input type="search" name="realEstatePortfolioQuery" value="' +
+    h.esc(filters.query) +
+    '" placeholder="Search facilities" aria-label="Search facilities"></label>' +
+    portfolioFilterSelect("realEstateOwnership", filters.ownership, [
+      ["all", "All"],
+      ["owned", "Owned"],
+      ["leased", "Leased"],
+    ]) +
+    portfolioFilterSelect("realEstateCategory", filters.category, typeOptions) +
+    portfolioFilterSelect("realEstateStatus", filters.status, [
+      ["all", "All Status"],
+      ["ready", "Ready"],
+      ["constructing", "Constructing"],
+      ["upgradable", "Upgradable"],
+      ["max", "Max Tier"],
+    ]) +
+    portfolioFilterSelect("realEstateSort", filters.sort, [
+      ["default", "Default"],
+      ["name", "Name (A–Z)"],
+      ["tier", "Tier (High → Low)"],
+      ["book", "Book Value (High → Low)"],
+      ["upkeep", "Upkeep (High → Low)"],
+      ["slots", "Slots (High → Low)"],
+      ["type", "Type"],
+    ]) +
+    '<div class="re-view-toggle" role="group" aria-label="Portfolio view">' +
+    portfolioToolbarButton("List", "setRealEstateView", "list", filters.view === "list" ? "selected" : "", false) +
+    portfolioToolbarButton(
+      "Group by Type",
+      "setRealEstateView",
+      "group",
+      filters.view === "group" ? "selected" : "",
+      false,
+    ) +
+    "</div></div>" +
+    '<div class="re-toolbar-row re-toolbar-actions">' +
+    portfolioToolbarButton(stepLabel, "upgradeAllRealEstate", "step", "gold", stepDisabled) +
+    portfolioToolbarButton(maxLabel, "upgradeAllRealEstate", "max", "", maxDisabled) +
+    portfolioToolbarButton(
+      re.autoUpgradeEnabled ? "Auto-upgrade: On" : "Auto-upgrade: Off",
+      "toggleAutoUpgradeRealEstate",
+      re.autoUpgradeEnabled ? "0" : "1",
+      re.autoUpgradeEnabled ? "selected" : "",
+      false,
+    ) +
+    (hasGenericRealEstateNames(s)
+      ? portfolioToolbarButton("Rebrand generic names", "rebrandGenericRealEstate", "", "", false)
+      : "") +
+    "</div></div>"
+  );
+}
+
+function portfolioNameCell(a, h, renameId) {
+  const spec = REAL_ESTATE_CATALOG[a.type];
+  const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
+  const renaming = String(renameId) === String(a.id);
+  const nameBlock = renaming
+    ? '<form class="re-rename-form" data-action="renameRealEstate" data-id="' +
+      a.id +
+      '"><input name="name" maxlength="48" value="' +
+      h.esc(a.name) +
+      '" aria-label="Facility name"><button class="gold" type="submit">Save</button>' +
+      h.btn("Cancel", "cancelRenameRealEstate", a.id, "re-cancel-rename") +
+      "</form>"
+    : "<strong>" +
+      h.esc(a.name) +
+      "</strong>" +
+      '<div class="re-type-row"><span class="re-type-meta">' +
+      h.esc(spec?.name || a.type) +
+      '</span><span class="re-own-pill ' +
+      ownClass +
+      '">' +
+      h.esc(a.ownership) +
+      "</span>" +
+      h.btn("Rename", "promptRenameRealEstate", a.id, "re-rename-btn") +
+      "</div>";
+  return '<div class="re-prop-cell">' + nameBlock + "</div>";
+}
+
+function portfolioAssetRow(a, h, pendingSellId, renameId) {
+  const val = assetBookValue(a);
+  const fSlots = assetFilmingSlots(a);
+  const pSlots = assetPostSlots(a);
+  const upk = assetWeeklyUpkeep(a);
+  return [
+    portfolioNameCell(a, h, renameId),
+    a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
+    "+" + fSlots + "f / +" + pSlots + "p",
+    "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
+    a.ownership === "Owned" ? h.money(val) : "—",
+    h.money(upk) + "/wk",
+    portfolioAssetActions(a, h, pendingSellId),
+  ];
+}
+
 function portfolioAssetActions(a, h, pendingSellId) {
   const val = assetBookValue(a);
   const tier = a.tier || 1;
@@ -1062,7 +1238,9 @@ export function realEstatePanel(s, uiState = {}, h) {
     ? uiState.realEstateSubTab
     : "portfolio";
   const pendingSellId = uiState.realEstatePendingSell ?? null;
+  const renameId = uiState.realEstateRenameId ?? null;
   const qtyByType = uiState.realEstateQty || {};
+  const portfolioFilters = normalizePortfolioFilters(uiState);
 
   const tabBar =
     '<div class="sub-tabs re-sub-tabs" role="tablist" aria-label="Real Estate views">' +
@@ -1116,38 +1294,50 @@ export function realEstatePanel(s, uiState = {}, h) {
 
   let body = "";
   if (activeSub === "portfolio") {
-    const ownedRows = re.assets.map((a) => {
-      const spec = REAL_ESTATE_CATALOG[a.type];
-      const val = assetBookValue(a);
-      const fSlots = assetFilmingSlots(a);
-      const pSlots = assetPostSlots(a);
-      const upk = assetWeeklyUpkeep(a);
-      const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
-      return [
-        '<div class="re-prop-cell">' +
-          "<strong>" +
-          h.esc(a.name) +
-          "</strong>" +
-          '<span class="re-own-pill ' +
-          ownClass +
-          '">' +
-          h.esc(a.ownership) +
-          "</span></div>",
-        a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
-        "+" + fSlots + "f / +" + pSlots + "p",
-        "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
-        a.ownership === "Owned" ? h.money(val) : "—",
-        h.money(upk) + "/wk",
-        portfolioAssetActions(a, h, pendingSellId),
-      ];
-    });
+    const organized = organizePortfolioAssets(s, portfolioFilters);
+    const cols = "Facility|Status|Slots|Tier|Book|Upkeep|Actions";
+    let tableHtml = "";
+    if (!re.assets.length) {
+      tableHtml =
+        "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>";
+    } else if (!organized.assets.length) {
+      tableHtml = "<p>No facilities match these filters.</p>";
+    } else if (portfolioFilters.view === "group") {
+      tableHtml = organized.groups
+        .map((group) => {
+          const rows = group.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+          return (
+            '<div class="re-group">' +
+            '<div class="re-group-head"><strong>' +
+            h.esc(group.name) +
+            "</strong><span>" +
+            group.count +
+            " facilit" +
+            (group.count === 1 ? "y" : "ies") +
+            " · +" +
+            group.filmingSlots +
+            "f / +" +
+            group.postSlots +
+            "p · " +
+            h.money(group.bookValue) +
+            " book · " +
+            h.money(group.weeklyUpkeep) +
+            "/wk</span></div>" +
+            '<div class="re-portfolio-table">' +
+            h.table(cols, rows) +
+            "</div></div>"
+          );
+        })
+        .join("");
+    } else {
+      const ownedRows = organized.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+      tableHtml =
+        '<div class="re-portfolio-table">' + h.table(cols, ownedRows) + "</div>";
+    }
     body =
       "<h4>Owned &amp; leased facilities</h4>" +
-      (ownedRows.length
-        ? '<div class="re-portfolio-table">' +
-          h.table("Property|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
-          "</div>"
-        : "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>");
+      (re.assets.length ? portfolioToolbar(s, uiState, h, portfolioFilters) : "") +
+      tableHtml;
   } else if (activeSub === "acquire") {
     const scopeLabel = (spec) => {
       if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";

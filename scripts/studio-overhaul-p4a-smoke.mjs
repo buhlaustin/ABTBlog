@@ -81,7 +81,8 @@ try {
   await click("Real Estate");
   await p.locator('button[data-action="leaseRealEstate"][data-id="soundstage"]').click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Leased Soundstage Complex/i);
+  assert.match(body, /Soundstage Complex/i);
+  assert.match(body, /Leased/i);
   await p.locator('button[data-action="toggleLeaseExcess"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Pause Rival Capacity Leasing/i);
