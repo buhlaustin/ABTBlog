@@ -105,6 +105,7 @@ async function runCheck(viewport, label) {
   assert.match(body, /President, Portfolio Companies/i, label + ": 5+ subsidiaries add the portfolio president seat");
   assert.equal(await leadership().locator('.exec-seats button[data-org-seat="portfolio"]').count(), 1, label + ": portfolio president is inside the Leadership team chart");
   assert.equal(await leadership().locator('.exec-seats button[data-org-seat="subsidiary"]').count(), 0, label + ": individual subsidiary cards leave the visual tree at 5+");
+  await click("Subsidiary Leadership");
   const details = p.locator("details.subsidiary-leadership").first();
   assert.equal(await details.count(), 1, label + ": Subsidiary Leadership portfolio is collapsible");
   if (!(await details.evaluate((e) => e.open))) await details.locator("summary").click();

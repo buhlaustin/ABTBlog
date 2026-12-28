@@ -58,8 +58,8 @@ const sandbox = (seed = 4242) =>
     seed,
   );
 
-function leadershipHtml(s, department, renegRole) {
-  return office(s, { ...helpers, filters: { department, renegRole } }).views[2]();
+function leadershipHtml(s, department, renegRole, executivesSubTab = "comp") {
+  return office(s, { ...helpers, filters: { department, renegRole, executivesSubTab } }).views[2]();
 }
 
 function compensationForm(html) {
@@ -117,9 +117,10 @@ test("renegotiateExecutive persists CFO salary, bonus, profit share, and decimal
   initExecSuite(s);
   assert.equal(s.execSuite.seats.CFO.baseSalary, 1875, "reconcile must not revert the renegotiated salary");
 
-  const html = leadershipHtml(s, "Finance", "CFO");
-  assert.match(html, /\$1\.88M\/yr|\$1\.875M\/yr|\$1\.9M\/yr/);
-  assert.match(html, new RegExp(seat.equityPct.toFixed(2) + "%"));
+  const orgHtml = leadershipHtml(s, "Finance", "CFO", "org");
+  assert.match(orgHtml, /\$1\.88M\/yr|\$1\.875M\/yr|\$1\.9M\/yr|\$1\.88M \/ yr|\$1\.875M \/ yr|\$1\.9M \/ yr/);
+  assert.match(orgHtml, new RegExp(seat.equityPct.toFixed(2) + "%"));
+  const html = leadershipHtml(s, "Finance", "CFO", "comp");
   const formHtml = compensationForm(html);
   assert.equal(inputValue(formHtml, "baseSalary"), "1875");
   assert.equal(inputValue(formHtml, "performanceBonusPct"), "18");
@@ -165,8 +166,9 @@ test("department-head CFO renegotiation writes through to empire staff so the in
   assert.equal(s.execSuite.seats.CFO.baseSalary, nextSalary, "department roster reconcile must keep the new salary");
   assert.equal(chief(s, "Finance").salary, nextSalary);
 
-  const html = leadershipHtml(s, "Finance", "CFO");
-  assert.match(html, new RegExp(money(nextSalary).replace("$", "\\$") + " / yr"));
+  const orgHtml = leadershipHtml(s, "Finance", "CFO", "org");
+  assert.match(orgHtml, new RegExp(money(nextSalary).replace("$", "\\$") + " / yr"));
+  const html = leadershipHtml(s, "Finance", "CFO", "comp");
   const formHtml = compensationForm(html);
   assert.equal(inputValue(formHtml, "baseSalary"), String(nextSalary));
   assert.equal(inputValue(formHtml, "performanceBonusPct"), "14");
@@ -184,8 +186,8 @@ test("COO renegotiation updates the Leadership Team inspector and form defaults"
     equityGrantPct: 0.5,
   });
   assert.equal(s.execSuite.seats.COO.baseSalary, 2100);
-  const html = leadershipHtml(s, "COO", "COO");
-  assert.match(html, /\$2\.1M \/ yr/);
+  assert.match(leadershipHtml(s, "COO", "COO", "org"), /\$2\.1M \/ yr/);
+  const html = leadershipHtml(s, "COO", "COO", "comp");
   const formHtml = compensationForm(html);
   assert.match(formHtml, /<option value="COO" selected>/);
   assert.equal(inputValue(formHtml, "baseSalary"), "2100");

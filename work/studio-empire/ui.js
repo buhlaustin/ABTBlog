@@ -2285,7 +2285,7 @@ function box() {
 }
 import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
-import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat } from "./executives-p4c.js";
+import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat, isSubsidiarySeatRole } from "./executives-p4c.js";
 function finance() {
   const { income, expenses, principal } = outlook(s),
     balance = s.debt - (s.drawn || 0),
@@ -4220,7 +4220,18 @@ async function handle(a, d) {
         filters.department = d.id;
         filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
+        // Org-chart subsidiary seats keep the Org Chart inspector; table Select Candidate / Inspect opens Subsidiary Leadership with the inspector inline.
+        if (isSubsidiarySeatRole(d.id)) {
+          filters.executivesSubTab = d.orgSeat === "subsidiary" ? "org" : "subsidiary";
+        } else {
+          filters.executivesSubTab = "org";
+        }
         break;
+      case "executivesSubTab": {
+        const allowed = ["org", "subsidiary", "roster", "comp", "sandbox"];
+        filters.executivesSubTab = allowed.includes(d.id) ? d.id : "org";
+        break;
+      }
       case "execPage":
         filters.index = id;
         break;
