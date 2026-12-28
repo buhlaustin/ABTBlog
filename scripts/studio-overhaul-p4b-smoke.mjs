@@ -39,15 +39,23 @@ try {
   // 1. Navigate to IP & Licensing, commission standalone IP, and sign a Video Game license
   await click("IP & Licensing");
   let body = await p.locator("main.desk").innerText();
-  assert.match(body, /Intellectual Property Portfolio & Licensing \(8 Categories\)/i);
+  assert.match(body, /Intellectual Property Portfolio & Licensing/i);
+  assert.match(body, /IP Portfolio/i);
+  assert.match(body, /Sign Licensing Deal/i);
+  assert.match(body, /Contracts & History/i);
+  assert.match(body, /Commission Original IP/i);
 
+  await p.locator('button[data-action="ipSubTab"][data-id="commission"]').click();
   await p.locator('form[data-action="commissionOriginalIp"] input[name="title"]').fill("Aether Chronicles");
   await p.locator('form[data-action="commissionOriginalIp"] button:not([type="button"])').click();
+  await p.locator('button[data-action="ipSubTab"][data-id="portfolio"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Aether Chronicles/i, "Commissioned standalone IP must appear in registry");
 
+  await p.locator('button[data-action="ipSubTab"][data-id="license"]').click();
   await p.locator('form[data-action="licenseIpDeal"] select[name="category"]').selectOption("video_game");
   await p.locator('form[data-action="licenseIpDeal"] button:not([type="button"])').click();
+  await p.locator('button[data-action="ipSubTab"][data-id="contracts"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Video Games/i, "Signed Video Games license must appear in contracts table");
 

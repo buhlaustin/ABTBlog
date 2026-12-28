@@ -19,7 +19,12 @@ import {
   filteredPersonalFilmography,
   formatPersonalFilmographyText,
 } from "./phase4a-ui.js";
-import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
+import {
+  ipPortfolioPanel,
+  televisionPanel,
+  tvAwardsPanel,
+  ipLicenseDealPreviewText,
+} from "./phase4b-ui.js";
 import { tvPartnerOptions } from "./tv.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel, subsidiaryLeadershipPanel } from "./phase4c-ui.js";
 import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT, resolveOpexSubTab } from "./opex.js";
@@ -210,6 +215,7 @@ import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
+let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
   "Dashboard",
@@ -3526,7 +3532,7 @@ function renderInner() {
     suite.views[3],
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, form, field, esc, money, filmLink }),
     () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
-    () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
@@ -3990,6 +3996,10 @@ function preview(form) {
           : "");
       return;
     }
+    if (form.dataset.action === "licenseIpDeal") {
+      out.textContent = ipLicenseDealPreviewText(s, d, money);
+      return;
+    }
     if (form.dataset.action === "shoot") {
       const q = quote(s, d);
       out.textContent =
@@ -4443,6 +4453,14 @@ async function handle(a, d) {
       case "careerSubTab":
         p4aState.careerSubTab = d.id || "overview";
         p4aState.careerFilmCopied = false;
+        break;
+      case "ipSubTab":
+        p4bState.ipSubTab = d.id || "portfolio";
+        if (p4bState.ipSubTab !== "license") p4bState.ipLicenseIpId = "";
+        break;
+      case "licenseIpPrefill":
+        p4bState.ipSubTab = "license";
+        p4bState.ipLicenseIpId = d.id || "";
         break;
       case "realEstateSubTab":
         p4aState.realEstateSubTab = ["portfolio", "acquire", "leasing", "crews"].includes(d.id)

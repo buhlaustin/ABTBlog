@@ -704,27 +704,31 @@ export function ipExpansionOpportunities(s, ip) {
   return opps;
 }
 
+/** Per-IP incremental valuation (display + portfolio rollup). Brand-linked base equity stays 0 here. */
+export function ipEntryValuation(s, ip) {
+  if (!ip) return 0;
+  let total = 0;
+  if (ip.brandId == null) {
+    const baseEquity = Math.round(
+      (ip.commissionCost || 0) * 0.65 +
+        (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
+    );
+    total += Math.max(0, baseEquity);
+  }
+  const week = s?.week || 0;
+  for (const lic of activeLicensesFor(ip, week)) {
+    const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - week) / 13));
+    const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
+    total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
+  }
+  return Math.round(total);
+}
+
 // Incremental IP portfolio valuation (excludes s.brands recognition already counted in studioValuation to avoid double-counting)
 export function ipPortfolioValuation(s) {
   const p = initIpPortfolio(s);
   let total = 0;
-  for (const ip of p.entries) {
-    // Only count standalone/non-brand base IP equity here (brand-linked equity is already in studioValuation's brandEquity)
-    if (ip.brandId == null) {
-      const baseEquity = Math.round(
-        (ip.commissionCost || 0) * 0.65 +
-          (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
-      );
-      total += Math.max(0, baseEquity);
-    }
-    // Capitalized active licensing royalty stream (incremental value across all IPs)
-    const active = activeLicensesFor(ip, s.week || 0);
-    for (const lic of active) {
-      const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - (s.week || 0)) / 13));
-      const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
-      total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
-    }
-  }
+  for (const ip of p.entries) total += ipEntryValuation(s, ip);
   return Math.round(total);
 }
 
