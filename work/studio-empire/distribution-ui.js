@@ -758,6 +758,33 @@ function hintedField(h, label, key, value, min, max, hint) {
   );
 }
 
+const OPEN_SCREEN_FIELD_MAX = 1000000;
+
+export function screenGuaranteeInputMax(capacity, currentValue) {
+  const current = Math.max(0, Math.round(Number(currentValue) || 0));
+  const cap = Math.max(0, Math.round(Number(capacity) || 0));
+  if (cap > 0) return Math.max(cap, current, 1);
+  return Math.max(OPEN_SCREEN_FIELD_MAX, current, 1);
+}
+
+function screenFieldCapacity(snap, field) {
+  if (!snap?.ready) return 0;
+  if (field === "guaranteedDomesticScreens") return snap.domesticScreens || 0;
+  if (field === "guaranteedScreens") return snap.worldwideScreens || 0;
+  if (field === "guaranteedTheaters") return snap.theaters || 0;
+  return 0;
+}
+
+export function syncScreenGuaranteeFieldMaxes(form, kind, selection) {
+  if (!form) return;
+  const snap = partnerCapacitySnapshot(kind, selection);
+  for (const key of ["guaranteedDomesticScreens", "guaranteedScreens", "guaranteedTheaters"]) {
+    const input = form.querySelector('input[name="' + key + '"]');
+    if (!input) continue;
+    input.max = String(screenGuaranteeInputMax(screenFieldCapacity(snap, key), input.value));
+  }
+}
+
 function partnerCapacitySnapshot(kind, { chains = [], distributor = null } = {}) {
   if (kind === "exhibition") {
     if (!chains.length) {
@@ -874,7 +901,7 @@ function capacityHint(kind, selection, field) {
       snap.worldwideScreens.toLocaleString() +
       " worldwide screens across " +
       snap.theaters.toLocaleString() +
-      " theaters."
+      " theaters. International screens are worldwide minus domestic."
     );
   }
   if (field === "guaranteedTheaters") {
@@ -914,12 +941,40 @@ function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition
         distributor: draft.distributor ? findDistributor(draft.distributor) : draft.partner ? findDistributor(draft.partner) : null,
       }
     : {};
+  const capacitySnap = partnerCapacitySnapshot(kind, capacitySelection);
+  const domesticScreensValue = draft?.guaranteedDomesticScreens || terms.guaranteedDomesticScreens || 1200;
+  const worldwideScreensValue = draft?.guaranteedScreens || terms.guaranteedScreens;
+  const theatersValue = draft?.guaranteedTheaters || terms.guaranteedTheaters;
   return (
     partnerCapacityHtml(kind, capacitySelection) +
     dates +
-    hintedField(h, "Guaranteed domestic screens", "guaranteedDomesticScreens", draft?.guaranteedDomesticScreens || terms.guaranteedDomesticScreens || 1200, 1, 20000, capacityHint(kind, {}, "guaranteedDomesticScreens")) +
-    hintedField(h, "Guaranteed worldwide screens", "guaranteedScreens", draft?.guaranteedScreens || terms.guaranteedScreens, 1, 20000, capacityHint(kind, {}, "guaranteedScreens")) +
-    hintedField(h, "Guaranteed theaters", "guaranteedTheaters", draft?.guaranteedTheaters || terms.guaranteedTheaters, 1, 20000, capacityHint(kind, {}, "guaranteedTheaters")) +
+    hintedField(
+      h,
+      "Guaranteed domestic screens",
+      "guaranteedDomesticScreens",
+      domesticScreensValue,
+      1,
+      screenGuaranteeInputMax(screenFieldCapacity(capacitySnap, "guaranteedDomesticScreens"), domesticScreensValue),
+      capacityHint(kind, capacitySelection, "guaranteedDomesticScreens"),
+    ) +
+    hintedField(
+      h,
+      "Guaranteed worldwide screens",
+      "guaranteedScreens",
+      worldwideScreensValue,
+      1,
+      screenGuaranteeInputMax(screenFieldCapacity(capacitySnap, "guaranteedScreens"), worldwideScreensValue),
+      capacityHint(kind, capacitySelection, "guaranteedScreens"),
+    ) +
+    hintedField(
+      h,
+      "Guaranteed theaters",
+      "guaranteedTheaters",
+      theatersValue,
+      1,
+      screenGuaranteeInputMax(screenFieldCapacity(capacitySnap, "guaranteedTheaters"), theatersValue),
+      capacityHint(kind, capacitySelection, "guaranteedTheaters"),
+    ) +
     hintedField(h, "Minimum run (weeks)", "minRunWeeks", draft?.minRunWeeks || (sandbox ? 5 : 4), 1, 32, capacityHint(kind, {}, "minRunWeeks")) +
     hintedField(h, "Booking notice (weeks)", "bookingNoticeWeeks", draft?.bookingNoticeWeeks ?? terms.bookingNoticeWeeks, 0, 26, capacityHint(kind, {}, "bookingNoticeWeeks")) +
     h.select("Exclusivity", "exclusivity", exclusivityChoices(), draft?.exclusivity || (sandbox ? "first-release" : undefined)) +
@@ -1069,6 +1124,7 @@ function refreshDealFormContext(form) {
     const hint = form.querySelector('[data-hint-for="' + key + '"]');
     if (hint) hint.textContent = capacityHint(kind, selection, key);
   }
+  syncScreenGuaranteeFieldMaxes(form, kind, selection);
   const threshold = form.querySelector('input[name="performanceThreshold"]');
   const thresholdHint = form.querySelector('[data-hint-for="performanceThreshold"]');
   if (thresholdHint) thresholdHint.textContent = thresholdPreviewText(threshold?.value || 0);
@@ -1083,6 +1139,12 @@ function liveDealPreviewHtml(form, kind, selection) {
   const options = form.querySelector('input[name="optionFilms"]')?.value || "0";
   const extras = form.querySelector('input[name="optionalFilms"]')?.value || "0";
   const screens = form.querySelector('input[name="guaranteedScreens"]')?.value || "0";
+  const domesticScreens = form.querySelector('input[name="guaranteedDomesticScreens"]')?.value || "0";
+  const internationalOn = Boolean(form.querySelector('input[name="international"]')?.checked);
+  const domesticOn = form.querySelector('input[name="domestic"]') ? Boolean(form.querySelector('input[name="domestic"]').checked) : true;
+  const internationalScreens = internationalOn
+    ? Math.max(0, Number(screens || 0) - (domesticOn ? Number(domesticScreens || 0) : 0))
+    : 0;
   const share = form.querySelector('input[name="studioShare"]')?.value || "0";
   const endYear = form.querySelector('input[name="endYear"]')?.value;
   return (
@@ -1097,8 +1159,12 @@ function liveDealPreviewHtml(form, kind, selection) {
     " option, " +
     extras +
     " extra pictures · " +
+    Number(domesticScreens || 0).toLocaleString() +
+    " domestic / " +
+    internationalScreens.toLocaleString() +
+    " international / " +
     Number(screens || 0).toLocaleString() +
-    " guaranteed worldwide screens · " +
+    " worldwide guaranteed screens · " +
     share +
     "% studio share" +
     (endYear ? " · ends " + endYear : "") +
