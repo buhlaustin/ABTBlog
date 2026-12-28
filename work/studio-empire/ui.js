@@ -186,7 +186,7 @@ import {
   applySlateBuilderField,
   refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
-import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
@@ -4014,6 +4014,7 @@ function navigate(i) {
   p4dState.selectedFilmId = null;
   if (i !== 35) p4dState.maDiligenceTarget = null;
   if (i !== 21) p4dState.festAcqDetailId = null;
+  if (i === 24) resetAnnualReportView();
   original = false;
   window.scrollTo(0, 0);
 }
@@ -4246,6 +4247,22 @@ async function handle(a, d) {
         } catch {}
         finReportCopied = true;
         notify("Financial report copied");
+        break;
+      }
+      case "annualReportYear":
+        setAnnualReportYear(d.id === "" || d.id == null ? null : d.id);
+        window.scrollTo(0, 0);
+        break;
+      case "annualReportTab":
+        setAnnualReportTab(d.id || "scorecard");
+        break;
+      case "copyAnnualReport": {
+        const txt = formatClosedAnnualReportText(s, d.id, money);
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+        } catch {}
+        setAnnualReportCopied(true);
+        notify("Annual report copied");
         break;
       }
       case "printFinReport":
