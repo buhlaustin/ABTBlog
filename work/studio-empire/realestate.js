@@ -855,6 +855,8 @@ export function initRealEstate(s) {
   if (typeof re.totalRentalIncome !== "number") re.totalRentalIncome = 0;
   if (typeof re.weeklyRentalLast !== "number") re.weeklyRentalLast = 0;
   if (!Array.isArray(re.activeRivalLeases)) re.activeRivalLeases = [];
+  const year = realEstateGameYear(s);
+  for (const asset of re.assets) normalizeAssetAppreciation(asset, year);
   // Normalize legacy rival lease entries that lacked timed fields
   for (const lease of re.activeRivalLeases) {
     if (typeof lease.id !== "number") lease.id = re.nextLeaseId++;
@@ -901,9 +903,143 @@ export function totalOwnedPostSlots(s) {
   );
 }
 
+export function realEstateGameYear(s) {
+  return (s?.year || 2026) + Math.floor(Math.max(0, s?.week || 0) / 52);
+}
+
+const LAND_HEAVY_TYPES = new Set(["studio_lot", "backlot_ranch", "intl_campus", "indie_micro_stage"]);
+const INTERIOR_POST_TYPES = new Set([
+  "post_facility",
+  "color_di_suite",
+  "foley_atmos_stage",
+  "recording_studio",
+  "screening_theater",
+]);
+
+function hash32(n) {
+  let h = Math.imul((n >>> 0) ^ 0x9e3779b9, 2654435761) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function typeAppreciationBias(type) {
+  if (LAND_HEAVY_TYPES.has(type)) return 0.004;
+  if (INTERIOR_POST_TYPES.has(type)) return -0.004;
+  return 0;
+}
+
+// Flagship campuses compound faster than starter facilities.
+const TIER_APPRECIATION_BASE = {
+  1: 0.03,
+  2: 0.035,
+  3: 0.04,
+  4: 0.046,
+  5: 0.055,
+};
+
+function tierAppreciationBase(asset) {
+  const tier = Math.max(1, Math.min(MAX_ASSET_TIER, Math.trunc(Number(asset?.tier) || 1)));
+  return TIER_APPRECIATION_BASE[tier] || TIER_APPRECIATION_BASE[1];
+}
+
+function assetAppreciationJitter(asset) {
+  const id = Number(asset?.id) || 0;
+  const typeLen = String(asset?.type || "").length;
+  return ((hash32(id * 97 + typeLen) % 31) - 15) / 10000;
+}
+
+function recessionSoftYear(s) {
+  const events = s?.industryEvents;
+  if (!events) return false;
+  if ((events.active || []).some((ev) => ev?.type === "recession")) return true;
+  const week = s.week || 0;
+  return (events.history || []).some(
+    (ev) => ev?.type === "recession" && (ev.endedWeek ?? ev.endWeek ?? 0) >= week - 52,
+  );
+}
+
+/** Annual commercial real-estate appreciation. No separate CPI series exists, so this is the macro signal. */
+export function annualRealEstateAppreciationRate(s, asset, year = realEstateGameYear(s)) {
+  const recession = recessionSoftYear(s);
+  let rate = tierAppreciationBase(asset) + typeAppreciationBias(asset?.type) + assetAppreciationJitter(asset);
+  rate += ((hash32((s?.seed || 1) + year * 17) % 9) - 4) / 1000;
+  if (recession) rate = 0.008 + Math.max(0, rate - 0.025) * 0.35;
+  const min = recession ? 0.008 : 0.022;
+  const max = recession ? 0.038 : 0.065;
+  return Math.min(max, Math.max(min, rate));
+}
+
+function stampAssetAppreciation(asset, s) {
+  const year = realEstateGameYear(s);
+  asset.appreciationFactor = 1;
+  asset.acquiredYear = year;
+  asset.lastAppreciationYear = year;
+}
+
+function normalizeAssetAppreciation(asset, year) {
+  if (!asset) return;
+  const factor = Number(asset.appreciationFactor);
+  if (!Number.isFinite(factor) || factor <= 0) asset.appreciationFactor = 1;
+  if (typeof asset.acquiredYear !== "number" || !Number.isFinite(asset.acquiredYear)) {
+    asset.acquiredYear = year;
+  }
+  // Legacy saves start appreciating from the current year instead of catching up silently.
+  if (typeof asset.lastAppreciationYear !== "number" || !Number.isFinite(asset.lastAppreciationYear)) {
+    asset.lastAppreciationYear = year;
+  }
+}
+
+function ownedAppreciationFactor(asset) {
+  if (!asset || asset.ownership !== "Owned" || asset.status === "Constructing") return 1;
+  const factor = Number(asset.appreciationFactor);
+  if (!Number.isFinite(factor) || factor <= 0) return 1;
+  return factor;
+}
+
+export function assetAppreciationPct(asset) {
+  const factor = ownedAppreciationFactor(asset);
+  if (factor <= 1) return 0;
+  return Math.max(0, Math.round((factor - 1) * 100));
+}
+
+export function realEstateAppreciationPct(s) {
+  const re = initRealEstate(s);
+  let current = 0;
+  let baseline = 0;
+  for (const asset of re.assets) {
+    if (asset.ownership !== "Owned") continue;
+    const value = assetBookValue(asset);
+    const factor = ownedAppreciationFactor(asset);
+    current += value;
+    baseline += factor > 0 ? value / factor : value;
+  }
+  if (baseline <= 0) return 0;
+  return Math.max(0, Math.round((current / baseline - 1) * 100));
+}
+
+export function applyRealEstateAppreciation(s) {
+  const re = initRealEstate(s);
+  const year = realEstateGameYear(s);
+  for (const asset of re.assets) {
+    if (asset.ownership !== "Owned" || asset.status !== "Operational") continue;
+    const last = asset.lastAppreciationYear;
+    if (year <= last) continue;
+    let factor = ownedAppreciationFactor(asset);
+    for (let y = last + 1; y <= year; y++) {
+      factor *= 1 + annualRealEstateAppreciationRate(s, asset, y);
+    }
+    asset.appreciationFactor = factor;
+    asset.lastAppreciationYear = year;
+  }
+  return re;
+}
+
 export function assetBookValue(asset) {
   if (!asset || asset.ownership !== "Owned") return 0;
-  if (typeof asset.bookValueOverride === "number") return Math.max(0, Math.round(asset.bookValueOverride));
+  const factor = ownedAppreciationFactor(asset);
+  if (typeof asset.bookValueOverride === "number") {
+    return Math.max(0, Math.round(asset.bookValueOverride * factor));
+  }
   const spec = REAL_ESTATE_CATALOG[asset.type];
   if (!spec) return 0;
   const tierMult = 1 + (Math.max(1, asset.tier || 1) - 1) * 0.45;
@@ -914,7 +1050,7 @@ export function assetBookValue(asset) {
       : 0.5;
     return Math.round(base * pct);
   }
-  return base;
+  return Math.round(base * factor);
 }
 
 export function realEstateBookValue(s) {
@@ -1070,6 +1206,7 @@ export function buyRealEstate(s, type, pay, availableCash, customName = "", qty 
       buildLeft: 0,
       costBasis: unitCost,
     };
+    stampAssetAppreciation(asset, s);
     re.assets.push(asset);
     pay(s, null, "Real estate · Purchase " + asset.name, -unitCost);
     created.push(asset);
@@ -1114,6 +1251,7 @@ export function constructRealEstate(s, type, pay, availableCash, customName = ""
       buildLeft: spec.buildWeeks,
       costBasis: unitCost,
     };
+    stampAssetAppreciation(asset, s);
     re.assets.push(asset);
     pay(s, null, "Real estate · Construct " + asset.name, -unitCost);
     created.push(asset);
@@ -1147,6 +1285,7 @@ export function leaseRealEstate(s, type, pay, customName = "", qty = 1) {
       buildLeft: 0,
       costBasis: unitDeposit,
     };
+    stampAssetAppreciation(asset, s);
     re.assets.push(asset);
     if (unitDeposit > 0) pay(s, null, "Real estate · Lease deposit " + asset.name, -unitDeposit);
     created.push(asset);
@@ -1547,10 +1686,16 @@ export function realEstateWeek(s, pay) {
       if (a.buildLeft === 0) {
         a.status = "Operational";
         a.completedWeek = week;
+        a.appreciationFactor = 1;
+        a.acquiredYear = realEstateGameYear(s);
+        a.lastAppreciationYear = realEstateGameYear(s);
         news(s, "Construction complete: " + a.name + " is now operational!");
       }
     }
   }
+
+  // 1b. Owned operational facilities appreciate once per game year.
+  applyRealEstateAppreciation(s);
 
   // 2. Charge weekly real-estate upkeep & inbound leases
   const upkeep = realEstateWeeklyUpkeep(s);
