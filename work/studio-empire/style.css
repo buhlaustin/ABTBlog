@@ -5800,7 +5800,25 @@ details.novux-partner-auto {
 .re-portfolio-table th:nth-child(4),
 .re-portfolio-table td:nth-child(4) { width: 7%; white-space: nowrap; }
 .re-portfolio-table th:nth-child(5),
-.re-portfolio-table td:nth-child(5) { width: 9%; white-space: nowrap; }
+.re-portfolio-table td:nth-child(5) { width: 9%; white-space: normal; }
+.re-book-cell {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+}
+.re-appreciate {
+  display: block;
+  color: #b7e4c7;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.re-panel .re-kpi.stats b .re-appreciate {
+  margin-top: 2px;
+  font-size: 11px;
+}
 .re-portfolio-table th:nth-child(6),
 .re-portfolio-table td:nth-child(6) { width: 8%; white-space: nowrap; }
 .re-portfolio-table th:nth-child(7),

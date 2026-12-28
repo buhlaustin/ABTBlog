@@ -35,6 +35,8 @@ import {
   normalizeRealEstateQty,
   initRealEstate,
   assetBookValue,
+  assetAppreciationPct,
+  realEstateAppreciationPct,
   assetFilmingSlots,
   assetPostSlots,
   assetWeeklyUpkeep,
@@ -1163,8 +1165,23 @@ function portfolioNameCell(a, h, renameId) {
   return '<div class="re-prop-cell">' + nameBlock + "</div>";
 }
 
-function portfolioAssetRow(a, h, pendingSellId, renameId) {
+function portfolioBookCell(a, h) {
+  if (a.ownership !== "Owned") return "—";
   const val = assetBookValue(a);
+  const pct = assetAppreciationPct(a);
+  if (pct <= 0) return h.money(val);
+  return (
+    '<div class="re-book-cell">' +
+    "<span>" +
+    h.money(val) +
+    "</span>" +
+    '<small class="re-appreciate" title="Value gained while the studio has held this property">+' +
+    pct +
+    "%</small></div>"
+  );
+}
+
+function portfolioAssetRow(a, h, pendingSellId, renameId) {
   const fSlots = assetFilmingSlots(a);
   const pSlots = assetPostSlots(a);
   const upk = assetWeeklyUpkeep(a);
@@ -1173,7 +1190,7 @@ function portfolioAssetRow(a, h, pendingSellId, renameId) {
     a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
     "+" + fSlots + "f / +" + pSlots + "p",
     "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
-    a.ownership === "Owned" ? h.money(val) : "—",
+    portfolioBookCell(a, h),
     h.money(upk) + "/wk",
     portfolioAssetActions(a, h, pendingSellId),
   ];
@@ -1282,7 +1299,12 @@ export function realEstatePanel(s, uiState = {}, h) {
           (rivalPost > 0 ? " · " + rivalPost + " leased out" : ""),
       ],
       ["Facilities", bonuses.ownedCount + " owned · " + bonuses.leasedCount + " leased"],
-      ["Book value", h.money(bookVal)],
+      [
+        realEstateAppreciationPct(s) > 0
+          ? "Book value · +" + realEstateAppreciationPct(s) + "%"
+          : "Book value",
+        h.money(bookVal),
+      ],
       ["Weekly upkeep", h.money(totalInfraUpkeep)],
       ["Rival demand", d.marketLabel + " · " + d.demandIndex + "/100"],
       [
