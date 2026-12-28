@@ -74,11 +74,16 @@ import {
   partnerStudioFilms,
   quoteFilmLicense,
   quoteEnterpriseLicense,
+  quoteExhibitorLicense,
   activeEnterpriseContracts,
   enterpriseAnnualRunRate,
+  activeExhibitorContracts,
+  exhibitorAnnualRunRate,
   studioAutoLicensingEnabled,
   ENTERPRISE_TERM_YEARS,
+  canLicenseTechToExhibitors,
 } from "./novux.js";
+import { availableExhibitors } from "./distribution.js";
 import {
   initFacilities,
   facilityUpgradeCost,
@@ -1475,7 +1480,10 @@ export function realEstatePanel(s, uiState = {}, h) {
 }
 
 function novuxLicenseScopeLabel(tech) {
-  if (!tech?.licensable) return "Internal only";
+  if (!tech?.licensable && !tech?.exhibitorLicensable) return "Internal only";
+  if (tech.licenseScope === "exhibitor") return "Cinema chains";
+  if (tech.licenseScope === "film" && tech.exhibitorLicensable) return "Film / format + theaters";
+  if (tech.licenseScope === "enterprise" && tech.exhibitorLicensable) return "Studio-wide + theaters";
   return tech.licenseScope === "film" ? "Film / format" : "Studio-wide";
 }
 
@@ -1492,16 +1500,24 @@ function novuxTermRemaining(s, contract) {
   return weeks + "w";
 }
 
-function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
-  if (!licensableTechs.length) {
-    return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before rival studios will sign licensing deals.</p>";
+function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
+  if (!licensableTechs.length && !exhibitorTechs.length) {
+    return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before partners will sign licensing deals.</p>";
   }
+  const partnerType = ui.novuxDealPartnerType === "exhibitor" && exhibitorTechs.length ? "exhibitor" : "studio";
   const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
-  const defaultTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0].id;
+  const chainOpts = availableExhibitors(s).map((c) => [c.id, c.name]);
+  const studioTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0]?.id;
+  const exhibitorTech = exhibitorTechs.some((t) => t.id === ui.novuxDealExhibitorTech)
+    ? ui.novuxDealExhibitorTech
+    : exhibitorTechs[0]?.id;
   const defaultCompany = companyOpts.some(([id]) => id === String(ui.novuxDealCompany))
     ? String(ui.novuxDealCompany)
     : companyOpts[0]?.[0] || "0";
-  const filmTech = isFilmLicenseTech(defaultTech);
+  const defaultChain = chainOpts.some(([id]) => id === String(ui.novuxDealExhibitor))
+    ? String(ui.novuxDealExhibitor)
+    : chainOpts[0]?.[0] || "";
+  const filmTech = partnerType === "studio" && isFilmLicenseTech(studioTech);
   const films = partnerStudioFilms(s, defaultCompany);
   const filmOpts = [
     ...films.map((f) => {
@@ -1513,14 +1529,58 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
   ];
   const defaultFilm = filmOpts.some(([id]) => id === String(ui.novuxDealFilm))
     ? String(ui.novuxDealFilm)
-    : filmOpts[0][0];
+    : filmOpts[0]?.[0] || "slate";
   const defaultYears = ENTERPRISE_TERM_YEARS.includes(+ui.novuxDealYears) ? String(ui.novuxDealYears) : "3";
+  const partnerTypeField = h.select(
+    "Partner Type",
+    "partnerType",
+    [
+      ...(licensableTechs.length ? [["studio", "Studio"]] : []),
+      ...(exhibitorTechs.length ? [["exhibitor", "Cinema Chain / Exhibitor"]] : []),
+    ],
+    partnerType,
+  );
 
   let quoteHtml = "";
+  let fields = partnerTypeField;
   try {
-    if (filmTech) {
+    if (partnerType === "exhibitor") {
+      const quote = quoteExhibitorLicense(s, {
+        techId: exhibitorTech,
+        exhibitorId: defaultChain,
+        termYears: defaultYears,
+      });
+      quoteHtml =
+        '<div class="novux-quote"><strong>Quote preview</strong><p>' +
+        h.esc(quote.partnerName) +
+        " · Cinema Chain · " +
+        quote.termYears +
+        "-year theater license</p><p>Annual fee " +
+        h.money(quote.annualFee) +
+        " · Upfront " +
+        h.money(quote.upfrontFee) +
+        " · Installed screens " +
+        quote.licensedScreens.toLocaleString("en-US") +
+        " of " +
+        quote.chainScreens.toLocaleString("en-US") +
+        "</p></div>";
+      fields +=
+        h.select(
+          "Technology",
+          "techId",
+          exhibitorTechs.map((t) => [t.id, t.name]),
+          exhibitorTech,
+        ) +
+        h.select("Cinema Chain", "exhibitorId", chainOpts, defaultChain) +
+        h.select(
+          "Contract Term",
+          "termYears",
+          ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
+          defaultYears,
+        );
+    } else if (filmTech) {
       const quote = quoteFilmLicense(s, {
-        techId: defaultTech,
+        techId: studioTech,
         companyIndex: defaultCompany,
         filmId: defaultFilm,
         filmTitle: defaultFilm === "custom" ? ui.novuxDealCustomTitle || "" : "",
@@ -1529,7 +1589,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
       quoteHtml =
         '<div class="novux-quote"><strong>Quote preview</strong><p>' +
         h.esc(quote.partnerName) +
-        " · " +
+        " · Studio · " +
         h.esc(quote.filmTitle) +
         " · projected worldwide " +
         h.money(quote.expectedGross) +
@@ -1540,16 +1600,33 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
         " · Total " +
         h.money(quote.totalFee) +
         "</p></div>";
+      fields +=
+        h.select(
+          "Technology / Format",
+          "techId",
+          licensableTechs.map((t) => [
+            t.id,
+            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+          ]),
+          studioTech,
+        ) +
+        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
+        h.select("Partner Film", "filmId", filmOpts, defaultFilm) +
+        (defaultFilm === "custom"
+          ? '<label>Custom film title<input name="customTitle" value="' +
+            h.esc(ui.novuxDealCustomTitle || "") +
+            '" maxlength="150" placeholder="Film title"></label>'
+          : "");
     } else {
       const quote = quoteEnterpriseLicense(s, {
-        techId: defaultTech,
+        techId: studioTech,
         companyIndex: defaultCompany,
         termYears: defaultYears,
       });
       quoteHtml =
         '<div class="novux-quote"><strong>Quote preview</strong><p>' +
         h.esc(quote.partnerName) +
-        " · " +
+        " · Studio · " +
         quote.termYears +
         "-year studio license</p><p>Upfront " +
         h.money(quote.upfrontFee) +
@@ -1560,44 +1637,32 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
         " quarterly) · Contract value " +
         h.money(quote.contractValue) +
         "</p></div>";
+      fields +=
+        h.select(
+          "Technology / Format",
+          "techId",
+          licensableTechs.map((t) => [
+            t.id,
+            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+          ]),
+          studioTech,
+        ) +
+        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
+        h.select(
+          "Contract Term",
+          "termYears",
+          ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
+          defaultYears,
+        );
     }
   } catch {
     quoteHtml = '<div class="novux-quote"><small>Choose a partner and technology to preview fees.</small></div>';
   }
 
-  const scopeFields = filmTech
-    ? h.select("Partner Film", "filmId", filmOpts, defaultFilm) +
-      (defaultFilm === "custom"
-        ? '<label>Custom film title<input name="customTitle" value="' +
-          h.esc(ui.novuxDealCustomTitle || "") +
-          '" maxlength="150" placeholder="Film title"></label>'
-        : "")
-    : h.select(
-        "Contract Term",
-        "termYears",
-        ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
-        defaultYears,
-      );
-
   return (
     '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
-    "<p><small>Use this only when you want a specific partner, film, or contract term. Day-to-day licensing stays automatic.</small></p>" +
-    h.form(
-      "licenseNovuxToRival",
-      h.select(
-        "Technology / Format",
-        "techId",
-        licensableTechs.map((t) => [
-          t.id,
-          t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
-        ]),
-        defaultTech,
-      ) +
-        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
-        scopeFields +
-        quoteHtml,
-      "Execute licensing deal",
-    ) +
+    "<p><small>Use this only when you want a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays automatic.</small></p>" +
+    h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal") +
     "</details>"
   );
 }
@@ -1608,7 +1673,9 @@ export function novuxPanel(s, h, ui = {}) {
   const unlockedCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.unlocked).length;
   const researchingCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.researching).length;
   const enterpriseActive = activeEnterpriseContracts(s);
+  const exhibitorActive = activeExhibitorContracts(s);
   const runRate = enterpriseAnnualRunRate(s);
+  const exhibitorRunRate = exhibitorAnnualRunRate(s);
 
   const techRows = NOVUX_TECHS.map((t) => {
     const st = n.techs[t.id];
@@ -1658,6 +1725,8 @@ export function novuxPanel(s, h, ui = {}) {
         ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
         ["Active Enterprise Contracts", enterpriseActive.length],
         ["Annual Enterprise Run-Rate", h.money(runRate)],
+        ["Active Exhibitor Contracts", exhibitorActive.length],
+        ["Annual Exhibitor Run-Rate", h.money(exhibitorRunRate)],
         ["Film / Format Deals", n.licenses.length],
         ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
       ]) +
@@ -1669,6 +1738,7 @@ export function novuxPanel(s, h, ui = {}) {
   }
 
   const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  const exhibitorTechs = NOVUX_TECHS.filter((t) => canLicenseTechToExhibitors(s, t.id));
   const filmDeals = [...n.licenses].reverse();
   const historyRows = [
     ...enterpriseActive.map((c) => ({
@@ -1682,6 +1752,17 @@ export function novuxPanel(s, h, ui = {}) {
         h.money(c.collected || c.upfrontFee),
       ],
     })),
+    ...exhibitorActive.map((c) => ({
+      week: c.startWeek || 0,
+      row: [
+        date(s, c.startWeek),
+        "Cinema chain",
+        h.esc(c.techName),
+        h.esc(c.partnerName),
+        c.termYears + "-year · " + (c.licensedScreens || 0) + " screens",
+        h.money(c.collected || c.upfrontFee),
+      ],
+    })),
     ...(n.enterpriseContracts || [])
       .filter((c) => c.status !== "active")
       .map((c) => ({
@@ -1692,6 +1773,19 @@ export function novuxPanel(s, h, ui = {}) {
           h.esc(c.techName),
           h.esc(c.partnerName),
           c.termYears + "-year term",
+          h.money(c.collected || c.upfrontFee),
+        ],
+      })),
+    ...(n.exhibitorContracts || [])
+      .filter((c) => c.status !== "active")
+      .map((c) => ({
+        week: c.startWeek || 0,
+        row: [
+          date(s, c.startWeek),
+          "Expired cinema chain",
+          h.esc(c.techName),
+          h.esc(c.partnerName),
+          c.termYears + "-year · " + (c.licensedScreens || 0) + " screens",
           h.money(c.collected || c.upfrontFee),
         ],
       })),
@@ -1717,8 +1811,8 @@ export function novuxPanel(s, h, ui = {}) {
       h.panel(
         "Licensing History",
         historyRows.length
-          ? novuxTable(h, "When|Type|Technology|Partner Studio|Project / Term|Collected", historyRows, "novux-history-table")
-          : "<p>No licensing deals yet. Auto-licensing will sign film and studio contracts as rival projects and partners appear.</p>",
+          ? novuxTable(h, "When|Type|Technology|Partner|Project / Term|Collected", historyRows, "novux-history-table")
+          : "<p>No licensing deals yet. Auto-licensing will sign film, studio, and cinema-chain contracts as partners appear.</p>",
       )
     );
   }
@@ -1751,12 +1845,21 @@ export function novuxPanel(s, h, ui = {}) {
     h.money(d.totalFee),
   ]);
 
+  const exhibitorRows = exhibitorActive.map((c) => [
+    "Cinema Chain",
+    h.esc(c.partnerName),
+    h.esc(c.techName),
+    h.money(c.annualFee) + " / year",
+    novuxTermRemaining(s, c),
+    (c.licensedScreens || 0).toLocaleString("en-US") + " screens",
+  ]);
+
   return (
     kpi +
     tabBar +
     h.panel(
       "Enterprise & Format Licensing",
-      "<p>Film and format technologies license to a partner's movies. Production, post, and studio tools license to the whole company for several years. Both lanes stay automatic unless you pause them.</p>" +
+      "<p>Rival studios license film formats and studio tools. Cinema chains license theater installations such as Novux Immersion, NovuxVision, Novux Audio, and Novux VR. Day-to-day licensing stays automatic unless you pause it.</p>" +
         '<div class="novux-auto-row">' +
         h.btn(
           n.autoLicensing ? "Pause Auto-Licensing" : "Resume Auto-Licensing",
@@ -1768,8 +1871,8 @@ export function novuxPanel(s, h, ui = {}) {
         (n.autoLicensing ? "on" : "paused") +
         "</strong>. " +
         (n.autoLicensing
-          ? "Rival film deals and studio contracts sign automatically."
-          : "Recurring studio fees still collect on active contracts.") +
+          ? "Rival film deals, studio contracts, and cinema-chain theater licenses sign automatically."
+          : "Recurring studio and theater fees still collect on active contracts.") +
         "</small></div>" +
         '<details class="novux-partner-auto"><summary>Partner auto-licensing</summary>' +
         (studioToggleRows.length
@@ -1780,11 +1883,15 @@ export function novuxPanel(s, h, ui = {}) {
         (enterpriseRows.length
           ? novuxTable(h, "Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows, "novux-enterprise-table")
           : "<p>No active studio-wide contracts yet. Unlocked production tools will sign automatically with rival studios.</p>") +
+        "<h4>Active Cinema Chain / Exhibitor Contracts</h4>" +
+        (exhibitorRows.length
+          ? novuxTable(h, "Partner Type|Cinema Chain|Technology|Annual Fee|Term|Installed Screens", exhibitorRows, "novux-exhibitor-table")
+          : "<p>No cinema-chain theater licenses yet. Unlock Novux Immersion or another theater technology to sign exhibitors.</p>") +
         "<h4>Recent Film / Format Licensing Deals</h4>" +
         (recentFilmRows.length
           ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
           : "<p>No film or format deals yet. Premium formats license automatically when rival tentpoles approach release.</p>") +
-        novuxCustomDealBuilder(s, h, ui, licensableTechs),
+        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs),
     )
   );
 }

@@ -5512,7 +5512,7 @@ details.novux-partner-auto {
 }
 .novux-kpis .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 .novux-table,
@@ -5594,6 +5594,18 @@ details.novux-partner-auto {
 .novux-history-table td:nth-child(5) { width: 18%; }
 .novux-history-table th:nth-child(6),
 .novux-history-table td:nth-child(6) { width: 12%; }
+.novux-exhibitor-table th:nth-child(1),
+.novux-exhibitor-table td:nth-child(1) { width: 14%; }
+.novux-exhibitor-table th:nth-child(2),
+.novux-exhibitor-table td:nth-child(2) { width: 20%; }
+.novux-exhibitor-table th:nth-child(3),
+.novux-exhibitor-table td:nth-child(3) { width: 16%; }
+.novux-exhibitor-table th:nth-child(4),
+.novux-exhibitor-table td:nth-child(4) { width: 16%; }
+.novux-exhibitor-table th:nth-child(5),
+.novux-exhibitor-table td:nth-child(5) { width: 14%; }
+.novux-exhibitor-table th:nth-child(6),
+.novux-exhibitor-table td:nth-child(6) { width: 20%; }
 @media (max-width: 900px) {
   .novux-kpis .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));

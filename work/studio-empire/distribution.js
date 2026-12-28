@@ -126,7 +126,18 @@ export const FORMAT_EXCLUSIVITY_LABELS = {
   run: "Entire theatrical run",
 };
 
-export const DEAL_FORMATS = [STANDARD_THEATRICAL_FORMAT, ...PREMIUM_FORMATS];
+export function dealFormats() {
+  return [STANDARD_THEATRICAL_FORMAT, ...PREMIUM_FORMATS];
+}
+// Lazy so Novux exhibitor licensing can import cinema chains without a load-time cycle.
+export const DEAL_FORMATS = {
+  includes(fmt) {
+    return dealFormats().includes(fmt);
+  },
+  [Symbol.iterator]() {
+    return dealFormats()[Symbol.iterator]();
+  },
+};
 
 export const AGREEMENT_STATUSES = [
   "Draft",

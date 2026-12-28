@@ -17,6 +17,29 @@ import { publish } from "./editor.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
+// Dollar ceilings for dilutive equity raises that scale with studio valuation.
+// When a raise hits its cap, listed equity % is scaled down to fair post-money pricing.
+const DILUTIVE_EQUITY_RAISE_CAPS = {
+  vc_series_a: 25000,
+  vc_series_b: 75000,
+  vc_series_c: 180000,
+  slate_equity_co_investor: 150000,
+  pe_growth_recap: 400000,
+  inst_strategic_cofinance: 15000000,
+  inst_growth_mezzanine: 1000000,
+  inst_public_follow_on: 15000000, // gross cap before the 3% underwriting fee
+};
+
+function fairCappedEquityPct(raiseAmount, preMoney, listedPct) {
+  const raise = Math.max(0, Number(raiseAmount) || 0);
+  const pre = Math.max(0, Number(preMoney) || 0);
+  const listed = Math.max(0, Number(listedPct) || 0);
+  if (!(raise > 0) || !(listed > 0)) return listed;
+  const fair = (raise / (pre + raise)) * 100;
+  if (!(fair < listed)) return listed;
+  return clampNum(Math.round(fair * 100) / 100, 0.1, listed);
+}
+
 // ---------------------------------------------------------------------------
 // Corporate Lifecycle Stages (Multi-Factor Maturity & Startup Graduation)
 // ---------------------------------------------------------------------------
@@ -517,7 +540,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["early_startup", "growth_studio"],
     oneTimeAcceptance: true,
     description:
-      "$12M–$22M Series A round for 16% equity (one-time). Requires Seed/prior institutional backing, $10M+ valuation, or a released film.",
+      "$12M–$25M Series A round (up to 16% equity, scaled to valuation, one-time). Requires Seed/prior institutional backing, $10M+ valuation, or a released film.",
   },
   {
     id: "vc_series_b",
@@ -535,7 +558,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["growth_studio", "mid_major"],
     oneTimeAcceptance: true,
     description:
-      "$35M–$65M Series B expansion round for 14% equity (one-time). Requires Series A or $30M+ valuation with commercial traction.",
+      "$35M–$75M Series B expansion round (up to 14% equity, scaled to valuation, one-time). Requires Series A or $30M+ valuation with commercial traction.",
   },
   {
     id: "vc_series_c",
@@ -553,7 +576,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["growth_studio", "mid_major"],
     oneTimeAcceptance: true,
     description:
-      "$80M–$150M late-stage Series C round for 12% equity (one-time). Requires Series B or $75M+ valuation.",
+      "$80M–$180M late-stage Series C round (up to 12% equity, scaled to valuation, one-time). Requires Series B or $75M+ valuation.",
   },
 
   // 6. Partner-Backed Studio Technology Pre-Licensing (Zero Hardcoded Brand Names)
@@ -708,7 +731,7 @@ export const FINANCING_PATHS = [
     repBoost: 3,
     eligibleStages: ["early_startup", "growth_studio", "mid_major"],
     description:
-      "$2.5M–$150M slate co-investment for 8% equity (max 3 rounds). Unlocks with an active/released film or $5M+ valuation.",
+      "$2.5M–$150M slate co-investment (up to 8% equity, scaled to valuation, max 3 rounds). Unlocks with an active/released film or $5M+ valuation.",
   },
   {
     id: "pe_growth_recap",
@@ -725,7 +748,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["growth_studio", "mid_major"],
     privateOnly: true,
     description:
-      "$30M–$400M private equity growth recapitalization for 14% equity. Unlocks at $25M+ valuation with 2+ released films.",
+      "$30M–$400M private equity growth recapitalization (up to 14% equity, scaled to valuation). Unlocks at $25M+ valuation with 2+ released films.",
   },
 
   // 8. Mature Institutional Financing Replacements (Growth Studio -> Conglomerate)
@@ -775,7 +798,7 @@ export const FINANCING_PATHS = [
     repBoost: 4,
     eligibleStages: ["growth_studio", "mid_major", "conglomerate"],
     description:
-      "Partner-backed slate & corporate co-investment ($15M–$200M for 10% equity) with a major entertainment or media conglomerate.",
+      "Partner-backed slate & corporate co-investment (up to $15B, up to 10% equity scaled to valuation) with a major entertainment or media conglomerate.",
   },
   {
     id: "inst_growth_mezzanine",
@@ -792,7 +815,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["growth_studio", "mid_major"],
     privateOnly: true,
     description:
-      "Late-stage private equity & mezzanine capital ($25M–$150M for 10% equity) for scaling private studios preparing for IPO or M&A.",
+      "Late-stage private equity & mezzanine capital ($25M–$1B, up to 10% equity scaled to valuation) for scaling private studios preparing for IPO or M&A.",
   },
   {
     id: "inst_public_follow_on",
@@ -809,7 +832,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["mid_major", "conglomerate"],
     publicOnly: true,
     description:
-      "Secondary public stock offering (6% new float, 3% underwriting fee) for publicly traded studios raising large-scale expansion capital.",
+      "Secondary public stock offering (up to 6% new float scaled to valuation, 3% underwriting fee, up to $15B gross) for publicly traded studios raising large-scale expansion capital.",
   },
 ];
 
@@ -1751,6 +1774,7 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   const repMult = 1 + clampNum((s.rep || 0) / 150, 0, 0.5);
 
   let amount = path.amount;
+  let followOnGross = null;
   if (pathId === "friends_and_family") {
     amount = clampNum(Math.round(90 + (st.pitchScore || 0) * 0.6 + (s.rep || 0) * 0.5), 90, 160);
   } else if (pathId === "local_angel") {
@@ -1794,19 +1818,28 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   } else if (pathId === "inst_corporate_bonds") {
     amount = clampNum(Math.round(effectiveVal * 0.25), 25000, 3000000);
   } else if (pathId === "inst_strategic_cofinance") {
-    amount = clampNum(Math.round(effectiveVal * 0.12), 15000, 1500000);
+    amount = clampNum(Math.round(effectiveVal * 0.12), 15000, 15000000);
   } else if (pathId === "inst_growth_mezzanine") {
     amount = clampNum(Math.round(effectiveVal * 0.14), 25000, 1000000);
   } else if (pathId === "inst_public_follow_on") {
-    const gross = clampNum(Math.round((effectiveVal * path.equityPct) / (100 - path.equityPct)), 15000, 3000000);
-    amount = Math.round(gross * 0.97); // net of 3% underwriting fee
+    followOnGross = clampNum(Math.round((effectiveVal * path.equityPct) / (100 - path.equityPct)), 15000, 15000000);
+    amount = Math.round(followOnGross * 0.97); // net of 3% underwriting fee
+  }
+
+  let equityPct = path.equityPct;
+  const raiseCap = DILUTIVE_EQUITY_RAISE_CAPS[pathId];
+  if (path.dilutive && path.equityPct > 0 && raiseCap != null) {
+    const raiseForPricing = followOnGross != null ? followOnGross : amount;
+    if (raiseForPricing >= raiseCap) {
+      equityPct = fairCappedEquityPct(raiseForPricing, effectiveVal, path.equityPct);
+    }
   }
 
   return {
     ...elig,
     odds: finalOdds,
     amount,
-    equityPct: path.equityPct,
+    equityPct,
     dilutive: path.dilutive,
     factors,
   };
