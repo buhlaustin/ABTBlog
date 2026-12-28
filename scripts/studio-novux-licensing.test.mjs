@@ -54,14 +54,21 @@ function proveSphere(s) {
   recordNovuxSphereProof(s, { dom: 90000, int: 110000, quality: 82 });
 }
 
-test("all 17 Novux technologies are classified as film/format or studio-wide enterprise licenses", () => {
+test("all 17 Novux technologies are classified as film/format, studio-wide enterprise, or cinema-chain licenses", () => {
   assert.equal(NOVUX_TECHS.length, 17);
-  assert.deepEqual(FILM_LICENSE_TECH_IDS.sort(), ["novux_immersion", "novux_vision", "novux_vr"].sort());
+  assert.deepEqual(FILM_LICENSE_TECH_IDS.sort(), ["novux_vision", "novux_vr"].sort());
   for (const tech of NOVUX_TECHS) {
-    assert.ok(tech.licenseScope === "film" || tech.licenseScope === "enterprise", tech.id + " missing licenseScope");
-    if (["novux_vision", "novux_vr", "novux_immersion"].includes(tech.id)) {
+    assert.ok(
+      tech.licenseScope === "film" || tech.licenseScope === "enterprise" || tech.licenseScope === "exhibitor",
+      tech.id + " missing licenseScope",
+    );
+    if (["novux_vision", "novux_vr"].includes(tech.id)) {
       assert.equal(tech.licenseScope, "film", tech.id + " should be a film/format license");
       assert.equal(isFilmLicenseTech(tech.id), true);
+    } else if (tech.id === "novux_immersion") {
+      assert.equal(tech.licenseScope, "exhibitor", "Novux Immersion is licensed to cinema chains, not rival studios");
+      assert.equal(isFilmLicenseTech(tech.id), false);
+      assert.equal(isEnterpriseLicenseTech(tech.id), false);
     } else {
       assert.equal(tech.licenseScope, "enterprise", tech.id + " should be a studio-wide enterprise license");
       assert.equal(isEnterpriseLicenseTech(tech.id), true);
@@ -71,6 +78,7 @@ test("all 17 Novux technologies are classified as film/format or studio-wide ent
     assert.equal(NOVUX_TECH_MAP[id].licenseScope, "enterprise");
   }
   assert.equal(ENTERPRISE_LICENSE_TECH_IDS.length, 14);
+  assert.equal(NOVUX_TECH_MAP.novux_immersion.exhibitorLicensable, true);
 });
 
 test("custom film/format deals use the partner film's real box office scale and enterprise deals quote multi-year studio fees", () => {
@@ -221,6 +229,7 @@ test("existing saves migrate cleanly without losing licenses or lifetime licensi
   assert.equal(n.totalLicensingRevenue, 12200);
   assert.equal(n.nextLicenseId, 8);
   assert.deepEqual(n.enterpriseContracts, []);
+  assert.deepEqual(n.exhibitorContracts, []);
   assert.equal(n.autoLicensing, true);
   assert.equal(typeof n.autoLicensingByStudio, "object");
 
@@ -248,6 +257,9 @@ test("custom deal UI no longer hardcodes a default partner film title", () => {
   assert.match(ui, /Licensing History/);
   assert.match(ui, /Active Enterprise Contracts/);
   assert.match(ui, /Annual Enterprise Run-Rate/);
+  assert.match(ui, /Active Cinema Chain \/ Exhibitor Contracts/);
+  assert.match(ui, /Cinema Chain \/ Exhibitor/);
+  assert.match(ui, /Partner Type/);
   const engineSrc = readFileSync(new URL("../work/studio-empire/novux.js", import.meta.url), "utf8");
   assert.equal(engineSrc.includes("expectedGross = 250000"), false);
   assert.equal(engineSrc.includes("Number(d.expectedGross) || 250000"), false);
