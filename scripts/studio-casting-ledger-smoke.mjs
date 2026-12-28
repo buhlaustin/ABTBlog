@@ -95,6 +95,7 @@ try {
 
   // 2. Verify Finance Ledger pagination
   await click("Finances");
+  await p.locator('button[data-action="financeOverviewTab"][data-id="ledger"]').click();
   const ledger = p.locator("main section", { hasText: "Ledger" });
   const pager = ledger.locator(".ledger-pager");
   const pagerText1 = await pager.innerText();
