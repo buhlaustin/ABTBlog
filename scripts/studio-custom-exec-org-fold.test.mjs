@@ -268,7 +268,7 @@ test("folding a subsidiary returns titles to the parent and cleans up its execut
   assert.ok((s.execSuite.playerExtraRoles || []).includes(foldRole));
 
   const ownedHtml = acquisitionsPanel(s, { acquisitionsSubTab: "owned", maDiligenceTarget: null }, helpers);
-  assert.match(ownedHtml, /Fold Subsidiary/);
+  assert.match(ownedHtml, /title="Fold Subsidiary"/);
   assert.match(ownedHtml, /data-action="foldSubsidiary"/);
 
   const beforeCount = consolidatedParentSummary(s).subsidiaryCount;

@@ -235,6 +235,38 @@ section,
   overflow: auto;
   margin-top: 10px;
 }
+.owned-ip-table .scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+.owned-ip-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.owned-ip-table th,
+.owned-ip-table td {
+  padding: 8px 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.owned-ip-table th {
+  letter-spacing: 0.4px;
+  font-size: 10px;
+  white-space: normal;
+}
+.owned-ip-labels td:nth-child(1),
+.owned-ip-labels td:nth-child(2),
+.owned-ip-divisions td:nth-child(1),
+.owned-ip-divisions td:nth-child(2),
+.owned-ip-divisions td:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.owned-ip-table button {
+  margin: 0;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
 table {
   width: 100%;
   border-collapse: collapse;
