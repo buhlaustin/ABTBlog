@@ -349,7 +349,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             (sub.tvSeriesCount || 0) + (sub.tvRevenue ? " · " + money(sub.tvRevenue) : ""),
             filmStat(sub, sub.activeSlateCount),
             money(sub.catalogRevenueEarned),
-            money(sub.valuation),
+            money(sub.displayValuation ?? sub.valuation),
             btn("Fold Subsidiary", "foldSubsidiary", sub.id),
           ]),
         )
@@ -362,7 +362,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             "<strong>" + esc(sub.name) + "</strong>",
             esc(sub.kind),
             esc(sub.valuationDriver || "Founding stake"),
-            money(sub.valuation),
+            money(sub.displayValuation ?? sub.valuation),
             btn("Fold Subsidiary", "foldSubsidiary", sub.id),
           ]),
         )

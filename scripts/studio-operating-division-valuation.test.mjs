@@ -6,6 +6,7 @@ import {
   subsidiarySummary,
   consolidatedParentSummary,
   computeBalanceSheet,
+  computeAuthoritativeFinancials,
   operatingDivisionMechanics,
 } from "../work/studio-empire/corporate.js";
 import { acquisitionsPanel } from "../work/studio-empire/corporate-ui.js";
@@ -80,7 +81,8 @@ test("newly founded operating divisions stay at the $250K floor until their mech
   s = found(s, "Release Co", "Distribution Arm");
   for (const name of ["Lot Co", "Lab Co", "License Co", "Venue Co", "Play Co", "Release Co"]) {
     const sum = summaryFor(s, name);
-    assert.equal(sum.valuation, 250, name + " starts at the founding floor");
+    assert.equal(sum.valuation, 250, name + " keeps the original carrying valuation");
+    assert.equal(sum.displayValuation, 250, name + " starts at the founding floor");
     assert.ok(sum.valuationDriver, name + " exposes a valuation driver");
   }
   assert.equal(summaryFor(s, "Release Co").canBeFilmLabel, true, "Distribution Arm remains a film label");
@@ -91,50 +93,52 @@ test("newly founded operating divisions stay at the $250K floor until their mech
 test("Studio Facilities & Lots Division valuation tracks owned lots, upgrades, and lease income", () => {
   let s = fresh();
   s = found(s, "Lot Co", "Studio Facilities & Lots Division");
-  const before = summaryFor(s, "Lot Co").valuation;
+  const before = summaryFor(s, "Lot Co").displayValuation;
   s = command(s, "buyRealEstate", { type: "studio_lot" });
   const afterBuy = summaryFor(s, "Lot Co");
-  assert.ok(afterBuy.valuation > before, "buying a studio lot lifts Facilities valuation");
-  assert.ok(afterBuy.valuation >= realEstateBookValue(s), "Facilities valuation includes owned lot book value");
+  assert.equal(afterBuy.valuation, 250, "Facilities carrying valuation stays at the founding stake");
+  assert.ok(afterBuy.displayValuation > before, "buying a studio lot lifts Facilities display valuation");
+  assert.ok(afterBuy.displayValuation >= realEstateBookValue(s), "Facilities display valuation includes owned lot book value");
   assert.match(afterBuy.valuationDriver, /Owned lots/);
 
   const stageId = s.realEstate.assets.find((a) => a.type === "studio_lot").id;
-  const beforeUpgrade = afterBuy.valuation;
+  const beforeUpgrade = afterBuy.displayValuation;
   s = command(s, "upgradeRealEstate", { id: stageId });
-  assert.ok(summaryFor(s, "Lot Co").valuation > beforeUpgrade, "lot upgrades lift Facilities valuation");
+  assert.ok(summaryFor(s, "Lot Co").displayValuation > beforeUpgrade, "lot upgrades lift Facilities display valuation");
 
   s.realEstate.weeklyRentalLast = 80;
   s.realEstate.totalRentalIncome = 320;
   const afterLease = summaryFor(s, "Lot Co");
-  assert.ok(afterLease.valuation > summaryFor({ ...s, realEstate: { ...s.realEstate, weeklyRentalLast: 0, totalRentalIncome: 0 } }, "Lot Co").valuation);
+  assert.ok(afterLease.displayValuation > summaryFor({ ...s, realEstate: { ...s.realEstate, weeklyRentalLast: 0, totalRentalIncome: 0 } }, "Lot Co").displayValuation);
   assert.match(afterLease.valuationDriver, /facility leases/);
 });
 
 test("Technology & R&D Division valuation tracks Novux R&D, licensing, and workflow automation", () => {
   let s = fresh();
   s = found(s, "Lab Co", "Technology & R&D Division");
-  const floor = summaryFor(s, "Lab Co").valuation;
+  const floor = summaryFor(s, "Lab Co").displayValuation;
   initNovux(s);
   s.novux.techs.novux_render.unlocked = true;
   s.novux.techs.novux_render.level = 1;
   const afterRd = summaryFor(s, "Lab Co");
-  assert.ok(afterRd.valuation > floor, "unlocking Novux R&D lifts Technology valuation");
+  assert.equal(afterRd.valuation, 250, "Technology carrying valuation stays at the founding stake");
+  assert.ok(afterRd.displayValuation > floor, "unlocking Novux R&D lifts Technology display valuation");
   assert.match(afterRd.valuationDriver, /Novux R&D/);
 
   s.novux.totalLicensingRevenue = 840;
   const afterLicense = summaryFor(s, "Lab Co");
-  assert.ok(afterLicense.valuation > afterRd.valuation, "Novux licensing revenue lifts Technology valuation");
+  assert.ok(afterLicense.displayValuation > afterRd.displayValuation, "Novux licensing revenue lifts Technology display valuation");
 
   s.opex = { ...(s.opex || {}), automationLevel: 2 };
   const afterAuto = summaryFor(s, "Lab Co");
-  assert.ok(afterAuto.valuation > afterLicense.valuation, "workflow automation lifts Technology valuation");
+  assert.ok(afterAuto.displayValuation > afterLicense.displayValuation, "workflow automation lifts Technology display valuation");
   assert.match(afterAuto.valuationDriver, /automation L2/);
 });
 
 test("IP, Licensing & Consumer Products Arm valuation tracks owned IP and licensing inflows", () => {
   let s = fresh();
   s = found(s, "License Co", "IP, Licensing & Consumer Products Arm");
-  const floor = summaryFor(s, "License Co").valuation;
+  const floor = summaryFor(s, "License Co").displayValuation;
   s.brands.push({
     id: s.brands.length,
     title: "Night Harbor",
@@ -153,19 +157,20 @@ test("IP, Licensing & Consumer Products Arm valuation tracks owned IP and licens
     deal: "Purchase",
   });
   const afterIp = summaryFor(s, "License Co");
-  assert.ok(afterIp.valuation > floor, "owned IP and franchise equity lift Licensing valuation");
+  assert.equal(afterIp.valuation, 250, "Licensing carrying valuation stays at the founding stake");
+  assert.ok(afterIp.displayValuation > floor, "owned IP and franchise equity lift Licensing display valuation");
   assert.match(afterIp.valuationDriver, /Owned IP/);
 
   s.ledger.push([s.week, "Catalogue residuals", 400, 0]);
   s.ledger.push([s.week, "Streaming royalties", 250, 0]);
   const afterInflows = summaryFor(s, "License Co");
-  assert.ok(afterInflows.valuation > afterIp.valuation, "catalog and streaming inflows lift Licensing valuation");
+  assert.ok(afterInflows.displayValuation > afterIp.displayValuation, "catalog and streaming inflows lift Licensing display valuation");
 });
 
 test("Entertainment & Venues Division valuation tracks premium-format screens and exhibition reach", () => {
   let s = fresh();
   s = found(s, "Venue Co", "Entertainment & Venues Division");
-  const floor = summaryFor(s, "Venue Co").valuation;
+  const floor = summaryFor(s, "Venue Co").displayValuation;
   s = command(s, "distNegotiate", {
     kind: "exhibition",
     exhibitor: "amc",
@@ -181,7 +186,8 @@ test("Entertainment & Venues Division valuation tracks premium-format screens an
     premiumStudioShare: 52,
   });
   const afterDeal = summaryFor(s, "Venue Co");
-  assert.ok(afterDeal.valuation > floor, "premium-format exhibition deals lift Venues valuation");
+  assert.equal(afterDeal.valuation, 250, "Venues carrying valuation stays at the founding stake");
+  assert.ok(afterDeal.displayValuation > floor, "premium-format exhibition deals lift Venues display valuation");
   assert.match(afterDeal.valuationDriver, /premium-format screens/);
   assert.ok(operatingDivisionMechanics(s, "Entertainment & Venues Division").premiumScreens >= 120);
 });
@@ -189,7 +195,7 @@ test("Entertainment & Venues Division valuation tracks premium-format screens an
 test("Interactive & Gaming Division valuation scales with franchise recognition and high-pop IP", () => {
   let s = fresh();
   s = found(s, "Play Co", "Interactive & Gaming Division");
-  const floor = summaryFor(s, "Play Co").valuation;
+  const floor = summaryFor(s, "Play Co").displayValuation;
   s.brands.push({
     id: s.brands.length,
     title: "Starwake",
@@ -208,14 +214,15 @@ test("Interactive & Gaming Division valuation scales with franchise recognition 
     deal: "Purchase",
   });
   const afterFranchise = summaryFor(s, "Play Co");
-  assert.ok(afterFranchise.valuation > floor, "higher-recognition franchises lift Gaming valuation");
+  assert.equal(afterFranchise.valuation, 250, "Gaming carrying valuation stays at the founding stake");
+  assert.ok(afterFranchise.displayValuation > floor, "higher-recognition franchises lift Gaming display valuation");
   assert.match(afterFranchise.valuationDriver, /Franchise recognition/);
 });
 
 test("Distribution Arm valuation follows theatrical deals and screen reach when it has no films of its own", () => {
   let s = fresh();
   s = found(s, "Release Co", "Distribution Arm");
-  const floor = summaryFor(s, "Release Co").valuation;
+  const floor = summaryFor(s, "Release Co").displayValuation;
   assert.equal(summaryFor(s, "Release Co").newFilmCount, 0);
   s = command(s, "distNegotiate", {
     kind: "exhibition",
@@ -231,7 +238,8 @@ test("Distribution Arm valuation follows theatrical deals and screen reach when 
     international: false,
   });
   const afterDeal = summaryFor(s, "Release Co");
-  assert.ok(afterDeal.valuation > floor, "Distribution Arm valuation rises with active deals and screen reach");
+  assert.equal(afterDeal.valuation, 250, "Distribution Arm carrying valuation stays on the original catalog formula");
+  assert.ok(afterDeal.displayValuation > floor, "Distribution Arm display valuation rises with active deals and screen reach");
   assert.match(afterDeal.valuationDriver, /distribution deals/);
 });
 
@@ -244,9 +252,9 @@ test("same-kind operating divisions split attributed value and parent studioValu
   s = found(s, "Lot Co B", "Studio Facilities & Lots Division");
   const a = summaryFor(s, "Lot Co A");
   const b = summaryFor(s, "Lot Co B");
-  assert.equal(a.valuation, b.valuation, "two Facilities divisions split the same attributed pool");
-  assert.ok(a.valuation < one.valuation, "each same-kind division receives a share, not the full pool");
-  assert.equal(a.valuation + b.valuation, one.valuation, "split shares add back to the single-division attributed value");
+  assert.equal(a.displayValuation, b.displayValuation, "two Facilities divisions split the same attributed pool");
+  assert.ok(a.displayValuation < one.displayValuation, "each same-kind division receives a share, not the full pool");
+  assert.equal(a.displayValuation + b.displayValuation, one.displayValuation, "split shares add back to the single-division attributed value");
 
   const parentAfterDivisions = studioValuation(s);
   assert.equal(
@@ -259,7 +267,7 @@ test("same-kind operating divisions split attributed value and parent studioValu
     "parent studioValuation only moves by founding cash, not by attributed Facilities value",
   );
   assert.ok(
-    parentAfterDivisions.total < parentAfterLot.total + a.valuation,
+    parentAfterDivisions.total < parentAfterLot.total + a.displayValuation,
     "studioValuation does not add Facilities display valuation on top of real estate already counted",
   );
 
@@ -333,4 +341,85 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   const cons = consolidatedParentSummary(s);
   assert.equal(cons.subsidiaries.find((x) => x.name === "Northlight Pictures").newFilmCount, 1);
   assert.equal(cons.subsidiaries.find((x) => x.name === "Northlight Television").tvSeriesCount, 1);
+});
+
+function parentFinanceSnapshot(s) {
+  const auth = computeAuthoritativeFinancials(s);
+  return {
+    cash: s.cash,
+    debt: s.debt || 0,
+    studioValuation: studioValuation(s),
+    incomeStatement: auth.incomeStatement,
+    cashFlow: auth.cashFlow,
+    balanceSheet: auth.balanceSheet,
+    carryingSubsidiaryValuation: auth.consolidated.totalSubsidiaryValuation,
+  };
+}
+
+test("dynamic operating division display valuations leave parent studio finances unchanged", () => {
+  let baseline = fresh();
+  baseline = command(baseline, "buyRealEstate", { type: "studio_lot" });
+  initNovux(baseline);
+  baseline.novux.techs.novux_render.unlocked = true;
+  baseline.novux.techs.novux_render.level = 1;
+  baseline.brands.push({
+    id: baseline.brands.length,
+    title: "Night Harbor",
+    recognition: 80,
+    fatigue: 0,
+    entries: 1,
+    gross: 0,
+  });
+
+  let withDivisions = JSON.parse(JSON.stringify(baseline));
+  withDivisions = found(withDivisions, "Lot Co", "Studio Facilities & Lots Division");
+  withDivisions = found(withDivisions, "Lab Co", "Technology & R&D Division");
+  withDivisions = found(withDivisions, "License Co", "IP, Licensing & Consumer Products Arm");
+  withDivisions = found(withDivisions, "Venue Co", "Entertainment & Venues Division");
+  withDivisions = found(withDivisions, "Play Co", "Interactive & Gaming Division");
+
+  const beforeDisplay = parentFinanceSnapshot(withDivisions);
+  const stateBeforeDisplay = JSON.parse(JSON.stringify(withDivisions));
+  for (const sub of withDivisions.corporate.subsidiaries) {
+    const sum = subsidiarySummary(withDivisions, sub);
+    if (!sum.canBeFilmLabel && !sum.canBeTvLabel) {
+      assert.equal(sum.valuation, 250, sub.name + " carrying valuation stays at the founding stake");
+      if (sub.name !== "Venue Co") {
+        assert.ok(sum.displayValuation > 250, sub.name + " display valuation should reflect live mechanics");
+      }
+    }
+  }
+  operatingDivisionMechanics(withDivisions, "Studio Facilities & Lots Division");
+  acquisitionsPanel(withDivisions, { acquisitionsSubTab: "owned", maDiligenceTarget: null }, helpers);
+
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(withDivisions)),
+    stateBeforeDisplay,
+    "reading operating division display valuations must not mutate studio state",
+  );
+  const afterDisplay = parentFinanceSnapshot(withDivisions);
+  assert.equal(afterDisplay.studioValuation.total, beforeDisplay.studioValuation.total);
+  assert.deepEqual(afterDisplay.studioValuation, beforeDisplay.studioValuation);
+  assert.deepEqual(afterDisplay, beforeDisplay, "computeAuthoritativeFinancials parent figures stay unchanged");
+
+  const baselineVal = studioValuation(baseline);
+  const divisionVal = studioValuation(withDivisions);
+  assert.equal(divisionVal.facilities, baselineVal.facilities, "parent facilities book value is not moved into divisions");
+  assert.equal(divisionVal.ip, baselineVal.ip, "parent IP value is not moved into divisions");
+  assert.equal(
+    baselineVal.total - divisionVal.total,
+    1250,
+    "parent studioValuation only falls by the $250K founding cash for each new division",
+  );
+  assert.equal(computeBalanceSheet(withDivisions).assets.infrastructure, divisionVal.facilities);
+  assert.equal(
+    computeBalanceSheet(withDivisions).assets.subsidiaries,
+    1250,
+    "balance sheet still carries only the founding stakes, not attributed lot/IP/R&D value",
+  );
+  assert.equal(
+    consolidatedParentSummary(withDivisions).totalSubsidiaryValuation,
+    1250,
+    "consolidated carrying subsidiary valuation stays on the original formula",
+  );
 });

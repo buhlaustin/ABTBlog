@@ -20,14 +20,14 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
-import { initDistribution, listAgreements, agreementFormatTerms } from "./distribution.js";
+import { initDistribution, agreementFormatTerms } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
 import { syncAcquiredLibrary } from "./acquired-library.js";
-import { initRealEstate, realEstateBookValue } from "./realestate.js";
-import { initNovux, NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
-import { initIpPortfolio, ipPortfolioValuation } from "./ip.js";
+import { assetBookValue } from "./realestate.js";
+import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
+import { activeLicensesFor } from "./ip.js";
 
 export const STUDIO_NAME_MAX = 60;
 
@@ -1414,9 +1414,36 @@ function liveOwnedBrands(s) {
   return (s.brands || []).filter((b) => b && !b.deleted);
 }
 
+function liveAgreements(s) {
+  return (s.distribution?.agreements || []).filter(
+    (a) => a && a.status === "Active" && a.kind !== "streaming-license",
+  );
+}
+
+function readIpPortfolioValuation(s) {
+  const entries = s.ipPortfolio?.entries || [];
+  let total = 0;
+  for (const ip of entries) {
+    if (!ip) continue;
+    if (ip.brandId == null) {
+      const baseEquity = Math.round(
+        (ip.commissionCost || 0) * 0.65 +
+          (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
+      );
+      total += Math.max(0, baseEquity);
+    }
+    for (const lic of activeLicensesFor(ip, s.week || 0)) {
+      const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - (s.week || 0)) / 13));
+      const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
+      total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
+    }
+  }
+  return Math.round(total);
+}
+
 function facilitiesDivisionPool(s) {
-  const re = initRealEstate(s);
-  const book = realEstateBookValue(s);
+  const re = s.realEstate || {};
+  const book = sum(re.assets || [], (a) => assetBookValue(a));
   const weeklyLease = Math.max(0, re.weeklyRentalLast || 0);
   const earnedLease = Math.max(0, re.totalRentalIncome || 0);
   const annualLease = Math.round(weeklyLease * 52);
@@ -1433,7 +1460,7 @@ function facilitiesDivisionPool(s) {
 }
 
 function technologyDivisionPool(s) {
-  const n = initNovux(s);
+  const n = s.novux || {};
   let rdBook = 0;
   let unlocked = 0;
   for (const spec of NOVUX_TECHS) {
@@ -1471,12 +1498,12 @@ function ipLicensingDivisionPool(s) {
     (ip) => Math.round((ip.value || 0) * 0.5),
   );
   const brandEquity = sum(liveOwnedBrands(s), (b) => Math.round((b.recognition || 0) * 25));
-  const portfolio = ipPortfolioValuation(s);
+  const portfolio = readIpPortfolioValuation(s);
   const catalogStreamingInflows = ledgerInflows(
     s,
     /^(Catalogue residuals|Subsidiary catalog)|royalties$|Streaming sale|Streaming original|Streaming license/i,
   );
-  const licensingInflows = Math.max(0, initIpPortfolio(s).totalLicensingRevenue || 0) + catalogStreamingInflows;
+  const licensingInflows = Math.max(0, s.ipPortfolio?.totalLicensingRevenue || 0) + catalogStreamingInflows;
   const attributed = ownedIpValue + brandEquity + portfolio + Math.round(licensingInflows * 0.25);
   const driver =
     "Owned IP & franchises " +
@@ -1487,8 +1514,7 @@ function ipLicensingDivisionPool(s) {
 }
 
 function venuesDivisionPool(s) {
-  initDistribution(s);
-  const active = listAgreements(s, { status: "Active" });
+  const active = liveAgreements(s);
   let premiumScreens = 0;
   let exhibitionReach = 0;
   let premiumDeals = 0;
@@ -1517,9 +1543,8 @@ function gamingDivisionPool(s) {
   const highPopIps = (s.empire?.ips || []).filter(
     (ip) => ip && ip.holder === s.studio && (ip.pop || 0) >= 50,
   ).length;
-  const portfolio = initIpPortfolio(s);
-  const gameLicenses = sum(portfolio.entries, (ip) =>
-    (ip.licenses || []).filter((lic) => lic && lic.active !== false && lic.category === "video_game").length,
+  const gameLicenses = sum(s.ipPortfolio?.entries || [], (ip) =>
+    (ip?.licenses || []).filter((lic) => lic && lic.active !== false && lic.category === "video_game").length,
   );
   const gamingCatalogs = (s.corporate?.subsidiaries || []).filter((sub) => {
     if (!sub || sub.active === false || sub.kind !== "IP Publisher") return false;
@@ -1543,8 +1568,7 @@ function gamingDivisionPool(s) {
 }
 
 function distributionDivisionPool(s) {
-  initDistribution(s);
-  const active = listAgreements(s, { status: "Active" });
+  const active = liveAgreements(s);
   const screens = sum(active, (a) => Math.max(0, a.terms?.guaranteedScreens || 0));
   const bookings = (s.distribution?.bookings || []).filter(
     (b) => b && (b.status === "Booked" || b.status === "Released" || b.status === "Completed"),
@@ -1586,7 +1610,6 @@ function filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue) {
 }
 
 export function subsidiarySummary(s, sub) {
-  stampSubsidiaryLabelFlags(sub);
   const catalogFilms = (s.competition || []).filter(
     (x) => x.subsidiaryId === sub.id || (sub.companyIndex != null && x.company === sub.companyIndex),
   );
@@ -1605,15 +1628,17 @@ export function subsidiarySummary(s, sub) {
   const canBeFilmLabel = subsidiaryCanBeFilmLabel(sub);
   const canBeTvLabel = subsidiaryCanBeTvLabel(sub);
   const isOperatingDivision = !canBeFilmLabel && !canBeTvLabel;
-  const catalogValuation = filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue);
-  let currentValuation = catalogValuation;
+  // Financial carrying value stays on the original catalog formula so parent
+  // studioValuation, balance sheet, and computeAuthoritativeFinancials do not move.
+  const currentValuation = filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue);
+  let displayValuation = currentValuation;
   let valuationDriver = "";
   if (isOperatingDivision || sub.kind === "Distribution Arm") {
     const mechanics = operatingDivisionMechanics(s, sub.kind);
     const splitValue = splitAttributedValue(s, sub, mechanics.attributed || 0);
-    currentValuation = Math.max(subsidiaryFoundingFloor(sub), catalogValuation, splitValue);
+    displayValuation = Math.max(subsidiaryFoundingFloor(sub), currentValuation, splitValue);
     valuationDriver = mechanics.driver || "";
-    if (sub.kind === "Distribution Arm" && catalogValuation > splitValue && catalogValuation >= subsidiaryFoundingFloor(sub)) {
+    if (sub.kind === "Distribution Arm" && currentValuation > splitValue && currentValuation >= subsidiaryFoundingFloor(sub)) {
       valuationDriver = "Label catalog & slate · " + (mechanics.driver || "distribution reach");
     }
   }
@@ -1638,13 +1663,14 @@ export function subsidiarySummary(s, sub) {
     catalogRevenueEarned: sub.totalRevenue || 0,
     annualCatalogRevenue: sub.annualCatalogRevenue || 0,
     valuation: currentValuation,
+    displayValuation,
     valuationDriver,
   };
 }
 
 // Consolidated parent roll-up with ZERO double-counting of film grosses or revenues.
-// Operating-division display valuations attribute live studio mechanics for the Owned IP table;
-// they are not added into studioValuation(s), which already counts real estate, IP, and brands.
+// Operating-division displayValuation is a read-only Owned IP attribution and is not
+// added into studioValuation(s), the parent balance sheet, or carrying subsidiary totals.
 export function consolidatedParentSummary(s) {
   const c = initCorporate(s);
   const subs = c.subsidiaries.filter((sub) => sub && sub.active !== false).map((sub) => subsidiarySummary(s, sub));
@@ -1924,9 +1950,7 @@ export function computeBalanceSheet(s) {
   const wip = val.wip;
   const libraryAndIp = val.library + val.ip;
   const infrastructure = val.facilities;
-  // Subsidiary equity/value counts acquired catalog/goodwill not already in player film library or player IP valuation.
-  // Founded operating divisions keep their stored founding carrying value here: live Owned IP display
-  // valuations attribute real estate, IP, and franchise equity already counted in studioValuation(s).
+  // Subsidiary equity/value counts acquired catalog/goodwill not already in player film library or player IP valuation
   const subsidiaries = sum(c.subsidiaries, (sub) => {
     if (sub.kind === "Rival Studio") {
       return Math.round((sub.annualCatalogRevenue || 0) * 3.5 + (sub.libraryFilmIds?.length || 0) * 180);
