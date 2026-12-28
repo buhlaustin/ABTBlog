@@ -541,6 +541,22 @@ function seatActionHtml(roleId, seat, cand, esc) {
   return '<div class="seat-actions">' + hire + '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(roleId) + '">Appoint Self</button></div>';
 }
 
+function subsidiarySeatActionHtml(roleId, seat, esc, selected) {
+  const inspectLabel = seat ? "Inspect" : "Select Candidate";
+  const inspect =
+    '<button type="button" data-action="department" data-id="' +
+    esc(roleId) +
+    '" aria-pressed="' +
+    (selected ? "true" : "false") +
+    '">' +
+    inspectLabel +
+    "</button>";
+  if (seat) {
+    return '<div class="seat-actions">' + inspect + '<button type="button" data-action="terminateExecutive" data-role="' + esc(roleId) + '">Vacate / Terminate</button></div>';
+  }
+  return '<div class="seat-actions">' + inspect + '<button type="button" data-action="appointPlayerExecutive" data-role="' + esc(roleId) + '">Appoint Self</button></div>';
+}
+
 function subsidiarySeatTable(table, rows) {
   return String(table("Seat|Subsidiary|Holder|Base Salary|Skill|Satisfaction|Action", rows) || "").replace(
     '<div class="scroll">',
@@ -548,19 +564,26 @@ function subsidiarySeatTable(table, rows) {
   );
 }
 
-function subsidiarySeatRows(s, esc, money) {
-  const ex = initExecSuite(s);
-  const subCand = (ex.candidates || []).find((c) => c.role === SUBSIDIARY_PRESIDENT_ROLE);
+function subsidiarySeatRows(s, esc, money, selectedRoleId) {
   return subsidiaryLeadershipRows(s).map((row) => {
     const seat = row.seat;
+    const selected = String(selectedRoleId || "") === String(row.roleId);
+    const seatBtn =
+      '<button type="button" class="linklike subsidiary-seat-select" data-action="department" data-id="' +
+      esc(row.roleId) +
+      '" aria-pressed="' +
+      (selected ? "true" : "false") +
+      '"><strong>' +
+      esc(row.label) +
+      "</strong></button>";
     return [
-      "<strong>" + esc(row.label) + "</strong>",
+      (selected ? '<span class="subsidiary-seat-selected">' : "") + seatBtn + (selected ? "</span>" : ""),
       esc(row.kind),
       seat ? esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : seat.retained ? ' <span class="badge-muted">Retained</span>' : "") : '<span class="badge-muted">Vacant · hire required</span>',
       seat ? (seat.deferredComp ? "Deferred ($0)" : money(seat.baseSalary || 0) + "/yr") : "—",
       seat ? String(seat.skill ?? "—") : "—",
       seat ? (seat.satisfaction ?? "—") + "/100" : "—",
-      seatActionHtml(row.roleId, seat, subCand, esc),
+      subsidiarySeatActionHtml(row.roleId, seat, esc, selected),
     ];
   });
 }
@@ -572,23 +595,25 @@ export function subsidiaryLeadershipPanel(s, { panel, table, esc, money }, opts 
   const ex = initExecSuite(s);
   const portSeat = ex.seats[PORTFOLIO_PRESIDENT_ROLE];
   const portCand = (ex.candidates || []).find((c) => c.role === PORTFOLIO_PRESIDENT_ROLE);
-  const tableHtml = subsidiarySeatTable(table, subsidiarySeatRows(s, esc, money));
+  const selectedRoleId = opts.selectedRoleId || "";
+  const selectedSub = rows.some((row) => String(row.roleId) === String(selectedRoleId));
+  const tableHtml = subsidiarySeatTable(table, subsidiarySeatRows(s, esc, money, selectedRoleId));
   const portfolioList =
-    '<details class="subsidiary-leadership"><summary>Subsidiary Leadership (' + rows.length + ")</summary>" +
-    "<p>Open this portfolio list to inspect, hire, or replace any subsidiary president.</p>" +
+    '<details class="subsidiary-leadership"' + (selectedSub ? " open" : "") + '><summary>Subsidiary Leadership (' + rows.length + ")</summary>" +
+    "<p>Open this portfolio list to inspect, hire, or replace any subsidiary president. Select a studio to review candidates for that seat.</p>" +
     tableHtml +
     "</details>";
   if (!portfolio) {
     if (opts.hideDirectReports) return "";
     return panel(
       "Subsidiary Leadership",
-      "<p>Each subsidiary president reports directly to the studio President. Acquired studios keep their incumbent by default; new labels start vacant until you hire.</p>" + tableHtml,
+      "<p>Each subsidiary president reports directly to the studio President. Acquired studios keep their incumbent by default; new labels start vacant until you hire. Select a studio to review candidates for that seat.</p>" + tableHtml,
     );
   }
   if (opts.portfolioListOnly) {
     return panel(
       "Subsidiary Leadership",
-      "<p>Each subsidiary president reports to the President, Portfolio Companies. Expand the list to inspect, hire, or replace any studio executive.</p>" +
+      "<p>Each subsidiary president reports to the President, Portfolio Companies. Expand the list to inspect, hire, or replace any studio executive. Select a studio to review candidates for that seat.</p>" +
         portfolioList,
     );
   }
@@ -716,21 +741,48 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
     ];
   });
 
-  const vacantSub = subsidiaryLeadershipRows(s).find((row) => !row.seat);
+  const vacantSubs = subsidiaryLeadershipRows(s).filter((row) => !row.seat);
   const openRoles = [
     ...EXEC_ROLE_IDS.filter((id) => id !== "President" && !ex.seats[id]),
-    ...(vacantSub ? [vacantSub.roleId] : []),
+    ...vacantSubs.map((row) => row.roleId),
     ...(usesPortfolioPresident(s) && !ex.seats[PORTFOLIO_PRESIDENT_ROLE] ? [PORTFOLIO_PRESIDENT_ROLE] : []),
   ];
   const visibleCandidates = ex.candidates.filter((c) => c.role !== PORTFOLIO_PRESIDENT_ROLE || usesPortfolioPresident(s));
   const candRows = visibleCandidates.map((c) => {
     let hireRole = c.role;
     let isOpen = !ex.seats[c.role];
+    let actionHtml = "";
     if (c.role === SUBSIDIARY_PRESIDENT_ROLE) {
-      hireRole = vacantSub?.roleId || c.role;
-      isOpen = Boolean(vacantSub);
+      isOpen = vacantSubs.length > 0;
+      if (vacantSubs.length === 1) {
+        hireRole = vacantSubs[0].roleId;
+        actionHtml =
+          '<button type="button" data-action="hireExecutive" data-candidate-id="' +
+          c.id +
+          '" data-role="' +
+          esc(hireRole) +
+          '">Hire at Ask</button>';
+      } else if (vacantSubs.length > 1) {
+        actionHtml =
+          '<form class="subsidiary-hire-form" data-action="hireExecutive" data-id="">' +
+          '<input type="hidden" name="candidateId" value="' +
+          esc(c.id) +
+          '">' +
+          '<label>Studio<select name="role">' +
+          vacantSubs
+            .map((row) => '<option value="' + esc(row.roleId) + '">' + esc(row.label) + "</option>")
+            .join("") +
+          "</select></label>" +
+          '<button type="submit">Hire at Ask</button>' +
+          "</form>";
+      }
     } else if (c.role === PORTFOLIO_PRESIDENT_ROLE) {
       isOpen = usesPortfolioPresident(s) && !ex.seats[PORTFOLIO_PRESIDENT_ROLE];
+    }
+    if (!actionHtml) {
+      actionHtml = isOpen
+        ? '<button type="button" data-action="hireExecutive" data-candidate-id="' + c.id + '" data-role="' + esc(hireRole) + '">Hire at Ask</button>'
+        : '<span class="badge-muted">Seat Filled</span>';
     }
     return [
       esc(c.name),
@@ -739,9 +791,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
       c.experience + " yrs",
       money(c.askSalary) + "/yr",
       c.askEquityPct.toFixed(2) + "%",
-      isOpen
-        ? '<button type="button" data-action="hireExecutive" data-candidate-id="' + c.id + '" data-role="' + esc(hireRole) + '">Hire at Ask</button>'
-        : '<span class="badge-muted">Seat Filled</span>',
+      actionHtml,
     ];
   });
 

@@ -96,7 +96,8 @@ async function runCheck(viewport, label) {
   }
   await openExecutives();
   assert.equal(await leadership().locator('.exec-seats button[data-org-seat="subsidiary"]').count(), 4, label + ": 4 subsidiaries stay as individual org-chart cards");
-  assert.doesNotMatch(await p.locator("main.desk").innerText(), /President, Portfolio Companies/i, label + ": portfolio president stays hidden at 4 subsidiaries");
+  assert.doesNotMatch(await leadership().innerText(), /President, Portfolio Companies/i, label + ": portfolio president stays hidden at 4 subsidiaries");
+  assert.equal(await leadership().locator('.exec-seats button[data-org-seat="portfolio"]').count(), 0, label + ": portfolio president card stays off the org chart at 4 subsidiaries");
 
   await createSub("Central Label");
   await openExecutives();
@@ -114,6 +115,23 @@ async function runCheck(viewport, label) {
   await assertActionsFit(p, details.locator(".seat-actions button"), label);
   const subControls = await p.locator('button[data-role^="sub:"]').count();
   assert.ok(subControls >= 5, label + ": individual subsidiary hire/replace controls remain");
+  const centralRow = details.locator("tr").filter({ hasText: "President, Central Label" });
+  await centralRow.getByRole("button", { name: "Select Candidate" }).click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /President, Central Label/, label + ": selecting a portfolio subsidiary opens its candidate inspector");
+  const centralHire = p.locator('button[data-action="hireExecutive"][data-role^="sub:"]');
+  assert.ok((await centralHire.count()) >= 2, label + ": inspector lists multiple Subsidiary President candidates");
+  const chosenHire = centralHire.nth(1);
+  const chosenRole = await chosenHire.getAttribute("data-role");
+  const chosenCard = chosenHire.locator("xpath=ancestor::div[contains(@class,'exec-profile')]");
+  const chosenName = ((await chosenCard.locator("strong").first().innerText()) || "").trim();
+  assert.ok(chosenRole && chosenRole.startsWith("sub:"), label + ": hire targets the selected subsidiary seat");
+  await chosenHire.scrollIntoViewIfNeeded();
+  await chosenHire.click();
+  await p.locator('button[data-action="terminateExecutive"][data-role="' + chosenRole + '"]').first().waitFor();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, new RegExp(chosenName), label + ": hired candidate is assigned to the selected subsidiary");
+  assert.equal(await p.locator("details.subsidiary-leadership").first().evaluate((e) => e.open), true, label + ": Subsidiary Leadership stays open after hiring");
   await leadership().locator('.exec-seats button[data-org-seat="portfolio"]').click();
   const portHire = p.locator('button[data-action="hireExecutive"][data-role="President, Portfolio Companies"]').first();
   assert.ok((await portHire.count()) >= 1, label + ": portfolio president can be hired");
@@ -129,6 +147,7 @@ async function runCheck(viewport, label) {
 
   await createSub("Summit Distribution", "Distribution Arm");
   await click("Distribution Deals");
+  await click("Negotiate Agreement");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Summit Distribution/, label + ": Distribution Arm appears in distribution studio labels");
   const distSelect = p.locator('select[name="entityId"]').first();

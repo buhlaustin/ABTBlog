@@ -4199,6 +4199,7 @@ async function handle(a, d) {
         licenses = { view: d.view, query: d.query };
         break;
       case "department":
+        if (page !== 23) navigate(23);
         filters.department = d.id;
         filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
