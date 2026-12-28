@@ -4866,7 +4866,7 @@ async function handle(a, d) {
             const rnd = s.ownership.lastRoundOutcome;
             p4dState.capTableDismissedAlert = "";
             notify(
-              "Closed " + rnd.roundName + " — +" + money(rnd.amount) + " from " + rnd.investorName + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
+              "Closed " + (rnd.roundName || rnd.round || rnd.name || "Funding Round") + " — +" + money(rnd.amount) + " from " + (rnd.investorName || rnd.investor || "investor") + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
             );
           }
           if (a === "advance") {

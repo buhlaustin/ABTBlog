@@ -1043,7 +1043,7 @@ export function latestPricedRound(s) {
   const cands = [];
   for (const r of o.rounds || []) {
     if ((r.amount || 0) > 0 && (r.postMoney || 0) > 0 && (r.equityPct || 0) > 0)
-      cands.push({ week: r.week || 0, postMoney: r.postMoney, amount: r.amount, name: r.roundName || r.type, bookAtRound: r.bookAtRound ?? null });
+      cands.push({ week: r.week || 0, postMoney: r.postMoney, amount: r.amount, name: r.roundName || r.stage || r.type, bookAtRound: r.bookAtRound ?? null });
   }
   for (const inv of s.corporate?.investors || []) {
     if ((inv.investedAmount || 0) > 0 && (inv.valuationAtRound || 0) > 0 && (inv.equityPct || 0) > 0)

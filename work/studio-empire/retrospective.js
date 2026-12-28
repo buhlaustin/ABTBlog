@@ -7,7 +7,7 @@ import { money } from "./currency.js";
 import { filmFounderRoles } from "./career.js";
 import { formatFounderAge } from "./founder-age.js";
 import { studioValuation } from "./production.js";
-import { capTable } from "./ownership.js";
+import { capTable, fundingRoundInvestor, fundingRoundLabel } from "./ownership.js";
 import { LIFESTYLE_BY_ID, PERSONAL_ASSET_BY_ID, personalMoney } from "./personal-wealth.js";
 
 export const RETRO_CATEGORIES = [
@@ -216,7 +216,8 @@ export function buildRetrospective(s) {
 
   for (const r of arr(s.ownership?.rounds)) {
     if (!r) continue;
-    add("round_" + (r.id ?? r.week), r.week, "corporate", "Closed " + (r.stage || "Funding") + " Round", r.investor ? "Raised funding with " + r.investor + "." : "Raised outside funding.");
+    const roundLabel = fundingRoundLabel(r);
+    add("round_" + (r.id ?? r.week), r.week, "corporate", /round$/i.test(roundLabel) ? "Closed " + roundLabel : "Closed " + roundLabel + " Round", "Raised funding with " + fundingRoundInvestor(r) + ".");
   }
   const ipoWeek = s.ownership?.ipo?.week ?? (s.ownership?.publicCompany?.isPublic ? s.ownership.publicCompany.ipoWeek : null);
   if (ipoWeek != null) {
