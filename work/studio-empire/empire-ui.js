@@ -30,7 +30,7 @@ import {
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
 } from "./executives-p4c.js";
-import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
+import { subsidiaryLeadershipPanel, executiveCompensationForm } from "./phase4c-ui.js";
 import {
   renderStreamingHub,
   setStreamingTab,
@@ -628,21 +628,13 @@ export function office(
         : subsidiaryLeadershipRows(s).map((row) => rosterRow(row.label, row.kind || "Subsidiary", row.seat, row.roleId))),
     ];
 
-    const filledRoles = EXEC_ROLE_IDS.filter((id) => id !== "President" && ex.seats[id]).map((id) => [
-      id,
-      id + " (" + ex.seats[id].name + ")",
-    ]);
-    const renegForm = filledRoles.length
-      ? form(
-          "renegotiateExecutive",
-          select("Executive Seat", "role", filledRoles) +
-            field("Annual Base Salary ($K)", "baseSalary", 800, 0, 50000) +
-            field("Performance Bonus (%)", "performanceBonusPct", 10, 0, 50) +
-            field("Profit Participation (%)", "profitParticipationPct", 0, 0, 15) +
-            field("Additional Equity Grant (%)", "equityGrantPct", 0, 0, 5),
-          "Update Compensation Package",
-        )
-      : '<p class="panel-hint">No C-Suite leadership seats are filled yet. Hire or appoint an executive above to manage their compensation, or configure your own pay under ' +
+    const renegForm =
+      executiveCompensationForm(
+        s,
+        { form, select, esc },
+        { includePresident: false, roleId: filters.renegRole || selectedSeat.roleId },
+      ) ||
+      '<p class="panel-hint">No C-Suite leadership seats are filled yet. Hire or appoint an executive above to manage their compensation, or configure your own pay under ' +
         btn("Founder → Compensation &amp; Talents", "page", 36, "link") +
         ".</p>";
 

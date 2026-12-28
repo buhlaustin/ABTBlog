@@ -2285,7 +2285,7 @@ function box() {
 }
 import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
-import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT } from "./executives-p4c.js";
+import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat } from "./executives-p4c.js";
 function finance() {
   const { income, expenses, principal } = outlook(s),
     balance = s.debt - (s.drawn || 0),
@@ -3512,7 +3512,7 @@ function renderInner() {
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
     () =>
@@ -4200,6 +4200,7 @@ async function handle(a, d) {
         break;
       case "department":
         filters.department = d.id;
+        filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
         break;
       case "execPage":
@@ -4877,6 +4878,7 @@ async function handle(a, d) {
           }
           if (a === "terminateExecutive" && !d.role) d = { ...d, role: d.id };
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
+          if (a === "renegotiateExecutive" && d.role) filters.renegRole = d.role;
           s = command(s, a, d);
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
           if (a === "acquire") {
@@ -4913,6 +4915,7 @@ async function handle(a, d) {
           if (a === "present") filters.conHistory = 0;
           if (a === "saveConvention") notify("Convention draft updated");
           if (a === "renameStudio") notify("Studio renamed to " + s.studio);
+          if (a === "renegotiateExecutive") notify("Compensation package updated");
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {
             navigate(1);
@@ -5412,7 +5415,32 @@ app.addEventListener("input", (e) => {
     }
   }
 });
+function syncRenegotiateForm(form) {
+  const roleId = form?.elements?.role?.value;
+  const seat = roleId ? managedExecutiveSeat(s, roleId) : null;
+  if (!seat) return;
+  if (form.elements.baseSalary) form.elements.baseSalary.value = String(seat.baseSalary ?? 0);
+  if (form.elements.performanceBonusPct) form.elements.performanceBonusPct.value = String(seat.performanceBonusPct ?? 0);
+  if (form.elements.profitParticipationPct) form.elements.profitParticipationPct.value = String(seat.profitParticipationPct ?? 0);
+  if (form.elements.equityGrantPct) form.elements.equityGrantPct.value = "0";
+  const equityNow = Number(seat.equityPct || 0).toFixed(2);
+  const hint = form.querySelector("[data-reneg-equity-hint]");
+  if (hint) hint.textContent = "Current equity: " + equityNow + "%. Additional grant is added on top of that stake.";
+  const grantLabel = form.elements.equityGrantPct?.closest("label");
+  if (grantLabel?.firstChild?.nodeType === Node.TEXT_NODE) {
+    grantLabel.firstChild.nodeValue = "Additional Equity Grant (%) · currently " + equityNow + "%";
+  }
+}
 app.addEventListener("change", async (e) => {
+  if (
+    e.target instanceof HTMLSelectElement &&
+    e.target.name === "role" &&
+    e.target.form?.dataset.action === "renegotiateExecutive"
+  ) {
+    filters.renegRole = e.target.value;
+    syncRenegotiateForm(e.target.form);
+    return;
+  }
   if (
     e.target instanceof HTMLInputElement &&
     e.target.name === "year" &&
