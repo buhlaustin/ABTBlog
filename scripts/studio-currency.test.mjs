@@ -106,10 +106,12 @@ test("no stray $k formatting remains anywhere in Studio Empire", () => {
   const ui = source("ui.js");
   assert.doesNotMatch(ui, /const money = /);
   assert.match(ui, /from "\.\/currency\.js"/);
-  // Only the detailed ledger renders exact dollars.
-  assert.equal((ui.match(/exact\(n\)/g) || []).length, 1);
-  const ledger = ui.slice(ui.indexOf('panel(\n      "Ledger"'));
-  assert.match(ledger.slice(0, 400), /exact\(n\)/);
+  // Only the detailed Finances → Overview ledger renders exact dollars.
+  assert.equal((ui.match(/exact\(n\)/g) || []).length, 0);
+  const corpUi = source("corporate-ui.js");
+  assert.equal((corpUi.match(/exactFn\(n\)|exact\(n\)/g) || []).length, 1);
+  const ledger = corpUi.slice(corpUi.indexOf('panel(\n    "Ledger"'));
+  assert.match(ledger.slice(0, 500), /exactFn\(n\)|exact\(n\)/);
 });
 
 test("monetary inputs are labelled in $K and previewed", () => {

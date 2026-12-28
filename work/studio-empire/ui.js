@@ -75,10 +75,8 @@ import {
   formatFinancialReportText,
 } from "./corporate.js";
 import {
-  balanceSheetPanel,
   acquisitionsPanel,
   equityAndCompPanel,
-  commitmentsPanel,
   expirationAlertsPanel,
   bulkProductionPanel,
   coProductionPanel,
@@ -89,6 +87,8 @@ import {
   autoLicensingPanel,
   financialReportModal,
   studioIdentityPanel,
+  financeOverviewPanel,
+  normalizeFinanceOverviewSubTab,
 } from "./corporate-ui.js";
 import { journal } from "./press-ui.js";
 import { AUDIENCES, canEditFilmAudience, filmAudience } from "./audience.js";
@@ -2283,190 +2283,16 @@ function box() {
   if (p3bState.selectedStudio) return studioDirectoryPanel(s, helpers, p3bState);
   return panel("This week", rankings()) + studioDirectoryPanel(s, helpers, p3bState);
 }
-import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
-import { skill as executiveSkill } from "./empire.js";
 import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat } from "./executives-p4c.js";
 function finance() {
-  const { income, expenses, principal } = outlook(s),
-    balance = s.debt - (s.drawn || 0),
-    base = 10 + s.level * 5 - Math.round(2 * executiveSkill(s, "Finance")),
-    val = studioValuation(s);
-  const corpHelpers = { panel, stats, table, form, field, select, btn, esc, money };
-  return (
-    balanceSheetPanel(s, corpHelpers) +
-    commitmentsPanel(s, corpHelpers) +
-    panel(
-      "Company valuation (market) · " + money(val.total),
-      (val.pricedPostMoney
-        ? "<p class=\"panel-hint\">Anchored by the " +
-          esc(val.pricedRoundName || "latest priced round") +
-          " post-money valuation of " +
-          money(val.pricedPostMoney) +
-          ", adjusted for performance since the round. Market valuation is not book equity.</p>"
-        : "<p class=\"panel-hint\">Based on studio book value until a priced equity round sets a market valuation.</p>") +
-      stats([
-        ...(val.pricedPostMoney ? [["Latest priced round (post-money)", money(val.pricedPostMoney)]] : []),
-        ["Book value (net assets)", money(val.book)],
-        ["Cash", money(val.cash)],
-        ["Work in progress", money(val.wip)],
-        ["Library value", money(val.library)],
-        ["Facilities", money(val.facilities)],
-        ["IP & brands", money(val.ip)],
-        ["Reputation goodwill", money(val.goodwill)],
-        ["Liabilities", money(-val.liabilities)],
-      ]),
-    ) +
-    stats([
-      ["Talent guarantees", money(obligation())],
-      ["Reserved", money(reserve(s))],
-      ["Free cash", money(available(s))],
-      ["Debt", money(s.debt)],
-      ["Loan capacity", money(credit(s))],
-      ["Line available", money(lineAvailable(s))],
-    ]) +
-    panel(
-      "Financing · " +
-        money(base) +
-        " overhead and " +
-        [0.2, 0.3, 0.4][s.level] +
-        "% interest weekly",
-      stats([
-        ["Receipts · last 4 wk", money(income)],
-        ["Outflows · last 4 wk", money(expenses)],
-        ["Net before financing", money(income - expenses)],
-        ["Weekly interest", money(interest(s))],
-        ["Principal due · next 4 wk", money(principal)],
-        [
-          "Cash after 4 wk fixed costs¹",
-          money(available(s) - principal - 4 * (base + interest(s))),
-        ],
-      ]) +
-        "<p>¹ Estimate includes overhead, current interest and scheduled principal only. Term loans and the revolving line have independent limits.</p>",
-    ) +
-    panel(
-      "Term loans · " + money(balance),
-      "<p>Principal is collected every four weeks over 72 installments, rounded to thousands. Interest is charged weekly. Extra payments shorten the oldest loans first.</p>" +
-        table(
-          "Opened|Balance|Next payment|Due|Paid periods",
-          loans(s).map((x) => [
-            date(s, x.start),
-            money(x.balance),
-            money(installment(x)),
-            date(s, due(x)),
-            x.paid + " / 72",
-          ]),
-        ) +
-        (credit(s)
-          ? form(
-              "borrow",
-              field("Loan ($K, thousands)", "amount", credit(s), 1, credit(s)),
-              "Borrow",
-            )
-          : "") +
-        (balance
-          ? form(
-              "repay",
-              field("Payment ($K, thousands)", "amount", balance, 1, balance),
-              "Repay",
-            )
-          : ""),
-    ) +
-    (() => {
-      const cp = computeCreditProfile(s);
-      return panel(
-        "Corporate Credit Card · " + money(cp.cardBalance) + " / " + money(cp.cardLimit) + " (" + esc(cp.tier.label) + " tier)",
-        "<p>Non-dilutive revolving card (" +
-          (cp.cardApr * 100).toFixed(1) +
-          "% APR · " +
-          money(cp.cardAvailable) +
-          " available). Credit is not cash until drawn and auto-replenishes as repaid." +
-          (cp.personalGuarantee.active ? " Personal Guarantee active." : " Standalone corporate credit.") +
-          "</p>" +
-          (cp.cardAvailable > 0
-            ? form(
-                "drawCorporateCard",
-                field("Draw card ($K, thousands)", "amount", Math.min(cp.cardAvailable, Math.max(5, Math.round(cp.cardAvailable / 2))), 1, cp.cardAvailable),
-                "Draw card",
-              )
-            : "") +
-          (cp.cardBalance > 0
-            ? form(
-                "payCorporateCard",
-                field("Pay card ($K, thousands)", "amount", cp.cardBalance, 1, cp.cardBalance),
-                "Pay card",
-              )
-            : ""),
-      );
-    })() +
-    panel(
-      "Revolving line · " + money(s.drawn || 0) + " drawn (" + esc(computeCreditProfile(s).tier.label) + " tier)",
-      "<p>Draw, repay and reuse up to " +
-        money(lineAvailable(s)) +
-        " available now (limit " +
-        money(computeCreditProfile(s).revolverLimit) +
-        "). No scheduled principal. Drawn funds cost " +
-        [0.3, 0.4, 0.5][s.level] +
-        "% weekly.</p>" +
-        (lineAvailable(s)
-          ? form(
-              "drawCredit",
-              field(
-                "Draw ($K, thousands)",
-                "amount",
-                lineAvailable(s),
-                1,
-                lineAvailable(s),
-              ),
-              "Draw credit",
-            )
-          : "") +
-        (s.drawn
-          ? form(
-              "payCredit",
-              field("Pay line ($K, thousands)", "amount", s.drawn, 1, s.drawn),
-              "Pay line",
-            )
-          : ""),
-    ) +
-    (() => {
-      const pageSize = 25;
-      const total = s.ledger.length;
-      const totalPages = Math.max(1, Math.ceil(total / pageSize));
-      const cur = Math.min(totalPages, Math.max(1, filters.ledgerPage || 1));
-      const start = (cur - 1) * pageSize;
-      const slice = s.ledger.slice().reverse().slice(start, start + pageSize);
-      return panel(
-      "Ledger",
-        table(
-          "Week|Account|Project|Amount",
-          slice.map(([w, t, n, id]) => [
-            date(s, w),
-            esc(t),
-            id ? filmLink(s.films.find((f) => f.id === id)) : "Studio",
-            exact(n),
-          ]),
-        ) +
-          '<div class="ledger-pager"><span>' +
-          (total
-            ? "Showing " +
-              (start + 1) +
-              "–" +
-              (start + slice.length) +
-              " of " +
-              total +
-              " · Page " +
-              cur +
-              " of " +
-              totalPages
-            : "No transactions yet.") +
-          "</span><div>" +
-          (cur > 1 ? btn("Previous", "ledgerPage", cur - 1) : '<button type="button" disabled>Previous</button>') +
-          (cur < totalPages
-            ? btn("Next", "ledgerPage", cur + 1)
-            : '<button type="button" disabled>Next</button>') +
-          "</div></div>",
-      );
-    })()
+  const corpHelpers = { panel, stats, table, form, field, select, btn, esc, money, filmLink, exact };
+  return financeOverviewPanel(
+    s,
+    {
+      financeOverviewSubTab,
+      ledgerPage: filters.ledgerPage || 1,
+    },
+    corpHelpers,
   );
 }
 function controls(f) {
@@ -3271,6 +3097,7 @@ function report(f) {
   );
 }
 let licenses = {};
+let financeOverviewSubTab = "balance";
 let finReportPeriod = null;
 let finReportCopied = false;
 let calSelectedYear = null;
@@ -4229,6 +4056,10 @@ async function handle(a, d) {
         break;
       case "ledgerPage":
         filters.ledgerPage = id;
+        financeOverviewSubTab = "ledger";
+        break;
+      case "financeOverviewTab":
+        financeOverviewSubTab = normalizeFinanceOverviewSubTab(d.id);
         break;
       case "openFinReport":
         finReportPeriod = d.id || "Quarterly";
