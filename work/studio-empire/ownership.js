@@ -89,6 +89,127 @@ export const CORPORATE_BOND_TERM_YEARS_MAX = 30;
 /** Share-buyback spend ceiling ($100B in $K), aligned with dividends. */
 export const SHARE_BUYBACK_AMOUNT_MAX = 100_000_000;
 
+const SERIES_PATH_INDEX = {
+  vc_series_a: 1,
+  vc_series_b: 2,
+  vc_series_c: 3,
+};
+
+export function parseSeriesIndex(text) {
+  const raw = String(text || "");
+  const overflow = raw.match(/series\s*z\s*\+\s*(\d+)/i);
+  if (overflow) return 26 + Number(overflow[1]);
+  const match = raw.match(/series\s*([a-z])(?:\b|\+)/i);
+  if (!match) return 0;
+  return match[1].toUpperCase().charCodeAt(0) - 64;
+}
+
+export function seriesLetterLabel(index) {
+  const n = Math.max(1, Number(index) || 1);
+  if (n <= 26) return "Series " + String.fromCharCode(64 + n);
+  return "Series Z+" + (n - 26);
+}
+
+export function seriesRoundDisplayName(index) {
+  return seriesLetterLabel(index) + " VC";
+}
+
+function isGenericSeriesALabel(text) {
+  return /series\s*a\s*\+/i.test(String(text || ""));
+}
+
+export function highestClosedSeriesIndex(s) {
+  let maxIdx = 0;
+  const consider = (idx) => {
+    const n = Number(idx) || 0;
+    if (n > maxIdx) maxIdx = n;
+  };
+
+  const hubSeriesIds = new Set();
+  for (const h of s?.startup?.fundingHistory || []) {
+    const pathIdx = SERIES_PATH_INDEX[h.pathId] || 0;
+    if (pathIdx) hubSeriesIds.add(h.pathId);
+    consider(
+      Math.max(pathIdx, parseSeriesIndex(h.name), parseSeriesIndex(h.roundName), parseSeriesIndex(h.pathGroup)),
+    );
+  }
+  for (const pathId of Object.keys(s?.startup?.completedPrograms || {})) {
+    const pathIdx = SERIES_PATH_INDEX[pathId] || 0;
+    if (pathIdx) {
+      hubSeriesIds.add(pathId);
+      consider(pathIdx);
+    }
+  }
+
+  let genericLegacyCloses = 0;
+  for (const r of s?.ownership?.rounds || []) {
+    const label = r.roundName || r.stage || r.name || "";
+    consider(Math.max(parseSeriesIndex(label), parseSeriesIndex(r.round), parseSeriesIndex(r.type)));
+    if (r.type === "series_a" && (isGenericSeriesALabel(label) || !parseSeriesIndex(label))) {
+      genericLegacyCloses++;
+    }
+  }
+
+  if (!((s?.ownership?.rounds || []).length)) {
+    for (const h of s?.ownership?.shareholders || []) {
+      consider(parseSeriesIndex(h.round));
+      if (isGenericSeriesALabel(h.round)) genericLegacyCloses++;
+    }
+    for (const inv of s?.corporate?.investors || []) {
+      consider(parseSeriesIndex(inv.round));
+      if (isGenericSeriesALabel(inv.round)) genericLegacyCloses++;
+    }
+  } else {
+    for (const h of s?.ownership?.shareholders || []) consider(parseSeriesIndex(h.round));
+    for (const inv of s?.corporate?.investors || []) consider(parseSeriesIndex(inv.round));
+  }
+
+  // Legacy Capital Structure rounds were all stored as "Series A+ VC". Count those
+  // closes together with Financing Hub Series rounds so the next label still advances.
+  return Math.max(maxIdx, genericLegacyCloses + hubSeriesIds.size);
+}
+
+export function nextSeriesIndex(s) {
+  return highestClosedSeriesIndex(s) + 1;
+}
+
+export function nextSeriesRoundLabel(s) {
+  return seriesRoundDisplayName(nextSeriesIndex(s));
+}
+
+export function fundingRoundLabel(record, fallback = "Funding Round") {
+  if (!record) return fallback;
+  const candidates = [record.roundName, record.round, record.stage, record.name, record.pathGroup, record.label];
+  for (const value of candidates) {
+    const text = String(value || "").trim();
+    if (text && text !== "undefined" && text !== "Undefined") return text;
+  }
+  const spec = FUNDING_ROUND_TYPES[record.type || record.roundType];
+  if (spec?.id === "series_a") return seriesRoundDisplayName(1);
+  if (spec?.label) return spec.label;
+  return fallback;
+}
+
+export function fundingRoundInvestor(record, fallback = "outside investors") {
+  if (!record) return fallback;
+  const candidates = [record.investorName, record.investor, record.name];
+  for (const value of candidates) {
+    const text = String(value || "").trim();
+    if (text && text !== "undefined" && text !== "Undefined") return text;
+  }
+  return fallback;
+}
+
+export function resolveFundingRoundLabel(s, spec) {
+  if (spec?.id === "series_a") return nextSeriesRoundLabel(s);
+  return spec?.label || "Funding Round";
+}
+
+export function fundingRoundDropdownLabel(s, spec) {
+  const label = spec?.id === "series_a" ? nextSeriesRoundLabel(s) : spec?.label || "Funding Round";
+  return label + " (default " + (spec?.defaultPct ?? 0) + "%)";
+}
+
 const INITIAL_SHARES = 10_000_000;
 
 function makeTicker(studioName) {
@@ -194,6 +315,7 @@ export function initOwnership(s) {
   if (!Array.isArray(o.dividends)) o.dividends = [];
   if (!Array.isArray(o.bonds)) o.bonds = [];
   if (!Array.isArray(o.acquisitionFinancings)) o.acquisitionFinancings = [];
+  repairFundingRoundLabels(s, o);
   if (!o.publicCompany) {
     o.publicCompany = {
       isPublic: false,
@@ -332,9 +454,41 @@ export function grantEquityShares(s, { name, category = "Executive", targetPct, 
   });
 }
 
+function repairFundingRoundLabels(s, o) {
+  for (const r of o.rounds || []) {
+    const label = fundingRoundLabel(r);
+    if (!r.roundName || r.roundName === "undefined" || r.roundName === "Undefined") r.roundName = label;
+    if (!r.stage || r.stage === "undefined" || r.stage === "Undefined") r.stage = r.roundName;
+    const investor = fundingRoundInvestor(r, "");
+    if (investor) {
+      if (!r.investorName || r.investorName === "undefined") r.investorName = investor;
+      if (!r.investor || r.investor === "undefined") r.investor = investor;
+    }
+  }
+  for (const h of o.shareholders || []) {
+    if (!h.round || h.round === "undefined" || h.round === "Undefined") {
+      h.round = h.category === "Founder" ? "Founding" : "Equity Round";
+    }
+  }
+  if (o.lastRoundOutcome) {
+    const last = o.rounds[o.rounds.length - 1];
+    o.lastRoundOutcome.roundName = fundingRoundLabel(o.lastRoundOutcome, fundingRoundLabel(last));
+    if (!o.lastRoundOutcome.investorName || o.lastRoundOutcome.investorName === "undefined") {
+      o.lastRoundOutcome.investorName = fundingRoundInvestor(o.lastRoundOutcome, fundingRoundInvestor(last));
+    }
+  }
+  const investors = s?.corporate?.investors;
+  if (Array.isArray(investors)) {
+    for (const inv of investors) {
+      if (!inv.round || inv.round === "undefined" || inv.round === "Undefined") inv.round = "Equity Round";
+    }
+  }
+}
+
 export function raiseFundingRound(s, d, pay) {
   const o = initOwnership(s);
   const spec = FUNDING_ROUND_TYPES[d.roundType] || FUNDING_ROUND_TYPES.seed;
+  const roundLabel = resolveFundingRoundLabel(s, spec);
   const targetPct = floatNum(d.equityPct ?? spec.defaultPct, 0.5, 49);
   const baseVal = Math.max(1000, currentEquityValuation(s));
   const preMoney = Math.round(baseVal * spec.valMult);
@@ -349,23 +503,25 @@ export function raiseFundingRound(s, d, pay) {
     check(founderPost >= 10, "Founder must retain at least 10% ownership");
   }
 
-  const investorName = String(d.investorName || d.name || spec.label + " Partners").trim();
+  const investorName = String(d.investorName || d.name || roundLabel + " Partners").trim();
   const { holder, newShares, postPct } = issueNewShares(s, {
     name: investorName,
     category: spec.category,
     targetPct,
     investedAmount: amount,
-    round: spec.label,
+    round: roundLabel,
   });
 
-  pay(s, null, "Funding Round · " + spec.label + " (" + investorName + ")", amount);
+  pay(s, null, "Funding Round · " + roundLabel + " (" + investorName + ")", amount);
   snapshotPricedRoundBook(s);
   const postMoney = Math.round((amount * 100) / Math.max(0.1, postPct));
   const record = {
     id: o.rounds.length + 1,
     type: spec.id,
-    roundName: spec.label,
+    roundName: roundLabel,
+    stage: roundLabel,
     investorName,
+    investor: investorName,
     category: spec.category,
     amount,
     preMoney: Math.max(0, postMoney - amount),
@@ -381,7 +537,7 @@ export function raiseFundingRound(s, d, pay) {
   c.investors.push({
     id: ++c.seq,
     name: investorName,
-    round: spec.label,
+    round: roundLabel,
     equityPct: postPct,
     investedAmount: amount,
     week: s.week || 0,
@@ -392,7 +548,7 @@ export function raiseFundingRound(s, d, pay) {
 
   o.lastRoundOutcome = {
     week: s.week || 0,
-    roundName: spec.label,
+    roundName: roundLabel,
     investorName,
     amount,
     equityPct: postPct,
@@ -404,7 +560,7 @@ export function raiseFundingRound(s, d, pay) {
       " closed " +
       money(amount) +
       " " +
-      spec.label +
+      roundLabel +
       " from " +
       investorName +
       " (" +
@@ -419,15 +575,15 @@ export function raiseFundingRound(s, d, pay) {
     angle: "funding-round",
     refs: [],
     heads: [
-      s.studio + " closes " + money(amount) + " " + spec.label + " led by " + investorName,
-      investorName + " leads " + money(amount) + " " + spec.label + " in " + s.studio,
+      s.studio + " closes " + money(amount) + " " + roundLabel + " led by " + investorName,
+      investorName + " leads " + money(amount) + " " + roundLabel + " in " + s.studio,
     ],
     body: [
       s.studio +
         " has closed a " +
         money(amount) +
         " " +
-        spec.label +
+        roundLabel +
         " backed by " +
         investorName +
         " for " +
@@ -440,7 +596,38 @@ export function raiseFundingRound(s, d, pay) {
         " plans to deploy the proceeds across studio operations, talent, and upcoming releases.",
     ],
   });
+  recordCapitalStructureFundingHistory(s, record);
   return { record, holder };
+}
+
+function recordCapitalStructureFundingHistory(s, record) {
+  if (!s.startup) return;
+  if (!Array.isArray(s.startup.fundingHistory)) s.startup.fundingHistory = [];
+  const already = s.startup.fundingHistory.some(
+    (h) =>
+      h.source === "capital-structure" &&
+      Number(h.roundId) === Number(record.id) &&
+      Number(h.week) === Number(record.week),
+  );
+  if (already) return;
+  const week = record.week || 0;
+  s.startup.fundingHistory.push({
+    id: s.startup.fundingHistory.length + 1,
+    week,
+    year: (s.year || 2026) + Math.floor(week / 52),
+    pathId: "capital_" + (record.type || "round"),
+    pathGroup: record.roundName,
+    name: record.roundName,
+    roundName: record.roundName,
+    investor: record.investorName,
+    amount: record.amount,
+    equityPct: record.equityPct,
+    dilutive: true,
+    financingKind: "equity",
+    source: "capital-structure",
+    roundId: record.id,
+    notes: record.roundName + " · " + record.equityPct + "% equity",
+  });
 }
 
 export function buybackShares(s, d, pay, availableCash) {

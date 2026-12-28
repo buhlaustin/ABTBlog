@@ -5,7 +5,7 @@ import { isSoldStudioFilm } from "./sold-film.js";
 import { isFestivalAcquisition } from "./festival-acquisition.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
 import { computePersonCareer } from "./talent.js";
-import { capTable } from "./ownership.js";
+import { capTable, fundingRoundInvestor, fundingRoundLabel } from "./ownership.js";
 import {
   formatFounderAge,
   formatFounderBirth,
@@ -725,7 +725,17 @@ export function syncCareerTimeline(s) {
 
   // 2. Financing & IPO milestones from actual corporate history
   for (const r of s.ownership?.rounds || []) {
-    add("round_" + r.id, r.week || s.week, "Financing", "Closed " + r.stage + " Round", "Raised funding with " + r.investor + ".");
+    const label = fundingRoundLabel(r);
+    const investor = fundingRoundInvestor(r);
+    const title = /round$/i.test(label) ? "Closed " + label : "Closed " + label + " Round";
+    const detail = "Raised funding with " + investor + ".";
+    const existing = c.timeline.find((e) => e.id === "round_" + r.id);
+    if (existing) {
+      if (!existing.title || /undefined/i.test(existing.title)) existing.title = title;
+      if (!existing.detail || /undefined/i.test(existing.detail)) existing.detail = detail;
+    } else {
+      add("round_" + r.id, r.week || s.week, "Financing", title, detail);
+    }
   }
   if (s.ownership?.ipo) {
     add("ipo", s.ownership.ipo.week || s.week, "Corporate", "Initial Public Offering (" + s.ownership.ipo.ticker + ")", "Took " + (s.studio || "the studio") + " public.");

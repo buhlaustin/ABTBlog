@@ -193,6 +193,83 @@ test("Entertainment & Venues Division valuation tracks premium-format screens an
   assert.ok(operatingDivisionMechanics(s, "Entertainment & Venues Division").premiumScreens >= 120);
 });
 
+test("Entertainment & Venues Division valuation treats Novux Immersion and exhibitor venue contracts as the core driver", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  const floor = summaryFor(s, "Venue Co");
+  assert.equal(floor.displayValuation, 250);
+  const parentBefore = parentFinanceSnapshot(s);
+
+  initNovux(s);
+  s.novux.techs.novux_immersion.unlocked = true;
+  s.novux.techs.novux_immersion.level = 1;
+  const afterUnlock = summaryFor(s, "Venue Co");
+  assert.equal(afterUnlock.valuation, 250, "Venues carrying valuation stays at the founding stake");
+  assert.ok(afterUnlock.displayValuation > floor.displayValuation, "unlocking Novux Immersion lifts Venues display valuation");
+  assert.match(afterUnlock.valuationDriver, /Novux Immersion/);
+
+  s.novux.exhibitorContracts = [
+    {
+      id: 1,
+      techId: "novux_immersion",
+      techName: "Novux Immersion",
+      exhibitorId: "landmark",
+      partnerName: "Landmark Theatres",
+      licensedScreens: 2,
+      annualFee: 335,
+      status: "active",
+      endWeek: (s.week || 0) + 156,
+    },
+  ];
+  s.novux.totalExhibitorLicensingRevenue = 725;
+  const afterTiny = summaryFor(s, "Venue Co");
+  assert.ok(afterTiny.displayValuation > afterUnlock.displayValuation, "even a small exhibitor contract lifts Venues display valuation");
+  assert.ok(afterTiny.displayValuation < 50000, "one tiny exhibitor contract must not print a $500M venue valuation");
+  assert.match(afterTiny.valuationDriver, /chain license/);
+
+  s.novux.exhibitorContracts.push(
+    {
+      id: 2,
+      techId: "novux_immersion",
+      exhibitorId: "amc",
+      partnerName: "AMC Theatres",
+      licensedScreens: 104,
+      annualFee: 9553,
+      status: "active",
+      endWeek: (s.week || 0) + 156,
+    },
+    {
+      id: 3,
+      techId: "novux_immersion",
+      exhibitorId: "regal",
+      partnerName: "Regal Cinemas",
+      licensedScreens: 89,
+      annualFee: 8022,
+      status: "active",
+      endWeek: (s.week || 0) + 156,
+    },
+    {
+      id: 4,
+      techId: "novux_immersion",
+      exhibitorId: "cinemark",
+      partnerName: "Cinemark",
+      licensedScreens: 55,
+      annualFee: 4772,
+      status: "active",
+      endWeek: (s.week || 0) + 156,
+    },
+  );
+  s.novux.totalExhibitorLicensingRevenue = 48000;
+  const afterMajors = summaryFor(s, "Venue Co");
+  assert.ok(afterMajors.displayValuation > afterTiny.displayValuation, "major exhibitor circuits lift Venues display valuation");
+  assert.ok(afterMajors.displayValuation < 180000, "Venues display valuation stays bounded");
+  assert.match(afterMajors.valuationDriver, /Novux Immersion/);
+
+  const parentAfter = parentFinanceSnapshot(s);
+  assert.equal(parentAfter.studioValuation.total, parentBefore.studioValuation.total);
+  assert.equal(summaryFor(s, "Venue Co").valuation, 250);
+});
+
 function seedConglomerateReach(s) {
   s.cash = 2500000;
   s.rep = 88;

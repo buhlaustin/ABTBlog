@@ -1619,7 +1619,20 @@ function venuesDivisionPool(s) {
   const premiumScreens = signedPremiumScreens + self.premiumScreens;
   const exhibitionReach = Math.max(signedExhibitionReach, self.screens);
   const selfReachExtra = Math.max(0, self.screens - signedExhibitionReach);
-  const attributed = Math.round(
+  const week = s.week || 0;
+  const immersionUnlocked = Boolean(s.novux?.techs?.novux_immersion?.unlocked);
+  const exhibitorActive = (s.novux?.exhibitorContracts || []).filter(
+    (c) => c && c.status === "active" && (c.endWeek || 0) > week,
+  );
+  const immersionContracts = exhibitorActive.filter((c) => c.techId === "novux_immersion");
+  const immersionScreens = sum(immersionContracts, (c) => Math.max(0, c.licensedScreens || 0));
+  const otherVenueScreens = sum(
+    exhibitorActive.filter((c) => c.techId !== "novux_immersion"),
+    (c) => Math.max(0, c.licensedScreens || 0),
+  );
+  const exhibitorRunRate = sum(exhibitorActive, (c) => Math.max(0, c.annualFee || 0));
+  const exhibitorInflows = Math.max(0, s.novux?.totalExhibitorLicensingRevenue || 0);
+  const exhibitionValue = Math.round(
     signedPremiumScreens * SIGNED_PREMIUM_SCREEN_WEIGHT +
       signedExhibitionReach * SIGNED_REACH_WEIGHT +
       premiumDeals * SIGNED_PREMIUM_DEAL_CREDIT +
@@ -1627,11 +1640,31 @@ function venuesDivisionPool(s) {
       selfReachExtra * SELF_DIST_REACH_WEIGHT +
       self.premiumBookings * SELF_DIST_PREMIUM_BOOKING_CREDIT,
   );
-  const driver =
-    premiumScreens +
-    " premium-format screens · " +
-    exhibitionReach.toLocaleString("en-US") +
-    " exhibition screens";
+  const immersionPlatform = immersionUnlocked ? 14000 : 0;
+  const immersionVenueValue = Math.round(immersionScreens * 95);
+  const otherInstallValue = Math.round(otherVenueScreens * 12);
+  const contractValue = Math.round(exhibitorRunRate * 2.4);
+  const inflowValue = Math.round(exhibitorInflows * 0.28);
+  const attributed = Math.min(
+    180000,
+    exhibitionValue + immersionPlatform + immersionVenueValue + otherInstallValue + contractValue + inflowValue,
+  );
+  const parts = [];
+  if (immersionUnlocked || immersionContracts.length) {
+    parts.push("Novux Immersion " + immersionScreens.toLocaleString("en-US") + " screens");
+  }
+  if (exhibitorActive.length) {
+    parts.push(exhibitorActive.length + (exhibitorActive.length === 1 ? " chain license" : " chain licenses"));
+  }
+  if (premiumScreens || exhibitionReach || (!immersionUnlocked && !exhibitorActive.length)) {
+    parts.push(
+      premiumScreens +
+        " premium-format screens · " +
+        exhibitionReach.toLocaleString("en-US") +
+        " exhibition screens",
+    );
+  }
+  const driver = parts.join(" · ");
   return {
     attributed,
     driver,
@@ -1642,6 +1675,11 @@ function venuesDivisionPool(s) {
     signedExhibitionReach,
     selfPremiumScreens: self.premiumScreens,
     selfScreens: self.screens,
+    immersionUnlocked,
+    immersionScreens,
+    exhibitorContracts: exhibitorActive.length,
+    exhibitorRunRate,
+    exhibitorInflows,
   };
 }
 

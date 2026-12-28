@@ -35,6 +35,8 @@ import {
   normalizeRealEstateQty,
   initRealEstate,
   assetBookValue,
+  assetAppreciationPct,
+  realEstateAppreciationPct,
   assetFilmingSlots,
   assetPostSlots,
   assetWeeklyUpkeep,
@@ -45,6 +47,10 @@ import {
   computeExcessCapacity,
   reservedRivalFilmingSlots,
   reservedRivalPostSlots,
+  hasGenericRealEstateNames,
+  organizePortfolioAssets,
+  portfolioUpgradeQuote,
+  normalizePortfolioFilters,
 } from "./realestate.js";
 
 export const REAL_ESTATE_SUB_TABS = [
@@ -70,11 +76,16 @@ import {
   partnerStudioFilms,
   quoteFilmLicense,
   quoteEnterpriseLicense,
+  quoteExhibitorLicense,
   activeEnterpriseContracts,
   enterpriseAnnualRunRate,
+  activeExhibitorContracts,
+  exhibitorAnnualRunRate,
   studioAutoLicensingEnabled,
   ENTERPRISE_TERM_YEARS,
+  canLicenseTechToExhibitors,
 } from "./novux.js";
+import { availableExhibitors } from "./distribution.js";
 import {
   initFacilities,
   facilityUpgradeCost,
@@ -998,6 +1009,193 @@ function realEstateQtyControls(type, spec, h, qtyByType = {}) {
   );
 }
 
+function realEstateAvailableCash(s) {
+  const reserved = (s.films || []).reduce((n, f) => n + (f.remaining || 0), 0);
+  return (s.cash || 0) - reserved;
+}
+
+function portfolioToolbarButton(label, action, id, cls, disabled) {
+  return (
+    '<button type="button" class="' +
+    cls +
+    '" data-action="' +
+    action +
+    '" data-id="' +
+    id +
+    '"' +
+    (disabled ? " disabled" : "") +
+    ">" +
+    label +
+    "</button>"
+  );
+}
+
+function portfolioFilterSelect(name, value, options) {
+  return (
+    '<label class="re-tool-field"><select name="' +
+    name +
+    '" aria-label="' +
+    name +
+    '">' +
+    options
+      .map(
+        ([id, label]) =>
+          '<option value="' +
+          id +
+          '"' +
+          (id === value ? " selected" : "") +
+          ">" +
+          label +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
+
+function portfolioToolbar(s, uiState, h, filters) {
+  const re = initRealEstate(s);
+  const cash = realEstateAvailableCash(s);
+  const unlimited = Boolean(s.rules?.unlimited);
+  const stepQuote = portfolioUpgradeQuote(s, "step");
+  const maxQuote = portfolioUpgradeQuote(s, "max");
+  const stepAffordable = unlimited || stepQuote.cost <= cash;
+  const maxAffordable = unlimited || maxQuote.cost <= cash;
+  const stepDisabled = stepQuote.count === 0 || !stepAffordable;
+  const maxDisabled = maxQuote.count === 0 || !maxAffordable;
+  const stepLabel =
+    stepQuote.count === 0
+      ? "Upgrade all +1 · none ready"
+      : !stepAffordable
+        ? "Upgrade all +1 · need " + h.money(stepQuote.cost)
+        : "Upgrade all +1 · " + stepQuote.count + " · " + h.money(stepQuote.cost);
+  const maxLabel =
+    maxQuote.count === 0
+      ? "Max out all T5 · none ready"
+      : !maxAffordable
+        ? "Max out all T5 · need " + h.money(maxQuote.cost)
+        : "Max out all T5 · " + maxQuote.count + " · " + h.money(maxQuote.cost);
+  const typeOptions = [
+    ["all", "All Types"],
+    ["filming", "Filming"],
+    ["post", "Post"],
+    ["virtual", "Virtual"],
+    ["international", "International"],
+    ...REAL_ESTATE_TYPES.map((type) => [type, REAL_ESTATE_CATALOG[type].name]),
+  ];
+  return (
+    '<div class="re-portfolio-toolbar">' +
+    '<div class="re-toolbar-row">' +
+    '<label class="re-tool-field re-tool-search"><input type="search" name="realEstatePortfolioQuery" value="' +
+    h.esc(filters.query) +
+    '" placeholder="Search facilities" aria-label="Search facilities"></label>' +
+    portfolioFilterSelect("realEstateOwnership", filters.ownership, [
+      ["all", "All"],
+      ["owned", "Owned"],
+      ["leased", "Leased"],
+    ]) +
+    portfolioFilterSelect("realEstateCategory", filters.category, typeOptions) +
+    portfolioFilterSelect("realEstateStatus", filters.status, [
+      ["all", "All Status"],
+      ["ready", "Ready"],
+      ["constructing", "Constructing"],
+      ["upgradable", "Upgradable"],
+      ["max", "Max Tier"],
+    ]) +
+    portfolioFilterSelect("realEstateSort", filters.sort, [
+      ["default", "Default"],
+      ["name", "Name (A–Z)"],
+      ["tier", "Tier (High → Low)"],
+      ["book", "Book Value (High → Low)"],
+      ["upkeep", "Upkeep (High → Low)"],
+      ["slots", "Slots (High → Low)"],
+      ["type", "Type"],
+    ]) +
+    '<div class="re-view-toggle" role="group" aria-label="Portfolio view">' +
+    portfolioToolbarButton("List", "setRealEstateView", "list", filters.view === "list" ? "selected" : "", false) +
+    portfolioToolbarButton(
+      "Group by Type",
+      "setRealEstateView",
+      "group",
+      filters.view === "group" ? "selected" : "",
+      false,
+    ) +
+    "</div></div>" +
+    '<div class="re-toolbar-row re-toolbar-actions">' +
+    portfolioToolbarButton(stepLabel, "upgradeAllRealEstate", "step", "gold", stepDisabled) +
+    portfolioToolbarButton(maxLabel, "upgradeAllRealEstate", "max", "", maxDisabled) +
+    portfolioToolbarButton(
+      re.autoUpgradeEnabled ? "Auto-upgrade: On" : "Auto-upgrade: Off",
+      "toggleAutoUpgradeRealEstate",
+      re.autoUpgradeEnabled ? "0" : "1",
+      re.autoUpgradeEnabled ? "selected" : "",
+      false,
+    ) +
+    (hasGenericRealEstateNames(s)
+      ? portfolioToolbarButton("Rebrand generic names", "rebrandGenericRealEstate", "", "", false)
+      : "") +
+    "</div></div>"
+  );
+}
+
+function portfolioNameCell(a, h, renameId) {
+  const spec = REAL_ESTATE_CATALOG[a.type];
+  const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
+  const renaming = String(renameId) === String(a.id);
+  const nameBlock = renaming
+    ? '<form class="re-rename-form" data-action="renameRealEstate" data-id="' +
+      a.id +
+      '"><input name="name" maxlength="48" value="' +
+      h.esc(a.name) +
+      '" aria-label="Facility name"><button class="gold" type="submit">Save</button>' +
+      h.btn("Cancel", "cancelRenameRealEstate", a.id, "re-cancel-rename") +
+      "</form>"
+    : "<strong>" +
+      h.esc(a.name) +
+      "</strong>" +
+      '<div class="re-type-row"><span class="re-type-meta">' +
+      h.esc(spec?.name || a.type) +
+      '</span><span class="re-own-pill ' +
+      ownClass +
+      '">' +
+      h.esc(a.ownership) +
+      "</span>" +
+      h.btn("Rename", "promptRenameRealEstate", a.id, "re-rename-btn") +
+      "</div>";
+  return '<div class="re-prop-cell">' + nameBlock + "</div>";
+}
+
+function portfolioBookCell(a, h) {
+  if (a.ownership !== "Owned") return "—";
+  const val = assetBookValue(a);
+  const pct = assetAppreciationPct(a);
+  if (pct <= 0) return h.money(val);
+  return (
+    '<div class="re-book-cell">' +
+    "<span>" +
+    h.money(val) +
+    "</span>" +
+    '<small class="re-appreciate" title="Value gained while the studio has held this property">+' +
+    pct +
+    "%</small></div>"
+  );
+}
+
+function portfolioAssetRow(a, h, pendingSellId, renameId) {
+  const fSlots = assetFilmingSlots(a);
+  const pSlots = assetPostSlots(a);
+  const upk = assetWeeklyUpkeep(a);
+  return [
+    portfolioNameCell(a, h, renameId),
+    a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
+    "+" + fSlots + "f / +" + pSlots + "p",
+    "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
+    portfolioBookCell(a, h),
+    h.money(upk) + "/wk",
+    portfolioAssetActions(a, h, pendingSellId),
+  ];
+}
+
 function portfolioAssetActions(a, h, pendingSellId) {
   const val = assetBookValue(a);
   const tier = a.tier || 1;
@@ -1062,7 +1260,9 @@ export function realEstatePanel(s, uiState = {}, h) {
     ? uiState.realEstateSubTab
     : "portfolio";
   const pendingSellId = uiState.realEstatePendingSell ?? null;
+  const renameId = uiState.realEstateRenameId ?? null;
   const qtyByType = uiState.realEstateQty || {};
+  const portfolioFilters = normalizePortfolioFilters(uiState);
 
   const tabBar =
     '<div class="sub-tabs re-sub-tabs" role="tablist" aria-label="Real Estate views">' +
@@ -1099,7 +1299,12 @@ export function realEstatePanel(s, uiState = {}, h) {
           (rivalPost > 0 ? " · " + rivalPost + " leased out" : ""),
       ],
       ["Facilities", bonuses.ownedCount + " owned · " + bonuses.leasedCount + " leased"],
-      ["Book value", h.money(bookVal)],
+      [
+        realEstateAppreciationPct(s) > 0
+          ? "Book value · +" + realEstateAppreciationPct(s) + "%"
+          : "Book value",
+        h.money(bookVal),
+      ],
       ["Weekly upkeep", h.money(totalInfraUpkeep)],
       ["Rival demand", d.marketLabel + " · " + d.demandIndex + "/100"],
       [
@@ -1116,38 +1321,50 @@ export function realEstatePanel(s, uiState = {}, h) {
 
   let body = "";
   if (activeSub === "portfolio") {
-    const ownedRows = re.assets.map((a) => {
-      const spec = REAL_ESTATE_CATALOG[a.type];
-      const val = assetBookValue(a);
-      const fSlots = assetFilmingSlots(a);
-      const pSlots = assetPostSlots(a);
-      const upk = assetWeeklyUpkeep(a);
-      const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
-      return [
-        '<div class="re-prop-cell">' +
-          "<strong>" +
-          h.esc(a.name) +
-          "</strong>" +
-          '<span class="re-own-pill ' +
-          ownClass +
-          '">' +
-          h.esc(a.ownership) +
-          "</span></div>",
-        a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
-        "+" + fSlots + "f / +" + pSlots + "p",
-        "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
-        a.ownership === "Owned" ? h.money(val) : "—",
-        h.money(upk) + "/wk",
-        portfolioAssetActions(a, h, pendingSellId),
-      ];
-    });
+    const organized = organizePortfolioAssets(s, portfolioFilters);
+    const cols = "Facility|Status|Slots|Tier|Book|Upkeep|Actions";
+    let tableHtml = "";
+    if (!re.assets.length) {
+      tableHtml =
+        "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>";
+    } else if (!organized.assets.length) {
+      tableHtml = "<p>No facilities match these filters.</p>";
+    } else if (portfolioFilters.view === "group") {
+      tableHtml = organized.groups
+        .map((group) => {
+          const rows = group.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+          return (
+            '<div class="re-group">' +
+            '<div class="re-group-head"><strong>' +
+            h.esc(group.name) +
+            "</strong><span>" +
+            group.count +
+            " facilit" +
+            (group.count === 1 ? "y" : "ies") +
+            " · +" +
+            group.filmingSlots +
+            "f / +" +
+            group.postSlots +
+            "p · " +
+            h.money(group.bookValue) +
+            " book · " +
+            h.money(group.weeklyUpkeep) +
+            "/wk</span></div>" +
+            '<div class="re-portfolio-table">' +
+            h.table(cols, rows) +
+            "</div></div>"
+          );
+        })
+        .join("");
+    } else {
+      const ownedRows = organized.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+      tableHtml =
+        '<div class="re-portfolio-table">' + h.table(cols, ownedRows) + "</div>";
+    }
     body =
       "<h4>Owned &amp; leased facilities</h4>" +
-      (ownedRows.length
-        ? '<div class="re-portfolio-table">' +
-          h.table("Property|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
-          "</div>"
-        : "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>");
+      (re.assets.length ? portfolioToolbar(s, uiState, h, portfolioFilters) : "") +
+      tableHtml;
   } else if (activeSub === "acquire") {
     const scopeLabel = (spec) => {
       if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";
@@ -1285,7 +1502,10 @@ export function realEstatePanel(s, uiState = {}, h) {
 }
 
 function novuxLicenseScopeLabel(tech) {
-  if (!tech?.licensable) return "Internal only";
+  if (!tech?.licensable && !tech?.exhibitorLicensable) return "Internal only";
+  if (tech.licenseScope === "exhibitor") return "Cinema chains";
+  if (tech.licenseScope === "film" && tech.exhibitorLicensable) return "Film / format + theaters";
+  if (tech.licenseScope === "enterprise" && tech.exhibitorLicensable) return "Studio-wide + theaters";
   return tech.licenseScope === "film" ? "Film / format" : "Studio-wide";
 }
 
@@ -1302,16 +1522,24 @@ function novuxTermRemaining(s, contract) {
   return weeks + "w";
 }
 
-function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
-  if (!licensableTechs.length) {
-    return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before rival studios will sign licensing deals.</p>";
+function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
+  if (!licensableTechs.length && !exhibitorTechs.length) {
+    return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before partners will sign licensing deals.</p>";
   }
+  const partnerType = ui.novuxDealPartnerType === "exhibitor" && exhibitorTechs.length ? "exhibitor" : "studio";
   const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
-  const defaultTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0].id;
+  const chainOpts = availableExhibitors(s).map((c) => [c.id, c.name]);
+  const studioTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0]?.id;
+  const exhibitorTech = exhibitorTechs.some((t) => t.id === ui.novuxDealExhibitorTech)
+    ? ui.novuxDealExhibitorTech
+    : exhibitorTechs[0]?.id;
   const defaultCompany = companyOpts.some(([id]) => id === String(ui.novuxDealCompany))
     ? String(ui.novuxDealCompany)
     : companyOpts[0]?.[0] || "0";
-  const filmTech = isFilmLicenseTech(defaultTech);
+  const defaultChain = chainOpts.some(([id]) => id === String(ui.novuxDealExhibitor))
+    ? String(ui.novuxDealExhibitor)
+    : chainOpts[0]?.[0] || "";
+  const filmTech = partnerType === "studio" && isFilmLicenseTech(studioTech);
   const films = partnerStudioFilms(s, defaultCompany);
   const filmOpts = [
     ...films.map((f) => {
@@ -1323,14 +1551,58 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
   ];
   const defaultFilm = filmOpts.some(([id]) => id === String(ui.novuxDealFilm))
     ? String(ui.novuxDealFilm)
-    : filmOpts[0][0];
+    : filmOpts[0]?.[0] || "slate";
   const defaultYears = ENTERPRISE_TERM_YEARS.includes(+ui.novuxDealYears) ? String(ui.novuxDealYears) : "3";
+  const partnerTypeField = h.select(
+    "Partner Type",
+    "partnerType",
+    [
+      ...(licensableTechs.length ? [["studio", "Studio"]] : []),
+      ...(exhibitorTechs.length ? [["exhibitor", "Cinema Chain / Exhibitor"]] : []),
+    ],
+    partnerType,
+  );
 
   let quoteHtml = "";
+  let fields = partnerTypeField;
   try {
-    if (filmTech) {
+    if (partnerType === "exhibitor") {
+      const quote = quoteExhibitorLicense(s, {
+        techId: exhibitorTech,
+        exhibitorId: defaultChain,
+        termYears: defaultYears,
+      });
+      quoteHtml =
+        '<div class="novux-quote"><strong>Quote preview</strong><p>' +
+        h.esc(quote.partnerName) +
+        " · Cinema Chain · " +
+        quote.termYears +
+        "-year theater license</p><p>Annual fee " +
+        h.money(quote.annualFee) +
+        " · Upfront " +
+        h.money(quote.upfrontFee) +
+        " · Installed screens " +
+        quote.licensedScreens.toLocaleString("en-US") +
+        " of " +
+        quote.chainScreens.toLocaleString("en-US") +
+        "</p></div>";
+      fields +=
+        h.select(
+          "Technology",
+          "techId",
+          exhibitorTechs.map((t) => [t.id, t.name]),
+          exhibitorTech,
+        ) +
+        h.select("Cinema Chain", "exhibitorId", chainOpts, defaultChain) +
+        h.select(
+          "Contract Term",
+          "termYears",
+          ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
+          defaultYears,
+        );
+    } else if (filmTech) {
       const quote = quoteFilmLicense(s, {
-        techId: defaultTech,
+        techId: studioTech,
         companyIndex: defaultCompany,
         filmId: defaultFilm,
         filmTitle: defaultFilm === "custom" ? ui.novuxDealCustomTitle || "" : "",
@@ -1339,7 +1611,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
       quoteHtml =
         '<div class="novux-quote"><strong>Quote preview</strong><p>' +
         h.esc(quote.partnerName) +
-        " · " +
+        " · Studio · " +
         h.esc(quote.filmTitle) +
         " · projected worldwide " +
         h.money(quote.expectedGross) +
@@ -1350,16 +1622,33 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
         " · Total " +
         h.money(quote.totalFee) +
         "</p></div>";
+      fields +=
+        h.select(
+          "Technology / Format",
+          "techId",
+          licensableTechs.map((t) => [
+            t.id,
+            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+          ]),
+          studioTech,
+        ) +
+        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
+        h.select("Partner Film", "filmId", filmOpts, defaultFilm) +
+        (defaultFilm === "custom"
+          ? '<label>Custom film title<input name="customTitle" value="' +
+            h.esc(ui.novuxDealCustomTitle || "") +
+            '" maxlength="150" placeholder="Film title"></label>'
+          : "");
     } else {
       const quote = quoteEnterpriseLicense(s, {
-        techId: defaultTech,
+        techId: studioTech,
         companyIndex: defaultCompany,
         termYears: defaultYears,
       });
       quoteHtml =
         '<div class="novux-quote"><strong>Quote preview</strong><p>' +
         h.esc(quote.partnerName) +
-        " · " +
+        " · Studio · " +
         quote.termYears +
         "-year studio license</p><p>Upfront " +
         h.money(quote.upfrontFee) +
@@ -1370,44 +1659,32 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
         " quarterly) · Contract value " +
         h.money(quote.contractValue) +
         "</p></div>";
+      fields +=
+        h.select(
+          "Technology / Format",
+          "techId",
+          licensableTechs.map((t) => [
+            t.id,
+            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+          ]),
+          studioTech,
+        ) +
+        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
+        h.select(
+          "Contract Term",
+          "termYears",
+          ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
+          defaultYears,
+        );
     }
   } catch {
     quoteHtml = '<div class="novux-quote"><small>Choose a partner and technology to preview fees.</small></div>';
   }
 
-  const scopeFields = filmTech
-    ? h.select("Partner Film", "filmId", filmOpts, defaultFilm) +
-      (defaultFilm === "custom"
-        ? '<label>Custom film title<input name="customTitle" value="' +
-          h.esc(ui.novuxDealCustomTitle || "") +
-          '" maxlength="150" placeholder="Film title"></label>'
-        : "")
-    : h.select(
-        "Contract Term",
-        "termYears",
-        ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
-        defaultYears,
-      );
-
   return (
     '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
-    "<p><small>Use this only when you want a specific partner, film, or contract term. Day-to-day licensing stays automatic.</small></p>" +
-    h.form(
-      "licenseNovuxToRival",
-      h.select(
-        "Technology / Format",
-        "techId",
-        licensableTechs.map((t) => [
-          t.id,
-          t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
-        ]),
-        defaultTech,
-      ) +
-        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
-        scopeFields +
-        quoteHtml,
-      "Execute licensing deal",
-    ) +
+    "<p><small>Use this only when you want a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays automatic.</small></p>" +
+    h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal") +
     "</details>"
   );
 }
@@ -1418,7 +1695,9 @@ export function novuxPanel(s, h, ui = {}) {
   const unlockedCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.unlocked).length;
   const researchingCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.researching).length;
   const enterpriseActive = activeEnterpriseContracts(s);
+  const exhibitorActive = activeExhibitorContracts(s);
   const runRate = enterpriseAnnualRunRate(s);
+  const exhibitorRunRate = exhibitorAnnualRunRate(s);
 
   const techRows = NOVUX_TECHS.map((t) => {
     const st = n.techs[t.id];
@@ -1468,6 +1747,8 @@ export function novuxPanel(s, h, ui = {}) {
         ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
         ["Active Enterprise Contracts", enterpriseActive.length],
         ["Annual Enterprise Run-Rate", h.money(runRate)],
+        ["Active Exhibitor Contracts", exhibitorActive.length],
+        ["Annual Exhibitor Run-Rate", h.money(exhibitorRunRate)],
         ["Film / Format Deals", n.licenses.length],
         ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
       ]) +
@@ -1479,6 +1760,7 @@ export function novuxPanel(s, h, ui = {}) {
   }
 
   const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  const exhibitorTechs = NOVUX_TECHS.filter((t) => canLicenseTechToExhibitors(s, t.id));
   const filmDeals = [...n.licenses].reverse();
   const historyRows = [
     ...enterpriseActive.map((c) => ({
@@ -1492,6 +1774,17 @@ export function novuxPanel(s, h, ui = {}) {
         h.money(c.collected || c.upfrontFee),
       ],
     })),
+    ...exhibitorActive.map((c) => ({
+      week: c.startWeek || 0,
+      row: [
+        date(s, c.startWeek),
+        "Cinema chain",
+        h.esc(c.techName),
+        h.esc(c.partnerName),
+        c.termYears + "-year · " + (c.licensedScreens || 0) + " screens",
+        h.money(c.collected || c.upfrontFee),
+      ],
+    })),
     ...(n.enterpriseContracts || [])
       .filter((c) => c.status !== "active")
       .map((c) => ({
@@ -1502,6 +1795,19 @@ export function novuxPanel(s, h, ui = {}) {
           h.esc(c.techName),
           h.esc(c.partnerName),
           c.termYears + "-year term",
+          h.money(c.collected || c.upfrontFee),
+        ],
+      })),
+    ...(n.exhibitorContracts || [])
+      .filter((c) => c.status !== "active")
+      .map((c) => ({
+        week: c.startWeek || 0,
+        row: [
+          date(s, c.startWeek),
+          "Expired cinema chain",
+          h.esc(c.techName),
+          h.esc(c.partnerName),
+          c.termYears + "-year · " + (c.licensedScreens || 0) + " screens",
           h.money(c.collected || c.upfrontFee),
         ],
       })),
@@ -1527,8 +1833,8 @@ export function novuxPanel(s, h, ui = {}) {
       h.panel(
         "Licensing History",
         historyRows.length
-          ? novuxTable(h, "When|Type|Technology|Partner Studio|Project / Term|Collected", historyRows, "novux-history-table")
-          : "<p>No licensing deals yet. Auto-licensing will sign film and studio contracts as rival projects and partners appear.</p>",
+          ? novuxTable(h, "When|Type|Technology|Partner|Project / Term|Collected", historyRows, "novux-history-table")
+          : "<p>No licensing deals yet. Auto-licensing will sign film, studio, and cinema-chain contracts as partners appear.</p>",
       )
     );
   }
@@ -1561,12 +1867,21 @@ export function novuxPanel(s, h, ui = {}) {
     h.money(d.totalFee),
   ]);
 
+  const exhibitorRows = exhibitorActive.map((c) => [
+    "Cinema Chain",
+    h.esc(c.partnerName),
+    h.esc(c.techName),
+    h.money(c.annualFee) + " / year",
+    novuxTermRemaining(s, c),
+    (c.licensedScreens || 0).toLocaleString("en-US") + " screens",
+  ]);
+
   return (
     kpi +
     tabBar +
     h.panel(
       "Enterprise & Format Licensing",
-      "<p>Film and format technologies license to a partner's movies. Production, post, and studio tools license to the whole company for several years. Both lanes stay automatic unless you pause them.</p>" +
+      "<p>Rival studios license film formats and studio tools. Cinema chains license theater installations such as Novux Immersion, NovuxVision, Novux Audio, and Novux VR. Day-to-day licensing stays automatic unless you pause it.</p>" +
         '<div class="novux-auto-row">' +
         h.btn(
           n.autoLicensing ? "Pause Auto-Licensing" : "Resume Auto-Licensing",
@@ -1578,8 +1893,8 @@ export function novuxPanel(s, h, ui = {}) {
         (n.autoLicensing ? "on" : "paused") +
         "</strong>. " +
         (n.autoLicensing
-          ? "Rival film deals and studio contracts sign automatically."
-          : "Recurring studio fees still collect on active contracts.") +
+          ? "Rival film deals, studio contracts, and cinema-chain theater licenses sign automatically."
+          : "Recurring studio and theater fees still collect on active contracts.") +
         "</small></div>" +
         '<details class="novux-partner-auto"><summary>Partner auto-licensing</summary>' +
         (studioToggleRows.length
@@ -1590,11 +1905,15 @@ export function novuxPanel(s, h, ui = {}) {
         (enterpriseRows.length
           ? novuxTable(h, "Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows, "novux-enterprise-table")
           : "<p>No active studio-wide contracts yet. Unlocked production tools will sign automatically with rival studios.</p>") +
+        "<h4>Active Cinema Chain / Exhibitor Contracts</h4>" +
+        (exhibitorRows.length
+          ? novuxTable(h, "Partner Type|Cinema Chain|Technology|Annual Fee|Term|Installed Screens", exhibitorRows, "novux-exhibitor-table")
+          : "<p>No cinema-chain theater licenses yet. Unlock Novux Immersion or another theater technology to sign exhibitors.</p>") +
         "<h4>Recent Film / Format Licensing Deals</h4>" +
         (recentFilmRows.length
           ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
           : "<p>No film or format deals yet. Premium formats license automatically when rival tentpoles approach release.</p>") +
-        novuxCustomDealBuilder(s, h, ui, licensableTechs),
+        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs),
     )
   );
 }

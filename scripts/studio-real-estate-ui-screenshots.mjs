@@ -59,7 +59,11 @@ async function prepareGame(p) {
     const id = s.realEstate.assets[0].id;
     for (let i = 0; i < 4; i++) s = command(s, "upgradeRealEstate", { id });
     s = command(s, "buyRealEstate", { type: "studio_lot" });
+    s = command(s, "buyRealEstate", { type: "virtual_production" });
+    s = command(s, "buyRealEstate", { type: "vfx_facility" });
+    s = command(s, "buyRealEstate", { type: "post_facility" });
     s = command(s, "leaseRealEstate", { type: "indie_micro_stage" });
+    s = command(s, "leaseRealEstate", { type: "intl_campus" });
     s = command(s, "toggleLeaseExcess", { enabled: true });
     for (let w = 0; w < 8 && !(s.realEstate.activeRivalLeases?.length > 0); w++) {
       s = command(s, "advance", { weeks: 1 });
@@ -116,6 +120,30 @@ async function captureViewport(vp) {
     await p.waitForTimeout(200);
 
     if (tab.setup === "portfolio") {
+      assert.ok((await p.locator(".re-portfolio-toolbar").count()) >= 1, vp.tag + ": portfolio toolbar present");
+      assert.ok((await p.locator(".re-type-meta").count()) >= 1, vp.tag + ": facility type subtitle present");
+      assert.ok(
+        (await p.locator('button[data-action="upgradeAllRealEstate"]').count()) >= 2,
+        vp.tag + ": bulk upgrade controls present",
+      );
+      const listFile = path.join(outDir, `re-portfolio-list-${vp.tag}.png`);
+      await p.locator(".re-panel").screenshot({ path: listFile });
+      console.log("saved", listFile);
+
+      await p.locator('button[data-action="setRealEstateView"][data-id="group"]').click();
+      await p.waitForTimeout(150);
+      assert.ok((await p.locator(".re-group-head").count()) >= 1, vp.tag + ": grouped type headers present");
+      const groupedMetrics = await measureOverflow(p);
+      assert.equal(groupedMetrics.overflow, false, vp.tag + " portfolio-group: horizontal overflow");
+      assert.equal(groupedMetrics.clipped, 0, vp.tag + " portfolio-group: clipped controls " + groupedMetrics.clipped);
+      const groupFile = path.join(outDir, `re-portfolio-group-${vp.tag}.png`);
+      await p.locator(".re-panel").screenshot({ path: groupFile });
+      console.log("saved", groupFile);
+      results.push({ file: groupFile, metrics: groupedMetrics, tab: "portfolio-group" });
+
+      await p.locator('button[data-action="setRealEstateView"][data-id="list"]').click();
+      await p.waitForTimeout(150);
+
       // Ensure Max Tier row is visible + show Confirm Sell state
       const sell = p.locator('button[data-action="promptSellRealEstate"]').first();
       if (await sell.count()) await sell.click();

@@ -197,3 +197,45 @@ test("backward-compatible realEstatePanel(s, h) still renders portfolio by defau
   assert.match(html, /re-sub-tabs/);
   assert.match(html, /Owned &amp; leased facilities|No studio real estate yet/);
 });
+
+test("portfolio shows creative facility names, type subtitle, toolbar, and bulk upgrade controls", () => {
+  let s = fresh(250000, 51);
+  s = command(s, "buyRealEstate", { type: "soundstage" });
+  s = command(s, "leaseRealEstate", { type: "indie_micro_stage" });
+  const html = realEstatePanel(s, { realEstateSubTab: "portfolio" }, h);
+  assert.doesNotMatch(html, /Soundstage Complex #1/);
+  assert.doesNotMatch(html, /Leased Indie Micro-Stage/);
+  assert.match(html, /class="re-portfolio-toolbar"/);
+  assert.match(html, /name="realEstatePortfolioQuery"/);
+  assert.match(html, /name="realEstateOwnership"/);
+  assert.match(html, /name="realEstateCategory"/);
+  assert.match(html, /name="realEstateStatus"/);
+  assert.match(html, /name="realEstateSort"/);
+  assert.match(html, /data-action="setRealEstateView" data-id="group"/);
+  assert.match(html, /data-action="upgradeAllRealEstate" data-id="step"/);
+  assert.match(html, /data-action="upgradeAllRealEstate" data-id="max"/);
+  assert.match(html, /data-action="toggleAutoUpgradeRealEstate"/);
+  assert.match(html, /class="re-type-meta">Soundstage Complex</);
+  assert.match(html, /class="re-own-pill re-own-owned">Owned</);
+  assert.match(html, /class="re-own-pill re-own-leased">Leased</);
+  assert.match(html, /data-action="promptRenameRealEstate"/);
+  assert.doesNotMatch(html, /Rebrand generic names/);
+
+  const grouped = realEstatePanel(
+    s,
+    { realEstateSubTab: "portfolio", realEstateView: "group" },
+    h,
+  );
+  assert.match(grouped, /class="re-group-head"/);
+  assert.match(grouped, /Soundstage Complex/);
+  assert.match(grouped, /facilit/);
+});
+
+test("legacy generic names show the one-click rebrand control", () => {
+  let s = fresh(100000, 52);
+  s = command(s, "buyRealEstate", { type: "studio_lot" });
+  s.realEstate.assets[0].name = "Studio Lot #1";
+  const html = realEstatePanel(s, { realEstateSubTab: "portfolio" }, h);
+  assert.match(html, /data-action="rebrandGenericRealEstate"/);
+  assert.match(html, /Rebrand generic names/);
+});
