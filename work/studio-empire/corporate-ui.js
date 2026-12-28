@@ -337,10 +337,12 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const labels = cons.subsidiaries.filter((sub) => sub.canBeFilmLabel || sub.canBeTvLabel);
     const divisions = cons.subsidiaries.filter((sub) => !sub.canBeFilmLabel && !sub.canBeTvLabel);
     const filmStat = (sub, value) => (sub.canBeFilmLabel ? value : "—");
+    const foldBtn = (id) =>
+      String(btn("Fold", "foldSubsidiary", id)).replace("<button ", '<button title="Fold Subsidiary" ');
     const labelTable = labels.length
-      ? "<h4>Film &amp; TV Labels</h4>" +
+      ? '<div class="owned-ip-table owned-ip-labels"><h4>Film &amp; TV Labels</h4>' +
         table(
-          "Subsidiary|Type|Catalog Films|Studio Films|TV Series|Active Slate|Catalog Rev Earned|Valuation|Action",
+          "Label|Type|Catalog|Films|TV|Slate|Catalog Rev|Valuation|Action",
           labels.map((sub) => [
             "<strong>" + esc(sub.name) + "</strong>",
             esc(sub.kind),
@@ -350,12 +352,13 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             filmStat(sub, sub.activeSlateCount),
             money(sub.catalogRevenueEarned),
             money(sub.displayValuation ?? sub.valuation),
-            btn("Fold Subsidiary", "foldSubsidiary", sub.id),
+            foldBtn(sub.id),
           ]),
-        )
+        ) +
+        "</div>"
       : "";
     const divisionTable = divisions.length
-      ? "<h4>Operating Divisions</h4>" +
+      ? '<div class="owned-ip-table owned-ip-divisions"><h4>Operating Divisions</h4>' +
         table(
           "Division|Type|Valuation Driver|Valuation|Action",
           divisions.map((sub) => [
@@ -363,9 +366,10 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             esc(sub.kind),
             esc(sub.valuationDriver || "Founding stake"),
             money(sub.displayValuation ?? sub.valuation),
-            btn("Fold Subsidiary", "foldSubsidiary", sub.id),
+            foldBtn(sub.id),
           ]),
-        )
+        ) +
+        "</div>"
       : "";
     bodyHtml = panel(
       "Owned IP & Subsidiaries",
