@@ -1629,9 +1629,9 @@ function venuesDivisionPool(s) {
   );
   const driver =
     premiumScreens +
-    " premium-format screens · exhibition reach " +
+    " premium-format screens · " +
     exhibitionReach.toLocaleString("en-US") +
-    " screens";
+    " exhibition screens";
   return {
     attributed,
     driver,

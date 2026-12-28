@@ -253,7 +253,7 @@ test("brand-new Venues Division stays at the $250K floor with no deals and no se
   assert.equal(mechanics.premiumScreens, 0);
   assert.equal(mechanics.exhibitionReach, 0);
   assert.equal(mechanics.attributed, 0);
-  assert.equal(sum.valuationDriver, "0 premium-format screens · exhibition reach 0 screens");
+  assert.equal(sum.valuationDriver, "0 premium-format screens · 0 exhibition screens");
   assert.ok(selfDistributionReach(s).worldwideScreens > 0, "capability reach exists even before any release");
 });
 
@@ -292,8 +292,9 @@ test("self-distributed multi-format bookings lift Venues reach without overinfla
   assert.ok(sum.displayValuation >= 1000, "conglomerate self-distribution lands in a realistic million-dollar range");
   assert.ok(sum.displayValuation <= 12000, "conglomerate self-distribution stays in a conservative low-double-digit $M range");
   assert.equal(sum.valuation, 250, "Venues carrying valuation stays at the founding stake");
-  assert.match(sum.valuationDriver, /premium-format screens · exhibition reach /);
-  assert.doesNotMatch(sum.valuationDriver, /exhibition reach 0 screens/);
+  assert.match(sum.valuationDriver, /premium-format screens · /);
+  assert.match(sum.valuationDriver, /exhibition screens/);
+  assert.doesNotMatch(sum.valuationDriver, /(?:^|· )0 exhibition screens/);
 });
 
 test("many historical self-distributed bookings keep Venues valuation bounded", () => {
