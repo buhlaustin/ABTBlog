@@ -657,12 +657,13 @@ export function rivalFilmGross(rf) {
 
 export function partnerStudioFilms(s, companyIndex) {
   const idx = +companyIndex;
+  const week = s.week || 0;
   return (s.competition || [])
-    .filter((f) => f.company === idx && f.title)
+    .filter((f) => f.company === idx && f.title && (f.release || 0) >= week - 52)
     .slice()
     .sort((a, b) => {
-      const aUp = (a.release || 0) >= (s.week || 0) ? 0 : 1;
-      const bUp = (b.release || 0) >= (s.week || 0) ? 0 : 1;
+      const aUp = (a.release || 0) >= week ? 0 : 1;
+      const bUp = (b.release || 0) >= week ? 0 : 1;
       if (aUp !== bUp) return aUp - bUp;
       return (a.release || 0) - (b.release || 0);
     });
@@ -1023,7 +1024,10 @@ function autoLicenseFilmFormats(s, n, pay) {
     if (!inWindow) return false;
     return rivalFilmGross(rf) >= 120000 || (rf.power || 0) >= 5000;
   });
-  for (const [idx, rf] of candidates.slice(0, 3).entries()) {
+  const ordered = candidates
+    .slice()
+    .sort((a, b) => novuxRoll(s, 70 + Math.abs(a.id || 0), 997) - novuxRoll(s, 70 + Math.abs(b.id || 0), 997));
+  for (const [idx, rf] of ordered.slice(0, 3).entries()) {
     if (novuxRoll(s, 10 + idx, 100) >= 45) continue;
     const chosen = formatTechs[novuxRoll(s, 20 + idx, formatTechs.length)];
     if (alreadyLicensedFilm(n, chosen.id, rf.company, rf)) continue;

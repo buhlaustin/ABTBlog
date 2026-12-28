@@ -4679,8 +4679,12 @@ form[data-action="market"] button {
 details.novux-custom-deal {
   margin-top: 16px;
 }
-details.novux-custom-deal > summary {
+details.novux-custom-deal > summary,
+details.novux-partner-auto > summary {
   cursor: pointer;
   color: var(--gold);
   font-weight: 600;
+}
+details.novux-partner-auto {
+  margin: 8px 0 16px;
 }

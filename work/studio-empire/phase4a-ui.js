@@ -1303,35 +1303,44 @@ export function novuxPanel(s, h, ui = {}) {
   const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
   const filmDeals = [...n.licenses].reverse();
   const historyRows = [
-    ...enterpriseActive.map((c) => [
-      date(s, c.startWeek),
-      "Studio license",
-      h.esc(c.techName),
-      h.esc(c.partnerName),
-      c.termYears + "-year term",
-      h.money(c.collected || c.upfrontFee),
-    ]),
-    ...(n.enterpriseContracts || [])
-      .filter((c) => c.status !== "active")
-      .slice()
-      .reverse()
-      .map((c) => [
+    ...enterpriseActive.map((c) => ({
+      week: c.startWeek || 0,
+      row: [
         date(s, c.startWeek),
-        "Expired studio license",
+        "Studio license",
         h.esc(c.techName),
         h.esc(c.partnerName),
         c.termYears + "-year term",
         h.money(c.collected || c.upfrontFee),
-      ]),
-    ...filmDeals.map((d) => [
-      date(s, d.week),
-      "Film / format",
-      h.esc(d.techName),
-      h.esc(d.partnerName),
-      h.esc(d.filmTitle || "—"),
-      h.money(d.totalFee),
-    ]),
-  ];
+      ],
+    })),
+    ...(n.enterpriseContracts || [])
+      .filter((c) => c.status !== "active")
+      .map((c) => ({
+        week: c.startWeek || 0,
+        row: [
+          date(s, c.startWeek),
+          "Expired studio license",
+          h.esc(c.techName),
+          h.esc(c.partnerName),
+          c.termYears + "-year term",
+          h.money(c.collected || c.upfrontFee),
+        ],
+      })),
+    ...n.licenses.map((d) => ({
+      week: d.week || 0,
+      row: [
+        date(s, d.week),
+        "Film / format",
+        h.esc(d.techName),
+        h.esc(d.partnerName),
+        h.esc(d.filmTitle || "—"),
+        h.money(d.totalFee),
+      ],
+    })),
+  ]
+    .sort((a, b) => b.week - a.week)
+    .map((item) => item.row);
 
   if (tab === "history") {
     return (
@@ -1389,11 +1398,16 @@ export function novuxPanel(s, h, ui = {}) {
         ) +
         " <small>Auto-licensing is <strong>" +
         (n.autoLicensing ? "on" : "paused") +
-        "</strong>. Recurring studio fees still collect on active contracts while paused.</small></div>" +
-        "<h4>Partner Auto-Licensing</h4>" +
+        "</strong>. " +
+        (n.autoLicensing
+          ? "Rival film deals and studio contracts sign automatically."
+          : "Recurring studio fees still collect on active contracts.") +
+        "</small></div>" +
+        '<details class="novux-partner-auto"><summary>Partner auto-licensing</summary>' +
         (studioToggleRows.length
           ? h.table("Partner Studio|Auto-Licensing|Action", studioToggleRows)
           : "<p>No rival studios are available.</p>") +
+        "</details>" +
         "<h4>Active Studio-Wide Enterprise Contracts</h4>" +
         (enterpriseRows.length
           ? h.table("Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows)
