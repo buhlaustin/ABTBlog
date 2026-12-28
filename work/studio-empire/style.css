@@ -267,6 +267,171 @@ section,
   padding: 6px 10px;
   white-space: nowrap;
 }
+
+/* IP & Licensing — sub-tabs, KPI strip, portfolio/contracts tables */
+.stats.ip-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+}
+.stats.ip-kpis > div {
+  min-width: 0;
+}
+.stats.ip-kpis small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stats.ip-kpis b {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.ip-sub-tabs {
+  margin: 0;
+}
+.ip-tab-lede {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+  max-width: 62ch;
+}
+.ip-portfolio-table,
+.ip-contracts-table {
+  min-width: 0;
+  max-width: 100%;
+}
+.ip-portfolio-table .scroll,
+.ip-contracts-table .scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+  margin-top: 6px;
+}
+.ip-portfolio-table table,
+.ip-contracts-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.ip-portfolio-table th,
+.ip-portfolio-table td,
+.ip-contracts-table th,
+.ip-contracts-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+  padding: 10px 8px;
+  font-size: 12.5px;
+}
+.ip-portfolio-table th,
+.ip-contracts-table th {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.ip-portfolio-table th:nth-child(1),
+.ip-portfolio-table td:nth-child(1) {
+  width: 28%;
+}
+.ip-portfolio-table th:nth-child(2),
+.ip-portfolio-table td:nth-child(2),
+.ip-portfolio-table th:nth-child(3),
+.ip-portfolio-table td:nth-child(3) {
+  width: 14%;
+}
+.ip-portfolio-table th:nth-child(4),
+.ip-portfolio-table td:nth-child(4) {
+  width: 32%;
+}
+.ip-portfolio-table th:nth-child(5),
+.ip-portfolio-table td:nth-child(5) {
+  width: 12%;
+  white-space: nowrap;
+  text-align: right;
+}
+.ip-portfolio-table button {
+  margin: 0;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.ip-origin,
+.ip-eligibility {
+  display: block;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.ip-license-form,
+.ip-commission-form form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  margin: 8px 0 0;
+  min-width: 0;
+}
+.ip-license-form > label,
+.ip-commission-form form > label {
+  min-width: 0;
+}
+.ip-license-form > label:has(input[name="partner"]),
+.ip-license-form .ip-deal-preview,
+.ip-license-form > output,
+.ip-license-form > .form-actions,
+.ip-commission-form form > button {
+  grid-column: 1 / -1;
+}
+.ip-license-form select[name="ipId"] {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.ip-license-form .ip-check,
+.ip-commission-form .ip-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+.ip-deal-preview {
+  display: block;
+  margin: 2px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 21, 29, 0.72);
+  color: #e8e2d2;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ip-license-form .form-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin: 0;
+}
+.ip-license-form .form-actions button {
+  width: auto;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .stats.ip-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ip-license-form,
+  .ip-commission-form form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ip-portfolio-table th:nth-child(5),
+  .ip-portfolio-table td:nth-child(5) {
+    text-align: left;
+  }
+}
 table {
   width: 100%;
   border-collapse: collapse;
