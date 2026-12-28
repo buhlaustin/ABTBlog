@@ -837,23 +837,24 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
   const corp = initCorporate(s);
   const activeTab = resolveOpexSubTab(uiState.opexSubTab);
 
+  const kpi = (value, detail) => value + '<span class="opex-kpi-detail">' + detail + "</span>";
   const summary =
     '<div class="opex-kpi-strip">' +
     stats([
       ["Weekly OpEx", money(b.totalStructuralWeekly) + "/wk"],
       ["Annualized OpEx", money(b.annualizedOpex) + "/yr"],
-      ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? "$0 (Self-sustaining)" : money(burn.netWeeklyBurn) + "/wk"],
+      ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? kpi("$0", "Self-sustaining") : money(burn.netWeeklyBurn) + "/wk"],
       ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
       [
         "Total Employees",
-        wf.totalEmployees + " (" + wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres.)",
+        kpi(String(wf.totalEmployees), wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres."),
       ],
-      ["Outsourced Contractors", String(wf.outsourcedContractors) + " (separate)"],
+      ["Outsourced Contractors", kpi(String(wf.outsourcedContractors), "Separate from staff")],
       [
         "Office Capacity",
-        wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site (" + esc(b.officeLabel) + ")" + (wf.overcrowded ? " · Overcrowded" : ""),
+        kpi(wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site", esc(b.officeLabel) + (wf.overcrowded ? " · Overcrowded" : "")),
       ],
-      ["Morale · Automation", op.morale + "/100 · L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)"],
+      ["Morale · Automation", kpi(op.morale + "/100", "Automation L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)")],
     ]) +
     "</div>";
 
@@ -868,7 +869,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
         '" data-action="opexSubTab" data-id="' +
         id +
         '">' +
-        label +
+        esc(label) +
         "</button>",
     ).join("") +
     "</div>";
@@ -966,18 +967,19 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
           '<tr data-dept-row="' + d.id + '" data-cur-headcount="' + d.headcount + '" data-cur-model="' + d.staffingModel + '" data-cur-arrangement="' + d.workArrangement + '">' +
           "<td><strong>" + esc(d.name) + "</strong>" + essBadge + (vpBadge ? " " + vpBadge : "") +
           '<div class="dept-sub">' + esc(d.summary) + "</div>" +
-          '<div class="dept-hint">' + esc(d.hiringHint) + " Reports to " + esc(d.reportsTo) + ".</div></td>" +
+          '<div class="dept-hint">' + esc(d.hiringHint) + " Reports to " + esc(d.reportsTo) + ".</div>" +
+          '<div class="dept-preview" data-dept-preview="' + d.id + '" hidden></div></td>' +
           '<td><div class="dept-stepper">' +
           '<button type="button" class="dept-step-btn" data-dept-step="-1" data-department-id="' + d.id + '" aria-label="Decrease ' + esc(d.name) + ' headcount">−</button>' +
           '<input type="number" class="dept-hc-input" min="0" max="' + MAX_DEPT_HEADCOUNT + '" step="1" value="' + d.headcount + '" data-dept-headcount="' + d.id + '" aria-label="' + esc(d.name) + ' headcount">' +
           '<button type="button" class="dept-step-btn" data-dept-step="1" data-department-id="' + d.id + '" aria-label="Increase ' + esc(d.name) + ' headcount">+</button>' +
           "</div>" +
           '<div class="dept-sub">' + esc(staffDetail) + "</div>" +
-          '<div class="dept-preview" data-dept-preview="' + d.id + '" hidden></div></td>' +
+          "</td>" +
           '<td><div class="dept-selects">' + modelSelect + arrSelect + "</div></td>" +
           "<td><div>" + esc(d.workloadLabel) + '</div><div class="dept-sub">' + (d.recommendedStaff > 0 ? "Target ~" + d.recommendedStaff + " staff" : "Solo / no staff required") + "</div></td>" +
           '<td><span class="' + effClass + '">' + d.effectivenessPct + '%</span><div class="dept-sub">' + esc(d.bonusSummary) + "</div></td>" +
-          "<td><strong>" + money(d.weeklyCost) + "/wk</strong>" +
+          "<td><strong class=\"dept-cost\">" + money(d.weeklyCost) + "/wk</strong>" +
           '<div class="dept-sub">' + money(d.annualizedCost) + "/yr" + (d.hasVp ? " (incl. " + money(d.weeklyVpCost) + "/wk VP)" : "") + "</div></td>" +
           '<td class="dept-status-cell">' + statusBadge + suspendBtn + "</td>" +
           "</tr>"

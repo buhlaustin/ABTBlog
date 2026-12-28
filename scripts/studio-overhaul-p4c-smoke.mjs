@@ -84,7 +84,7 @@ try {
   assert.match(body, /Consolidated Statements/i);
   assert.match(body, /Operating Expenses & Overhead/i);
 
-  await click("Departments & Headcount");
+  await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio Departments/i);
   assert.match(body, /Suspend/);
@@ -93,20 +93,17 @@ try {
   await p.locator('button[data-dept-confirm="rd"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i);
+  assert.equal(await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).getAttribute("aria-selected"), "true", "OpEx sub-tab persists across re-renders");
 
-  await click("Restructuring & Office");
+  await p.getByRole("tab", { name: "Restructuring & Office", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Automation & Operations|Office Footprint/i);
 
-  await click("Consolidated Statements");
+  await p.getByRole("tab", { name: "Consolidated Statements", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Consolidated Financial Statements/i);
   assert.match(body, /Parent Standalone/i);
   assert.match(body, /Non-label operating division cash flows roll directly into Parent Standalone/i);
-
-  // Persist active sub-tab across a re-render (department confirm already re-rendered; switch again)
-  await click("Departments & Headcount");
-  assert.match(await p.locator("main.desk").innerText(), /Studio Departments/i);
 
   // 6. Verify Save / Load round-trip
   await click("Saved games");
@@ -118,9 +115,10 @@ try {
   }
   await click("Finances");
   await click("OpEx & Restructuring");
-  await click("Departments & Headcount");
+  await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i, "OpEx department state must survive save/load round-trip");
+  assert.equal(await p.locator('select[data-dept-model="rd"]').inputValue(), "outsourced");
 
   assert.deepEqual(errors, [], "Unexpected browser/console errors: " + errors.join("; "));
   console.log("Phase 4C browser smoke passed ($0 Bootstrapped Founder, Cap Table, 8 Startup Paths incl. YC/Techstars, President C-Suite, Dynamic OpEx/10 Depts, save/load)");

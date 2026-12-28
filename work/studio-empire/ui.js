@@ -22,7 +22,7 @@ import {
 import { ipPortfolioPanel, televisionPanel, tvAwardsPanel } from "./phase4b-ui.js";
 import { tvPartnerOptions } from "./tv.js";
 import { capTableAndStartupPanel, cSuiteExecutivesPanel, opexAndRestructuringPanel, subsidiaryLeadershipPanel } from "./phase4c-ui.js";
-import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT } from "./opex.js";
+import { previewDepartmentStaffing, MAX_DEPT_HEADCOUNT, resolveOpexSubTab } from "./opex.js";
 import { managementHubPanel, sandboxExpansionPanel } from "./phase4d-ui.js";
 import { formatExecutiveSummaryText } from "./management.js";
 import { industryArchivesHubPanel } from "./film-database-ui.js";
@@ -4906,9 +4906,7 @@ async function handle(a, d) {
             return;
           }
           if (a === "opexSubTab") {
-            p4dState.opexSubTab = ["overhead", "departments", "restructuring", "statements"].includes(d.id)
-              ? d.id
-              : "overhead";
+            p4dState.opexSubTab = resolveOpexSubTab(d.id);
             render();
             return;
           }

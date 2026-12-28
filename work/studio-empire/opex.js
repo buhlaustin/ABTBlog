@@ -373,26 +373,12 @@ export function resolveOpexSubTab(id) {
   return OPEX_SUB_TABS.some(([tabId]) => tabId === id) ? id : "overhead";
 }
 
-// UI-only filter for Consolidated Statements rows. Does NOT change cash, OpEx, P&L, BS, or valuation math.
-export function hasStandalonePnL(sub) {
-  return (Number(sub?.revenue) || 0) !== 0 || (Number(sub?.expenses) || 0) !== 0 || (Number(sub?.netIncome) || 0) !== 0;
-}
-
-export function isFilmOrTvLabelSubsidiary(sub) {
-  return subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub);
-}
-
-export function isAcquiredCatalogSubsidiary(sub) {
-  const kind = String(sub?.kind || "");
-  return kind === "Rival Studio" || kind === "IP Publisher";
-}
-
+// Display-only row filter for the Consolidated Statements table. The statement
+// object and every cash, OpEx, P&L, balance sheet and valuation figure stay as computed.
 export function shouldShowConsolidatedSubsidiaryRow(sub) {
   if (!sub) return false;
-  if (isFilmOrTvLabelSubsidiary(sub)) return true;
-  if (isAcquiredCatalogSubsidiary(sub)) return hasStandalonePnL(sub);
-  // Non-label operating divisions: omit $0 standalone P&L (their cash flows roll into Parent Standalone).
-  return hasStandalonePnL(sub);
+  if (subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub)) return true;
+  return [sub.revenue, sub.expenses, sub.netIncome].some((v) => (Number(v) || 0) !== 0);
 }
 
 export function visibleConsolidatedSubsidiaries(subsidiaries) {
