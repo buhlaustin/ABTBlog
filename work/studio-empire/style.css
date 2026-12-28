@@ -1860,6 +1860,26 @@ form > .form-actions {
   margin-top: 0;
   margin-bottom: 10px;
 }
+/* Financing Hub: 12 KPIs as a fixed 4×3 grid so "Bootstrapped" never mid-word wraps at 1280. */
+.cap-startup-shell .stats.cap-financing-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cap-startup-shell .stats.cap-financing-kpis > div {
+  min-width: 0;
+}
+.cap-startup-shell .stats.cap-financing-kpis small,
+.cap-startup-shell .stats.cap-financing-kpis b {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+@media (max-width: 900px) {
+  .cap-startup-shell .stats.cap-financing-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .cap-startup-tabs {
   margin-top: 0;
   margin-bottom: 12px;

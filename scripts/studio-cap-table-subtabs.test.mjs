@@ -132,6 +132,9 @@ test("each Cap Table sub-tab renders its panel and keeps the shared summary stri
       assert.match(html, /Dilutive Capital — Equity &amp; Venture/i);
       assert.match(html, /Non-Dilutive Capital — Grants, Advances &amp; Production\/Slate Debt/i);
       assert.match(html, /Apply \(\$0\)|Launch Campaign/);
+      assert.match(html, /class="stats cap-financing-kpis"/, "Financing Hub KPIs use the 4×3 desktop grid class");
+      assert.match(html, /Maturity Stage/);
+      assert.match(html, /Starting Preset/);
       assert.ok(!/Permanent Funding History/i.test(html), "History sections move off Financing Hub");
     }
     if (id === "history") {

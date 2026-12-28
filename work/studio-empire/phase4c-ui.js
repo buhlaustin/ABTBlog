@@ -242,23 +242,23 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   const lc = fin.profile;
   const crowdProjects = eligibleCrowdfundingProjects(s);
 
-  const lifecycleStats = stats([
-    ["Maturity Stage", esc(lc.stageLabel)],
-    ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
-    ["Maturity Index", lc.maturityScore + "/100"],
-    ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
-    ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
-    ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
-  ]);
-
-  const startupHeader = stats([
-    ["Starting Preset", esc(st.preset)],
-    ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
-    ["Pitch Readiness", st.pitchScore + "/100"],
-    ["Concept Readiness", st.conceptReadiness + "/100"],
-    ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
-    ["Dilutive Raised", money(st.totalRaisedDilutive || 0)],
-  ]);
+  // One 12-card KPI strip → forced 4×3 desktop grid so labels like "Bootstrapped" never mid-word wrap.
+  const financingKpis = String(
+    stats([
+      ["Maturity Stage", esc(lc.stageLabel)],
+      ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
+      ["Maturity Index", lc.maturityScore + "/100"],
+      ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
+      ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
+      ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
+      ["Starting Preset", esc(st.preset)],
+      ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
+      ["Pitch Readiness", st.pitchScore + "/100"],
+      ["Concept Readiness", st.conceptReadiness + "/100"],
+      ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
+      ["Dilutive Raised", money(st.totalRaisedDilutive || 0)],
+    ]),
+  ).replace('class="stats"', 'class="stats cap-financing-kpis"');
 
   const freePrepBtns =
     '<div class="action-bar">' +
@@ -555,8 +555,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         " " +
         esc(lc.nextStageHint) +
         "</p>" +
-        lifecycleStats +
-        startupHeader +
+        financingKpis +
         freePrepBtns +
         '<h4 class="sub-heading">Dilutive Capital — Equity &amp; Venture (' +
         dilutiveAvailableRows.length +
