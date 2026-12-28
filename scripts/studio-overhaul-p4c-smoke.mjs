@@ -52,6 +52,8 @@ try {
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Capitalization Table & Ownership/i);
   assert.match(body, /100\.00%/, "Founder starts with 100% ownership");
+  await p.locator('button[data-action="capTableTab"][data-id="financing"]').click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Y Combinator/i);
   assert.match(body, /Techstars/i);
 
@@ -59,8 +61,10 @@ try {
   await p.locator('button[data-action="conceptualPlan"]').click();
   await p.locator('button[data-action="applyForFinancing"][data-path-id="accelerator_yc"]').click();
   await p.locator('button[data-action="applyForFinancing"][data-path-id="gov_grant"]').click();
+  await p.locator('button[data-action="capTableTab"][data-id="history"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Recent Applications/i, "Startup financing applications must be logged");
+  assert.doesNotMatch(body, /No financing applications yet/i);
   assert.ok((await p.locator(".notice-banner").count()) >= 1, "Financing outcome confirmation banner must render");
 
   // 4. Inspect C-Suite Executives (President top slot, NO separate CEO)
@@ -70,14 +74,14 @@ try {
   assert.match(body, /Org Chart & Recruiting/i);
   assert.match(body, /President/i);
   assert.match(body, /CFO/i);
-  await click("Full Roster");
+  await p.locator(".exec-sub-tabs").getByRole("tab", { name: "Full Roster", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Executive Leadership Roster/i);
   await p.locator('button[data-action="appointPlayerExecutive"][data-role="CMO"]').click();
-  await click("Org Chart & Recruiting");
+  await p.locator(".exec-sub-tabs").getByRole("tab", { name: "Org Chart & Recruiting", exact: true }).click();
   await p.locator('.exec-seats button[data-id="Marketing"]').click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Alex West.*Founder/i);
+  assert.match(body, /Alex West\s*Founder/i);
 
   // 5. Inspect OpEx & Restructuring sub-tabs (overhead, departments, restructuring, statements)
   await click("Finances");
