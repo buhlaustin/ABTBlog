@@ -1527,13 +1527,57 @@ function venuesDivisionPool(s) {
     const committed = sum(Object.values(formats.guaranteedScreens || {}), (n) => Math.max(0, n || 0));
     premiumScreens += committed > 0 ? committed : PREMIUM_FORMATS.filter((fmt) => (formats.formats || []).includes(fmt)).length * 40;
   }
-  const attributed = Math.round(premiumScreens * 8 + exhibitionReach * 0.15 + premiumDeals * 250);
-  const driver =
-    premiumScreens +
-    " premium-format screens · exhibition reach " +
-    exhibitionReach.toLocaleString("en-US") +
-    " screens";
-  return { attributed, driver, premiumScreens, exhibitionReach, premiumDeals };
+  const week = s.week || 0;
+  const immersionUnlocked = Boolean(s.novux?.techs?.novux_immersion?.unlocked);
+  const exhibitorActive = (s.novux?.exhibitorContracts || []).filter(
+    (c) => c && c.status === "active" && (c.endWeek || 0) > week,
+  );
+  const immersionContracts = exhibitorActive.filter((c) => c.techId === "novux_immersion");
+  const immersionScreens = sum(immersionContracts, (c) => Math.max(0, c.licensedScreens || 0));
+  const otherVenueScreens = sum(
+    exhibitorActive.filter((c) => c.techId !== "novux_immersion"),
+    (c) => Math.max(0, c.licensedScreens || 0),
+  );
+  const exhibitorRunRate = sum(exhibitorActive, (c) => Math.max(0, c.annualFee || 0));
+  const exhibitorInflows = Math.max(0, s.novux?.totalExhibitorLicensingRevenue || 0);
+  const exhibitionValue = Math.round(premiumScreens * 8 + exhibitionReach * 0.15 + premiumDeals * 250);
+  const immersionPlatform = immersionUnlocked ? 14000 : 0;
+  const immersionVenueValue = Math.round(immersionScreens * 95);
+  const otherInstallValue = Math.round(otherVenueScreens * 12);
+  const contractValue = Math.round(exhibitorRunRate * 2.4);
+  const inflowValue = Math.round(exhibitorInflows * 0.28);
+  const attributed = Math.min(
+    180000,
+    exhibitionValue + immersionPlatform + immersionVenueValue + otherInstallValue + contractValue + inflowValue,
+  );
+  const parts = [];
+  if (immersionUnlocked || immersionContracts.length) {
+    parts.push("Novux Immersion " + immersionScreens.toLocaleString("en-US") + " screens");
+  }
+  if (exhibitorActive.length) {
+    parts.push(exhibitorActive.length + (exhibitorActive.length === 1 ? " chain license" : " chain licenses"));
+  }
+  if (premiumScreens || exhibitionReach || (!immersionUnlocked && !exhibitorActive.length)) {
+    parts.push(
+      premiumScreens +
+        " premium-format screens · " +
+        exhibitionReach.toLocaleString("en-US") +
+        " exhibition screens",
+    );
+  }
+  const driver = parts.join(" · ");
+  return {
+    attributed,
+    driver,
+    premiumScreens,
+    exhibitionReach,
+    premiumDeals,
+    immersionUnlocked,
+    immersionScreens,
+    exhibitorContracts: exhibitorActive.length,
+    exhibitorRunRate,
+    exhibitorInflows,
+  };
 }
 
 function gamingDivisionPool(s) {
