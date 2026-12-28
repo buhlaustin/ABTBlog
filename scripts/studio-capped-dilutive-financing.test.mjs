@@ -12,7 +12,8 @@ import { capTableAndStartupPanel } from "../work/studio-empire/phase4c-ui.js";
 import { money } from "../work/studio-empire/currency.js";
 
 const HIGH_VAL = 34_583_000; // $34.583B in $K
-const STRATEGIC_CAP = 1_500_000;
+const STRATEGIC_CAP = 15_000_000; // $15B
+const FOLLOW_ON_GROSS_CAP = 15_000_000; // $15B gross
 
 function conglomerateAt(valK, seed = 34583) {
   const s = create(
@@ -74,39 +75,59 @@ function makeUiHelpers() {
   return { panel, stats, table, form, field, select, btn, esc, money };
 }
 
-test("capped Strategic Co-Financing at $34.583B prices 4.16% equity with no down-round haircut", () => {
+test("Strategic Co-Financing at $34.583B raises a full ~$3.84B–$4.15B check for 10% equity", () => {
   const s = conglomerateAt(HIGH_VAL);
   assert.equal(currentEquityValuation(s), HIGH_VAL);
 
   const ev = evaluateFinancingOdds(s, "inst_strategic_cofinance");
+  const expectedAmount = Math.round(HIGH_VAL * 0.12);
   assert.equal(ev.eligible, true);
-  assert.equal(ev.amount, STRATEGIC_CAP);
-  assert.equal(ev.equityPct, 4.16, "1.5 / (34.583 + 1.5) rounds to 4.16%");
-  assert.notEqual(ev.equityPct, 10);
-  assert.match(ev.path.description, /\$1\.5B/);
+  assert.equal(ev.amount, expectedAmount);
+  assert.ok(ev.amount >= 3_840_000 && ev.amount <= 4_150_000, "raise must land in ~$3.84B–$4.15B, got " + ev.amount);
+  assert.ok(ev.amount > 1_500_000, "must not choke at the old $1.5B ceiling");
+  assert.equal(ev.equityPct, 10, "below the $15B cap, Strategic Co-Financing keeps 10% equity");
+  assert.match(ev.path.description, /\$15B/);
   assert.match(ev.path.description, /scaled to valuation/);
-  assert.doesNotMatch(ev.path.description, /\$15M–\$200M/);
+  assert.doesNotMatch(ev.path.description, /\$1\.5B/);
 
   const listed = eligibleFinancingPaths(s).available.find((e) => e.pathId === "inst_strategic_cofinance");
-  assert.equal(listed.equityPct, 4.16);
-  assert.equal(listed.amount, STRATEGIC_CAP);
+  assert.equal(listed.equityPct, 10);
+  assert.equal(listed.amount, expectedAmount);
 
   const html = capTableAndStartupPanel(s, makeUiHelpers(), { capTableTab: "financing" });
   assert.match(html, /Strategic Co-Financing/);
-  assert.match(html, /4\.16% equity/);
-  assert.match(html, /up to \$1\.5B, up to 10% equity scaled to valuation/);
-  assert.doesNotMatch(html, /4\.160000/);
+  assert.match(html, /10% equity/);
+  assert.match(html, /up to \$15B, up to 10% equity scaled to valuation/);
+  assert.doesNotMatch(html, /4\.16% equity/);
+
+  const closed = acceptPath(s, "inst_strategic_cofinance");
+  assert.equal(closed.startup.fundingHistory.at(-1).amount, expectedAmount);
+  assert.equal(closed.startup.fundingHistory.at(-1).equityPct, 10);
+  const holder = closed.ownership.shareholders.find((h) => /Strategic Co-Financing/.test(h.round || h.name || ""));
+  assert.ok(holder, "Strategic round must add a priced shareholder");
+  assert.equal(holder.postMoneyAtEntry, Math.round((expectedAmount * 100) / 10));
+});
+
+test("Strategic Co-Financing above the $15B cap scales equity fairly with no down-round haircut", () => {
+  const megaVal = 200_000_000; // $200B
+  const s = conglomerateAt(megaVal, 200000);
+  assert.equal(currentEquityValuation(s), megaVal);
+
+  const ev = evaluateFinancingOdds(s, "inst_strategic_cofinance");
+  assert.equal(ev.amount, STRATEGIC_CAP);
+  assert.equal(ev.equityPct, 6.98, "15 / 215 rounds to 6.98%");
+  assert.ok(ev.equityPct < 10);
 
   const preMoney = currentEquityValuation(s);
   const closed = acceptPath(s, "inst_strategic_cofinance");
   const holder = closed.ownership.shareholders.find((h) => /Strategic Co-Financing/.test(h.round || h.name || ""));
-  assert.ok(holder, "Strategic round must add a priced shareholder");
+  assert.ok(holder, "Capped strategic round must add a priced shareholder");
   const expectedPost = preMoney + STRATEGIC_CAP;
   assert.ok(
     Math.abs(holder.postMoneyAtEntry - expectedPost) / expectedPost < 0.01,
-    "postMoneyAtEntry " + holder.postMoneyAtEntry + " must be within 1% of pre-money + $1.5B (" + expectedPost + ")",
+    "postMoneyAtEntry " + holder.postMoneyAtEntry + " must be within 1% of pre-money + $15B (" + expectedPost + ")",
   );
-  assert.equal(closed.startup.fundingHistory.at(-1).equityPct, 4.16);
+  assert.equal(closed.startup.fundingHistory.at(-1).equityPct, 6.98);
 });
 
 test("other capped dilutive paths scale equity to fair post-money at high valuations", () => {
@@ -136,20 +157,30 @@ test("other capped dilutive paths scale equity to fair post-money at high valuat
     }
   }
 
-  // Follow-on gross cap is $3B, which binds above ~$47B. At $60B the 6% float must scale down.
-  let pub = conglomerateAt(60_000_000, 34585);
+  // Follow-on gross cap is $15B, which binds above ~$235B. At $300B the 6% float must scale down.
+  let pub = conglomerateAt(300_000_000, 34585);
   pub = command(pub, "launchIPO", { ticker: "APEX", floatPct: 20 });
-  pub.cash = 60_000_000;
-  if (pub.ownership?.publicCompany) pub.ownership.publicCompany.marketCap = 60_000_000;
+  pub.cash = 300_000_000;
+  if (pub.ownership?.publicCompany) pub.ownership.publicCompany.marketCap = 300_000_000;
   const follow = evaluateFinancingOdds(pub, "inst_public_follow_on");
   const followVal = Math.max(currentEquityValuation(pub), pub.ownership?.publicCompany?.marketCap || 0);
-  const gross = 3_000_000;
-  assert.equal(follow.amount, Math.round(gross * 0.97));
-  const expectedFollow = fairPct(gross, followVal, 6);
+  assert.equal(follow.amount, Math.round(FOLLOW_ON_GROSS_CAP * 0.97));
+  const expectedFollow = fairPct(FOLLOW_ON_GROSS_CAP, followVal, 6);
   assert.equal(follow.equityPct, expectedFollow);
-  assert.ok(follow.equityPct < 6, "Follow-on float must scale below 6% once the $3B gross cap binds");
-  const followPost = impliedPost(gross, follow.equityPct);
-  assert.ok(Math.abs(followPost - (followVal + gross)) / (followVal + gross) < 0.01);
+  assert.ok(follow.equityPct < 6, "Follow-on float must scale below 6% once the $15B gross cap binds");
+  const followPost = impliedPost(FOLLOW_ON_GROSS_CAP, follow.equityPct);
+  assert.ok(Math.abs(followPost - (followVal + FOLLOW_ON_GROSS_CAP)) / (followVal + FOLLOW_ON_GROSS_CAP) < 0.01);
+
+  // At $34.583B the follow-on is still below the raised $15B gross cap and keeps 6%.
+  let midPub = conglomerateAt(HIGH_VAL, 34586);
+  midPub = command(midPub, "launchIPO", { ticker: "APEX", floatPct: 20 });
+  midPub.cash = HIGH_VAL;
+  if (midPub.ownership?.publicCompany) midPub.ownership.publicCompany.marketCap = HIGH_VAL;
+  const followMid = evaluateFinancingOdds(midPub, "inst_public_follow_on");
+  const midVal = Math.max(currentEquityValuation(midPub), midPub.ownership?.publicCompany?.marketCap || 0);
+  const midGross = Math.round((midVal * 6) / 94);
+  assert.ok(midGross < FOLLOW_ON_GROSS_CAP, "$34.583B follow-on must stay below the $15B gross cap");
+  assert.equal(followMid.equityPct, 6);
 });
 
 test("below-cap studios keep listed equity percentages for startup, VC, and mid-scale raises", () => {
@@ -182,7 +213,7 @@ test("below-cap studios keep listed equity percentages for startup, VC, and mid-
     5501,
   );
   const strategic1B = evaluateFinancingOdds(cong, "inst_strategic_cofinance");
-  assert.ok(strategic1B.amount < STRATEGIC_CAP, "$1B conglomerate strategic check stays below the $1.5B cap");
+  assert.ok(strategic1B.amount < STRATEGIC_CAP, "$1B conglomerate strategic check stays below the $15B cap");
   assert.equal(strategic1B.equityPct, 10);
 
   const closed = acceptPath(venture, "vc_series_a");

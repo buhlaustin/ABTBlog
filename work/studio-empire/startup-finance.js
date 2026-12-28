@@ -25,9 +25,9 @@ const DILUTIVE_EQUITY_RAISE_CAPS = {
   vc_series_c: 180000,
   slate_equity_co_investor: 150000,
   pe_growth_recap: 400000,
-  inst_strategic_cofinance: 1500000,
+  inst_strategic_cofinance: 15000000,
   inst_growth_mezzanine: 1000000,
-  inst_public_follow_on: 3000000, // gross cap before the 3% underwriting fee
+  inst_public_follow_on: 15000000, // gross cap before the 3% underwriting fee
 };
 
 function fairCappedEquityPct(raiseAmount, preMoney, listedPct) {
@@ -798,7 +798,7 @@ export const FINANCING_PATHS = [
     repBoost: 4,
     eligibleStages: ["growth_studio", "mid_major", "conglomerate"],
     description:
-      "Partner-backed slate & corporate co-investment (up to $1.5B, up to 10% equity scaled to valuation) with a major entertainment or media conglomerate.",
+      "Partner-backed slate & corporate co-investment (up to $15B, up to 10% equity scaled to valuation) with a major entertainment or media conglomerate.",
   },
   {
     id: "inst_growth_mezzanine",
@@ -832,7 +832,7 @@ export const FINANCING_PATHS = [
     eligibleStages: ["mid_major", "conglomerate"],
     publicOnly: true,
     description:
-      "Secondary public stock offering (up to 6% new float scaled to valuation, 3% underwriting fee, up to $3B gross) for publicly traded studios raising large-scale expansion capital.",
+      "Secondary public stock offering (up to 6% new float scaled to valuation, 3% underwriting fee, up to $15B gross) for publicly traded studios raising large-scale expansion capital.",
   },
 ];
 
@@ -1818,11 +1818,11 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   } else if (pathId === "inst_corporate_bonds") {
     amount = clampNum(Math.round(effectiveVal * 0.25), 25000, 3000000);
   } else if (pathId === "inst_strategic_cofinance") {
-    amount = clampNum(Math.round(effectiveVal * 0.12), 15000, 1500000);
+    amount = clampNum(Math.round(effectiveVal * 0.12), 15000, 15000000);
   } else if (pathId === "inst_growth_mezzanine") {
     amount = clampNum(Math.round(effectiveVal * 0.14), 25000, 1000000);
   } else if (pathId === "inst_public_follow_on") {
-    followOnGross = clampNum(Math.round((effectiveVal * path.equityPct) / (100 - path.equityPct)), 15000, 3000000);
+    followOnGross = clampNum(Math.round((effectiveVal * path.equityPct) / (100 - path.equityPct)), 15000, 15000000);
     amount = Math.round(followOnGross * 0.97); // net of 3% underwriting fee
   }
 
