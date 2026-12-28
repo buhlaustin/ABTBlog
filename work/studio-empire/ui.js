@@ -4828,6 +4828,7 @@ async function handle(a, d) {
           }
           if (a === "corpLifeTab") {
             p4dState.corpLifeTab = d.id || "culture";
+            if (p4dState.corpLifeTab === "culture") p4dState.corpLifeCultureTab = "profile";
             render();
             return;
           }

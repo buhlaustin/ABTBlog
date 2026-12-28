@@ -2284,24 +2284,33 @@ th[aria-sort="descending"] .fest-sort {
   color: var(--muted);
   font-size: 0.82rem;
 }
-.corp-card-form {
+form.corp-card-form {
   display: flex;
   flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: 8px;
   margin: 0;
 }
-.corp-card-form label {
+form.corp-card-form input[type="hidden"] {
+  display: none;
+}
+form.corp-card-form label {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 4px;
+  width: 100%;
   color: var(--muted);
 }
-.corp-card-form select,
-.corp-card-form button {
+form.corp-card-form select,
+form.corp-card-form button {
   width: 100%;
   max-width: 100%;
 }
-.corp-card-form button {
+form.corp-card-form > button {
+  grid-column: auto;
+  justify-self: stretch;
   align-self: stretch;
 }
 .culture-initiative-card.is-active {

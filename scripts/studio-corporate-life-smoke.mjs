@@ -143,6 +143,7 @@ async function runCheck(viewport, label) {
   assert.match(disabledText, /Corporate Life · Disabled in Sandbox/);
   await click("Re-enable Corporate Life");
   await click("Culture");
+  await click("Profile");
   const reenabledText = await p.locator("main.desk").innerText();
   assert.match(reenabledText, /Workforce Culture & Morale Overview/);
 
