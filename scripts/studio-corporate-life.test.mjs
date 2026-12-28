@@ -411,22 +411,26 @@ test("8. Corporate Life HTML renders working selects with zero stray broken tags
     assertCleanCorporateLifeHtml(html, "Corporate Life " + tab);
   }
 
-  const cultureHtml = corporateLifePanel(s, { corpLifeTab: "culture" }, h);
-  assert.match(cultureHtml, /<select name="modeId">/);
-  assert.match(cultureHtml, /<option value="town_hall"/);
-  assert.match(cultureHtml, /Town Hall/);
-  assert.match(cultureHtml, /Save Default Protocol/);
-  assert.match(cultureHtml, /Issue Communication/);
+  const cultureHtml = corporateLifePanel(s, { corpLifeTab: "culture", corpLifeCultureTab: "profile" }, h);
   assert.match(cultureHtml, /Current Active Effect/);
   assert.match(cultureHtml, /How to Shape It/);
   assert.match(cultureHtml, /original\/non-sequel script/);
   assert.match(cultureHtml, /overrun risk/);
   assert.match(cultureHtml, /retention/);
   assert.match(cultureHtml, /tentpole\/awards prestige/);
+  assert.match(cultureHtml, /Studio Culture Archetype/);
   const cultureText = visibleText(cultureHtml);
   assert.ok(!cultureText.includes('">'), "Culture visible text must not contain stray quotes from broken tags");
-  assert.match(cultureText, /Town Hall/);
-  assert.match(cultureText, /Departmental Meetings/);
+
+  const commHtml = corporateLifePanel(s, { corpLifeTab: "culture", corpLifeCultureTab: "communications" }, h);
+  assert.match(commHtml, /<select name="modeId">/);
+  assert.match(commHtml, /<option value="town_hall"/);
+  assert.match(commHtml, /Town Hall/);
+  assert.match(commHtml, /Save Default Protocol/);
+  assert.match(commHtml, /Issue Communication/);
+  const commText = visibleText(commHtml);
+  assert.match(commText, /Town Hall/);
+  assert.match(commText, /Departmental Meetings/);
 
   const eventsHtml = corporateLifePanel(s, { corpLifeTab: "events" }, h);
   assert.match(eventsHtml, /<select name="filmId">/);
@@ -587,7 +591,7 @@ test("10. Default restructuring protocol and milestone communications work end-t
   assert.equal(restrLogs[0].communication, "Town Hall");
 
   const h = makeUiHelpers();
-  const html = corporateLifePanel(s, { corpLifeTab: "culture" }, h);
+  const html = corporateLifePanel(s, { corpLifeTab: "culture", corpLifeCultureTab: "communications" }, h);
   assertCleanCorporateLifeHtml(html, "Culture after communications");
   assert.match(html, /Current protocol: <strong>Town Hall<\/strong>/);
 });
@@ -605,7 +609,10 @@ test("11. Culture trait effects remain backward compatible with existing saves",
   assert.ok(summary.retentionPct > 0);
 
   const h = makeUiHelpers();
-  const html = corporateLifePanel(migrated, { corpLifeTab: "culture" }, h);
+  const html = corporateLifePanel(migrated, { corpLifeTab: "culture", corpLifeCultureTab: "profile" }, h);
   assertCleanCorporateLifeHtml(html, "Migrated culture page");
   assert.match(html, /Current Active Effect/);
+  assert.equal(migrated.corporateLife.benefits.parentalLeave, "none");
+  assert.equal(migrated.corporateLife.benefits.lifeDisability, "none");
+  assert.equal(migrated.corporateLife.benefits.guildDues, "none");
 });
