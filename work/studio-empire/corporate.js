@@ -29,6 +29,12 @@ import { assetBookValue } from "./realestate.js";
 import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
 import { activeLicensesFor } from "./ip.js";
 
+const floatNum = (x, lo, hi) => {
+  const n = Number(x);
+  check(Number.isFinite(n) && n >= lo && n <= hi, "Enter a number from " + lo + " to " + hi);
+  return n;
+};
+
 export const STUDIO_NAME_MAX = 60;
 
 export function ensureStudioIdentity(s) {
@@ -1891,7 +1897,7 @@ export function raiseInvestment(s, d, pay) {
   const offers = investorOffers(s);
   const picked = offers.find((o) => o.id === d.roundId || o.round === d.round);
   check(picked, "Select an investment round");
-  const equityPct = d.equityPct != null ? num(d.equityPct, 1, 49) : picked.equityPct;
+  const equityPct = d.equityPct != null ? Math.round(floatNum(d.equityPct, 1, 49) * 100) / 100 : picked.equityPct;
   check(
     ct.founderPct - equityPct >= 10,
     "Founder must retain at least 10% equity",
@@ -1980,7 +1986,7 @@ export function configureExecComp(s, d) {
     c.execComp.bonusPoolPct = num(d.bonusPoolPct, 0, 30);
   }
   if (d.equityGrantPct != null && d.equityGrantPct !== "") {
-    c.execComp.equityGrantPct = num(d.equityGrantPct, 0, 10);
+    c.execComp.equityGrantPct = Math.round(floatNum(d.equityGrantPct, 0, 10) * 100) / 100;
   }
   news(
     s,

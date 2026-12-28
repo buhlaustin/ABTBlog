@@ -240,7 +240,7 @@ export function sandboxExpansionPanel(s, h) {
       field("Skill (1–99)", "skill", 88, 1, 99) +
       field("Experience (years)", "experience", 12, 0, 45) +
       field("Base Salary ($K/yr)", "baseSalary", 1200, 0, 100000) +
-      field("Equity (%)", "equityPct", 0.5, 0, 25) +
+      field("Equity (%)", "equityPct", 0.5, 0, 25, "0.01") +
       field("Specialty", "specialty", "Debt & M&A Structuring") +
       field("Former Studio", "formerStudio", "Universal Pictures") +
       select("Placement", "mode", [["pool", "Add to Recruiting Pool"], ["appoint", "Appoint Directly to Seat"]], "appoint"),

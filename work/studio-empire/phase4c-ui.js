@@ -521,7 +521,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       "raiseFundingRound",
       select("Round Type", "roundType", roundOptions) +
         field("Investor Name", "investorName", "Horizon Ventures") +
-        field("Equity Sold (%)", "equityPct", 12, 1, 49) +
+        field("Equity Sold (%)", "equityPct", 12, 0.5, 49, "0.01") +
         '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="2000000" placeholder="Auto from valuation"></label>',
       "Close Funding Round",
       "gold",

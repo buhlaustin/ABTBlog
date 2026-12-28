@@ -274,8 +274,8 @@ const esc = (x) =>
 const btn = (label, action, id = "", cls = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
 const go = (i, label = pages[i]) => btn(label, "page", i);
-const field = (label, key, value = "", min, max = 100000) =>
-  `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"'}></label>`;
+const field = (label, key, value = "", min, max = 100000, step) =>
+  `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"' + (step != null && step !== "" ? ' step="' + step + '"' : "")}></label>`;
 const optField = (label, key, value = "") =>
   `<label>${label}<input name="${key}" value="${esc(value)}" maxlength="150"></label>`;
 const select = (label, key, opts, v) =>
