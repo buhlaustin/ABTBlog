@@ -967,6 +967,19 @@ export function meeting(s, commitment) {
     values,
     goals: e.goals,
     advice,
+    financials: {
+      incomeStatement: auth.incomeStatement,
+      cashFlow: auth.cashFlow,
+      balanceSheet: {
+        assets: { total: auth.balanceSheet.assets.total, cash: auth.balanceSheet.assets.cash },
+        liabilities: { total: auth.balanceSheet.liabilities.total },
+        equity: {
+          paidInCapital: auth.balanceSheet.equity.paidInCapital,
+          retainedEarnings: auth.balanceSheet.equity.retainedEarnings,
+          netWorth: auth.balanceSheet.equity.netWorth,
+        },
+      },
+    },
   });
   e.goals = {};
 }
