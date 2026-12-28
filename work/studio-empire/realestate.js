@@ -323,12 +323,480 @@ export const MAX_ASSET_TIER = 5;
 export const REAL_ESTATE_QTY_MIN = 1;
 export const REAL_ESTATE_QTY_MAX = 25;
 export const REAL_ESTATE_QTY_PRESETS = [1, 2, 3, 5];
+export const REAL_ESTATE_NAME_MAX = 48;
+
+/** Curated Hollywood / production-campus names, 10 per facility type. */
+export const REAL_ESTATE_NAME_POOLS = {
+  studio_lot: [
+    "Silverwood Backlot",
+    "Canyon Vista Campus",
+    "Laurel Canyon Lot",
+    "Sunset Mesa Studios",
+    "Griffith Park Lot",
+    "Culver Gate Campus",
+    "Magnolia Backlot",
+    "Harbor Lights Lot",
+    "Palisades Studio Grounds",
+    "Redlands Ranch Lot",
+  ],
+  soundstage: [
+    "Burbank Soundstages",
+    "Gower Acoustic Complex",
+    "Echo Park Stages",
+    "Burbank Sound Complex",
+    "Stagecraft Hall",
+    "Northridge Stages",
+    "Verdugo Stageworks",
+    "Hollywood Sound Barn",
+    "Cahuenga Acoustics",
+    "Valley Stageworks",
+  ],
+  virtual_production: [
+    "Horizon LED Volume",
+    "Nova Volume Stage",
+    "Lumen Virtual Bay",
+    "Prism LED Campus",
+    "Aurora Volume",
+    "Helios LED Stage",
+    "Spectra Volume",
+    "Orbit Virtual Stage",
+    "Cascade LED Bay",
+    "Zenith Volume",
+  ],
+  mocap_facility: [
+    "Apex Motion Lab",
+    "Kinetic Capture House",
+    "Pulse Performance Stage",
+    "Vector Mocap Lab",
+    "Stride Capture Studio",
+    "Axis Motion Volume",
+    "Tempo Capture Lab",
+    "Forge Performance Stage",
+    "Halo Motion Lab",
+    "Drift Capture House",
+  ],
+  animation_studio: [
+    "Starlight Animation House",
+    "Ink & Light Studio",
+    "Lantern Animation Works",
+    "Paper Moon Studio",
+    "Celestial Draw House",
+    "Foxglove Animation",
+    "Marquee Toon Works",
+    "Willow Frame Studio",
+    "Ember Animation House",
+    "Lumen Sketch Works",
+  ],
+  vfx_facility: [
+    "Obsidian VFX Forge",
+    "Nightglass Effects House",
+    "Ironwood VFX Lab",
+    "Cobalt Render Works",
+    "Emberlight Effects",
+    "Granite Pixel Forge",
+    "Shadowline VFX",
+    "Quartz Composite House",
+    "Raven Render Lab",
+    "Steelwave Effects",
+  ],
+  recording_studio: [
+    "Abbey Scoring Stage",
+    "Capitol Scoring Hall",
+    "Gold Tone Scoring Stage",
+    "Laurel Mix Stage",
+    "Harmony Scoring Rooms",
+    "Overture Scoring Stage",
+    "Cadence Recording Hall",
+    "Velvet Score Stage",
+    "Brass & Bow Studio",
+    "Nightingale Scoring",
+  ],
+  post_facility: [
+    "Redwood Cutting Rooms",
+    "Silver Cut Editorial",
+    "Frame & Finish House",
+    "Oak Editorial Suites",
+    "Continuity Cutting Rooms",
+    "Lantern Post House",
+    "Assembly Cutting Rooms",
+    "Northlight Editorial",
+    "Reelcraft Post House",
+    "Cedar Finish Rooms",
+  ],
+  indie_micro_stage: [
+    "Foundry Micro-Stage",
+    "Arts District Warehouse",
+    "Brickline Micro Lot",
+    "Alley Stage Works",
+    "Tin Roof Micro-Stage",
+    "Dockside Warehouse Stage",
+    "Mill Loft Micro-Stage",
+    "Ironworks Indie Stage",
+    "Freight Yard Stage",
+    "Corner Lot Warehouse",
+  ],
+  practical_effects_workshop: [
+    "Ironhand Effects Shop",
+    "Prop & Prosthetics Works",
+    "Miniature Foundry",
+    "Stagecraft Prop House",
+    "Latex & Steel Workshop",
+    "Clockwork Effects Shop",
+    "Forge Practical Works",
+    "Mask & Model Shop",
+    "Timberline Prop Works",
+    "Anvil Effects Workshop",
+  ],
+  foley_atmos_stage: [
+    "Echo Foley Stage",
+    "Atmos Pit & Mix",
+    "Footstep Foley House",
+    "Immersive Mix Stage",
+    "Rain Room Foley",
+    "Surround Sound Pit",
+    "Whisper Foley Stage",
+    "Thunder Mix Stage",
+    "Soft Shoe Foley",
+    "Deep Field Atmos",
+  ],
+  color_di_suite: [
+    "Grade House DI",
+    "Amber Color Suite",
+    "Prism DI Rooms",
+    "Silver Grade Suite",
+    "Chroma Finish Bay",
+    "Lantern Color Suite",
+    "Dusk DI Rooms",
+    "Palette Finish House",
+    "Hue & Grain Suite",
+    "Northstar DI Bay",
+  ],
+  stunt_action_complex: [
+    "Ironhorse Stunt Yard",
+    "Crash & Cable Complex",
+    "Highwire Action Yard",
+    "Dust Devil Stunt Lot",
+    "Rigging & Rehearsal Yard",
+    "Thunder Run Complex",
+    "Fall Line Stunt House",
+    "Arena Action Yard",
+    "Wireworks Stunt Complex",
+    "Breakaway Training Yard",
+  ],
+  backlot_ranch: [
+    "Pinecrest Ranch",
+    "Dusty Trail Ranch",
+    "Mesa Exterior Lot",
+    "Cottonwood Backlot",
+    "Red Rock Ranch",
+    "Sagebrush Exterior Lot",
+    "Canyon Rim Ranch",
+    "Timberline Backlot",
+    "Open Range Ranch",
+    "Frontier Exterior Lot",
+  ],
+  water_tank_stage: [
+    "Abyssal Tank Stage",
+    "Deepwell Tank Stage",
+    "Tidepool Specialty Stage",
+    "Bluewater Tank House",
+    "Undertow Tank Stage",
+    "Reef & Rig Stage",
+    "Harbor Tank Works",
+    "Kelp Forest Tank",
+    "Storm Tank Stage",
+    "Current Specialty Stage",
+  ],
+  screening_theater: [
+    "Criterion Screening Room",
+    "Premiere House Theater",
+    "Velvet Screening Room",
+    "Marquee Preview Theater",
+    "Gold Curtain Screening",
+    "Director's Screening Room",
+    "Lantern Preview Theater",
+    "Stage Door Screening",
+    "Ovation Screening Room",
+    "Afterlight Theater",
+  ],
+  intl_campus: [
+    "Thameside Production Hub",
+    "Pinewood Overseas Campus",
+    "Babelsberg Production Hub",
+    "Leavesden Campus",
+    "Cinecitta Production Hub",
+    "Barrandov Campus",
+    "Korda Overseas Hub",
+    "Fox Studios Campus",
+    "Village Roadshow Hub",
+    "Ciudad de la Luz Campus",
+  ],
+};
+
+export const REAL_ESTATE_NAME_SUFFIXES = [
+  "West Wing",
+  "East Wing",
+  "North Campus",
+  "South Campus",
+  "Stage II",
+  "Stage III",
+  "Annex",
+  "Pavilion",
+  "Court",
+  "Terrace",
+];
+
+export const REAL_ESTATE_PORTFOLIO_SORTS = [
+  "default",
+  "name",
+  "tier",
+  "book",
+  "upkeep",
+  "slots",
+  "type",
+];
+
+export const REAL_ESTATE_CATEGORY_FILTERS = ["all", "filming", "post", "virtual", "international"];
+export const REAL_ESTATE_OWNERSHIP_FILTERS = ["all", "owned", "leased"];
+export const REAL_ESTATE_STATUS_FILTERS = ["all", "ready", "constructing", "upgradable", "max"];
+export const REAL_ESTATE_VIEW_MODES = ["list", "group"];
 
 /** Clamp a bulk buy/build/lease quantity to a safe integer range. */
 export function normalizeRealEstateQty(raw) {
   const n = Math.trunc(Number(raw));
   if (!Number.isFinite(n) || n < REAL_ESTATE_QTY_MIN) return REAL_ESTATE_QTY_MIN;
   return Math.min(REAL_ESTATE_QTY_MAX, n);
+}
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function usedRealEstateNames(re) {
+  return new Set((re.assets || []).map((a) => String(a.name || "").trim().toLowerCase()).filter(Boolean));
+}
+
+export function sanitizeRealEstateName(raw) {
+  return String(raw || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, REAL_ESTATE_NAME_MAX);
+}
+
+export function isGenericRealEstateName(asset) {
+  if (!asset) return false;
+  const spec = REAL_ESTATE_CATALOG[asset.type];
+  const name = String(asset.name || "").trim();
+  if (!name) return false;
+  if (spec) {
+    const pattern = new RegExp("^(?:Leased )?" + escapeRegExp(spec.name) + " #\\d+$", "i");
+    if (pattern.test(name)) return true;
+  }
+  if (asset.type === "soundstage" && /^Soundstage #\d+$/i.test(name)) return true;
+  if (asset.type === "post_facility" && /^Post-Production Suite #\d+$/i.test(name)) return true;
+  return false;
+}
+
+export function hasGenericRealEstateNames(s) {
+  const re = initRealEstate(s);
+  return re.assets.some((a) => isGenericRealEstateName(a));
+}
+
+export function nextCreativeRealEstateName(re, type) {
+  const pool = REAL_ESTATE_NAME_POOLS[type] || [];
+  const used = usedRealEstateNames(re);
+  for (const name of pool) {
+    if (!used.has(name.toLowerCase())) return name;
+  }
+  for (const suffix of REAL_ESTATE_NAME_SUFFIXES) {
+    for (const name of pool) {
+      const candidate = name + " · " + suffix;
+      if (!used.has(candidate.toLowerCase())) return candidate;
+    }
+  }
+  const fallbackBase = pool[0] || REAL_ESTATE_CATALOG[type]?.name || "Facility";
+  let n = 2;
+  while (n < 500) {
+    const candidate = fallbackBase + " · Campus " + n;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+    n++;
+  }
+  return fallbackBase + " · Annex";
+}
+
+function assignFacilityName(re, type, customName, count) {
+  const custom = sanitizeRealEstateName(customName);
+  if (custom && count === 1) return custom;
+  return nextCreativeRealEstateName(re, type);
+}
+
+export function realEstateUpgradeCost(asset) {
+  const spec = REAL_ESTATE_CATALOG[asset?.type];
+  if (!spec) return 0;
+  return Math.round(spec.buyCost * 0.42 * (asset.tier || 1));
+}
+
+export function realEstateMaxUpgradeCost(asset) {
+  const spec = REAL_ESTATE_CATALOG[asset?.type];
+  if (!spec) return 0;
+  let cost = 0;
+  for (let tier = asset.tier || 1; tier < MAX_ASSET_TIER; tier++) {
+    cost += Math.round(spec.buyCost * 0.42 * tier);
+  }
+  return cost;
+}
+
+export function isBulkUpgradeableRealEstate(asset) {
+  return Boolean(
+    asset &&
+      asset.ownership === "Owned" &&
+      asset.status === "Operational" &&
+      (asset.tier || 1) < MAX_ASSET_TIER,
+  );
+}
+
+export function portfolioUpgradeQuote(s, mode = "step") {
+  const re = initRealEstate(s);
+  const eligible = re.assets.filter(isBulkUpgradeableRealEstate);
+  const maxMode = mode === "max";
+  const cost = eligible.reduce(
+    (n, a) => n + (maxMode ? realEstateMaxUpgradeCost(a) : realEstateUpgradeCost(a)),
+    0,
+  );
+  return { count: eligible.length, cost, eligible };
+}
+
+export function autoUpgradeCashBuffer(s) {
+  const weekly = realEstateWeeklyUpkeep(s);
+  return Math.max(8000, Math.round(weekly * 10));
+}
+
+function reservedProductionCash(s) {
+  return sum(s.films || [], (f) => f.remaining || 0);
+}
+
+function weekAvailableCash(s) {
+  return (s.cash || 0) - reservedProductionCash(s);
+}
+
+export function normalizePortfolioFilters(raw = {}) {
+  const query = String(raw.query || raw.realEstatePortfolioQuery || "").trim();
+  const ownership = REAL_ESTATE_OWNERSHIP_FILTERS.includes(raw.ownership || raw.realEstateOwnership)
+    ? raw.ownership || raw.realEstateOwnership
+    : "all";
+  const categoryRaw = raw.category || raw.realEstateCategory || "all";
+  const category =
+    REAL_ESTATE_CATEGORY_FILTERS.includes(categoryRaw) || REAL_ESTATE_TYPES.includes(categoryRaw)
+      ? categoryRaw
+      : "all";
+  const status = REAL_ESTATE_STATUS_FILTERS.includes(raw.status || raw.realEstateStatus)
+    ? raw.status || raw.realEstateStatus
+    : "all";
+  const sort = REAL_ESTATE_PORTFOLIO_SORTS.includes(raw.sort || raw.realEstateSort)
+    ? raw.sort || raw.realEstateSort
+    : "default";
+  const view = REAL_ESTATE_VIEW_MODES.includes(raw.view || raw.realEstateView)
+    ? raw.view || raw.realEstateView
+    : "list";
+  return { query, ownership, category, status, sort, view };
+}
+
+function assetMatchesPortfolioQuery(asset, query) {
+  if (!query) return true;
+  const spec = REAL_ESTATE_CATALOG[asset.type];
+  const hay = [asset.name, spec?.name, asset.type, spec?.category, asset.ownership]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return hay.includes(query.toLowerCase());
+}
+
+function assetMatchesPortfolioStatus(asset, status) {
+  if (status === "all") return true;
+  if (status === "ready") return asset.status === "Operational";
+  if (status === "constructing") return asset.status === "Constructing";
+  if (status === "upgradable") return isBulkUpgradeableRealEstate(asset);
+  if (status === "max") return (asset.tier || 1) >= MAX_ASSET_TIER;
+  return true;
+}
+
+export function filterPortfolioAssets(assets, filters = {}) {
+  const f = normalizePortfolioFilters(filters);
+  return (assets || []).filter((asset) => {
+    const spec = REAL_ESTATE_CATALOG[asset.type];
+    if (f.ownership === "owned" && asset.ownership !== "Owned") return false;
+    if (f.ownership === "leased" && asset.ownership !== "Leased") return false;
+    if (f.category !== "all") {
+      if (REAL_ESTATE_TYPES.includes(f.category)) {
+        if (asset.type !== f.category) return false;
+      } else if ((spec?.category || "") !== f.category) {
+        return false;
+      }
+    }
+    if (!assetMatchesPortfolioStatus(asset, f.status)) return false;
+    if (!assetMatchesPortfolioQuery(asset, f.query)) return false;
+    return true;
+  });
+}
+
+function portfolioSlotTotal(asset) {
+  return assetFilmingSlots(asset) + assetPostSlots(asset);
+}
+
+export function sortPortfolioAssets(assets, sort = "default") {
+  const list = [...(assets || [])];
+  const key = REAL_ESTATE_PORTFOLIO_SORTS.includes(sort) ? sort : "default";
+  if (key === "default") return list;
+  list.sort((a, b) => {
+    if (key === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+    if (key === "tier") return (b.tier || 1) - (a.tier || 1) || String(a.name || "").localeCompare(String(b.name || ""));
+    if (key === "book") return assetBookValue(b) - assetBookValue(a) || String(a.name || "").localeCompare(String(b.name || ""));
+    if (key === "upkeep") return assetWeeklyUpkeep(b) - assetWeeklyUpkeep(a) || String(a.name || "").localeCompare(String(b.name || ""));
+    if (key === "slots") return portfolioSlotTotal(b) - portfolioSlotTotal(a) || String(a.name || "").localeCompare(String(b.name || ""));
+    if (key === "type") {
+      const an = REAL_ESTATE_CATALOG[a.type]?.name || a.type;
+      const bn = REAL_ESTATE_CATALOG[b.type]?.name || b.type;
+      return an.localeCompare(bn) || String(a.name || "").localeCompare(String(b.name || ""));
+    }
+    return 0;
+  });
+  return list;
+}
+
+export function groupPortfolioAssets(assets, sort = "default") {
+  const grouped = [];
+  for (const type of REAL_ESTATE_TYPES) {
+    const members = sortPortfolioAssets(
+      (assets || []).filter((a) => a.type === type),
+      sort === "type" ? "name" : sort,
+    );
+    if (!members.length) continue;
+    const spec = REAL_ESTATE_CATALOG[type];
+    grouped.push({
+      type,
+      name: spec?.name || type,
+      category: spec?.category || "filming",
+      assets: members,
+      count: members.length,
+      filmingSlots: sum(members, (a) => assetFilmingSlots(a)),
+      postSlots: sum(members, (a) => assetPostSlots(a)),
+      bookValue: sum(members, (a) => assetBookValue(a)),
+      weeklyUpkeep: sum(members, (a) => assetWeeklyUpkeep(a)),
+    });
+  }
+  return grouped;
+}
+
+export function organizePortfolioAssets(s, filters = {}) {
+  const re = initRealEstate(s);
+  const normalized = normalizePortfolioFilters(filters);
+  const filtered = filterPortfolioAssets(re.assets, normalized);
+  const sorted = sortPortfolioAssets(filtered, normalized.sort);
+  return {
+    filters: normalized,
+    assets: sorted,
+    groups: groupPortfolioAssets(filtered, normalized.sort),
+  };
 }
 
 // Explicit anti-stacking caps on combined project-scoped facility modifiers.
@@ -371,6 +839,7 @@ export function initRealEstate(s) {
       nextLeaseId: 1,
       assets: [],
       leaseExcessEnabled: false,
+      autoUpgradeEnabled: false,
       totalRentalIncome: 0,
       weeklyRentalLast: 0,
       activeRivalLeases: [],
@@ -382,6 +851,7 @@ export function initRealEstate(s) {
   if (typeof re.nextLeaseId !== "number") re.nextLeaseId = 1;
   if (!Array.isArray(re.assets)) re.assets = [];
   if (typeof re.leaseExcessEnabled !== "boolean") re.leaseExcessEnabled = false;
+  if (typeof re.autoUpgradeEnabled !== "boolean") re.autoUpgradeEnabled = false;
   if (typeof re.totalRentalIncome !== "number") re.totalRentalIncome = 0;
   if (typeof re.weeklyRentalLast !== "number") re.weeklyRentalLast = 0;
   if (!Array.isArray(re.activeRivalLeases)) re.activeRivalLeases = [];
@@ -591,10 +1061,7 @@ export function buyRealEstate(s, type, pay, availableCash, customName = "", qty 
     const asset = {
       id: re.nextId++,
       type,
-      name:
-        customName.trim() && count === 1
-          ? customName.trim()
-          : spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      name: assignFacilityName(re, type, customName, count),
       ownership: "Owned",
       status: "Operational",
       tier: 1,
@@ -638,10 +1105,7 @@ export function constructRealEstate(s, type, pay, availableCash, customName = ""
     const asset = {
       id: re.nextId++,
       type,
-      name:
-        customName.trim() && count === 1
-          ? customName.trim()
-          : spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      name: assignFacilityName(re, type, customName, count),
       ownership: "Owned",
       status: "Constructing",
       tier: 1,
@@ -674,10 +1138,7 @@ export function leaseRealEstate(s, type, pay, customName = "", qty = 1) {
     const asset = {
       id: re.nextId++,
       type,
-      name:
-        customName.trim() && count === 1
-          ? customName.trim()
-          : "Leased " + spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      name: assignFacilityName(re, type, customName, count),
       ownership: "Leased",
       status: "Operational",
       tier: 1,
@@ -697,20 +1158,7 @@ export function leaseRealEstate(s, type, pay, customName = "", qty = 1) {
   return count === 1 ? created[0] : created;
 }
 
-export function upgradeRealEstate(s, assetId, pay, availableCash) {
-  const re = initRealEstate(s);
-  const asset = re.assets.find((a) => a.id === +assetId);
-  check(asset, "Real-estate asset not found");
-  check(asset.ownership === "Owned", "Only owned properties can be upgraded");
-  check(asset.status === "Operational", "Wait for construction to finish before upgrading");
-  check((asset.tier || 1) < MAX_ASSET_TIER, "Facility is already at maximum tier");
-  const spec = REAL_ESTATE_CATALOG[asset.type];
-  const cost = Math.round(spec.buyCost * 0.42 * (asset.tier || 1));
-  if (!s.rules?.unlimited) {
-    check(cost <= availableCash, "Insufficient available cash to upgrade " + asset.name);
-  } else if (cost > availableCash) {
-    pay(s, null, "Sandbox capital", cost - availableCash);
-  }
+function applyRealEstateUpgrade(s, asset, pay, cost) {
   asset.tier = (asset.tier || 1) + 1;
   asset.costBasis = (asset.costBasis || 0) + cost;
   // Upgrading a migrated legacy facility transitions it to full standard tier economics
@@ -719,8 +1167,125 @@ export function upgradeRealEstate(s, assetId, pay, availableCash) {
   delete asset.filmingSlotsOverride;
   delete asset.postSlotsOverride;
   pay(s, null, "Real estate · Upgrade " + asset.name + " (Tier " + asset.tier + ")", -cost);
+}
+
+export function upgradeRealEstate(s, assetId, pay, availableCash) {
+  const re = initRealEstate(s);
+  const asset = re.assets.find((a) => a.id === +assetId);
+  check(asset, "Real-estate asset not found");
+  check(asset.ownership === "Owned", "Only owned properties can be upgraded");
+  check(asset.status === "Operational", "Wait for construction to finish before upgrading");
+  check((asset.tier || 1) < MAX_ASSET_TIER, "Facility is already at maximum tier");
+  const cost = realEstateUpgradeCost(asset);
+  if (!s.rules?.unlimited) {
+    check(cost <= availableCash, "Insufficient available cash to upgrade " + asset.name);
+  } else if (cost > availableCash) {
+    pay(s, null, "Sandbox capital", cost - availableCash);
+  }
+  applyRealEstateUpgrade(s, asset, pay, cost);
   news(s, s.studio + " upgraded " + asset.name + " to Tier " + asset.tier);
   return asset;
+}
+
+export function upgradeAllRealEstate(s, mode, pay, availableCash) {
+  const quote = portfolioUpgradeQuote(s, mode === "max" ? "max" : "step");
+  check(quote.count > 0, "No owned operational facilities are ready to upgrade");
+  if (!s.rules?.unlimited) {
+    check(
+      quote.cost <= availableCash,
+      "Insufficient available cash to upgrade " + quote.count + " facilities (" + quote.cost + " needed)",
+    );
+  } else if (quote.cost > availableCash) {
+    pay(s, null, "Sandbox capital", quote.cost - availableCash);
+  }
+  const maxMode = mode === "max";
+  for (const asset of quote.eligible) {
+    const target = maxMode ? MAX_ASSET_TIER : (asset.tier || 1) + 1;
+    while ((asset.tier || 1) < target) {
+      applyRealEstateUpgrade(s, asset, pay, realEstateUpgradeCost(asset));
+    }
+  }
+  news(
+    s,
+    maxMode
+      ? s.studio + " upgraded " + quote.count + " facilities to Tier " + MAX_ASSET_TIER
+      : s.studio + " upgraded " + quote.count + " facilities by one tier",
+  );
+  return quote;
+}
+
+export function toggleAutoUpgradeRealEstate(s, enabled) {
+  const re = initRealEstate(s);
+  if (enabled === undefined || enabled === null || enabled === "") {
+    re.autoUpgradeEnabled = !re.autoUpgradeEnabled;
+  } else {
+    re.autoUpgradeEnabled = enabled === true || enabled === "1" || enabled === "true" || enabled === 1;
+  }
+  news(
+    s,
+    re.autoUpgradeEnabled
+      ? s.studio + " turned on automatic facility upgrades"
+      : s.studio + " turned off automatic facility upgrades",
+  );
+  return re.autoUpgradeEnabled;
+}
+
+export function renameRealEstate(s, assetId, name) {
+  const re = initRealEstate(s);
+  const asset = re.assets.find((a) => a.id === +assetId);
+  check(asset, "Real-estate asset not found");
+  const next = sanitizeRealEstateName(name);
+  check(next, "Enter a facility name");
+  const previous = asset.name;
+  asset.name = next;
+  if (previous !== next) news(s, s.studio + " renamed " + previous + " to " + next);
+  return asset;
+}
+
+export function rebrandGenericRealEstate(s) {
+  const re = initRealEstate(s);
+  const renamed = [];
+  for (const asset of re.assets) {
+    if (!isGenericRealEstateName(asset)) continue;
+    const previous = asset.name;
+    asset.name = nextCreativeRealEstateName(re, asset.type);
+    renamed.push({ id: asset.id, previous, name: asset.name });
+  }
+  check(renamed.length > 0, "No generic facility names to replace");
+  news(s, s.studio + " rebranded " + renamed.length + " facilities with studio names");
+  return renamed;
+}
+
+function runAutoUpgradeRealEstate(s, pay) {
+  const re = initRealEstate(s);
+  if (!re.autoUpgradeEnabled) return [];
+  const unlimited = Boolean(s.rules?.unlimited);
+  const upgraded = [];
+  let guard = 0;
+  while (guard++ < 200) {
+    const eligible = re.assets
+      .filter(isBulkUpgradeableRealEstate)
+      .sort((a, b) => realEstateUpgradeCost(a) - realEstateUpgradeCost(b) || a.id - b.id);
+    if (!eligible.length) break;
+    const availableCash = weekAvailableCash(s);
+    const buffer = unlimited ? 0 : autoUpgradeCashBuffer(s);
+    const next = eligible.find((asset) => {
+      const cost = realEstateUpgradeCost(asset);
+      if (unlimited) return true;
+      return cost <= availableCash && availableCash - cost >= buffer;
+    });
+    if (!next) break;
+    const cost = realEstateUpgradeCost(next);
+    if (unlimited && cost > availableCash) {
+      pay(s, null, "Sandbox capital", cost - availableCash);
+    }
+    applyRealEstateUpgrade(s, next, pay, cost);
+    upgraded.push(next);
+  }
+  if (upgraded.length) {
+    news(s, s.studio + " auto-upgraded " + upgraded.length + " facility tier" + (upgraded.length === 1 ? "" : "s"));
+  }
+  return upgraded;
 }
 
 export function sellRealEstate(s, assetId, pay) {
@@ -1071,6 +1636,9 @@ export function realEstateWeek(s, pay) {
     trySignLeases("filming", excess.excessFilming, demand.demandFilmingSlots, excess.leasedFilming);
     trySignLeases("post", excess.excessPost, demand.demandPostSlots, excess.leasedPost);
   }
+
+  // 5. Optional auto-upgrade after weekly cash movements so new operational lots can climb tiers.
+  runAutoUpgradeRealEstate(s, pay);
 }
 
 export function realEstateAction(s, a, d, pay, availableCash) {
@@ -1100,6 +1668,25 @@ export function realEstateAction(s, a, d, pay, availableCash) {
     }
     case "upgradeRealEstate":
       upgradeRealEstate(s, d.id, pay, availableCash);
+      return true;
+    case "upgradeAllRealEstate":
+      upgradeAllRealEstate(s, d.mode || d.id || "step", pay, availableCash);
+      return true;
+    case "toggleAutoUpgradeRealEstate": {
+      const raw = d.enabled ?? d.id;
+      toggleAutoUpgradeRealEstate(
+        s,
+        raw === undefined || raw === ""
+          ? undefined
+          : raw === "1" || raw === true || raw === "true" || raw === 1,
+      );
+      return true;
+    }
+    case "renameRealEstate":
+      renameRealEstate(s, d.id, d.name);
+      return true;
+    case "rebrandGenericRealEstate":
+      rebrandGenericRealEstate(s);
       return true;
     case "sellRealEstate":
       sellRealEstate(s, d.id, pay);

@@ -214,7 +214,7 @@ import { isSoldStudioFilm } from "./sold-film.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
@@ -4298,6 +4298,7 @@ async function handle(a, d) {
           ? d.id
           : "portfolio";
         p4aState.realEstatePendingSell = null;
+        p4aState.realEstateRenameId = null;
         break;
       case "setRealEstateQty": {
         const type = String(d.id || "");
@@ -4305,8 +4306,19 @@ async function handle(a, d) {
         p4aState.realEstateQty = { ...(p4aState.realEstateQty || {}), [type]: qty };
         break;
       }
+      case "setRealEstateView":
+        p4aState.realEstateView = d.id === "group" ? "group" : "list";
+        break;
+      case "promptRenameRealEstate":
+        p4aState.realEstateRenameId = d.id != null && d.id !== "" ? d.id : null;
+        p4aState.realEstatePendingSell = null;
+        break;
+      case "cancelRenameRealEstate":
+        p4aState.realEstateRenameId = null;
+        break;
       case "promptSellRealEstate":
         p4aState.realEstatePendingSell = d.id != null && d.id !== "" ? d.id : null;
+        p4aState.realEstateRenameId = null;
         break;
       case "cancelSellRealEstate":
         p4aState.realEstatePendingSell = null;
@@ -4735,6 +4747,9 @@ async function handle(a, d) {
             return;
           }
           if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };
+          if (a === "upgradeAllRealEstate") d = { ...d, mode: d.id === "max" ? "max" : "step" };
+          if (a === "toggleAutoUpgradeRealEstate") d = { ...d, enabled: d.id };
+          if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
@@ -5379,6 +5394,16 @@ app.addEventListener("input", (e) => {
     render();
     return;
   }
+  if (e.target.name === "realEstatePortfolioQuery" && e.target.closest(".re-portfolio-toolbar")) {
+    p4aState.realEstatePortfolioQuery = e.target.value;
+    render();
+    const again = app.querySelector('[name="realEstatePortfolioQuery"]');
+    if (again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+    return;
+  }
   if (e.target.name === "streamQuery" && e.target.closest(".streaming-market-tools")) {
     setStreamingMarket({ query: e.target.value });
     render();
@@ -5663,6 +5688,15 @@ app.oninput = (e) => {
   if (e.target instanceof HTMLInputElement && e.target.name === "studioFilmQuery") {
     p3bState.studioFilmQuery = e.target.value;
     p3bState.studioFilmPage = 1;
+    render();
+    return;
+  }
+  if (
+    e.target instanceof HTMLElement &&
+    ["realEstateOwnership", "realEstateCategory", "realEstateStatus", "realEstateSort"].includes(e.target.name) &&
+    e.target.closest(".re-portfolio-toolbar")
+  ) {
+    p4aState[e.target.name] = e.target.value;
     render();
     return;
   }
