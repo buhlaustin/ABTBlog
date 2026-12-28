@@ -260,7 +260,8 @@ test("UI Placement: President Compensation & Sandbox Talents moved to Founder ta
   const execHtml = suite.views[2]();
   assert.equal(execHtml.includes("President Executive Compensation"), false, "Company -> Executives must NOT render President Executive Compensation");
   assert.equal(execHtml.includes("Sandbox · Edit President Talents"), false, "Company -> Executives must NOT render Sandbox Edit President Talents");
-  assert.equal(execHtml.includes('<option value="President"'), false, "Executive Compensation & Equity dropdown must NOT include President");
+  const execCompHtml = office(s, { ...h, filters: { executivesSubTab: "comp" } }).views[2]();
+  assert.equal(execCompHtml.includes('<option value="President"'), false, "Executive Compensation & Equity dropdown must NOT include President");
 
   const founderSettingsHtml = suite.founderSettings();
   assert.ok(founderSettingsHtml.includes("President Executive Compensation"), "Founder -> Compensation & Talents renders President Executive Compensation");

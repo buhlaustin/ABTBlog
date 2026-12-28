@@ -216,7 +216,7 @@ let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -2291,7 +2291,7 @@ function box() {
 }
 import { loans, installment, due, interest, outlook, computeCreditProfile } from "./finance.js";
 import { skill as executiveSkill } from "./empire.js";
-import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat } from "./executives-p4c.js";
+import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat, isSubsidiarySeatRole } from "./executives-p4c.js";
 function finance() {
   const { income, expenses, principal } = outlook(s),
     balance = s.debt - (s.drawn || 0),
@@ -3534,7 +3534,7 @@ function renderInner() {
     () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
@@ -4231,7 +4231,18 @@ async function handle(a, d) {
         filters.department = d.id;
         filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
+        // Org-chart subsidiary seats keep the Org Chart inspector; table Select Candidate / Inspect opens Subsidiary Leadership with the inspector inline.
+        if (isSubsidiarySeatRole(d.id)) {
+          filters.executivesSubTab = d.orgSeat === "subsidiary" ? "org" : "subsidiary";
+        } else {
+          filters.executivesSubTab = "org";
+        }
         break;
+      case "executivesSubTab": {
+        const allowed = ["org", "subsidiary", "roster", "comp", "sandbox"];
+        filters.executivesSubTab = allowed.includes(d.id) ? d.id : "org";
+        break;
+      }
       case "execPage":
         filters.index = id;
         break;
@@ -4923,6 +4934,16 @@ async function handle(a, d) {
             }
             return;
           }
+          if (a === "capTableTab") {
+            p4dState.capTableTab = d.id || "cap";
+            render();
+            return;
+          }
+          if (a === "dismissCapTableAlert") {
+            p4dState.capTableDismissedAlert = d.id || "";
+            render();
+            return;
+          }
           if (a === "corpLifeTab") {
             p4dState.corpLifeTab = d.id || "culture";
             if (p4dState.corpLifeTab === "culture") p4dState.corpLifeCultureTab = "profile";
@@ -4998,6 +5019,7 @@ async function handle(a, d) {
           }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {
             const out = s.startup.lastOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               out.approved
                 ? "Accepted by " + out.name + "! +" + money(out.amount) + (out.dilutive ? " (" + out.equityPct + "% equity)" : " (non-dilutive)")
@@ -5006,6 +5028,7 @@ async function handle(a, d) {
           }
           if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
             const rnd = s.ownership.lastRoundOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               "Closed " + rnd.roundName + " — +" + money(rnd.amount) + " from " + rnd.investorName + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
             );
