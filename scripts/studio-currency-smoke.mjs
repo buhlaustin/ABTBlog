@@ -76,6 +76,9 @@ export async function checkCurrency(chromium) {
       await page.waitForTimeout(150);
     };
     await nav("Finances");
+    const financeTab = (id) =>
+      page.locator(`button[data-action="financeOverviewTab"][data-id="${id}"]`).click();
+    await financeTab("ledger");
     const ledger = page.locator("main section", { hasText: "Ledger" });
     const rows = await ledger.locator("tbody tr").allInnerTexts();
     const amount = (label) =>
@@ -87,6 +90,7 @@ export async function checkCurrency(chromium) {
     assert.equal(amount("Currency income"), "$2,923,706,000");
     assert.equal(amount("Currency cost"), "-$1,500,000");
     assert.equal(amount("Currency zero"), "$0");
+    await financeTab("loans");
     const loan = page.locator("form[data-action=borrow] input[name=amount]");
     assert.equal(await type(loan, "250000"), "= $250,000,000 · $250M");
     assert.equal(await type(loan, "500"), "= $500,000 · $500K");
@@ -94,8 +98,7 @@ export async function checkCurrency(chromium) {
     // Every page renders adaptive amounts, never the old $...k style.
     const names = await page.locator("aside nav button").evaluateAll((bs) => bs.map((b) => b.textContent));
     assert.ok(names.length >= 10);
-    for (const name of names.map((n) => n.trim())) {
-      await nav(name);
+    const checkPage = async (name) => {
       await page.evaluate(() =>
         document.querySelectorAll("details").forEach((d) => (d.open = true)),
       );
@@ -115,6 +118,16 @@ export async function checkCurrency(chromium) {
         labelled,
         name + " money inputs missing previews",
       );
+    };
+    for (const name of names.map((n) => n.trim())) {
+      await nav(name);
+      await checkPage(name);
+      if (name === "Finances") {
+        for (const id of ["balance", "commitments", "loans", "ledger"]) {
+          await financeTab(id);
+          await checkPage(name + " " + id);
+        }
+      }
     }
 
     // Negative balance displays with a leading minus.
