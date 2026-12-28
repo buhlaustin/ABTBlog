@@ -456,7 +456,7 @@ export function equityAndCompPanel(
             "Investor|Round|Equity %|Invested|Dividends Paid|Expectation",
             c.investors.map((inv) => [
               esc(inv.name),
-              esc(inv.round),
+              esc(inv.round || inv.roundName || "Equity Round"),
               inv.equityPct + "%",
               money(inv.investedAmount),
               money(inv.dividendsPaid || 0),

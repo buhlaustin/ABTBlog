@@ -4,6 +4,9 @@ import {
   FUNDING_ROUND_TYPES,
   canGoPublic,
   activeBondPrincipal,
+  fundingRoundDropdownLabel,
+  fundingRoundInvestor,
+  fundingRoundLabel,
 } from "./ownership.js";
 import {
   initExecSuite,
@@ -121,15 +124,17 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     "</div>";
 
   if (showRoundFirst && lastRnd) {
-    const key = capTableAlertKey("round", lastRnd.week, lastRnd.roundName);
+    const roundLabel = fundingRoundLabel(lastRnd);
+    const roundInvestor = fundingRoundInvestor(lastRnd, lastRnd.investorName || "investor");
+    const key = capTableAlertKey("round", lastRnd.week, roundLabel);
     if (!isCapTableAlertStale(lastRnd.week, currentWeek) && dismissedAlert !== key) {
       outcomeBanner = bannerShell(
         "is-success",
         key,
         '<span class="badge-ok">Funding Closed</span><strong>' +
-          esc(lastRnd.roundName) +
+          esc(roundLabel) +
           " closed with " +
-          esc(lastRnd.investorName) +
+          esc(roundInvestor) +
           "</strong>",
         "<strong>+" +
           money(lastRnd.amount) +
@@ -195,7 +200,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
 
   const roundOptions = Object.values(FUNDING_ROUND_TYPES).map((r) => [
     r.id,
-    r.label + " (default " + r.defaultPct + "%)",
+    fundingRoundDropdownLabel(s, r),
   ]);
 
   const outsideHolders = ct.rows.filter((r) => r.category !== "Founder");
@@ -449,13 +454,39 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     esc(ev.lockReason),
   ]);
 
-  const fundingHistRows = (st.fundingHistory || [])
+  const historyEvents = [];
+  const seenHistory = new Set();
+  const historyKey = (week, investor, amount) =>
+    String(week || 0) + "|" + String(investor || "").trim().toLowerCase() + "|" + String(amount || 0);
+  for (const h of st.fundingHistory || []) {
+    historyEvents.push(h);
+    seenHistory.add(historyKey(h.week, h.investor || h.investorName || h.name, h.amount));
+    if (h.roundId != null) seenHistory.add("round:" + h.roundId);
+  }
+  for (const r of own.rounds || []) {
+    const key = historyKey(r.week, r.investorName || r.investor, r.amount);
+    if (seenHistory.has(key) || seenHistory.has("round:" + r.id)) continue;
+    historyEvents.push({
+      week: r.week || 0,
+      year: (s.year || 2026) + Math.floor((r.week || 0) / 52),
+      pathGroup: fundingRoundLabel(r),
+      roundName: fundingRoundLabel(r),
+      name: fundingRoundLabel(r),
+      investor: fundingRoundInvestor(r, r.investorName || "Investor"),
+      amount: r.amount,
+      equityPct: r.equityPct,
+      dilutive: true,
+      financingKind: "equity",
+      notes: fundingRoundLabel(r) + (r.equityPct != null ? " · " + r.equityPct + "% equity" : ""),
+    });
+  }
+  const fundingHistRows = historyEvents
     .slice()
     .reverse()
     .map((h) => [
       "W" + h.week + " (" + (h.year || s.year) + ")",
-      esc(h.pathGroup),
-      "<strong>" + esc(h.investor || h.name) + "</strong>" + (h.projectTitle ? " · " + esc(h.projectTitle) : ""),
+      esc(h.pathGroup || h.roundName || h.name || "Funding"),
+      "<strong>" + esc(h.investor || h.investorName || h.name || "Investor") + "</strong>" + (h.projectTitle ? " · " + esc(h.projectTitle) : ""),
       money(h.amount),
       h.financingKind === "debt"
         ? "Debt"

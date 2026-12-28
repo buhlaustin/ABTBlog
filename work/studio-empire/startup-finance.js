@@ -901,6 +901,7 @@ export function computeLifecycleProfile(s) {
 
   const fundingHistory = Array.isArray(st.fundingHistory) ? st.fundingHistory : [];
   const ownershipRounds = Array.isArray(own.rounds) ? own.rounds : [];
+  const hubFundingHistory = fundingHistory.filter((h) => h.source !== "capital-structure");
   const activeBonds = activeBondPrincipal(s);
   const totalFundingRaised =
     (st.totalRaisedDilutive || 0) +
@@ -908,7 +909,7 @@ export function computeLifecycleProfile(s) {
     sum(ownershipRounds, (r) => r.amount || 0) +
     activeBonds;
   const externalRoundsCount =
-    fundingHistory.filter((h) => h.dilutive || h.financingKind === "debt" || h.financingKind === "public_equity").length +
+    hubFundingHistory.filter((h) => h.dilutive || h.financingKind === "debt" || h.financingKind === "public_equity").length +
     ownershipRounds.length +
     (isPublic ? 1 : 0);
 
@@ -1124,6 +1125,14 @@ export function initStartupFinance(s) {
   if (!st.completedPrograms || typeof st.completedPrograms !== "object") st.completedPrograms = {};
   if (!Array.isArray(st.crowdfundedProjectIds)) st.crowdfundedProjectIds = [];
   if (!Array.isArray(st.fundingHistory)) st.fundingHistory = [];
+  for (const h of st.fundingHistory) {
+    if (!h.pathGroup || h.pathGroup === "undefined" || h.pathGroup === "Undefined") {
+      h.pathGroup = h.roundName || h.name || h.pathId || "Financing";
+    }
+    if (!h.name || h.name === "undefined" || h.name === "Undefined") {
+      h.name = h.roundName || h.pathGroup || "Financing";
+    }
+  }
   if (typeof st.pitchScore !== "number") st.pitchScore = 35;
   if (typeof st.conceptReadiness !== "number") st.conceptReadiness = 30;
 
