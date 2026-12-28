@@ -33,6 +33,9 @@ import {
   computeOpexBreakdown,
   computeBurnAndRunway,
   consolidatedFinancialStatements,
+  OPEX_SUB_TABS,
+  resolveOpexSubTab,
+  visibleConsolidatedSubsidiaries,
 } from "./opex.js";
 import { initCorporate } from "./corporate.js";
 import { computeCreditProfile } from "./finance.js";
@@ -938,30 +941,51 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
   );
 }
 
-export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }) {
+export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, uiState = {}) {
   const op = initOpex(s);
   const b = computeOpexBreakdown(s);
   const wf = b.workforce;
   const burn = computeBurnAndRunway(s);
   const stmt = consolidatedFinancialStatements(s, 52);
   const corp = initCorporate(s);
+  const activeTab = resolveOpexSubTab(uiState.opexSubTab);
 
-  const summary = stats([
-    ["Weekly OpEx", money(b.totalStructuralWeekly) + "/wk"],
-    ["Annualized OpEx", money(b.annualizedOpex) + "/yr"],
-    ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? "$0 (Self-sustaining)" : money(burn.netWeeklyBurn) + "/wk"],
-    ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
-    [
-      "Total Employees",
-      wf.totalEmployees + " (" + wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres.)",
-    ],
-    ["Outsourced Contractors", String(wf.outsourcedContractors) + " (separate)"],
-    [
-      "Office Capacity",
-      wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site (" + esc(b.officeLabel) + ")" + (wf.overcrowded ? " · Overcrowded" : ""),
-    ],
-    ["Morale · Automation", op.morale + "/100 · L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)"],
-  ]);
+  const kpi = (value, detail) => value + '<span class="opex-kpi-detail">' + detail + "</span>";
+  const summary =
+    '<div class="opex-kpi-strip">' +
+    stats([
+      ["Weekly OpEx", money(b.totalStructuralWeekly) + "/wk"],
+      ["Annualized OpEx", money(b.annualizedOpex) + "/yr"],
+      ["Net Weekly Burn", burn.netWeeklyBurn === 0 ? kpi("$0", "Self-sustaining") : money(burn.netWeeklyBurn) + "/wk"],
+      ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
+      [
+        "Total Employees",
+        kpi(String(wf.totalEmployees), wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres."),
+      ],
+      ["Outsourced Contractors", kpi(String(wf.outsourcedContractors), "Separate from staff")],
+      [
+        "Office Capacity",
+        kpi(wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site", esc(b.officeLabel) + (wf.overcrowded ? " · Overcrowded" : "")),
+      ],
+      ["Morale · Automation", kpi(op.morale + "/100", "Automation L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)")],
+    ]) +
+    "</div>";
+
+  const subNav =
+    '<div class="sub-tabs opex-sub-tabs" role="tablist" aria-label="OpEx &amp; Restructuring views">' +
+    OPEX_SUB_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (activeTab === id) +
+        '" class="' +
+        (activeTab === id ? "selected" : "") +
+        '" data-action="opexSubTab" data-id="' +
+        id +
+        '">' +
+        esc(label) +
+        "</button>",
+    ).join("") +
+    "</div>";
 
   const catRows = [
     ["Department Staff Payroll (" + wf.departmentStaff + " staff, " + wf.outsourcedContractors + " contractors)", money(b.categories.departmentStaff), "Operating Expenses"],
@@ -1011,7 +1035,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
   const arrOpts = Object.values(WORK_ARRANGEMENTS);
 
   const deptTableHtml =
-    '<div class="table-wrap"><table class="dept-staffing-table"><thead><tr>' +
+    '<div class="table-wrap opex-dept-wrap"><table class="dept-staffing-table"><thead><tr>' +
     "<th>Department</th><th>Headcount (0–" + MAX_DEPT_HEADCOUNT + ")</th><th>Staffing Model</th><th>Workload</th><th>Operational Effectiveness</th><th>Weekly Cost</th><th>Status</th>" +
     "</tr></thead><tbody>" +
     b.departmentRows
@@ -1041,7 +1065,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
               ? '<span class="badge-muted">Lean (0)</span>'
               : '<span class="badge-ok">Active</span>';
         const suspendBtn = !d.essential
-          ? '<div><button type="button" class="dept-suspend-btn" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="suspend">' + (d.suspended ? "Resume" : "Suspend") + "</button></div>"
+          ? '<div class="dept-suspend-wrap"><button type="button" class="dept-suspend-btn" data-action="updateDepartment" data-department-id="' + d.id + '" data-mode="suspend">' + (d.suspended ? "Resume" : "Suspend") + "</button></div>"
           : "";
         const effClass = d.effectivenessPct >= 65 ? "badge-ok" : d.effectivenessPct > 0 ? "badge-gold" : "badge-muted";
         const staffDetail =
@@ -1056,20 +1080,21 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
           '<tr data-dept-row="' + d.id + '" data-cur-headcount="' + d.headcount + '" data-cur-model="' + d.staffingModel + '" data-cur-arrangement="' + d.workArrangement + '">' +
           "<td><strong>" + esc(d.name) + "</strong>" + essBadge + (vpBadge ? " " + vpBadge : "") +
           '<div class="dept-sub">' + esc(d.summary) + "</div>" +
-          '<div class="dept-hint">' + esc(d.hiringHint) + " Reports to " + esc(d.reportsTo) + ".</div></td>" +
+          '<div class="dept-hint">' + esc(d.hiringHint) + " Reports to " + esc(d.reportsTo) + ".</div>" +
+          '<div class="dept-preview" data-dept-preview="' + d.id + '" hidden></div></td>' +
           '<td><div class="dept-stepper">' +
           '<button type="button" class="dept-step-btn" data-dept-step="-1" data-department-id="' + d.id + '" aria-label="Decrease ' + esc(d.name) + ' headcount">−</button>' +
           '<input type="number" class="dept-hc-input" min="0" max="' + MAX_DEPT_HEADCOUNT + '" step="1" value="' + d.headcount + '" data-dept-headcount="' + d.id + '" aria-label="' + esc(d.name) + ' headcount">' +
           '<button type="button" class="dept-step-btn" data-dept-step="1" data-department-id="' + d.id + '" aria-label="Increase ' + esc(d.name) + ' headcount">+</button>' +
           "</div>" +
           '<div class="dept-sub">' + esc(staffDetail) + "</div>" +
-          '<div class="dept-preview" data-dept-preview="' + d.id + '" hidden></div></td>' +
+          "</td>" +
           '<td><div class="dept-selects">' + modelSelect + arrSelect + "</div></td>" +
           "<td><div>" + esc(d.workloadLabel) + '</div><div class="dept-sub">' + (d.recommendedStaff > 0 ? "Target ~" + d.recommendedStaff + " staff" : "Solo / no staff required") + "</div></td>" +
           '<td><span class="' + effClass + '">' + d.effectivenessPct + '%</span><div class="dept-sub">' + esc(d.bonusSummary) + "</div></td>" +
-          "<td><strong>" + money(d.weeklyCost) + "/wk</strong>" +
+          "<td><strong class=\"dept-cost\">" + money(d.weeklyCost) + "/wk</strong>" +
           '<div class="dept-sub">' + money(d.annualizedCost) + "/yr" + (d.hasVp ? " (incl. " + money(d.weeklyVpCost) + "/wk VP)" : "") + "</div></td>" +
-          "<td>" + statusBadge + suspendBtn + "</td>" +
+          '<td class="dept-status-cell">' + statusBadge + suspendBtn + "</td>" +
           "</tr>"
         );
       })
@@ -1108,23 +1133,35 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
       "</div>"
     : "";
 
+  const atMaxAutomation = op.automationLevel >= 3;
+  const automationControl = atMaxAutomation
+    ? '<button type="button" class="opex-max-level-pill" disabled aria-disabled="true">Max Level (L3)</button>'
+    : '<button type="button" class="gold" data-action="deployAutomation">Deploy Automation (L' +
+      op.automationLevel +
+      " → L" +
+      (op.automationLevel + 1) +
+      ")</button>";
+
   const restructuringControls =
-    '<div class="action-grid">' +
+    '<div class="action-grid opex-restructure-grid">' +
     '<div class="action-card">' +
     "<h4>Automation &amp; Operations</h4>" +
     '<p class="action-card-desc">Invest in studio workflow automation or pause nonessential departments during cash crunches.</p>' +
     '<div class="action-bar">' +
-    '<button type="button" class="gold" data-action="deployAutomation">Deploy Automation (L' + op.automationLevel + " → L" + Math.min(3, op.automationLevel + 1) + ")</button>" +
-    '<button type="button" data-action="toggleSuspendNonessential">' + (op.nonessentialSuspended ? "Resume Nonessential Ops" : "Suspend Nonessential Ops") + "</button>" +
+    automationControl +
+    '<button type="button" data-action="toggleSuspendNonessential">' +
+    (op.nonessentialSuspended ? "Resume Nonessential Ops" : "Suspend Nonessential Ops") +
+    "</button>" +
     "</div>" +
     "</div>" +
     officeCard +
     divestCard +
     "</div>";
 
+  const visibleSubs = visibleConsolidatedSubsidiaries(stmt.subsidiaries);
   const stmtRows = [
     ["Parent Standalone", money(stmt.parent.revenue), money(stmt.parent.operatingExpenses), money(stmt.parent.debtService), money(stmt.parent.netOperatingIncome)],
-    ...stmt.subsidiaries.map((sub) => [
+    ...visibleSubs.map((sub) => [
       "Subsidiary · " + esc(sub.name),
       money(sub.revenue),
       money(sub.expenses),
@@ -1141,29 +1178,47 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     ],
   ];
 
-  return (
-    panel(
+  let bodyHtml = "";
+  if (activeTab === "overhead") {
+    bodyHtml = panel(
       "Operating Expenses & Overhead",
-      summary +
-        '<p class="panel-lead">Weekly overhead reflects your studio\'s actual footprint — department staff, automatic VPs (added automatically above 4 in-house staff), C-Suite executives, office space, facilities, and operations.</p>' +
+      '<p class="panel-lead">Weekly overhead reflects your studio\'s actual footprint — department staff, automatic VPs (added automatically above 4 in-house staff), C-Suite executives, office space, facilities, and operations.</p>' +
         table("Category|Weekly Cost|Cost Center", catRows),
-    ) +
-    panel(
+    );
+  } else if (activeTab === "departments") {
+    bodyHtml = panel(
       "Studio Departments · Flexible Headcount & Operational Effectiveness",
-      '<p class="panel-lead">Adjust headcount individually with −/+ or enter any number from 0 to ' + MAX_DEPT_HEADCOUNT + '. Departments with 1–4 in-house staff stay under founder/executive oversight; crossing 5+ automatically appoints a paid VP (and downsizing to ≤4 removes the VP with VP-tier severance). Preview projected payroll and severance before confirming.</p>' +
+      '<p class="panel-lead">Adjust headcount individually with −/+ or enter any number from 0 to ' +
+        MAX_DEPT_HEADCOUNT +
+        ". Departments with 1–4 in-house staff stay under founder/executive oversight; crossing 5+ automatically appoints a paid VP (and downsizing to ≤4 removes the VP with VP-tier severance). Preview projected payroll and severance before confirming.</p>" +
         deptTableHtml,
-    ) +
-    panel("Restructuring & Cost Reduction", restructuringControls) +
-    panel(
+    );
+  } else if (activeTab === "restructuring") {
+    bodyHtml = panel("Restructuring & Cost Reduction", restructuringControls);
+  } else {
+    bodyHtml = panel(
       "Consolidated Financial Statements (52-Week)",
-      table("Entity|Revenue|Operating Expenses|Debt Service|Net Operating Income", stmtRows) +
-        '<p class="panel-hint">52-Week Spend Breakdown: Production ' + money(stmt.expenseCategories.productionSpend) +
-        " · Marketing " + money(stmt.expenseCategories.marketingSpend) +
-        " · Executive Salaries " + money(stmt.expenseCategories.execSalaries) +
-        " · Facilities " + money(stmt.expenseCategories.facilityCosts) +
-        " · R&amp;D " + money(stmt.expenseCategories.rdSpend) +
-        " · Other operating " + money(stmt.expenseCategories.otherOpex) +
-        " · Debt Service " + money(stmt.expenseCategories.debtService) + "</p>",
-    )
-  );
+      '<div class="table-wrap opex-stmt-wrap">' +
+        table("Entity|Revenue|Operating Expenses|Debt Service|Net Operating Income", stmtRows) +
+        "</div>" +
+        '<p class="panel-hint opex-stmt-note">Non-label operating division cash flows roll directly into Parent Standalone.</p>' +
+        '<p class="panel-hint">52-Week Spend Breakdown: Production ' +
+        money(stmt.expenseCategories.productionSpend) +
+        " · Marketing " +
+        money(stmt.expenseCategories.marketingSpend) +
+        " · Executive Salaries " +
+        money(stmt.expenseCategories.execSalaries) +
+        " · Facilities " +
+        money(stmt.expenseCategories.facilityCosts) +
+        " · R&amp;D " +
+        money(stmt.expenseCategories.rdSpend) +
+        " · Other operating " +
+        money(stmt.expenseCategories.otherOpex) +
+        " · Debt Service " +
+        money(stmt.expenseCategories.debtService) +
+        "</p>",
+    );
+  }
+
+  return '<div class="opex-panel">' + summary + subNav + bodyHtml + "</div>";
 }

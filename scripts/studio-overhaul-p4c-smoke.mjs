@@ -52,6 +52,8 @@ try {
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Capitalization Table & Ownership/i);
   assert.match(body, /100\.00%/, "Founder starts with 100% ownership");
+  await p.locator('button[data-action="capTableTab"][data-id="financing"]').click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Y Combinator/i);
   assert.match(body, /Techstars/i);
 
@@ -59,8 +61,10 @@ try {
   await p.locator('button[data-action="conceptualPlan"]').click();
   await p.locator('button[data-action="applyForFinancing"][data-path-id="accelerator_yc"]').click();
   await p.locator('button[data-action="applyForFinancing"][data-path-id="gov_grant"]').click();
+  await p.locator('button[data-action="capTableTab"][data-id="history"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Recent Applications/i, "Startup financing applications must be logged");
+  assert.doesNotMatch(body, /No financing applications yet/i);
   assert.ok((await p.locator(".notice-banner").count()) >= 1, "Financing outcome confirmation banner must render");
 
   // 4. Inspect C-Suite Executives (President top slot, NO separate CEO)
@@ -70,27 +74,45 @@ try {
   assert.match(body, /Org Chart & Recruiting/i);
   assert.match(body, /President/i);
   assert.match(body, /CFO/i);
-  await click("Full Roster");
+  await p.locator(".exec-sub-tabs").getByRole("tab", { name: "Full Roster", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Executive Leadership Roster/i);
   await p.locator('button[data-action="appointPlayerExecutive"][data-role="CMO"]').click();
-  await click("Org Chart & Recruiting");
+  await p.locator(".exec-sub-tabs").getByRole("tab", { name: "Org Chart & Recruiting", exact: true }).click();
   await p.locator('.exec-seats button[data-id="Marketing"]').click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Alex West.*Founder/i);
+  assert.match(body, /Alex West\s*Founder/i);
 
-  // 5. Inspect OpEx & Restructuring (10 departments, office consolidation, consolidated statements)
+  // 5. Inspect OpEx & Restructuring sub-tabs (overhead, departments, restructuring, statements)
   await click("Finances");
   await click("OpEx & Restructuring");
   body = await p.locator("main.desk").innerText();
+  assert.match(body, /Overhead Breakdown/i);
+  assert.match(body, /Departments & Headcount/i);
+  assert.match(body, /Restructuring & Office/i);
+  assert.match(body, /Consolidated Statements/i);
   assert.match(body, /Operating Expenses & Overhead/i);
+
+  await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio Departments/i);
-  assert.match(body, /Consolidated Financial Statements/i);
+  assert.match(body, /Suspend/);
   await p.locator('button[data-dept-step="1"][data-department-id="rd"]').click();
   await p.locator('select[data-dept-model="rd"]').selectOption("outsourced");
   await p.locator('button[data-dept-confirm="rd"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i);
+  assert.equal(await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).getAttribute("aria-selected"), "true", "OpEx sub-tab persists across re-renders");
+
+  await p.getByRole("tab", { name: "Restructuring & Office", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Automation & Operations|Office Footprint/i);
+
+  await p.getByRole("tab", { name: "Consolidated Statements", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Consolidated Financial Statements/i);
+  assert.match(body, /Parent Standalone/i);
+  assert.match(body, /Non-label operating division cash flows roll directly into Parent Standalone/i);
 
   // 6. Verify Save / Load round-trip
   await click("Saved games");
@@ -102,8 +124,10 @@ try {
   }
   await click("Finances");
   await click("OpEx & Restructuring");
+  await p.getByRole("tab", { name: "Departments & Headcount", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i, "OpEx department state must survive save/load round-trip");
+  assert.equal(await p.locator('select[data-dept-model="rd"]').inputValue(), "outsourced");
 
   assert.deepEqual(errors, [], "Unexpected browser/console errors: " + errors.join("; "));
   console.log("Phase 4C browser smoke passed ($0 Bootstrapped Founder, Cap Table, 8 Startup Paths incl. YC/Techstars, President C-Suite, Dynamic OpEx/10 Depts, save/load)");

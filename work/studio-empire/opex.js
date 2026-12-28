@@ -3,7 +3,13 @@ import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite, reco
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
-import { initCorporate, computeAuthoritativeFinancials, classifyLedgerEntry } from "./corporate.js";
+import {
+  initCorporate,
+  computeAuthoritativeFinancials,
+  classifyLedgerEntry,
+  subsidiaryCanBeFilmLabel,
+  subsidiaryCanBeTvLabel,
+} from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
@@ -356,6 +362,29 @@ export function computeBurnAndRunway(s) {
 }
 
 // Subsidiary vs. Consolidated Financial Statements — powered by Single Authoritative Financial Layer
+export const OPEX_SUB_TABS = [
+  ["overhead", "Overhead Breakdown"],
+  ["departments", "Departments & Headcount"],
+  ["restructuring", "Restructuring & Office"],
+  ["statements", "Consolidated Statements"],
+];
+
+export function resolveOpexSubTab(id) {
+  return OPEX_SUB_TABS.some(([tabId]) => tabId === id) ? id : "overhead";
+}
+
+// Display-only row filter for the Consolidated Statements table. The statement
+// object and every cash, OpEx, P&L, balance sheet and valuation figure stay as computed.
+export function shouldShowConsolidatedSubsidiaryRow(sub) {
+  if (!sub) return false;
+  if (subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub)) return true;
+  return [sub.revenue, sub.expenses, sub.netIncome].some((v) => (Number(v) || 0) !== 0);
+}
+
+export function visibleConsolidatedSubsidiaries(subsidiaries) {
+  return (subsidiaries || []).filter(shouldShowConsolidatedSubsidiaryRow);
+}
+
 export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   const auth = computeAuthoritativeFinancials(s, {
     afterWeek: (s.week || 0) - lookbackWeeks,
