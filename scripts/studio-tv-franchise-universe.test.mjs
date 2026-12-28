@@ -20,7 +20,8 @@ const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
 const step = (s, n = 1) => Object.assign(s, command(s, "advance", { weeks: n }));
 
 function freshStudio() {
-  return create({ studio: "Novux Pictures", producer: "Austin Buhl", level: "1", cash: "400000", seed: 777, year: 2026 });
+  // create() reads the PRNG seed from its second argument; a seed on the options object is ignored.
+  return create({ studio: "Novux Pictures", producer: "Austin Buhl", level: "1", cash: "400000", year: 2026 }, 777);
 }
 
 function setupWorld() {
@@ -181,7 +182,10 @@ test("5. Film -> TV: successful franchise film lifts linked series viewership an
   const run = (withFilm) => {
     const t = setupWorld();
     act(t.s, "createTvSeries", { ...tvBase, title: "Starwatch: Vanguard", brandId: String(t.member.id) });
+    // Both worlds keep a library title so weekly licensing draws the same RNG.
+    // Only the Starwatch film is in scope for filmBoostForTv.
     if (withFilm) fakeFilm(t.s, t.member.id, { release: t.s.week, audienceScore: 88 });
+    else fakeFilm(t.s, t.standalone.id, { release: t.s.week, audienceScore: 88 });
     for (let i = 0; i < 40; i++) step(t.s, 1);
     return findShow(t.s, "Starwatch: Vanguard").seasons[0];
   };
@@ -189,6 +193,7 @@ test("5. Film -> TV: successful franchise film lifts linked series viewership an
   const tied = run(true);
   assert.equal(plain.stage, "Completed");
   assert.equal(tied.stage, "Completed");
+  assert.equal(tied.quality, plain.quality, `Same seed must roll the same season quality, got tied ${tied.quality} vs plain ${plain.quality}`);
   assert.ok(tied.viewership > plain.viewership, `Tied viewership ${tied.viewership} > plain ${plain.viewership}`);
 });
 
