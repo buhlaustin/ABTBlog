@@ -752,6 +752,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     ["Department Heads · Automatic VPs (" + wf.departmentHeads + " active at 5+ staff)", money(b.categories.departmentVps), "Operating Expenses"],
     ["C-Suite Executive Salaries", money(b.categories.execSuite), "Operating Expenses"],
     ["Employee Benefits (Direct Staff)", money(b.categories.employeeBenefits || 0), "Operating Expenses"],
+    ["Culture Initiatives", money(b.categories.cultureInitiatives || 0), "Operating Expenses"],
     ["Legacy Studio Payroll", money(b.categories.legacyStaff), "Studio Payroll"],
     ["Office Footprint (" + b.officeLabel + ")", money(b.categories.offices), "Operating Expenses"],
     ["Owned & Leased Facilities", money(b.categories.facilities), "Real Estate & Facilities"],
@@ -775,6 +776,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
       (c.departmentVps || 0) +
       (c.execSuite || 0) +
       (c.employeeBenefits || 0) +
+      (c.cultureInitiatives || 0) +
       (c.legacyStaff || 0) +
       (c.offices || 0) +
       (c.facilities || 0) +
