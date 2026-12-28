@@ -3,7 +3,13 @@ import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite, reco
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
 import { isTechUnlocked } from "./novux.js";
-import { initCorporate, computeAuthoritativeFinancials, classifyLedgerEntry } from "./corporate.js";
+import {
+  initCorporate,
+  computeAuthoritativeFinancials,
+  classifyLedgerEntry,
+  subsidiaryCanBeFilmLabel,
+  subsidiaryCanBeTvLabel,
+} from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
@@ -356,6 +362,43 @@ export function computeBurnAndRunway(s) {
 }
 
 // Subsidiary vs. Consolidated Financial Statements — powered by Single Authoritative Financial Layer
+export const OPEX_SUB_TABS = [
+  ["overhead", "Overhead Breakdown"],
+  ["departments", "Departments & Headcount"],
+  ["restructuring", "Restructuring & Office"],
+  ["statements", "Consolidated Statements"],
+];
+
+export function resolveOpexSubTab(id) {
+  return OPEX_SUB_TABS.some(([tabId]) => tabId === id) ? id : "overhead";
+}
+
+// UI-only filter for Consolidated Statements rows. Does NOT change cash, OpEx, P&L, BS, or valuation math.
+export function hasStandalonePnL(sub) {
+  return (Number(sub?.revenue) || 0) !== 0 || (Number(sub?.expenses) || 0) !== 0 || (Number(sub?.netIncome) || 0) !== 0;
+}
+
+export function isFilmOrTvLabelSubsidiary(sub) {
+  return subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub);
+}
+
+export function isAcquiredCatalogSubsidiary(sub) {
+  const kind = String(sub?.kind || "");
+  return kind === "Rival Studio" || kind === "IP Publisher";
+}
+
+export function shouldShowConsolidatedSubsidiaryRow(sub) {
+  if (!sub) return false;
+  if (isFilmOrTvLabelSubsidiary(sub)) return true;
+  if (isAcquiredCatalogSubsidiary(sub)) return hasStandalonePnL(sub);
+  // Non-label operating divisions: omit $0 standalone P&L (their cash flows roll into Parent Standalone).
+  return hasStandalonePnL(sub);
+}
+
+export function visibleConsolidatedSubsidiaries(subsidiaries) {
+  return (subsidiaries || []).filter(shouldShowConsolidatedSubsidiaryRow);
+}
+
 export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   const auth = computeAuthoritativeFinancials(s, {
     afterWeek: (s.week || 0) - lookbackWeeks,

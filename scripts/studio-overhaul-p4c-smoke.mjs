@@ -74,18 +74,39 @@ try {
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Alex West.*Founder/i);
 
-  // 5. Inspect OpEx & Restructuring (10 departments, office consolidation, consolidated statements)
+  // 5. Inspect OpEx & Restructuring sub-tabs (overhead, departments, restructuring, statements)
   await click("Finances");
   await click("OpEx & Restructuring");
   body = await p.locator("main.desk").innerText();
+  assert.match(body, /Overhead Breakdown/i);
+  assert.match(body, /Departments & Headcount/i);
+  assert.match(body, /Restructuring & Office/i);
+  assert.match(body, /Consolidated Statements/i);
   assert.match(body, /Operating Expenses & Overhead/i);
+
+  await click("Departments & Headcount");
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio Departments/i);
-  assert.match(body, /Consolidated Financial Statements/i);
+  assert.match(body, /Suspend/);
   await p.locator('button[data-dept-step="1"][data-department-id="rd"]').click();
   await p.locator('select[data-dept-model="rd"]').selectOption("outsourced");
   await p.locator('button[data-dept-confirm="rd"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i);
+
+  await click("Restructuring & Office");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Automation & Operations|Office Footprint/i);
+
+  await click("Consolidated Statements");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Consolidated Financial Statements/i);
+  assert.match(body, /Parent Standalone/i);
+  assert.match(body, /Non-label operating division cash flows roll directly into Parent Standalone/i);
+
+  // Persist active sub-tab across a re-render (department confirm already re-rendered; switch again)
+  await click("Departments & Headcount");
+  assert.match(await p.locator("main.desk").innerText(), /Studio Departments/i);
 
   // 6. Verify Save / Load round-trip
   await click("Saved games");
@@ -97,6 +118,7 @@ try {
   }
   await click("Finances");
   await click("OpEx & Restructuring");
+  await click("Departments & Headcount");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Outsourced/i, "OpEx department state must survive save/load round-trip");
 
