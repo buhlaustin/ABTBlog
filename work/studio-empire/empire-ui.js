@@ -6,6 +6,7 @@ import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
 import {
   generateFinancialReport,
   computeBalanceSheet,
+  computeAuthoritativeFinancials,
   studioNameAt,
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
@@ -42,6 +43,221 @@ import {
 } from "./streaming-ui.js";
 
 export { setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView };
+
+let annualReportYear = null;
+let annualReportTab = "scorecard";
+let annualReportCopied = false;
+
+export function setAnnualReportYear(year) {
+  const n = year == null || year === "" ? null : Number(year);
+  annualReportYear = Number.isFinite(n) ? n : null;
+  annualReportCopied = false;
+  annualReportTab = "scorecard";
+}
+export function setAnnualReportTab(tab) {
+  annualReportTab = ["scorecard", "financials", "slate"].includes(tab) ? tab : "scorecard";
+}
+export function setAnnualReportCopied(flag) {
+  annualReportCopied = !!flag;
+}
+export function resetAnnualReportView() {
+  annualReportYear = null;
+  annualReportTab = "scorecard";
+  annualReportCopied = false;
+}
+export function getAnnualReportYear() {
+  return annualReportYear;
+}
+
+export function fiscalYearBounds(s, year) {
+  const startYear = s.year || 2026;
+  const offset = Number(year) - startYear;
+  return { afterWeek: offset * 52, endWeek: (offset + 1) * 52, year: Number(year) };
+}
+
+export function currentFiscalYearBounds(s) {
+  const fyIndex = Math.floor((s.week || 0) / 52);
+  return {
+    afterWeek: fyIndex * 52,
+    endWeek: s.week || 0,
+    year: (s.year || 2026) + fyIndex,
+  };
+}
+
+export function filmsReleasedInWindow(s, afterWeek, endWeek) {
+  return [...(s.films || [])]
+    .filter(
+      (f) =>
+        f.release != null &&
+        f.release > afterWeek &&
+        f.release <= endWeek &&
+        f.stage !== "Cancelled",
+    )
+    .sort((a, b) => (b.dom || 0) + (b.int || 0) - ((a.dom || 0) + (a.int || 0)));
+}
+
+export function slateHighlightsForWindow(s, afterWeek, endWeek, limit = 5) {
+  return filmsReleasedInWindow(s, afterWeek, endWeek)
+    .slice(0, limit)
+    .map((f) => ({
+      id: f.id,
+      title: f.title,
+      worldwideGross: (f.dom || 0) + (f.int || 0),
+      studioReceipts: f.revenue || 0,
+      cost: f.cost || 0,
+      net: (f.revenue || 0) - (f.cost || 0),
+    }));
+}
+
+function snapshotBalanceSheet(bs) {
+  return {
+    assets: { total: bs.assets.total, cash: bs.assets.cash },
+    liabilities: { total: bs.liabilities.total },
+    equity: {
+      paidInCapital: bs.equity.paidInCapital,
+      retainedEarnings: bs.equity.retainedEarnings,
+      netWorth: bs.equity.netWorth,
+    },
+  };
+}
+
+export function closedYearFinancials(s, report) {
+  const { afterWeek, endWeek } = fiscalYearBounds(s, report.year);
+  const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
+  const snap = report.financials;
+  return {
+    incomeStatement: snap?.incomeStatement || auth.incomeStatement,
+    cashFlow: snap?.cashFlow || auth.cashFlow,
+    balanceSheet: snap?.balanceSheet || snapshotBalanceSheet(auth.balanceSheet),
+    afterWeek,
+    endWeek,
+  };
+}
+
+function formatCount(v) {
+  return typeof v === "number" && Number.isFinite(v) ? v.toLocaleString("en-US") : v;
+}
+
+export function formatClosedAnnualReportText(s, year, moneyFn) {
+  const e = s.empire || {};
+  const reports = e.reports || [];
+  const idx = reports.findIndex((r) => Number(r.year) === Number(year));
+  if (idx < 0) return "";
+  const report = reports[idx];
+  const prev = reports[idx - 1]?.values || {};
+  const money = moneyFn || ((n) => String(n));
+  const cashKeys = new Set([
+    "Revenue",
+    "Expenses",
+    "Profit",
+    "Cash",
+    "Commitments",
+    "Budget cap",
+    "Payroll",
+    "MRR",
+    "ARR",
+    "Subscriptions",
+    "Original spending",
+    "Platform costs",
+    "Platform net",
+    "Financing cash flow",
+    "Investing cash flow",
+  ]);
+  const fmt = (k, v) => {
+    if (v == null || v === "") return "—";
+    if (cashKeys.has(k) && typeof v === "number") return money(v);
+    if (typeof v === "number") return formatCount(v);
+    return String(v);
+  };
+  const fin = closedYearFinancials(s, report);
+  const inc = fin.incomeStatement;
+  const bs = fin.balanceSheet;
+  const cf = fin.cashFlow;
+  const studio = report.studio || studioNameAt(s, Math.max(0, fin.endWeek - 1));
+  const films = slateHighlightsForWindow(s, fin.afterWeek, fin.endWeek);
+  const lines = [
+    "============================================================",
+    String(studio).toUpperCase() + " — FY " + report.year + " EXECUTIVE ANNUAL REPORT",
+    "Closed fiscal year" + (report.manual ? " · directed changes" : ""),
+    "============================================================",
+    "",
+    "KEY RESULTS",
+    "  Annual Revenue:            " + money(report.values.Revenue || 0),
+    "  Net Profit:                " + money(report.values.Profit || 0),
+    "  Releases:                  " + formatCount(report.values.Releases ?? report.values.Features ?? 0),
+    "  Originals:                 " + formatCount(report.values.Originals ?? 0),
+    "  Awards:                    " + formatCount(report.values.Awards ?? 0),
+    "  Subscribers:               " + (report.values.Subscribers != null ? formatCount(report.values.Subscribers) : "—"),
+    "",
+    "FINANCIAL & GOAL SCORECARD",
+  ];
+  for (const [k, v] of Object.entries(report.values || {})) {
+    const prior = prev[k];
+    const goal = report.goals?.[k];
+    lines.push(
+      "  " +
+        k +
+        ": " +
+        fmt(k, v) +
+        " | Prior: " +
+        fmt(k, prior) +
+        (goal == null ? "" : " | Goal: " + fmt(k, goal)),
+    );
+  }
+  lines.push("", "EXECUTIVE COMMENTARY");
+  if (report.advice?.length) {
+    for (const line of report.advice) lines.push("  - " + line);
+  } else {
+    lines.push("  Steady operational execution across the fiscal year.");
+  }
+  lines.push(
+    "",
+    "INCOME STATEMENT (FY " + report.year + ")",
+    ...incomeStatementRevenueLines(inc).map((row) => "  " + row.label + ": " + money(row.amount)),
+    "  TOTAL REVENUE:             " + money(inc.totalRevenue),
+    ...incomeStatementExpenseLines(inc).map((row) => "  " + row.label + ": " + money(-row.amount)),
+    "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),
+    "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
+    "",
+    "BALANCE SHEET & CASH FLOW SNAPSHOT",
+    "  Total Assets:              " + money(bs.assets.total),
+    "  Total Liabilities:         " + money(bs.liabilities.total),
+    "  Paid-in Investor Capital:  " + money(bs.equity.paidInCapital),
+    "  Retained Earnings:         " + money(bs.equity.retainedEarnings),
+    "  TOTAL NET WORTH:           " + money(bs.equity.netWorth),
+    "  Opening Cash:              " + money(cf.openingCash),
+    "  Operating Cash Flow:       " + money(cf.operatingCashFlow),
+    "  Investing Cash Flow:       " + money(cf.investingCashFlow),
+    ...cashFlowInvestingLines(cf).map((row) => "    " + row.label + ": " + money(row.amount)),
+    "  Financing Cash Flow:       " + money(cf.financingCashFlow),
+    ...cashFlowFinancingLines(cf).map((row) => "    " + row.label + ": " + money(row.amount)),
+    ...(cf.cashReconciliation ? ["  Cash reconciliation:       " + money(cf.cashReconciliation)] : []),
+    "  Net Cash Change:           " + money(cf.netCashChange),
+    "  Closing Cash:              " + money(cf.closingCash ?? cf.endingCash),
+    "",
+    "SLATE PERFORMANCE HIGHLIGHTS",
+  );
+  if (films.length) {
+    for (const f of films) {
+      lines.push(
+        "  - " +
+          f.title +
+          " | WW Gross: " +
+          money(f.worldwideGross) +
+          " | Receipts: " +
+          money(f.studioReceipts) +
+          " | Cost: " +
+          money(f.cost) +
+          " | Net: " +
+          money(f.net),
+      );
+    }
+  } else {
+    lines.push("  No theatrical releases in FY " + report.year);
+  }
+  return lines.join("\n");
+}
+
 export function office(
   s,
   {
@@ -82,7 +298,13 @@ export function office(
   ]);
   const measure = (k, v) =>
     esc(
-      v == null ? "—" : cashKeys.has(k) && typeof v === "number" ? money(v) : v,
+      v == null
+        ? "—"
+        : cashKeys.has(k) && typeof v === "number"
+          ? money(v)
+          : typeof v === "number"
+            ? v.toLocaleString("en-US")
+            : v,
     );
   const rows = (obj) =>
     table(
@@ -751,11 +973,34 @@ export function office(
     const liveBs = computeBalanceSheet(s);
     const liveCf = liveRep.cashFlow;
     const yoyBadge = (cur, prev) => {
-      if (prev == null || prev === 0) return '<span class="badge-muted">—</span>';
+      if (prev == null || prev === 0) return '<span class="badge-muted annual-yoy">—</span>';
       const pct = Math.round(((cur - prev) / Math.abs(prev)) * 100);
       const cls = pct >= 0 ? "badge-ok" : "badge-danger";
-      return '<span class="' + cls + '">' + (pct >= 0 ? "+" : "") + pct + "% YoY</span>";
+      return (
+        '<span class="' +
+        cls +
+        ' annual-yoy">' +
+        (pct >= 0 ? "+" : "") +
+        pct.toLocaleString("en-US") +
+        "% YoY</span>"
+      );
     };
+    const ytdWindow = currentFiscalYearBounds(s);
+    const ytdFilms = slateHighlightsForWindow(s, ytdWindow.afterWeek, ytdWindow.endWeek);
+    const slateTable = (films, year) =>
+      films.length
+        ? "<h4>Slate Performance Highlights</h4>" +
+          table(
+            "Film|WW Box Office|Studio Receipts|Cost|Net",
+            films.map((f) => [
+              "<strong>" + esc(f.title) + "</strong>",
+              money(f.worldwideGross),
+              money(f.studioReceipts),
+              money(f.cost),
+              money(f.net),
+            ]),
+          )
+        : '<p class="panel-hint">No theatrical releases in FY ' + year + "</p>";
 
     const ytdCard = panel(
       "FY " + ((s.year || 2026) + Math.floor((s.week || 0) / 52)) + " Executive Report · Live YTD",
@@ -799,106 +1044,210 @@ export function office(
           ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
         ]) +
         "</div></div>" +
-        (liveRep.topFilms.length
-          ? "<h4>Slate Performance Highlights</h4>" +
-            table(
-              "Film|WW Box Office|Studio Receipts|Cost|Net",
-              liveRep.topFilms.map((f) => [
-                "<strong>" + esc(f.title) + "</strong>",
-                money(f.worldwideGross),
-                money(f.studioReceipts),
-                money(f.cost),
-                money(f.net),
-              ]),
-            )
-          : '<p class="panel-hint">Release feature films or series to populate Slate Performance Highlights.</p>'),
+        slateTable(ytdFilms, ytdWindow.year),
     );
 
-    const closedCards = e.reports
-      .map(({ year, values, goals, advice, manual, studio }, i) => {
-        const reportStudio = studio || studioNameAt(s, Math.max(0, (Number(year) - (s.year || 2026) + 1) * 52 - 1));
-        const prev = e.reports[i - 1]?.values || {};
-        const revDelta = yoyBadge(values.Revenue, prev.Revenue);
-        const profDelta = yoyBadge(values.Profit, prev.Profit);
-        return panel(
-            "FY " +
-            year +
-            (manual ? " †" : "") +
-            " · " +
-            esc(reportStudio) +
-            " Executive Annual Report",
+    const goalsPanel = panel(
+      "Optional annual goals",
+      rows(e.goals) +
+        form(
+          "goal",
+          select("Measure", "metric", [
+            "Revenue",
+            "Profit",
+            "Releases",
+            "Originals",
+            "Subscribers",
+            "Awards",
+            "Budget cap",
+          ]) +
+            field(
+              "Target (money goals in $K, thousands)",
+              "target",
+              10,
+              0,
+              1e9,
+            ),
+          "Set target",
+        ),
+    );
+
+    const selected = e.reports.find((r) => Number(r.year) === Number(annualReportYear));
+    if (selected) {
+      const idx = e.reports.findIndex((r) => Number(r.year) === Number(selected.year));
+      const prevReport = e.reports[idx - 1];
+      const nextReport = e.reports[idx + 1];
+      const prev = prevReport?.values || {};
+      const values = selected.values || {};
+      const goals = selected.goals || {};
+      const advice = selected.advice || [];
+      const reportStudio =
+        selected.studio || studioNameAt(s, Math.max(0, (Number(selected.year) - (s.year || 2026) + 1) * 52 - 1));
+      const fin = closedYearFinancials(s, selected);
+      const inc = fin.incomeStatement;
+      const bs = fin.balanceSheet;
+      const cf = fin.cashFlow;
+      const yearFilms = slateHighlightsForWindow(s, fin.afterWeek, fin.endWeek);
+      const exportText = formatClosedAnnualReportText(s, selected.year, money);
+      const metricEntries = Object.entries(values);
+      const scorecardTable = table(
+        "Metric|FY " + selected.year + "|Prior Year|YoY|Annual Goal",
+        metricEntries.map(([k, v]) => [
+          "<strong>" + esc(k) + "</strong>",
+          '<span class="annual-metric-value">' + measure(k, v) + "</span>",
+          measure(k, prev[k]),
+          typeof v === "number" && typeof prev[k] === "number" ? yoyBadge(v, prev[k]) : "—",
+          goals[k] == null
+            ? "—"
+            : measure(k, goals[k]) +
+              ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
+                ? ' <span class="badge-ok">Met</span>'
+                : ' <span class="badge-danger">Missed</span>'),
+        ]),
+      );
+      const tabBtn = (id, label) =>
+        btn(label, "annualReportTab", id, annualReportTab === id ? "selected" : "");
+      let tabBody = "";
+      if (annualReportTab === "financials") {
+        tabBody =
+          '<div class="grid">' +
+          "<div><h4>Income Statement (FY " +
+          selected.year +
+          ")</h4>" +
+          table("Line Item|Amount", [
+            ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
+            ["<strong>Total Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
+            ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+            ["<strong>Total Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
+            ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
+          ]) +
+          "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
+          table("Account|Amount", [
+            ["Total Assets", money(bs.assets.total)],
+            ["Total Liabilities", money(bs.liabilities.total)],
+            ["Paid-in Investor Capital", money(bs.equity.paidInCapital)],
+            ["Retained Earnings", money(bs.equity.retainedEarnings)],
+            ["<strong>Total Net Worth</strong>", "<strong>" + money(bs.equity.netWorth) + "</strong>"],
+            ["Opening Cash", money(cf.openingCash)],
+            ["Operating Cash Flow", money(cf.operatingCashFlow)],
+            ["Investing Cash Flow", money(cf.investingCashFlow)],
+            ...cashFlowInvestingLines(cf).map((row) => [row.label, money(row.amount)]),
+            ["Financing Cash Flow", money(cf.financingCashFlow)],
+            ...cashFlowFinancingLines(cf).map((row) => [row.label, money(row.amount)]),
+            ...(cf.cashReconciliation ? [["Cash reconciliation", money(cf.cashReconciliation)]] : []),
+            ["Net Cash Change", money(cf.netCashChange)],
+            ["Closing Cash", money(cf.closingCash ?? cf.endingCash)],
+          ]) +
+          "</div></div>";
+      } else if (annualReportTab === "slate") {
+        tabBody = slateTable(yearFilms, selected.year);
+      } else {
+        tabBody =
+          "<h4>Financial &amp; Goal Scorecard</h4>" +
+          '<div class="annual-scorecard-table">' +
+          scorecardTable +
+          "</div>" +
+          "<h4>Executive Commentary &amp; Milestones</h4>" +
+          (advice.length
+            ? '<ul class="annual-highlights">' +
+              advice.map((line) => "<li>" + esc(line) + "</li>").join("") +
+              "</ul>"
+            : '<p class="panel-hint">Steady operational execution across the fiscal year.</p>');
+      }
+
+      return panel(
+        "FY " +
+          selected.year +
+          (selected.manual ? " †" : "") +
+          " · " +
+          esc(reportStudio) +
+          " Executive Annual Report",
+        '<div class="annual-year-nav">' +
+          btn("← Back to Annual Reports", "annualReportYear", "") +
+          (prevReport ? btn("Previous Year · FY " + prevReport.year, "annualReportYear", prevReport.year) : "") +
+          (nextReport ? btn("Next Year · FY " + nextReport.year, "annualReportYear", nextReport.year) : "") +
+          "</div>" +
           '<div class="annual-card-header">' +
-            '<span class="badge-gold">Closed Fiscal Year</span> ' +
-            revDelta +
-            " " +
-            profDelta +
-            " " +
-            btn("Full Financial Statement", "openFinReport", "Annual") +
-            "</div>" +
-            stats([
-              ["Annual Revenue", money(values.Revenue || 0)],
-              ["Net Profit", money(values.Profit || 0)],
-              ["Releases", values.Releases ?? values.Features ?? 0],
-              ["Originals", values.Originals ?? 0],
-              ["Awards", values.Awards ?? 0],
-              ["Subscribers", values.Subscribers != null ? String(values.Subscribers) : "—"],
-            ]) +
-            '<div class="grid">' +
-            "<div><h4>Financial &amp; Goal Scorecard</h4>" +
-            table(
-              "Metric|FY " + year + "|Prior Year|YoY|Annual Goal",
-              Object.entries(values).map(([k, v]) => [
-                "<strong>" + esc(k) + "</strong>",
-                measure(k, v),
-                measure(k, prev[k]),
-                typeof v === "number" && typeof prev[k] === "number" ? yoyBadge(v, prev[k]) : "—",
-                goals[k] == null
-                  ? "—"
-                  : measure(k, goals[k]) +
-                    ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
-                      ? ' <span class="badge-ok">Met</span>'
-                      : ' <span class="badge-danger">Missed</span>'),
-              ]),
-            ) +
-            "</div><div><h4>Executive Commentary &amp; Milestones</h4>" +
-            (advice.length
-              ? '<ul class="annual-highlights">' +
-                advice.map((line) => "<li>" + esc(line) + "</li>").join("") +
-                "</ul>"
-              : '<p class="panel-hint">Steady operational execution across the fiscal year.</p>') +
-            "</div></div>",
+          '<span class="badge-gold">Closed Fiscal Year</span> ' +
+          (prevReport
+            ? yoyBadge(values.Revenue, prev.Revenue) + " " + yoyBadge(values.Profit, prev.Profit) + " "
+            : "") +
+          btn(annualReportCopied ? "Copied ✓" : "Copy / Export Report", "copyAnnualReport", selected.year, "gold") +
+          "</div>" +
+          stats([
+            ["Annual Revenue", money(values.Revenue || 0)],
+            ["Net Profit", money(values.Profit || 0)],
+            ["Releases", (values.Releases ?? values.Features ?? 0).toLocaleString("en-US")],
+            ["Originals", (values.Originals ?? 0).toLocaleString("en-US")],
+            ["Awards", (values.Awards ?? 0).toLocaleString("en-US")],
+            ["Subscribers", values.Subscribers != null ? Number(values.Subscribers).toLocaleString("en-US") : "—"],
+          ]) +
+          '<div class="sub-tabs annual-report-tabs">' +
+          tabBtn("scorecard", "Executive Scorecard & Commentary") +
+          tabBtn("financials", "Full Annual Financial Statement") +
+          tabBtn("slate", "Slate Performance Highlights") +
+          "</div>" +
+          tabBody +
+          '<details class="fin-export-details"><summary>Plain-Text Export / Copy Source</summary>' +
+          '<textarea class="fin-report-raw" readonly rows="8" aria-label="Plain text annual report">' +
+          esc(exportText) +
+          "</textarea></details>",
+      );
+    }
+
+    const indexCards = e.reports
+      .slice()
+      .reverse()
+      .map((report) => {
+        const i = e.reports.findIndex((r) => Number(r.year) === Number(report.year));
+        const values = report.values || {};
+        const prev = e.reports[i - 1]?.values || {};
+        const reportStudio =
+          report.studio || studioNameAt(s, Math.max(0, (Number(report.year) - (s.year || 2026) + 1) * 52 - 1));
+        return (
+          '<article class="annual-year-row">' +
+          "<div><strong>FY " +
+          report.year +
+          (report.manual ? " †" : "") +
+          "</strong><small>" +
+          esc(reportStudio) +
+          "</small></div>" +
+          "<div><small>Annual Revenue</small><b>" +
+          money(values.Revenue || 0) +
+          "</b></div>" +
+          "<div><small>Net Profit</small><b>" +
+          money(values.Profit || 0) +
+          "</b></div>" +
+          "<div><small>YoY</small><span>" +
+          (i > 0
+            ? yoyBadge(values.Revenue, prev.Revenue) + " " + yoyBadge(values.Profit, prev.Profit)
+            : '<span class="badge-muted annual-yoy">First year</span>') +
+          "</span></div>" +
+          "<div><small>Releases</small><b>" +
+          (values.Releases ?? values.Features ?? 0).toLocaleString("en-US") +
+          "</b></div>" +
+          "<div><small>Awards</small><b>" +
+          (values.Awards ?? 0).toLocaleString("en-US") +
+          "</b></div>" +
+          '<div class="annual-year-action">' +
+          btn("View Report", "annualReportYear", report.year, "gold") +
+          "</div></article>"
         );
       })
-      .reverse()
       .join("");
 
     return (
       ytdCard +
-      (closedCards || "") +
       panel(
-        "Optional annual goals",
-        rows(e.goals) +
-          form(
-            "goal",
-            select("Measure", "metric", [
-              "Revenue",
-              "Profit",
-              "Releases",
-              "Originals",
-              "Subscribers",
-              "Awards",
-              "Budget cap",
-            ]) +
-              field(
-                "Target (money goals in $K, thousands)",
-                "target",
-                10,
-                0,
-                1e9,
-              ),
-            "Set target",
-          ),
-      )
+        "Executive Annual Reports",
+        e.reports.length
+          ? '<p class="panel-hint">Open a closed fiscal year to review its scorecard, full annual financial statement, and slate highlights.</p>' +
+            '<div class="annual-year-index">' +
+            indexCards +
+            "</div>"
+          : '<p class="panel-hint">Closed fiscal-year reports appear here after each annual meeting.</p>',
+      ) +
+      goalsPanel
     );
   }
   function founderSettings() {
