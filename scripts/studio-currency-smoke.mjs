@@ -100,7 +100,7 @@ export async function checkCurrency(chromium) {
     assert.ok(names.length >= 10);
     const checkPage = async (name) => {
       await page.evaluate(() =>
-        document.querySelectorAll("details").forEach((d) => (d.open = true)),
+        document.querySelectorAll("main details").forEach((d) => (d.open = true)),
       );
       const text = await page.locator("main").innerText();
       const stray = text
