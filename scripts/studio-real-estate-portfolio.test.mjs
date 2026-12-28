@@ -48,6 +48,55 @@ test("every facility type has a curated name pool of 8–12 distinct names", () 
   }
 });
 
+function numbersInName(name) {
+  return [...String(name).matchAll(/\d+/g)].map((m) => Number(m[0]));
+}
+
+test("name pools never imply earlier numbered facilities", () => {
+  for (const type of REAL_ESTATE_TYPES) {
+    const pool = REAL_ESTATE_NAME_POOLS[type];
+    const firstNums = numbersInName(pool[0]);
+    assert.ok(
+      firstNums.every((n) => n <= 1),
+      type + " first facility name must not contain a number > 1: " + pool[0],
+    );
+
+    const numbered = pool
+      .map((name, index) => ({ name, index, nums: numbersInName(name) }))
+      .filter((entry) => entry.nums.length > 0);
+    const hasArbitraryHigh = numbered.some((entry) => entry.nums.some((n) => n > 1));
+    if (!hasArbitraryHigh) {
+      for (const entry of numbered) {
+        assert.ok(
+          entry.nums.every((n) => n <= 1),
+          type + " pool entry has arbitrary number > 1: " + entry.name,
+        );
+      }
+      continue;
+    }
+
+    numbered.forEach((entry, seqIndex) => {
+      assert.equal(entry.nums.length, 1, type + " sequential names should carry one number: " + entry.name);
+      assert.equal(
+        entry.nums[0],
+        seqIndex + 1,
+        type + " numbered names must count sequentially from 1: " + entry.name,
+      );
+    });
+  }
+
+  let s = fresh(900000, 101);
+  s.cash = 2000000;
+  for (const type of REAL_ESTATE_TYPES) {
+    s = command(s, "buyRealEstate", { type });
+    const first = s.realEstate.assets.find((a) => a.type === type);
+    assert.ok(
+      numbersInName(first.name).every((n) => n <= 1),
+      type + " first purchased facility has number > 1: " + first.name,
+    );
+  }
+});
+
 test("buy / build / lease assign unused creative names and honor custom overrides", () => {
   let s = fresh(900000, 91);
   s.cash = 2000000;
