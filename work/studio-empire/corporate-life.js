@@ -218,7 +218,7 @@ export const CORPORATE_EVENTS = [
 
 export const CORPORATE_EVENT_MAP = Object.fromEntries(CORPORATE_EVENTS.map((e) => [e.id, e]));
 
-// 8 Company-wide Benefit Policies. Per-employee weekly cost is in $K.
+// 11 Company-wide Benefit Policies. Per-employee weekly cost is in $K.
 // Eligible headcount = departmentStaff + departmentHeads (auto-VPs) + hired executives (excludes unpaid founder & outsourced contractors).
 export const BENEFIT_POLICIES = [
   {
@@ -310,9 +310,182 @@ export const BENEFIT_POLICIES = [
       { id: "pool_10", label: "10% Employee Option Pool", weeklyPerEmployee: 0.04, poolPct: 10, moraleTarget: 6, retentionBonus: 4.8, reputationBonus: 7 },
     ],
   },
+  {
+    id: "parentalLeave",
+    name: "Parental & Family Leave",
+    description: "Paid parental, adoption, and family caregiving leave for direct studio employees.",
+    tiers: [
+      { id: "none", label: "None", weeklyPerEmployee: 0, moraleTarget: 0, retentionBonus: 0, reputationBonus: 0, satisfactionBonus: 0 },
+      { id: "basic", label: "Basic (4 Weeks)", weeklyPerEmployee: 0.04, moraleTarget: 1, retentionBonus: 1.1, reputationBonus: 2, satisfactionBonus: 1 },
+      { id: "standard", label: "Competitive (12 Weeks)", weeklyPerEmployee: 0.09, moraleTarget: 3, retentionBonus: 2.4, reputationBonus: 4, satisfactionBonus: 2 },
+      { id: "premium", label: "Industry-Leading (20 Weeks)", weeklyPerEmployee: 0.15, moraleTarget: 5, retentionBonus: 3.6, reputationBonus: 6, satisfactionBonus: 3 },
+    ],
+  },
+  {
+    id: "lifeDisability",
+    name: "Life & Disability Coverage",
+    description: "Group life insurance plus short- and long-term disability protection for direct employees.",
+    tiers: [
+      { id: "none", label: "None", weeklyPerEmployee: 0, moraleTarget: 0, retentionBonus: 0, reputationBonus: 0 },
+      { id: "basic", label: "Basic Life", weeklyPerEmployee: 0.03, moraleTarget: 1, retentionBonus: 1.0, reputationBonus: 1 },
+      { id: "standard", label: "Life + Short-Term Disability", weeklyPerEmployee: 0.07, moraleTarget: 2, retentionBonus: 2.0, reputationBonus: 3 },
+      { id: "premium", label: "Life + Long-Term Disability", weeklyPerEmployee: 0.12, moraleTarget: 3, retentionBonus: 3.2, reputationBonus: 4 },
+    ],
+  },
+  {
+    id: "guildDues",
+    name: "Guild Dues Reimbursement",
+    description: "Studio reimbursement of WGA, DGA, SAG-AFTRA, IATSE, and PGA dues for eligible staff.",
+    tiers: [
+      { id: "none", label: "None", weeklyPerEmployee: 0, moraleTarget: 0, retentionBonus: 0, reputationBonus: 0, cultureDrift: {} },
+      { id: "basic", label: "Partial Dues Support", weeklyPerEmployee: 0.03, moraleTarget: 1, retentionBonus: 0.8, reputationBonus: 2, cultureDrift: { creativeAutonomy: 0.04 } },
+      { id: "standard", label: "Full Guild Dues", weeklyPerEmployee: 0.06, moraleTarget: 2, retentionBonus: 1.6, reputationBonus: 4, cultureDrift: { creativeAutonomy: 0.08, highStakesAmbition: 0.03 } },
+      { id: "premium", label: "Dues + Initiation Fees", weeklyPerEmployee: 0.10, moraleTarget: 3, retentionBonus: 2.4, reputationBonus: 6, cultureDrift: { creativeAutonomy: 0.12, highStakesAmbition: 0.05 } },
+    ],
+  },
 ];
 
 export const BENEFIT_POLICY_MAP = Object.fromEntries(BENEFIT_POLICIES.map((p) => [p.id, p]));
+
+export const CULTURE_INITIATIVES = [
+  {
+    id: "directors_cut",
+    name: "Director's Cut Mandate",
+    description: "Give directors final cut on original films so the studio is known for a distinct creative voice.",
+    weeklyBase: 4,
+    weeklyPerEmployee: 0.03,
+    weeklyCulture: { creativeAutonomy: 0.35, executionDiscipline: -0.22 },
+    effects: {
+      originalScriptBonus: 0.8,
+      auteurFeeDiscount: 0.015,
+      overrunRiskReduction: -0.04,
+      productionCostDiscount: -0.015,
+    },
+    tradeoff: "Raises original-script upside and auteur pull, but adds overrun risk and a weekly production-support cost.",
+    activeEffect: "Original scripts and auteur deals improve; delivery risk and rental cost tick up.",
+  },
+  {
+    id: "open_lot_labs",
+    name: "Open-Lot Cross-Division Labs",
+    description: "Weekly craft labs that mix development, production, post, and marketing teams on the lot.",
+    weeklyBase: 3,
+    weeklyPerEmployee: 0.025,
+    weeklyCulture: { collaborativeWarmth: 0.32, creativeAutonomy: 0.12, executionDiscipline: -0.1 },
+    effects: {
+      satisfactionBonus: 1.2,
+      moraleRecoveryBonus: 0.08,
+      retentionLiftPct: 0.4,
+    },
+    tradeoff: "Lifts warmth, satisfaction, and retention, with a small schedule-discipline cost from extra cross-team time.",
+    activeEffect: "Satisfaction and morale recovery improve; execution discipline eases slightly.",
+  },
+  {
+    id: "milestone_bonuses",
+    name: "On-Time Milestone Bonuses",
+    description: "Cash bonuses when departments hit locked prep, shoot, and delivery dates.",
+    weeklyBase: 5,
+    weeklyPerEmployee: 0.045,
+    weeklyCulture: { executionDiscipline: 0.38, highStakesAmbition: 0.1, creativeAutonomy: -0.16 },
+    effects: {
+      overrunRiskReduction: 0.05,
+      productionCostDiscount: 0.012,
+      operationalEfficiency: 0.01,
+    },
+    tradeoff: "Tightens delivery and lowers rental waste, but schedule pressure cools creative risk-taking.",
+    activeEffect: "Overrun risk and production rental cost fall; creative autonomy cools under the calendar.",
+  },
+  {
+    id: "awards_push",
+    name: "Awards-Season Prestige Push",
+    description: "Studio-wide FYC coordination, screening rooms, and campaign staffing through awards season.",
+    weeklyBase: 6,
+    weeklyPerEmployee: 0.02,
+    weeklyCulture: { highStakesAmbition: 0.4, collaborativeWarmth: -0.14 },
+    effects: {
+      awardsPrestigeBonus: 1.1,
+      starFeeDiscount: 0.012,
+    },
+    tradeoff: "Improves awards prestige and star pull, at the cost of warmth and a weekly campaign operations bill.",
+    activeEffect: "Tentpole and awards prestige rise; collaborative warmth takes a weekly hit.",
+  },
+];
+
+export const CULTURE_INITIATIVE_MAP = Object.fromEntries(CULTURE_INITIATIVES.map((p) => [p.id, p]));
+
+export const CULTURE_ARCHETYPES = {
+  auteur_powerhouse: {
+    id: "auteur_powerhouse",
+    name: "Auteur Powerhouse",
+    summary: "The lot is organized around director voice, original material, and distinctive filmmaking.",
+    strengths: ["Original scripts land with more confidence", "Auteur directors and writers take meetings more readily"],
+    tradeoffs: ["Schedule discipline can slip when every cut is precious", "Tentpole machinery is secondary to voice"],
+    identityEffect: { originalScriptBonus: 0.6, auteurFeeDiscount: 0.012, overrunRiskReduction: -0.02 },
+    identityEffectLabel: "Original scripts +0.6 · auteur fee pull +1.2% · overrun risk +2%",
+  },
+  blockbuster_machine: {
+    id: "blockbuster_machine",
+    name: "Blockbuster Machine",
+    summary: "The studio is built to deliver large-scale titles on a reliable calendar with awards-season muscle.",
+    strengths: ["Tentpoles attract top-tier stars more easily", "Delivery calendars stay tighter"],
+    tradeoffs: ["Original risk-taking is harder to protect", "Crew warmth can thin under relentless scale"],
+    identityEffect: { awardsPrestigeBonus: 0.8, starFeeDiscount: 0.012, productionCostDiscount: 0.008, satisfactionBonus: -0.4 },
+    identityEffectLabel: "Awards prestige +0.8 · star pull +1.2% · production cost -0.8% · satisfaction -0.4",
+  },
+  collaborative_craft: {
+    id: "collaborative_craft",
+    name: "Collaborative Craft House",
+    summary: "Departments trust each other, craft is shared, and people stay because the lot feels like a team.",
+    strengths: ["Morale recovers faster after hard weeks", "Retention stays healthier than peer studios"],
+    tradeoffs: ["Awards-season swagger is quieter", "Consensus can slow a ruthless tentpole push"],
+    identityEffect: { satisfactionBonus: 0.8, retentionLiftPct: 0.5, moraleRecoveryBonus: 0.08, awardsPrestigeBonus: -0.3 },
+    identityEffectLabel: "Satisfaction +0.8 · retention +0.5% · morale recovery +0.08/wk · awards prestige -0.3",
+  },
+  balanced_major: {
+    id: "balanced_major",
+    name: "Balanced Major",
+    summary: "No single trait dominates. The studio can greenlight originals, tentpoles, and team-first operations without a sharp identity spike.",
+    strengths: ["Flexible slate without a culture penalty", "Fewer extreme trade-offs across departments"],
+    tradeoffs: ["No signature edge in auteur deals or awards campaigns", "Harder to recruit people who want a famous house style"],
+    identityEffect: { originalScriptBonus: 0.2, operationalEfficiency: 0.004, satisfactionBonus: 0.3, awardsPrestigeBonus: 0.2 },
+    identityEffectLabel: "Small all-around lift: scripts +0.2 · office efficiency +0.4% · satisfaction +0.3 · awards +0.2",
+  },
+  prestige_risk_takers: {
+    id: "prestige_risk_takers",
+    name: "Prestige Risk-Takers",
+    summary: "Creative ambition and awards hunger run together, even when the lot is less cozy.",
+    strengths: ["Original prestige titles get a craft bump", "Awards campaigns feel native to the culture"],
+    tradeoffs: ["Team warmth is not the recruiting pitch", "Delivery can wobble when prestige cuts run long"],
+    identityEffect: { originalScriptBonus: 0.4, awardsPrestigeBonus: 0.6, auteurFeeDiscount: 0.008, satisfactionBonus: -0.3 },
+    identityEffectLabel: "Original scripts +0.4 · awards prestige +0.6 · auteur pull +0.8% · satisfaction -0.3",
+  },
+  people_first: {
+    id: "people_first",
+    name: "People-First Studio",
+    summary: "Collaborative warmth is the house identity. Staff stay, recover, and recommend the lot.",
+    strengths: ["Satisfaction and retention lead the culture story", "Internal events land especially well"],
+    tradeoffs: ["High-stakes campaign culture is softer", "Creative risk can wait on consensus"],
+    identityEffect: { satisfactionBonus: 1.0, retentionLiftPct: 0.6, moraleRecoveryBonus: 0.1, starFeeDiscount: -0.006 },
+    identityEffectLabel: "Satisfaction +1.0 · retention +0.6% · morale recovery +0.10/wk · star pull -0.6%",
+  },
+  precision_studio: {
+    id: "precision_studio",
+    name: "Precision Studio",
+    summary: "Execution discipline is the brand: dates, budgets, and department reliability come first.",
+    strengths: ["Overruns and office waste stay lower", "Department VPs can run a tight slate"],
+    tradeoffs: ["Auteur filmmakers may feel boxed in", "The lot can feel more factory than salon"],
+    identityEffect: { overrunRiskReduction: 0.03, productionCostDiscount: 0.01, operationalEfficiency: 0.008, originalScriptBonus: -0.3 },
+    identityEffectLabel: "Overrun risk -3% · production cost -1.0% · office efficiency +0.8% · original scripts -0.3",
+  },
+  emerging_independent: {
+    id: "emerging_independent",
+    name: "Emerging Independent",
+    summary: "Culture is still forming. Scores sit below a mature major, so identity effects stay modest until the lot finds its voice.",
+    strengths: ["Cheap to reshape through events, benefits, and policies", "No locked-in house style yet"],
+    tradeoffs: ["Limited pull with auteurs or stars", "Morale and retention lack a culture tailwind"],
+    identityEffect: { originalScriptBonus: -0.2, satisfactionBonus: -0.3, awardsPrestigeBonus: -0.2 },
+    identityEffectLabel: "Forming culture: original scripts -0.2 · satisfaction -0.3 · awards prestige -0.2",
+  },
+};
 
 export const COMMUNICATION_MODES = [
   {
@@ -378,6 +551,47 @@ function defaultBenefits() {
   const out = {};
   for (const p of BENEFIT_POLICIES) out[p.id] = "none";
   return out;
+}
+
+function defaultCultureInitiatives() {
+  const out = {};
+  for (const p of CULTURE_INITIATIVES) out[p.id] = false;
+  return out;
+}
+
+function snapshotCulture(cl) {
+  const out = {};
+  for (const t of CULTURE_TRAITS) out[t.id] = Number(cl.culture?.[t.id]) || 0;
+  return out;
+}
+
+function cultureDeltaBetween(before, after) {
+  const deltas = {};
+  let moved = false;
+  for (const t of CULTURE_TRAITS) {
+    const d = round1((after[t.id] || 0) - (before[t.id] || 0));
+    if (d) {
+      deltas[t.id] = d;
+      moved = true;
+    }
+  }
+  return moved ? deltas : null;
+}
+
+export function recordCultureShift(s, { source, title, before }) {
+  const cl = initCorporateLife(s);
+  const deltas = cultureDeltaBetween(before || {}, snapshotCulture(cl));
+  if (!deltas) return null;
+  const rec = {
+    week: s.week || 0,
+    source: String(source || "decision"),
+    title: String(title || "Culture update"),
+    deltas,
+  };
+  if (!Array.isArray(cl.cultureShifts)) cl.cultureShifts = [];
+  cl.cultureShifts.unshift(rec);
+  if (cl.cultureShifts.length > 8) cl.cultureShifts.length = 8;
+  return rec;
 }
 
 export function isCorporateLifeEnabled(s) {
@@ -462,6 +676,92 @@ function neutralCultureEffects() {
 // Bounded Culture trait modifiers. Centered at 50 so a typical starting studio
 // already shows a small lean, extremes stay within a few points / percent, and
 // Sandbox-disabled Corporate Life is strictly neutral.
+function addEffectBag(target, extra) {
+  if (!extra) return;
+  for (const [key, value] of Object.entries(extra)) {
+    target[key] = (target[key] || 0) + (Number(value) || 0);
+  }
+}
+
+export function computeCultureArchetype(culture) {
+  const scores = CULTURE_TRAITS.map((t) => ({ id: t.id, value: Number(culture?.[t.id]) || 50 }));
+  scores.sort((a, b) => b.value - a.value);
+  const top = scores[0];
+  const second = scores[1];
+  const spread = top.value - scores[scores.length - 1].value;
+  const avg = scores.reduce((sum, row) => sum + row.value, 0) / scores.length;
+
+  let id = "balanced_major";
+  if (avg < 48 && spread < 12) id = "emerging_independent";
+  else if (spread < 8 && avg >= 58) id = "balanced_major";
+  else if (top.id === "creativeAutonomy" && second.id === "highStakesAmbition") id = "prestige_risk_takers";
+  else if (top.id === "creativeAutonomy") id = "auteur_powerhouse";
+  else if (top.id === "highStakesAmbition" && (second.id === "executionDiscipline" || second.id === "creativeAutonomy")) id = "blockbuster_machine";
+  else if (top.id === "highStakesAmbition") id = "blockbuster_machine";
+  else if (
+    (top.id === "collaborativeWarmth" && second.id === "executionDiscipline") ||
+    (top.id === "executionDiscipline" && second.id === "collaborativeWarmth")
+  ) {
+    id = "collaborative_craft";
+  } else if (top.id === "collaborativeWarmth") id = "people_first";
+  else if (top.id === "executionDiscipline") id = "precision_studio";
+
+  const spec = CULTURE_ARCHETYPES[id] || CULTURE_ARCHETYPES.balanced_major;
+  return {
+    ...spec,
+    topTrait: top.id,
+    secondTrait: second.id,
+    spread: round1(spread),
+    average: round1(avg),
+  };
+}
+
+export function computeCultureInitiativesSummary(s) {
+  const cl = initCorporateLife(s);
+  const hc = eligibleBenefitsHeadcount(s);
+  const enabled = isCorporateLifeEnabled(s) && !s.rules?.noOpex;
+  const active = [];
+  let rawWeekly = 0;
+  const effects = {};
+  const weeklyCulture = {};
+
+  const initiatives = CULTURE_INITIATIVES.map((spec) => {
+    const on = Boolean(cl.cultureInitiatives?.[spec.id]);
+    const weeklyRaw = enabled && on ? spec.weeklyBase + spec.weeklyPerEmployee * Math.max(0, hc.eligibleEmployees) : 0;
+    const weeklyCost = weeklyRaw > 0 ? Math.max(1, Math.round(weeklyRaw)) : 0;
+    if (on && enabled) {
+      active.push(spec.id);
+      rawWeekly += weeklyRaw;
+      addEffectBag(effects, spec.effects);
+      addEffectBag(weeklyCulture, spec.weeklyCulture);
+    }
+    return {
+      id: spec.id,
+      name: spec.name,
+      description: spec.description,
+      tradeoff: spec.tradeoff,
+      activeEffect: spec.activeEffect,
+      enabled: on,
+      weeklyCost,
+      annualCost: weeklyCost * 52,
+      weeklyCulture: spec.weeklyCulture,
+      effects: spec.effects,
+    };
+  });
+
+  const weeklyCost = enabled && rawWeekly > 0 ? Math.max(1, Math.round(rawWeekly)) : 0;
+  return {
+    enabled,
+    activeCount: active.length,
+    activeIds: active,
+    weeklyCost,
+    annualCost: weeklyCost * 52,
+    effects,
+    weeklyCulture,
+    initiatives,
+  };
+}
+
 export function cultureSimulationEffects(s) {
   if (!isCorporateLifeEnabled(s)) return neutralCultureEffects();
   const cl = initCorporateLife(s);
@@ -469,21 +769,28 @@ export function cultureSimulationEffects(s) {
   const discipline = centeredTrait(cl.culture.executionDiscipline);
   const warmth = centeredTrait(cl.culture.collaborativeWarmth);
   const ambition = centeredTrait(cl.culture.highStakesAmbition);
+  const archetype = computeCultureArchetype(cl.culture);
+  const initiatives = computeCultureInitiativesSummary(s);
+  const extra = {};
+  addEffectBag(extra, archetype.identityEffect);
+  addEffectBag(extra, initiatives.effects);
 
-  const originalScriptBonus = clampNum(autonomy * 4, -2.5, 4);
-  const auteurFeeDiscount = clampNum(autonomy * 0.08, -0.04, 0.08);
-  const overrunRiskReduction = clampNum(discipline * 0.18, -0.1, 0.18);
-  const productionCostDiscount = clampNum(discipline * 0.06, -0.03, 0.06);
-  const operationalEfficiency = clampNum(discipline * 0.05, -0.025, 0.05);
-  const moraleRecoveryBonus = clampNum(warmth * 0.6, -0.3, 0.6);
-  const satisfactionBonus = clampNum(warmth * 6, -4, 6);
-  const retentionLiftPct = clampNum(warmth * 4, -2.5, 4);
-  const awardsPrestigeBonus = clampNum(ambition * 5, -3, 5);
-  const starFeeDiscount = clampNum(ambition * 0.07, -0.035, 0.07);
+  const originalScriptBonus = clampNum(autonomy * 4 + (extra.originalScriptBonus || 0), -2.5, 4);
+  const auteurFeeDiscount = clampNum(autonomy * 0.08 + (extra.auteurFeeDiscount || 0), -0.04, 0.08);
+  const overrunRiskReduction = clampNum(discipline * 0.18 + (extra.overrunRiskReduction || 0), -0.1, 0.18);
+  const productionCostDiscount = clampNum(discipline * 0.06 + (extra.productionCostDiscount || 0), -0.03, 0.06);
+  const operationalEfficiency = clampNum(discipline * 0.05 + (extra.operationalEfficiency || 0), -0.025, 0.05);
+  const moraleRecoveryBonus = clampNum(warmth * 0.6 + (extra.moraleRecoveryBonus || 0), -0.3, 0.6);
+  const satisfactionBonus = clampNum(warmth * 6 + (extra.satisfactionBonus || 0), -4, 6);
+  const retentionLiftPct = clampNum(warmth * 4 + (extra.retentionLiftPct || 0), -2.5, 4);
+  const awardsPrestigeBonus = clampNum(ambition * 5 + (extra.awardsPrestigeBonus || 0), -3, 5);
+  const starFeeDiscount = clampNum(ambition * 0.07 + (extra.starFeeDiscount || 0), -0.035, 0.07);
   const incidentRiskMultiplier = clampNum(1 - overrunRiskReduction, 0.82, 1.1);
 
   return {
     enabled: true,
+    archetypeId: archetype.id,
+    archetypeName: archetype.name,
     originalScriptBonus: round1(originalScriptBonus),
     auteurFeeDiscount: Math.round(auteurFeeDiscount * 1000) / 1000,
     overrunRiskReduction: Math.round(overrunRiskReduction * 1000) / 1000,
@@ -621,12 +928,15 @@ export function initCorporateLife(s) {
       leadershipConfidence: 68,
       annualizedTurnoverPct: 12.0,
       benefits: defaultBenefits(),
+      cultureInitiatives: defaultCultureInitiatives(),
+      cultureShifts: [],
       equityPoolPct: 0,
       eventCooldowns: {},
       recentEventWeeks: [],
       eventsHostedTotal: 0,
       totalEventSpend: 0,
       totalBenefitsSpend: 0,
+      totalInitiativeSpend: 0,
       history: [],
       nextHistoryId: 1,
       trendSnapshots: [],
@@ -651,12 +961,19 @@ export function initCorporateLife(s) {
     const valid = p.tiers.some((t) => t.id === cl.benefits[p.id]);
     if (!valid) cl.benefits[p.id] = "none";
   }
+  if (!cl.cultureInitiatives || typeof cl.cultureInitiatives !== "object") cl.cultureInitiatives = defaultCultureInitiatives();
+  for (const p of CULTURE_INITIATIVES) {
+    cl.cultureInitiatives[p.id] = Boolean(cl.cultureInitiatives[p.id]);
+  }
+  if (!Array.isArray(cl.cultureShifts)) cl.cultureShifts = [];
+  if (cl.cultureShifts.length > 8) cl.cultureShifts.length = 8;
   if (typeof cl.equityPoolPct !== "number") cl.equityPoolPct = 0;
   if (!cl.eventCooldowns || typeof cl.eventCooldowns !== "object") cl.eventCooldowns = {};
   if (!Array.isArray(cl.recentEventWeeks)) cl.recentEventWeeks = [];
   if (typeof cl.eventsHostedTotal !== "number") cl.eventsHostedTotal = 0;
   if (typeof cl.totalEventSpend !== "number") cl.totalEventSpend = 0;
   if (typeof cl.totalBenefitsSpend !== "number") cl.totalBenefitsSpend = 0;
+  if (typeof cl.totalInitiativeSpend !== "number") cl.totalInitiativeSpend = 0;
   if (!Array.isArray(cl.history)) cl.history = [];
   if (typeof cl.nextHistoryId !== "number") cl.nextHistoryId = cl.history.length + 1;
   if (!Array.isArray(cl.trendSnapshots)) cl.trendSnapshots = [];
@@ -716,7 +1033,9 @@ export function computeBenefitsSummary(s) {
   let moraleTargetBonus = 0;
   let retentionBonus = 0;
   let reputationBonus = 0;
+  let satisfactionBonus = 0;
   let activeCount = 0;
+  const cultureDrift = {};
 
   const policies = BENEFIT_POLICIES.map((p) => {
     const tierId = cl.benefits[p.id] || "none";
@@ -729,6 +1048,8 @@ export function computeBenefitsSummary(s) {
       moraleTargetBonus += tier.moraleTarget || 0;
       retentionBonus += tier.retentionBonus || 0;
       reputationBonus += tier.reputationBonus || 0;
+      satisfactionBonus += tier.satisfactionBonus || 0;
+      addEffectBag(cultureDrift, tier.cultureDrift);
     }
     rawWeekly += weeklyRaw;
     return {
@@ -745,6 +1066,7 @@ export function computeBenefitsSummary(s) {
       moraleTarget: tier.moraleTarget || 0,
       retentionBonus: tier.retentionBonus || 0,
       reputationBonus: tier.reputationBonus || 0,
+      satisfactionBonus: tier.satisfactionBonus || 0,
     };
   });
 
@@ -768,6 +1090,8 @@ export function computeBenefitsSummary(s) {
     moraleTargetBonus: Math.min(20, moraleTargetBonus),
     retentionBonus: Math.min(18, round1(retentionBonus)),
     reputationBonus: Math.min(22, reputationBonus),
+    satisfactionBonus: Math.min(6, satisfactionBonus),
+    cultureDrift,
     currentOptionPoolPct,
     policies,
   };
@@ -841,7 +1165,14 @@ export function setBenefitPolicy(s, { policyId, tierId }) {
     equitySync = syncEmployeeOptionPool(s, tier.poolPct || 0);
   }
 
+  const beforeCulture = snapshotCulture(cl);
   cl.benefits[policyId] = tier.id;
+  if (tier.cultureDrift) applyCultureDelta(cl, tier.cultureDrift, 4);
+  recordCultureShift(s, {
+    source: "benefit",
+    title: spec.name + " · " + tier.label,
+    before: beforeCulture,
+  });
   const summary = computeBenefitsSummary(s);
   recordCorporateLifeHistory(s, {
     kind: "benefit",
@@ -1021,10 +1352,17 @@ export function quoteCorporateEvent(s, { eventId, scale = "standard" }) {
   const satisfactionGain = round1(spec.satisfactionGain * effMult);
   const reputationGain = round1(spec.reputationGain * effMult);
   const leadershipGain = round1(spec.leadershipGain * effMult);
+  const cultureDelta = {};
+  for (const [trait, amount] of Object.entries(spec.cultureDelta || {})) {
+    cultureDelta[trait] = round1(amount * effMult);
+  }
+  const venueLabel = venueDiscountReason
+    || (mods.campusVenueDiscount > 0 ? "Studio campus / HQ" : "Off-lot venue");
 
   return {
     eventId: spec.id,
     eventName: spec.name,
+    category: spec.category,
     scale: sc.id,
     scaleLabel: sc.label,
     attendees,
@@ -1035,6 +1373,7 @@ export function quoteCorporateEvent(s, { eventId, scale = "standard" }) {
     attendanceCost: Math.round(cateringAttendanceCost),
     venueDiscountPct: Math.round(venueDiscount * 100),
     venueDiscountReason,
+    venueLabel,
     hrDiscountPct: Math.round(mods.hrDiscount * 100),
     diminishingMultiplier: dr.multiplier,
     recent26Count: dr.recent26Count,
@@ -1044,6 +1383,7 @@ export function quoteCorporateEvent(s, { eventId, scale = "standard" }) {
       satisfactionGain,
       reputationGain,
       leadershipGain,
+      cultureDelta,
     },
   };
 }
@@ -1083,12 +1423,18 @@ export function hostCorporateEvent(s, { eventId, scale = "standard", filmId }, p
   cl.employerReputation = clampNum(round1(cl.employerReputation + quote.projected.reputationGain), 10, 100);
   cl.leadershipConfidence = clampNum(round1(cl.leadershipConfidence + quote.projected.leadershipGain), 10, 100);
 
+  const beforeCulture = snapshotCulture(cl);
   const effMult = sc.impactMult * quote.diminishingMultiplier;
   for (const [trait, delta] of Object.entries(spec.cultureDelta || {})) {
     if (typeof cl.culture[trait] === "number") {
       cl.culture[trait] = clampNum(round1(cl.culture[trait] + delta * effMult), 10, 100);
     }
   }
+  recordCultureShift(s, {
+    source: "event",
+    title: spec.name + " (" + sc.label + ")",
+    before: beforeCulture,
+  });
 
   const now = s.week || 0;
   cl.eventCooldowns[spec.id] = now;
@@ -1222,7 +1568,13 @@ export function issueCorporateCommunication(s, { modeId = "town_hall", topic = "
     op.morale = clampNum(round1(op.morale + moraleBoost), 20, 100);
   }
   cl.leadershipConfidence = clampNum(round1(cl.leadershipConfidence + (mode.leadershipDelta || 0)), 10, 100);
+  const beforeCulture = snapshotCulture(cl);
   applyCultureDelta(cl, COMMUNICATION_CULTURE_DELTA[mode.id] || {});
+  recordCultureShift(s, {
+    source: "communication",
+    title: mode.label + " · " + cleanTopic,
+    before: beforeCulture,
+  });
 
   const entry = recordCorporateLifeHistory(s, {
     kind: "communication",
@@ -1248,18 +1600,39 @@ export function setDefaultRestructuringCommunication(s, { modeId }) {
 }
 
 export function computeCultureProfileLabel(culture) {
-  const entries = CULTURE_TRAITS.map((t) => ({ id: t.id, label: t.label, value: culture[t.id] || 50 }));
-  entries.sort((a, b) => b.value - a.value);
-  const top = entries[0];
-  const second = entries[1];
-  if (top.value - entries[entries.length - 1].value < 6) return "Balanced Studio Culture";
-  if (top.id === "creativeAutonomy" && second.id === "collaborativeWarmth") return "Auteur-Friendly Collective";
-  if (top.id === "creativeAutonomy" && second.id === "highStakesAmbition") return "Prestige Risk-Takers";
-  if (top.id === "executionDiscipline" && second.id === "highStakesAmbition") return "High-Velocity Machine";
-  if (top.id === "executionDiscipline" && second.id === "collaborativeWarmth") return "Disciplined Craft House";
-  if (top.id === "collaborativeWarmth") return "People-First Studio";
-  if (top.id === "highStakesAmbition") return "Blockbuster Powerhouse";
-  return top.label + " Led";
+  return computeCultureArchetype(culture).name;
+}
+
+export function setCultureInitiative(s, { initiativeId, enabled }) {
+  const cl = initCorporateLife(s);
+  check(isCorporateLifeEnabled(s), "Corporate Life is disabled in Sandbox Controls");
+  const spec = CULTURE_INITIATIVE_MAP[initiativeId];
+  check(spec, "Select a valid culture initiative");
+  const next = enabled === true || enabled === "true" || enabled === "1" || enabled === 1 || enabled === "on";
+  const prev = Boolean(cl.cultureInitiatives[spec.id]);
+  if (prev === next) {
+    return { initiativeId: spec.id, enabled: next, changed: false, summary: computeCultureInitiativesSummary(s) };
+  }
+  cl.cultureInitiatives[spec.id] = next;
+  const beforeCulture = snapshotCulture(cl);
+  if (next) applyCultureDelta(cl, spec.weeklyCulture, 2);
+  else applyCultureDelta(cl, spec.weeklyCulture, -1);
+  recordCultureShift(s, {
+    source: "initiative",
+    title: (next ? "Enabled " : "Ended ") + spec.name,
+    before: beforeCulture,
+  });
+  const summary = computeCultureInitiativesSummary(s);
+  recordCorporateLifeHistory(s, {
+    kind: "initiative",
+    title: (next ? "Culture Initiative Enabled · " : "Culture Initiative Ended · ") + spec.name,
+    detail:
+      spec.tradeoff +
+      (next ? " · Weekly cost " + money(summary.initiatives.find((row) => row.id === spec.id)?.weeklyCost || 0) : " · Weekly cost $0"),
+    cost: 0,
+    moraleDelta: 0,
+  });
+  return { initiativeId: spec.id, enabled: next, changed: true, summary };
 }
 
 export function computeCorporateLifeSummary(s) {
@@ -1273,13 +1646,15 @@ export function computeCorporateLifeSummary(s) {
   const mods = getVenueAndHrModifiers(s);
 
   const cultureFx = cultureSimulationEffects(s);
+  const archetype = computeCultureArchetype(cl.culture);
+  const initiatives = computeCultureInitiativesSummary(s);
   const morale = round1(op.morale ?? 85);
   const satisfaction = round1(cl.workforceSatisfaction);
   const employerReputation = round1(cl.employerReputation);
   const leadershipConfidence = round1(cl.leadershipConfidence);
   const turnoverPct = round1(cl.annualizedTurnoverPct);
   const retentionPct = round1(100 - turnoverPct);
-  const profileLabel = computeCultureProfileLabel(cl.culture);
+  const profileLabel = archetype.name;
 
   // Positive & Negative Drivers
   const positiveDrivers = [];
@@ -1289,6 +1664,9 @@ export function computeCorporateLifeSummary(s) {
 
   if (ben.activeCount >= 3) positiveDrivers.push(ben.activeCount + " active benefit programs (+" + ben.retentionBonus + "% retention lift)");
   else if (hc.eligibleEmployees >= 5 && ben.activeCount === 0) negativeDrivers.push("No employee benefit policies configured for " + hc.eligibleEmployees + " direct staff");
+  if (initiatives.activeCount > 0) {
+    positiveDrivers.push(initiatives.activeCount + " culture initiative(s) active (" + money(initiatives.weeklyCost) + "/wk)");
+  }
   if (cultureFx.enabled && cultureFx.retentionLiftPct > 0.4) {
     positiveDrivers.push("Collaborative Warmth is lifting retention by " + signedPts(cultureFx.retentionLiftPct) + "%");
   } else if (cultureFx.enabled && cultureFx.retentionLiftPct < -0.4) {
@@ -1313,7 +1691,8 @@ export function computeCorporateLifeSummary(s) {
   if (hc.eligibleEmployees === 0) {
     recommendations.push("Solo founder studio: benefits cost $0/wk. Hire direct department staff or executives when ready to build out studio culture and benefits.");
   } else {
-    if (ben.activeCount === 0) recommendations.push("Enable foundational Health Insurance or PTO in Benefits to improve retention and employer reputation.");
+    if (ben.activeCount === 0) recommendations.push("Enable foundational Health Insurance, Parental Leave, or PTO in Benefits to improve retention and employer reputation.");
+    if (initiatives.activeCount === 0) recommendations.push("Turn on a Culture Initiative if you want a lasting weekly identity trade-off, not just one-off events.");
     if (morale < 75 && !dr.atCap) recommendations.push("Host a Town Hall or Employee Appreciation Day to restore morale and leadership confidence.");
     if (hc.overcrowded) recommendations.push("Upgrade Office Tier in OpEx & Restructuring or shift eligible departments to Hybrid/Remote to relieve overcrowding.");
     if (hc.eligibleEmployees >= 15 && hrEff < 0.35) recommendations.push("Staff the HR department to reduce event overhead, accelerate morale recovery, and strengthen restructuring communications.");
@@ -1330,6 +1709,9 @@ export function computeCorporateLifeSummary(s) {
     retentionPct,
     profileLabel,
     culture: { ...cl.culture },
+    archetype,
+    initiatives,
+    cultureShifts: cl.cultureShifts.slice(0, 8),
     headcount: hc,
     benefits: ben,
     diminishingReturns: dr,
@@ -1340,7 +1722,7 @@ export function computeCorporateLifeSummary(s) {
     pendingRestructuringComm: cl.pendingRestructuringComm,
     trendSnapshots: cl.trendSnapshots,
     historyCount: cl.history.length,
-    cultureEffects: cultureSimulationEffects(s),
+    cultureEffects: cultureFx,
   };
 }
 
@@ -1355,6 +1737,7 @@ export function corporateLifeWeek(s) {
   const hc = ben.headcount;
   const deptFx = departmentOperationalEffects(s);
   const hrEff = deptFx.byDept?.hr?.effectiveness || 0;
+  const initiatives = computeCultureInitiativesSummary(s);
   const cultureFx = cultureSimulationEffects(s);
 
   // Prune old event timestamps beyond 26 weeks
@@ -1364,11 +1747,14 @@ export function corporateLifeWeek(s) {
   if (ben.weeklyCost > 0) {
     cl.totalBenefitsSpend += ben.weeklyCost;
   }
+  if (initiatives.weeklyCost > 0) {
+    cl.totalInitiativeSpend += initiatives.weeklyCost;
+  }
 
   // Target satisfaction & employer reputation driven organically by authoritative morale, benefits, workspace, and HR
   const crowdPenalty = hc.overcrowded ? 10 : 0;
   const targetSatisfaction = clampNum(
-    op.morale * 0.65 + 22 + ben.moraleTargetBonus * 0.8 + hrEff * 8 - crowdPenalty + (cultureFx.satisfactionBonus || 0),
+    op.morale * 0.65 + 22 + ben.moraleTargetBonus * 0.8 + (ben.satisfactionBonus || 0) + hrEff * 8 - crowdPenalty + (cultureFx.satisfactionBonus || 0),
     15,
     99,
   );
@@ -1423,6 +1809,12 @@ export function corporateLifeWeek(s) {
   }
   if (ben.activeCount >= 2 && !hc.overcrowded) {
     cl.culture.collaborativeWarmth = clampNum(round1(cl.culture.collaborativeWarmth + 0.08), 10, 100);
+  }
+  if (ben.cultureDrift && hc.eligibleEmployees > 0) {
+    applyCultureDelta(cl, ben.cultureDrift);
+  }
+  if (initiatives.activeCount > 0) {
+    applyCultureDelta(cl, initiatives.weeklyCulture);
   }
 
   // Quarterly & Annual trend snapshots (every 13 weeks)
@@ -1503,6 +1895,12 @@ export function corporateLifeAction(s, a, d, pay, availableCash) {
       return true;
     case "setBenefitPolicy":
       setBenefitPolicy(s, { policyId: d.policyId || d.id, tierId: d.tierId });
+      return true;
+    case "setCultureInitiative":
+      setCultureInitiative(s, {
+        initiativeId: d.initiativeId || d.id,
+        enabled: d.enabled !== undefined ? d.enabled : d.id === "1" || d.on === true || d.on === "1",
+      });
       return true;
     case "issueCorporateCommunication":
       issueCorporateCommunication(s, { modeId: d.modeId || "town_hall", topic: d.topic }, pay);

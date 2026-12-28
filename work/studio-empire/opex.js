@@ -9,7 +9,7 @@ import { money } from "./currency.js";
 import { recordPresidentSalaryWeek } from "./president-comp.js";
 import { skill as empireExecSkill } from "./empire.js";
 import { interest as loanInterestFn } from "./finance.js";
-import { computeBenefitsSummary, applyRestructuringCommunication, cultureSimulationEffects } from "./corporate-life.js";
+import { computeBenefitsSummary, computeCultureInitiativesSummary, applyRestructuringCommunication, cultureSimulationEffects } from "./corporate-life.js";
 import {
   MAX_DEPT_HEADCOUNT,
   AUTO_VP_THRESHOLD,
@@ -269,11 +269,13 @@ export function computeOpexBreakdown(s) {
 
   // 12. Company-wide employee benefits (strictly scaled by eligible direct employees; $0 if 0 direct staff or Corporate Life disabled)
   const employeeBenefitsWeekly = computeBenefitsSummary(s).weeklyCost;
+  const cultureInitiativesWeekly = computeCultureInitiativesSummary(s).weeklyCost;
 
   const directChargedWeekly =
     deptWeekly +
     execSuiteWeekly +
     employeeBenefitsWeekly +
+    cultureInitiativesWeekly +
     officeWeekly +
     techInfraWeekly +
     legalComplianceWeekly +
@@ -305,6 +307,7 @@ export function computeOpexBreakdown(s) {
       departmentVps: deptVpWeekly,
       execSuite: execSuiteWeekly,
       employeeBenefits: employeeBenefitsWeekly,
+      cultureInitiatives: cultureInitiativesWeekly,
       legacyStaff: legacyStaffWeekly,
       offices: officeWeekly,
       facilities: facilitiesChargedElsewhere,
@@ -673,7 +676,8 @@ export function opexWeek(s, pay) {
   const loanInt = loanInterestFn(s);
   const execPart = s.rules?.noOpex ? 0 : breakdown.categories.execSuite;
   const benefitsPart = s.rules?.noOpex ? 0 : (breakdown.categories.employeeBenefits || 0);
-  const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart - benefitsPart;
+  const initiativesPart = s.rules?.noOpex ? 0 : (breakdown.categories.cultureInitiatives || 0);
+  const otherStructural = s.rules?.noOpex ? 0 : breakdown.directChargedWeekly - execPart - benefitsPart - initiativesPart;
   if (execPart > 0) {
     pay(s, null, "Executive · C-Suite Base Salaries", -execPart, true);
     recordPresidentSalaryWeek(s, execPart);
@@ -684,6 +688,9 @@ export function opexWeek(s, pay) {
   }
   if (benefitsPart > 0) {
     pay(s, null, "Operating Expenses · Employee Benefits", -benefitsPart, true);
+  }
+  if (initiativesPart > 0) {
+    pay(s, null, "Operating Expenses · Culture Initiatives", -initiativesPart, true);
   }
   const overheadAndInt = otherStructural + loanInt;
   if (overheadAndInt > 0) {

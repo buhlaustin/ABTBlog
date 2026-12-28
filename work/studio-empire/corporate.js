@@ -20,11 +20,14 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
-import { initDistribution } from "./distribution.js";
+import { initDistribution, agreementFormatTerms } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
 import { syncAcquiredLibrary } from "./acquired-library.js";
+import { assetBookValue } from "./realestate.js";
+import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
+import { activeLicensesFor } from "./ip.js";
 
 export const STUDIO_NAME_MAX = 60;
 
@@ -1382,6 +1385,230 @@ export function sanitizeSubsidiaryTags(s) {
   return s;
 }
 
+const OPERATING_DIVISION_FLOOR = 250;
+const GAMING_CATALOG_CATEGORY = /video game|tabletop|rpg|toys|board games/i;
+
+function subsidiaryFoundingFloor(sub) {
+  return Math.max(Number(sub?.valuation) || OPERATING_DIVISION_FLOOR, OPERATING_DIVISION_FLOOR);
+}
+
+function activeSameKindCount(s, kind) {
+  return Math.max(
+    1,
+    (s.corporate?.subsidiaries || []).filter((x) => x && x.active !== false && x.kind === kind).length,
+  );
+}
+
+function splitAttributedValue(s, sub, attributed) {
+  return Math.round(Math.max(0, attributed) / activeSameKindCount(s, sub.kind));
+}
+
+function ledgerInflows(s, pattern) {
+  return sum(
+    (s.ledger || []).filter((row) => (row?.[2] || 0) > 0 && pattern.test(String(row?.[1] || ""))),
+    (row) => row[2] || 0,
+  );
+}
+
+function liveOwnedBrands(s) {
+  return (s.brands || []).filter((b) => b && !b.deleted);
+}
+
+function liveAgreements(s) {
+  return (s.distribution?.agreements || []).filter(
+    (a) => a && a.status === "Active" && a.kind !== "streaming-license",
+  );
+}
+
+function readIpPortfolioValuation(s) {
+  const entries = s.ipPortfolio?.entries || [];
+  let total = 0;
+  for (const ip of entries) {
+    if (!ip) continue;
+    if (ip.brandId == null) {
+      const baseEquity = Math.round(
+        (ip.commissionCost || 0) * 0.65 +
+          (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
+      );
+      total += Math.max(0, baseEquity);
+    }
+    for (const lic of activeLicensesFor(ip, s.week || 0)) {
+      const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - (s.week || 0)) / 13));
+      const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
+      total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
+    }
+  }
+  return Math.round(total);
+}
+
+function facilitiesDivisionPool(s) {
+  const re = s.realEstate || {};
+  const book = sum(re.assets || [], (a) => assetBookValue(a));
+  const weeklyLease = Math.max(0, re.weeklyRentalLast || 0);
+  const earnedLease = Math.max(0, re.totalRentalIncome || 0);
+  const annualLease = Math.round(weeklyLease * 52);
+  // Book value tracks owned lots and upgrades. Capitalize current lease run-rate;
+  // earned lease cash already sits in studio cash, so only a residual 10% credit is added.
+  const attributed = book + Math.round(annualLease * 3.5) + Math.round(earnedLease * 0.1);
+  const driver =
+    "Owned lots & upgrades " +
+    money(book) +
+    " · facility leases " +
+    money(weeklyLease) +
+    "/wk";
+  return { attributed, driver, book, annualLease, earnedLease };
+}
+
+function technologyDivisionPool(s) {
+  const n = s.novux || {};
+  let rdBook = 0;
+  let unlocked = 0;
+  for (const spec of NOVUX_TECHS) {
+    const tech = n.techs?.[spec.id];
+    if (!tech) continue;
+    if (tech.unlocked && !spec.ownedFromStart) {
+      rdBook += Math.round((spec.cost || 0) * 0.65);
+      unlocked += 1;
+    } else if (tech.researching) {
+      const total = Math.max(1, tech.totalWeeks || spec.duration || 1);
+      const done = clamp(1 - (tech.weeksLeft || 0) / total, 0.1, 0.95);
+      rdBook += Math.round((spec.cost || 0) * 0.65 * done);
+    }
+    if (spec.id === "novux_sphere" && (tech.level || 0) >= 2) {
+      rdBook += Math.round((spec.cost || 0) * 0.65);
+    }
+  }
+  const licensing = Math.max(0, n.totalLicensingRevenue || 0);
+  const automationLevel = Math.max(0, Math.min(3, s.opex?.automationLevel || 0));
+  const automationValue = automationLevel * (automationLevel + 1) * 200; // L1=400, L2=1,200, L3=2,400
+  const attributed = rdBook + Math.round(licensing * 0.5) + automationValue;
+  const driver =
+    "Novux R&D " +
+    unlocked +
+    " unlocked · licensing " +
+    money(licensing) +
+    " · automation L" +
+    automationLevel;
+  return { attributed, driver, rdBook, licensing, automationLevel };
+}
+
+function ipLicensingDivisionPool(s) {
+  const ownedIpValue = sum(
+    (s.empire?.ips || []).filter((ip) => ip && ip.holder === s.studio),
+    (ip) => Math.round((ip.value || 0) * 0.5),
+  );
+  const brandEquity = sum(liveOwnedBrands(s), (b) => Math.round((b.recognition || 0) * 25));
+  const portfolio = readIpPortfolioValuation(s);
+  const catalogStreamingInflows = ledgerInflows(
+    s,
+    /^(Catalogue residuals|Subsidiary catalog)|royalties$|Streaming sale|Streaming original|Streaming license/i,
+  );
+  const licensingInflows = Math.max(0, s.ipPortfolio?.totalLicensingRevenue || 0) + catalogStreamingInflows;
+  const attributed = ownedIpValue + brandEquity + portfolio + Math.round(licensingInflows * 0.25);
+  const driver =
+    "Owned IP & franchises " +
+    money(ownedIpValue + brandEquity) +
+    " · licensing inflows " +
+    money(licensingInflows);
+  return { attributed, driver, ownedIpValue, brandEquity, portfolio, licensingInflows };
+}
+
+function venuesDivisionPool(s) {
+  const active = liveAgreements(s);
+  let premiumScreens = 0;
+  let exhibitionReach = 0;
+  let premiumDeals = 0;
+  for (const agreement of active) {
+    const screens = Math.max(0, agreement.terms?.guaranteedScreens || 0);
+    if (agreement.kind === "exhibition" || agreement.kind === "self") exhibitionReach += screens;
+    const formats = agreementFormatTerms(agreement);
+    if (!formats) continue;
+    premiumDeals += 1;
+    const committed = sum(Object.values(formats.guaranteedScreens || {}), (n) => Math.max(0, n || 0));
+    premiumScreens += committed > 0 ? committed : PREMIUM_FORMATS.filter((fmt) => (formats.formats || []).includes(fmt)).length * 40;
+  }
+  const attributed = Math.round(premiumScreens * 8 + exhibitionReach * 0.15 + premiumDeals * 250);
+  const driver =
+    premiumScreens +
+    " premium-format screens · exhibition reach " +
+    exhibitionReach.toLocaleString("en-US") +
+    " screens";
+  return { attributed, driver, premiumScreens, exhibitionReach, premiumDeals };
+}
+
+function gamingDivisionPool(s) {
+  const brands = liveOwnedBrands(s);
+  const recognitionValue = sum(brands, (b) => Math.round((b.recognition || 0) * 25));
+  const highPopFranchises = brands.filter((b) => (b.recognition || 0) >= 40).length;
+  const highPopIps = (s.empire?.ips || []).filter(
+    (ip) => ip && ip.holder === s.studio && (ip.pop || 0) >= 50,
+  ).length;
+  const gameLicenses = sum(s.ipPortfolio?.entries || [], (ip) =>
+    (ip?.licenses || []).filter((lic) => lic && lic.active !== false && lic.category === "video_game").length,
+  );
+  const gamingCatalogs = (s.corporate?.subsidiaries || []).filter((sub) => {
+    if (!sub || sub.active === false || sub.kind !== "IP Publisher") return false;
+    const catalog = (s.corporate?.ipCatalogs || []).find((cat) => cat.subsidiaryId === sub.id || cat.name === sub.name);
+    return GAMING_CATALOG_CATEGORY.test(String(catalog?.category || sub.name || ""));
+  }).length;
+  const attributed =
+    recognitionValue +
+    highPopFranchises * 500 +
+    highPopIps * 400 +
+    gameLicenses * 350 +
+    gamingCatalogs * 2500;
+  const driver =
+    "Franchise recognition " +
+    money(recognitionValue) +
+    " · high-pop IP " +
+    (highPopFranchises + highPopIps) +
+    " · gaming catalogs " +
+    (gameLicenses + gamingCatalogs);
+  return { attributed, driver, recognitionValue, highPopFranchises, highPopIps, gameLicenses, gamingCatalogs };
+}
+
+function distributionDivisionPool(s) {
+  const active = liveAgreements(s);
+  const screens = sum(active, (a) => Math.max(0, a.terms?.guaranteedScreens || 0));
+  const bookings = (s.distribution?.bookings || []).filter(
+    (b) => b && (b.status === "Booked" || b.status === "Released" || b.status === "Completed"),
+  ).length;
+  const theatricalFilms = (s.films || []).filter(
+    (f) => f && !isSoldStudioFilm(f) && (f.stage === "In theaters" || f.stage === "Library") && f.strategy !== "Streaming",
+  ).length;
+  const attributed = active.length * 400 + Math.round(screens * 0.2) + (bookings + theatricalFilms) * 150;
+  const driver =
+    active.length +
+    " active distribution deals · " +
+    screens.toLocaleString("en-US") +
+    " screens · " +
+    (bookings + theatricalFilms) +
+    " theatrical titles";
+  return { attributed, driver, agreements: active.length, screens, throughput: bookings + theatricalFilms };
+}
+
+export function operatingDivisionMechanics(s, kind) {
+  if (kind === "Studio Facilities & Lots Division") return facilitiesDivisionPool(s);
+  if (kind === "Technology & R&D Division") return technologyDivisionPool(s);
+  if (kind === "IP, Licensing & Consumer Products Arm") return ipLicensingDivisionPool(s);
+  if (kind === "Entertainment & Venues Division") return venuesDivisionPool(s);
+  if (kind === "Interactive & Gaming Division") return gamingDivisionPool(s);
+  if (kind === "Distribution Arm") return distributionDivisionPool(s);
+  return { attributed: 0, driver: "" };
+}
+
+function filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue) {
+  return Math.max(
+    sub.valuation || 0,
+    Math.round(
+      (sub.purchasePrice || 0) * 0.75 +
+        (sub.annualCatalogRevenue || 0) * 3.5 +
+        playerSubRevenue * 0.25 +
+        playerSubTvRevenue * 0.25,
+    ),
+  );
+}
+
 export function subsidiarySummary(s, sub) {
   const catalogFilms = (s.competition || []).filter(
     (x) => x.subsidiaryId === sub.id || (sub.companyIndex != null && x.company === sub.companyIndex),
@@ -1398,19 +1625,29 @@ export function subsidiarySummary(s, sub) {
     (x) => (x.dom || 0) + (x.int || 0),
   );
   const playerSubRevenue = sum(playerSubFilms, (f) => f.revenue || 0);
-  const currentValuation = Math.max(
-    sub.valuation || 0,
-    Math.round(
-      (sub.purchasePrice || 0) * 0.75 +
-        (sub.annualCatalogRevenue || 0) * 3.5 +
-        playerSubRevenue * 0.25 +
-        playerSubTvRevenue * 0.25,
-    ),
-  );
+  const canBeFilmLabel = subsidiaryCanBeFilmLabel(sub);
+  const canBeTvLabel = subsidiaryCanBeTvLabel(sub);
+  const isOperatingDivision = !canBeFilmLabel && !canBeTvLabel;
+  // Financial carrying value stays on the original catalog formula so parent
+  // studioValuation, balance sheet, and computeAuthoritativeFinancials do not move.
+  const currentValuation = filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue);
+  let displayValuation = currentValuation;
+  let valuationDriver = "";
+  if (isOperatingDivision || sub.kind === "Distribution Arm") {
+    const mechanics = operatingDivisionMechanics(s, sub.kind);
+    const splitValue = splitAttributedValue(s, sub, mechanics.attributed || 0);
+    displayValuation = Math.max(subsidiaryFoundingFloor(sub), currentValuation, splitValue);
+    valuationDriver = mechanics.driver || "";
+    if (sub.kind === "Distribution Arm" && currentValuation > splitValue && currentValuation >= subsidiaryFoundingFloor(sub)) {
+      valuationDriver = "Label catalog & slate · " + (mechanics.driver || "distribution reach");
+    }
+  }
   return {
     id: sub.id,
     name: sub.name,
     kind: sub.kind,
+    canBeFilmLabel,
+    canBeTvLabel,
     acquiredWeek: sub.acquiredWeek,
     catalogFilmCount: catalogFilms.length + (sub.historicalFilmCount || 0),
     newFilmCount: playerSubFilms.length,
@@ -1426,10 +1663,14 @@ export function subsidiarySummary(s, sub) {
     catalogRevenueEarned: sub.totalRevenue || 0,
     annualCatalogRevenue: sub.annualCatalogRevenue || 0,
     valuation: currentValuation,
+    displayValuation,
+    valuationDriver,
   };
 }
 
 // Consolidated parent roll-up with ZERO double-counting of film grosses or revenues.
+// Operating-division displayValuation is a read-only Owned IP attribution and is not
+// added into studioValuation(s), the parent balance sheet, or carrying subsidiary totals.
 export function consolidatedParentSummary(s) {
   const c = initCorporate(s);
   const subs = c.subsidiaries.filter((sub) => sub && sub.active !== false).map((sub) => subsidiarySummary(s, sub));
@@ -2029,7 +2270,7 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
   // 4. Operating Expenses (amount < 0)
   if (n < 0) {
     const abs = -n;
-    if (/Operating Expenses · (Employee Benefits|Corporate Events|Corporate Communications)/i.test(t)) {
+    if (/Operating Expenses · (Employee Benefits|Culture Initiatives|Corporate Events|Corporate Communications)/i.test(t)) {
       return { section: "operatingExpense", bucket: "corporateLife", amount: abs };
     }
     if (/Real estate upkeep|Early lease termination|Facilities upkeep|Vault storage/i.test(t)) {

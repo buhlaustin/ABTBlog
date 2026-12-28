@@ -235,6 +235,38 @@ section,
   overflow: auto;
   margin-top: 10px;
 }
+.owned-ip-table .scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+.owned-ip-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.owned-ip-table th,
+.owned-ip-table td {
+  padding: 8px 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.owned-ip-table th {
+  letter-spacing: 0.4px;
+  font-size: 10px;
+  white-space: normal;
+}
+.owned-ip-labels td:nth-child(1),
+.owned-ip-labels td:nth-child(2),
+.owned-ip-divisions td:nth-child(1),
+.owned-ip-divisions td:nth-child(2),
+.owned-ip-divisions td:nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.owned-ip-table button {
+  margin: 0;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -2221,6 +2253,171 @@ th[aria-sort="descending"] .fest-sort {
 }
 .culture-trait-card p:last-child {
   margin-bottom: 0;
+}
+.corp-event-grid,
+.benefit-policy-grid,
+.culture-initiative-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.corp-event-card,
+.benefit-policy-card,
+.culture-initiative-card,
+.culture-archetype-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: #13202a;
+  overflow-wrap: anywhere;
+}
+.corp-event-card header,
+.benefit-policy-card header,
+.culture-initiative-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.corp-event-card h4,
+.benefit-policy-card h4,
+.culture-initiative-card h4,
+.culture-archetype-card h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.corp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  color: #f4e6c1;
+}
+.corp-card-copy,
+.corp-card-meta,
+.corp-card-status,
+.corp-event-facts dd,
+.corp-event-facts span {
+  margin: 0 0 8px;
+  color: #d7e0e6;
+  font-size: 0.92rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.45;
+  white-space: normal;
+}
+.corp-card-meta,
+.corp-card-status {
+  color: var(--muted);
+}
+.corp-event-card.is-locked {
+  opacity: 0.92;
+}
+.corp-event-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.corp-event-facts div {
+  min-width: 0;
+}
+.corp-event-facts dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.corp-event-facts dd {
+  margin: 2px 0 0;
+}
+.corp-event-facts span {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+form.corp-card-form {
+  display: flex;
+  flex-direction: column;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+}
+form.corp-card-form input[type="hidden"] {
+  display: none;
+}
+form.corp-card-form label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  color: var(--muted);
+}
+form.corp-card-form select,
+form.corp-card-form button {
+  width: 100%;
+  max-width: 100%;
+}
+form.corp-card-form > button {
+  grid-column: auto;
+  justify-self: stretch;
+  align-self: stretch;
+}
+.culture-initiative-card.is-active {
+  border-color: rgba(243, 196, 119, 0.45);
+}
+.culture-shift-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.culture-shift-log li {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #13202a;
+}
+.culture-shift-log strong,
+.culture-shift-log span,
+.culture-shift-log p {
+  display: block;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.culture-shift-log span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+.culture-shift-log p {
+  margin: 6px 0 0;
+  color: #d7e0e6;
+}
+.corporate-life-culture-tabs {
+  margin-top: 0;
+}
+@media (max-width: 900px) {
+  .corp-event-grid,
+  .benefit-policy-grid,
+  .culture-initiative-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .compact-form {
   display: flex;

@@ -692,7 +692,7 @@ export function personalCareerPanel(s, uiState, h) {
           "</p>"
         : '<p><strong>Cinema Hall of Fame:</strong> Not yet inducted (' +
           stats.totalCredits +
-          "/10 credits; requires $4B+ gross, 5+ wins, or Lifetime Achievement with 88+ reputation).</p>") +
+          "/20 credits; requires $4B+ gross, 5+ wins, or Lifetime Achievement with 88+ reputation).</p>") +
       (stats.lifetimeAchievement
         ? '<p><strong>🏆 Academy Lifetime Achievement Award</strong> (' +
           stats.lifetimeAchievement.year +
@@ -701,7 +701,7 @@ export function personalCareerPanel(s, uiState, h) {
           "</p>"
         : '<p><strong>Lifetime Achievement Award:</strong> Not yet conferred (' +
           stats.totalCredits +
-          "/8 credits; requires 3+ wins, $2.5B+ gross, or 85+ reputation).</p>");
+          "/16 credits; requires 3+ wins, $2.5B+ gross, or 85+ reputation).</p>");
 
     return (
       headerPanel +

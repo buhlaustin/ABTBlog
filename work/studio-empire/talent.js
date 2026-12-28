@@ -523,8 +523,8 @@ export function computePersonCareer(s, p) {
     awardsList,
     byRole,
     estimated: histSummary.estimated,
-    hallOfFame: histSummary.hallOfFame || (totalCredits >= 10 && (totalGross >= 4000000 || wins >= 5)),
-    lifetimeAchievement: histSummary.lifetimeAchievement || (totalCredits >= 8 && (wins >= 3 || totalGross >= 2500000)),
+    hallOfFame: histSummary.hallOfFame || (totalCredits >= 20 && (totalGross >= 4000000 || wins >= 5)),
+    lifetimeAchievement: histSummary.lifetimeAchievement || (totalCredits >= 16 && (wins >= 3 || totalGross >= 2500000)),
   };
 }
 
