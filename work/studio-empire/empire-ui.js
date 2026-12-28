@@ -390,6 +390,19 @@ export function office(
     ];
 
     const portfolioMode = usesPortfolioPresident(s);
+    const subsidiarySeatDefs = subsidiaryLeadershipRows(s).map((row) => ({
+      id: row.roleId,
+      roleId: row.roleId,
+      poolRole: SUBSIDIARY_PRESIDENT_ROLE,
+      title: row.label,
+      fullTitle: row.label,
+      deptLabel: row.kind || "Subsidiary",
+      desc: portfolioMode
+        ? "Leads " + row.name + " and reports to the President, Portfolio Companies"
+        : "Leads " + row.name + " and reports to the studio President",
+      extra: "subsidiary",
+      subsidiaryId: row.subsidiaryId,
+    }));
     const extraSeats = portfolioMode
       ? [{
           id: PORTFOLIO_PRESIDENT_ROLE,
@@ -401,20 +414,13 @@ export function office(
           desc: "Oversees subsidiary studio leadership across the portfolio",
           extra: "portfolio",
         }]
-      : subsidiaryLeadershipRows(s).map((row) => ({
-          id: row.roleId,
-          roleId: row.roleId,
-          poolRole: SUBSIDIARY_PRESIDENT_ROLE,
-          title: row.label,
-          fullTitle: row.label,
-          deptLabel: row.kind || "Subsidiary",
-          desc: "Leads " + row.name + " and reports to the studio President",
-          extra: "subsidiary",
-          subsidiaryId: row.subsidiaryId,
-        }));
+      : subsidiarySeatDefs;
     const ALL_SEATS = [...ORG_SEATS, ...extraSeats];
+    // Portfolio mode keeps subsidiary presidents off the org-chart cards, but they
+    // remain selectable so the candidate inspector can hire into a specific studio.
+    const selectableSeats = portfolioMode ? [...ALL_SEATS, ...subsidiarySeatDefs] : ALL_SEATS;
 
-    const selectedSeat = ALL_SEATS.find((x) => x.id === department || x.roleId === department) || ORG_SEATS[0];
+    const selectedSeat = selectableSeats.find((x) => x.id === department || x.roleId === department) || ORG_SEATS[0];
     const isDeptMapped = Object.prototype.hasOwnProperty.call(roles, selectedSeat.id);
 
     const seatFromRecord = (seat) => {
@@ -722,7 +728,7 @@ export function office(
         <div class="exec-seats" role="group" aria-label="Leadership seats reporting to the president">${seatsHtml}${extraSeatsHtml}</div>
         <p class="panel-hint">Select any seat in the org chart to inspect the incumbent, step in as founder, or recruit candidates.</p>`,
       ) +
-      subsidiaryLeadershipPanel(s, { panel, table, esc, money }, { hideDirectReports: true, portfolioListOnly: true }) +
+      subsidiaryLeadershipPanel(s, { panel, table, esc, money }, { hideDirectReports: true, portfolioListOnly: true, selectedRoleId: selectedSeat.roleId }) +
 
       panel(
         selectedSeat.fullTitle + " · " + selectedSeat.deptLabel,

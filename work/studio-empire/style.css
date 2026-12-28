@@ -1254,6 +1254,20 @@ label.is-locked {
 .subsidiary-leadership { margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: rgba(255,255,255,0.02); min-width: 0; }
 .subsidiary-leadership summary { cursor: pointer; font-weight: 600; color: var(--gold); }
 .subsidiary-leadership[open] summary { margin-bottom: 8px; }
+.subsidiary-seat-select { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.subsidiary-seat-select:hover strong,
+.subsidiary-seat-table tr:has(.subsidiary-seat-selected) .subsidiary-seat-select strong { color: var(--gold); }
+.subsidiary-seat-table tr:has(.subsidiary-seat-selected),
+.subsidiary-seat-table tr:has(button[data-action="department"][aria-pressed="true"]) {
+  background: rgba(243, 196, 119, 0.12);
+}
+.subsidiary-seat-table button[data-action="department"][aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.subsidiary-hire-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.subsidiary-hire-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.subsidiary-hire-form select { max-width: 14rem; }
 .sandbox-birth-editor {
   margin-top: 12px;
   border: 1px solid var(--line);
@@ -1281,13 +1295,18 @@ label.is-locked {
 .subsidiary-seat-table th,
 .subsidiary-seat-table td {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   vertical-align: middle;
+}
+.subsidiary-seat-table th {
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 .subsidiary-seat-table td:last-child,
 .subsidiary-seat-table th:last-child {
-  min-width: 11.5rem;
-  width: 12.5rem;
+  min-width: 12.5rem;
+  width: 13.5rem;
 }
 td:has(.seat-actions) {
   white-space: normal;
@@ -1312,6 +1331,8 @@ td:has(.seat-actions) {
     width: 100%;
     table-layout: fixed;
   }
+  .subsidiary-seat-table th:nth-child(2),
+  .subsidiary-seat-table td:nth-child(2),
   .subsidiary-seat-table th:nth-child(4),
   .subsidiary-seat-table td:nth-child(4),
   .subsidiary-seat-table th:nth-child(5),
@@ -1320,10 +1341,21 @@ td:has(.seat-actions) {
   .subsidiary-seat-table td:nth-child(6) {
     display: none;
   }
+  .subsidiary-seat-table th:nth-child(1),
+  .subsidiary-seat-table td:nth-child(1) {
+    width: 40%;
+  }
+  .subsidiary-seat-table th:nth-child(3),
+  .subsidiary-seat-table td:nth-child(3) {
+    width: 24%;
+  }
   .subsidiary-seat-table td:last-child,
   .subsidiary-seat-table th:last-child {
     min-width: 0;
-    width: 38%;
+    width: 36%;
+  }
+  .subsidiary-seat-table th {
+    white-space: normal;
   }
   .seat-actions {
     flex-direction: column;

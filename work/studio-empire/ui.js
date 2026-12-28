@@ -4199,6 +4199,7 @@ async function handle(a, d) {
         licenses = { view: d.view, query: d.query };
         break;
       case "department":
+        if (page !== 23) navigate(23);
         filters.department = d.id;
         filters.index = 0;
         break;

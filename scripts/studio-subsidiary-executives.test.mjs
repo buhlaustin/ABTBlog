@@ -165,7 +165,7 @@ test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds 
   html = cSuiteExecutivesPanel(s, helpers);
   assert.match(html, /<h3>President, Portfolio Companies<\/h3>/);
   assert.match(html, /Subsidiary Leadership \(5\)/);
-  assert.match(html, /<details class="subsidiary-leadership">/);
+  assert.match(html, /<details class="subsidiary-leadership"( open)?>/);
   for (const row of before) {
     const seat = s.execSuite.subsidiarySeats[String(row.id)];
     assert.equal(seat.name, row.name);
@@ -184,7 +184,7 @@ test("org chart shows individual subsidiary seats for 1-4 subsidiaries and adds 
   assert.match(chart, /President, Portfolio Companies/);
   assert.match(chart, /data-org-seat="portfolio"/);
   assert.doesNotMatch(chart, /President, Alpha Label/);
-  assert.match(visual, /<details class="subsidiary-leadership">/);
+  assert.match(visual, /<details class="subsidiary-leadership"( open)?>/);
   assert.match(visual, /Subsidiary Leadership \(5\)/);
   for (const name of names) assert.match(visual, new RegExp("President, " + name));
   const selected = leadershipHtml(s, PORTFOLIO_PRESIDENT_ROLE);
@@ -263,4 +263,72 @@ test("save/load migration backfills subsidiary seats without resetting existing 
   assert.equal(loaded.execSuite.seats.CFO.baseSalary, cfoSalary);
   assert.equal(loaded.execSuite.subsidiarySeats[String(acquired.id)].name, incumbent);
   assert.equal(loaded.execSuite.subsidiarySeats[String(founded.id)], null);
+});
+
+test("portfolio mode lets the player inspect a specific subsidiary and hire a chosen candidate into that seat", () => {
+  let s = fresh();
+  const names = ["Sky Ranch Facilities", "Novux Pictures", "Harbor Label", "Northline", "Eastmark", "Westfield", "Central Division"];
+  for (const name of names) s = command(s, "createSubsidiary", { name, kind: "Imprint" });
+  initExecSuite(s);
+  assert.equal(activeSubs(s).length, 7);
+  const rows = activeSubs(s).map((sub) => ({
+    id: sub.id,
+    name: sub.name,
+    roleId: subsidiarySeatRole(sub.id),
+  }));
+  const target = rows.find((row) => row.name === "Novux Pictures");
+  const other = rows.find((row) => row.name === "Sky Ranch Facilities");
+  assert.ok(target && other);
+
+  const pool = s.execSuite.candidates.filter((c) => c.role === SUBSIDIARY_PRESIDENT_ROLE);
+  assert.ok(pool.length >= 2, "subsidiary president pool includes multiple candidates");
+  const ranked = [...pool].sort((a, b) => b.skill - a.skill);
+  const firstCand = ranked[0];
+  const chosen = ranked[1];
+  assert.notEqual(chosen.id, firstCand.id);
+
+  let html = leadershipHtml(s);
+  const chart = leadershipChart(html);
+  assert.doesNotMatch(chart, /President, Novux Pictures/);
+  assert.match(html, new RegExp('data-action="department" data-id="' + target.roleId + '"'));
+  assert.match(html, /Select Candidate/);
+  assert.match(html, /Appoint Self/);
+
+  html = leadershipHtml(s, target.roleId);
+  assert.match(html, /<details class="subsidiary-leadership" open>/);
+  assert.match(html, /subsidiary-seat-selected/);
+  assert.match(html, /President, Novux Pictures · Imprint/);
+  assert.match(html, /Leads Novux Pictures and reports to the President, Portfolio Companies/);
+  assert.match(html, /Refresh Subsidiary President|Refresh President, Novux Pictures/);
+  const hireButtons = [...html.matchAll(/data-action="hireExecutive" data-candidate-id="(\d+)" data-role="([^"]+)"/g)];
+  const targetHires = hireButtons.filter((m) => m[2] === target.roleId);
+  assert.ok(targetHires.length >= 2, "inspector lists multiple hireable Subsidiary President candidates");
+  assert.ok(targetHires.some((m) => Number(m[1]) === chosen.id), "non-first candidate is selectable for the chosen subsidiary");
+  assert.ok(targetHires.every((m) => m[2] === target.roleId));
+  assert.match(html, new RegExp(chosen.name));
+  assert.match(html, /Hire at Ask/);
+  assert.match(html, /yrs exp/);
+  assert.match(html, /equity/);
+
+  const csuite = cSuiteExecutivesPanel(s, helpers);
+  assert.match(csuite, /subsidiary-hire-form/);
+  assert.match(csuite, new RegExp('value="' + target.roleId + '"'));
+  assert.match(csuite, new RegExp('value="' + other.roleId + '"'));
+  assert.doesNotMatch(
+    csuite,
+    new RegExp('data-action="hireExecutive" data-candidate-id="' + firstCand.id + '" data-role="' + rows[0].roleId + '"'),
+  );
+
+  s = command(s, "hireExecutive", { candidateId: chosen.id, role: target.roleId, signingBonus: 0 });
+  assert.equal(seatFor(s, { id: target.id }).name, chosen.name);
+  assert.equal(seatFor(s, { id: target.id }).role, target.roleId);
+  assert.equal(seatFor(s, { id: other.id }), null, "hiring one subsidiary does not fill a different vacant seat");
+  assert.equal(s.execSuite.candidates.some((c) => c.id === chosen.id), false);
+
+  html = leadershipHtml(s, target.roleId);
+  assert.match(html, new RegExp(chosen.name));
+  assert.match(html, /Vacate \/ Terminate/);
+  html = leadershipHtml(s, other.roleId);
+  assert.match(html, /President, Sky Ranch Facilities · Imprint/);
+  assert.match(html, /currently vacant/);
 });
