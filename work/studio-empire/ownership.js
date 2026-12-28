@@ -430,7 +430,7 @@ export function issueNewShares(s, { name, category, targetPct, investedAmount = 
 
 export function grantEquityShares(s, { name, category = "Executive", targetPct, role = null }) {
   const o = initOwnership(s);
-  const pct = floatNum(targetPct, 0.05, 15);
+  const pct = Math.round(floatNum(targetPct, 0.05, 15) * 100) / 100;
   if (!s.rules?.noInvestorPressure) {
     const founderNow = capTable(s).founderPct;
     check(founderNow * (1 - pct / 100) >= 5, "Founder equity cannot dilute below 5%");
@@ -480,7 +480,7 @@ export function raiseFundingRound(s, d, pay) {
   const o = initOwnership(s);
   const spec = FUNDING_ROUND_TYPES[d.roundType] || FUNDING_ROUND_TYPES.seed;
   const roundLabel = resolveFundingRoundLabel(s, spec);
-  const targetPct = floatNum(d.equityPct ?? spec.defaultPct, 0.5, 49);
+  const targetPct = Math.round(floatNum(d.equityPct ?? spec.defaultPct, 0.5, 49) * 100) / 100;
   const baseVal = Math.max(1000, currentEquityValuation(s));
   const preMoney = Math.round(baseVal * spec.valMult);
   const defaultAmt = Math.max(
