@@ -2,6 +2,7 @@ import { platformForStudio } from "./streamers.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { announce, skill } from "./empire.js";
+import { money } from "./currency.js";
 import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
 import {
   applySubscriptionSettings,
@@ -208,18 +209,20 @@ export function networkAction(s, f, a, d, pay) {
           s,
           "lease",
           agreement.id,
-          (p?.name || s.studio) + " licenses " + agreement.streaming.titles[0]?.title,
-          agreement.streaming.exclusive
-            ? "Exclusive streaming rights for " +
-              (agreement.streaming.titles.length === 1
-                ? "1 title"
-                : agreement.streaming.titles.length + " titles") +
-              "."
-            : "Non-exclusive streaming rights for " +
-              (agreement.streaming.titles.length === 1
-                ? "1 title"
-                : agreement.streaming.titles.length + " titles") +
-              ".",
+          (p?.name || s.studio) +
+            " licenses " +
+            agreement.streaming.titles[0]?.title +
+            " for " +
+            money(fee),
+          (agreement.streaming.exclusive
+            ? "Exclusive streaming rights for "
+            : "Non-exclusive streaming rights for ") +
+            (agreement.streaming.titles.length === 1
+              ? "1 title"
+              : agreement.streaming.titles.length + " titles") +
+            " at " +
+            money(fee) +
+            ".",
         );
       break;
     }

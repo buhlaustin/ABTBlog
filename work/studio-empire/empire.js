@@ -15,6 +15,7 @@ import {
   news,
 } from "./world.js";
 import { publish } from "./editor.js";
+import { money } from "./currency.js";
 import { networkWeek, networkAction, summary } from "./network.js";
 import { computeAuthoritativeFinancials } from "./corporate.js";
 import { workforceSummary } from "./staffing.js";
@@ -103,7 +104,12 @@ export function announce(
         .replace(" sets a $", " announces a $")
         .replace(" reaches ", " hits ")
         .replace(" bags ", " takes exclusive rights to ")
-        .replace(" breaks out on ", " becomes a hit for "),
+        .replace(" breaks out on ", " becomes a hit for ")
+        .replace(" lands ", " acquires ")
+        .replace(" secures crossover rights to ", " picks up crossover rights to ")
+        .replace(" expands ", " upgrades ")
+        .replace(" buys ", " acquires ")
+        .replace(" licenses ", " picks up "),
     ],
     body: [detail, owner + " · " + date(s)],
   });
@@ -497,6 +503,8 @@ export function empireAction(s, f, a, d, pay) {
       if (t === "Option") x.deadline = s.week + Math.min(52, x.weeks);
       if (x.brand == null) createBrand(s, x);
       if (x.realWorld) seedPackageCharacters(s, x);
+      const priced = cost > 0;
+      const fee = priced ? money(cost) : "";
       announce(
         s,
         "rights",
@@ -504,13 +512,22 @@ export function empireAction(s, f, a, d, pay) {
         s.studio +
           (t === "Sharing"
             ? " secures crossover rights to " + x.hero
-            : " lands " + x.title),
+            : " lands " + x.title) +
+          (priced ? " in " + fee + " deal" : ""),
         t === "Sharing"
-          ? x.holder + " allows character appearances in other franchises."
-          : x.type +
-              " rights change hands under a " +
+          ? x.holder +
+              " allows character appearances in other franchises" +
+              (priced ? " for " + fee : "") +
+              "."
+          : priced
+            ? x.type +
+              " rights change hands for " +
+              fee +
+              " under " +
+              (/^[aeiou]/i.test(t) ? "an " : "a ") +
               t.toLowerCase() +
-              " agreement.",
+              " agreement."
+            : x.type + " rights enter the studio catalog at no cost.",
         -1,
         x.manual,
       );
@@ -532,8 +549,20 @@ export function empireAction(s, f, a, d, pay) {
         s,
         "rights",
         x.id,
-        s.studio + " expands " + x.title + " to " + nextScope + " rights",
-        x.title + " rights expanded from " + curScope + " to " + nextScope + ".",
+        s.studio +
+          " expands " +
+          x.title +
+          " to " +
+          nextScope +
+          " rights" +
+          (diff > 0 ? " for " + money(diff) : ""),
+        x.title +
+          " rights expanded from " +
+          curScope +
+          " to " +
+          nextScope +
+          (diff > 0 ? " for " + money(diff) : "") +
+          ".",
         -1,
         x.manual,
       );
@@ -571,13 +600,21 @@ export function empireAction(s, f, a, d, pay) {
           ? Math.min(old.price, 500 + b.recognition * 50)
           : 500 + b.recognition * 50,
       });
-      pay(s, null, "Franchise sale", Math.floor(item.price * 0.7));
+      const proceeds = Math.floor(item.price * 0.7);
+      pay(s, null, "Franchise sale", proceeds);
       announce(
         s,
         "rights",
         "sale" + b.id,
-        item.holder + " buys " + b.title,
-        s.studio + " retains distribution of completed titles.",
+        item.holder +
+          " buys " +
+          b.title +
+          (proceeds > 0 ? " for " + money(proceeds) : ""),
+        s.studio +
+          (proceeds > 0
+            ? " sells " + b.title + " for " + money(proceeds) + " and retains"
+            : " retains") +
+          " distribution of completed titles.",
       );
       break;
     }

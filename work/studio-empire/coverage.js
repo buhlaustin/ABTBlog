@@ -197,7 +197,10 @@ export function festivalStory(s, f, label, award, review) {
 }
 export function acquisition(s, f, label) {
   const owner = studio(s, f),
-    t = title(f);
+    t = title(f),
+    price = Number(f.acquisitionCost ?? (f.company != null ? f.cost : 0)),
+    priced = price > 0,
+    fee = priced ? money(price) : "";
   publish(
     s,
     story(
@@ -207,9 +210,22 @@ export function acquisition(s, f, label) {
       "acquisition",
       f.company == null ? 62 : 46,
       [
-        owner + " picks up " + t + " at " + label,
-        t + " finds a home at " + owner,
-        label + " market brings " + owner + " to " + t,
+        owner +
+          " picks up " +
+          t +
+          " at " +
+          label +
+          (priced ? " for " + fee : ""),
+        t +
+          " finds a home at " +
+          owner +
+          (priced ? " in a " + fee + " deal" : ""),
+        label +
+          " market brings " +
+          owner +
+          " to " +
+          t +
+          (priced ? " for " + fee : ""),
       ],
       [
         owner +
@@ -219,6 +235,7 @@ export function acquisition(s, f, label) {
           f.genre.toLowerCase() +
           " film at " +
           label +
+          (priced ? " for " + fee : "") +
           ".",
         f.release && "The release is scheduled for " + date(s, f.release) + ".",
       ],
@@ -1191,7 +1208,13 @@ function productionCoverage(s, prior, action, d) {
   const previous = prior.films.find((x) => x.id === f.id);
   if (["planDate", "market", "press", "sbFilm"].includes(action))
     dated(s, f, previous?.announced ?? previous?.release);
-  if (action === "license")
+  if (action === "license") {
+    const row = [...(s.ledger || [])]
+      .reverse()
+      .find((r) => r[1] === "Licensing" && r[3] === f.id);
+    const feeAmt = row?.[2] || 0;
+    const priced = feeAmt > 0;
+    const fee = priced ? money(feeAmt) : "";
     publish(
       s,
       story(
@@ -1201,15 +1224,30 @@ function productionCoverage(s, prior, action, d) {
         "license",
         59,
         [
-          s.studio + " licenses " + title(f) + " for a year",
-          title(f) + " lands a one-year licensing deal",
+          s.studio +
+            " licenses " +
+            title(f) +
+            " for a year" +
+            (priced ? " for " + fee : ""),
+          title(f) +
+            " lands a one-year licensing deal" +
+            (priced ? " worth " + fee : ""),
         ],
-        ["The agreement runs through " + date(s, f.license) + "."],
+        [
+          (priced
+            ? "The one-year agreement is worth " + fee + " and runs through "
+            : "The agreement runs through ") +
+            date(s, f.license) +
+            ".",
+        ],
         { source: "annual-license/" + f.id + "/" + f.license },
       ),
     );
+  }
   if (action === "accept") {
     const o = f.deals.at(-1);
+    const priced = o?.upfront > 0;
+    const fee = priced ? money(o.upfront) : "";
     publish(
       s,
       story(
@@ -1219,8 +1257,14 @@ function productionCoverage(s, prior, action, d) {
         "license",
         62,
         [
-          o.buyer + " licenses " + title(f),
-          title(f) + " finds a new home with " + o.buyer,
+          o.buyer +
+            " licenses " +
+            title(f) +
+            (priced ? " for " + fee : ""),
+          title(f) +
+            " finds a new home with " +
+            o.buyer +
+            (priced ? " in a " + fee + " deal" : ""),
         ],
         [
           s.studio +
@@ -1230,6 +1274,7 @@ function productionCoverage(s, prior, action, d) {
             o.buyer +
             " for " +
             o.channel.toLowerCase() +
+            (priced ? " at " + fee : "") +
             ".",
         ],
         { source: "license/" + f.id + "/" + f.deals.length },
