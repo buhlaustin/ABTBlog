@@ -320,6 +320,16 @@ export const REAL_ESTATE_CATALOG = {
 
 export const REAL_ESTATE_TYPES = Object.keys(REAL_ESTATE_CATALOG);
 export const MAX_ASSET_TIER = 5;
+export const REAL_ESTATE_QTY_MIN = 1;
+export const REAL_ESTATE_QTY_MAX = 25;
+export const REAL_ESTATE_QTY_PRESETS = [1, 2, 3, 5];
+
+/** Clamp a bulk buy/build/lease quantity to a safe integer range. */
+export function normalizeRealEstateQty(raw) {
+  const n = Math.trunc(Number(raw));
+  if (!Number.isFinite(n) || n < REAL_ESTATE_QTY_MIN) return REAL_ESTATE_QTY_MIN;
+  return Math.min(REAL_ESTATE_QTY_MAX, n);
+}
 
 // Explicit anti-stacking caps on combined project-scoped facility modifiers.
 export const FACILITY_MODIFIER_CAPS = {
@@ -559,83 +569,132 @@ export function realEstateBonuses(s, genre = null, opts = {}) {
   return projectFacilityModifiers(s, { ...opts, genre });
 }
 
-export function buyRealEstate(s, type, pay, availableCash, customName = "") {
+export function buyRealEstate(s, type, pay, availableCash, customName = "", qty = 1) {
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
-  const cost = spec.buyCost;
+  const count = normalizeRealEstateQty(qty);
+  const unitCost = spec.buyCost;
+  const totalCost = unitCost * count;
   if (!s.rules?.unlimited) {
-    check(cost <= availableCash, "Insufficient available cash to purchase " + spec.name);
-  } else if (cost > availableCash) {
-    pay(s, null, "Sandbox capital", cost - availableCash);
+    check(
+      totalCost <= availableCash,
+      count > 1
+        ? "Insufficient available cash to purchase " + count + "× " + spec.name + " (" + totalCost + " needed)"
+        : "Insufficient available cash to purchase " + spec.name,
+    );
+  } else if (totalCost > availableCash) {
+    pay(s, null, "Sandbox capital", totalCost - availableCash);
   }
-  const asset = {
-    id: re.nextId++,
-    type,
-    name: customName.trim() || spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
-    ownership: "Owned",
-    status: "Operational",
-    tier: 1,
-    purchasedWeek: s.week || 0,
-    buildTotal: 0,
-    buildLeft: 0,
-    costBasis: cost,
-  };
-  re.assets.push(asset);
-  pay(s, null, "Real estate · Purchase " + asset.name, -cost);
-  news(s, s.studio + " purchased " + asset.name + " (" + spec.name + ")");
-  return asset;
+  const created = [];
+  for (let i = 0; i < count; i++) {
+    const asset = {
+      id: re.nextId++,
+      type,
+      name:
+        customName.trim() && count === 1
+          ? customName.trim()
+          : spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      ownership: "Owned",
+      status: "Operational",
+      tier: 1,
+      purchasedWeek: s.week || 0,
+      buildTotal: 0,
+      buildLeft: 0,
+      costBasis: unitCost,
+    };
+    re.assets.push(asset);
+    pay(s, null, "Real estate · Purchase " + asset.name, -unitCost);
+    created.push(asset);
+  }
+  news(
+    s,
+    count > 1
+      ? s.studio + " purchased " + count + "× " + spec.name
+      : s.studio + " purchased " + created[0].name + " (" + spec.name + ")",
+  );
+  return count === 1 ? created[0] : created;
 }
 
-export function constructRealEstate(s, type, pay, availableCash, customName = "") {
+export function constructRealEstate(s, type, pay, availableCash, customName = "", qty = 1) {
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
-  const cost = spec.buildCost;
+  const count = normalizeRealEstateQty(qty);
+  const unitCost = spec.buildCost;
+  const totalCost = unitCost * count;
   if (!s.rules?.unlimited) {
-    check(cost <= availableCash, "Insufficient available cash to construct " + spec.name);
-  } else if (cost > availableCash) {
-    pay(s, null, "Sandbox capital", cost - availableCash);
+    check(
+      totalCost <= availableCash,
+      count > 1
+        ? "Insufficient available cash to construct " + count + "× " + spec.name + " (" + totalCost + " needed)"
+        : "Insufficient available cash to construct " + spec.name,
+    );
+  } else if (totalCost > availableCash) {
+    pay(s, null, "Sandbox capital", totalCost - availableCash);
   }
-  const asset = {
-    id: re.nextId++,
-    type,
-    name: customName.trim() || spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
-    ownership: "Owned",
-    status: "Constructing",
-    tier: 1,
-    purchasedWeek: s.week || 0,
-    buildTotal: spec.buildWeeks,
-    buildLeft: spec.buildWeeks,
-    costBasis: cost,
-  };
-  re.assets.push(asset);
-  pay(s, null, "Real estate · Construct " + asset.name, -cost);
-  news(s, s.studio + " broke ground on " + asset.name + " (" + spec.buildWeeks + " weeks)");
-  return asset;
+  const created = [];
+  for (let i = 0; i < count; i++) {
+    const asset = {
+      id: re.nextId++,
+      type,
+      name:
+        customName.trim() && count === 1
+          ? customName.trim()
+          : spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      ownership: "Owned",
+      status: "Constructing",
+      tier: 1,
+      purchasedWeek: s.week || 0,
+      buildTotal: spec.buildWeeks,
+      buildLeft: spec.buildWeeks,
+      costBasis: unitCost,
+    };
+    re.assets.push(asset);
+    pay(s, null, "Real estate · Construct " + asset.name, -unitCost);
+    created.push(asset);
+  }
+  news(
+    s,
+    count > 1
+      ? s.studio + " broke ground on " + count + "× " + spec.name + " (" + spec.buildWeeks + " weeks each)"
+      : s.studio + " broke ground on " + created[0].name + " (" + spec.buildWeeks + " weeks)",
+  );
+  return count === 1 ? created[0] : created;
 }
 
-export function leaseRealEstate(s, type, pay, customName = "") {
+export function leaseRealEstate(s, type, pay, customName = "", qty = 1) {
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
-  const deposit = spec.leaseWeekly * 4;
-  const asset = {
-    id: re.nextId++,
-    type,
-    name: customName.trim() || "Leased " + spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
-    ownership: "Leased",
-    status: "Operational",
-    tier: 1,
-    purchasedWeek: s.week || 0,
-    buildTotal: 0,
-    buildLeft: 0,
-    costBasis: deposit,
-  };
-  re.assets.push(asset);
-  if (deposit > 0) pay(s, null, "Real estate · Lease deposit " + asset.name, -deposit);
-  news(s, s.studio + " leased " + asset.name);
-  return asset;
+  const count = normalizeRealEstateQty(qty);
+  const unitDeposit = spec.leaseWeekly * 4;
+  const created = [];
+  for (let i = 0; i < count; i++) {
+    const asset = {
+      id: re.nextId++,
+      type,
+      name:
+        customName.trim() && count === 1
+          ? customName.trim()
+          : "Leased " + spec.name + " #" + (re.assets.filter((x) => x.type === type).length + 1),
+      ownership: "Leased",
+      status: "Operational",
+      tier: 1,
+      purchasedWeek: s.week || 0,
+      buildTotal: 0,
+      buildLeft: 0,
+      costBasis: unitDeposit,
+    };
+    re.assets.push(asset);
+    if (unitDeposit > 0) pay(s, null, "Real estate · Lease deposit " + asset.name, -unitDeposit);
+    created.push(asset);
+  }
+  news(
+    s,
+    count > 1 ? s.studio + " leased " + count + "× " + spec.name : s.studio + " leased " + created[0].name,
+  );
+  return count === 1 ? created[0] : created;
 }
 
 export function upgradeRealEstate(s, assetId, pay, availableCash) {
@@ -1015,16 +1074,30 @@ export function realEstateWeek(s, pay) {
 }
 
 export function realEstateAction(s, a, d, pay, availableCash) {
+  const qty = normalizeRealEstateQty(d.qty ?? d.quantity ?? 1);
   switch (a) {
     case "buyRealEstate":
-      buyRealEstate(s, d.type, pay, availableCash, d.name || "");
+      buyRealEstate(s, d.type, pay, availableCash, d.name || "", qty);
       return true;
     case "constructRealEstate":
-      constructRealEstate(s, d.type, pay, availableCash, d.name || "");
+      constructRealEstate(s, d.type, pay, availableCash, d.name || "", qty);
       return true;
-    case "leaseRealEstate":
-      leaseRealEstate(s, d.type, pay, d.name || "");
+    case "leaseRealEstate": {
+      const spec = REAL_ESTATE_CATALOG[d.type];
+      if (spec && !s.rules?.unlimited) {
+        const deposit = spec.leaseWeekly * 4 * qty;
+        if (deposit > 0) {
+          check(
+            deposit <= availableCash,
+            qty > 1
+              ? "Insufficient available cash for " + qty + "× lease deposits on " + spec.name
+              : "Insufficient available cash for lease deposit on " + spec.name,
+          );
+        }
+      }
+      leaseRealEstate(s, d.type, pay, d.name || "", qty);
       return true;
+    }
     case "upgradeRealEstate":
       upgradeRealEstate(s, d.id, pay, availableCash);
       return true;
