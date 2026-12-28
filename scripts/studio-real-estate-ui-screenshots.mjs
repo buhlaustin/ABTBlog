@@ -140,6 +140,32 @@ async function captureViewport(vp) {
     assert.equal(metrics.overflow, false, vp.tag + " " + tab.file + ": horizontal overflow");
     assert.equal(metrics.clipped, 0, vp.tag + " " + tab.file + ": clipped controls " + metrics.clipped);
 
+    if (tab.setup === "portfolio" || tab.setup === "acquire") {
+      const trunc = await p.evaluate(() => {
+        const root = document.querySelector(".re-portfolio-table, .re-acquire-table");
+        if (!root) return [];
+        return [...root.querySelectorAll("td, .re-prop-cell strong, .re-asset-cell strong, .re-cat-meta, .re-own-pill, .re-build-cell")]
+          .map((el) => (el.textContent || "").replace(/\s+/g, " ").trim())
+          .filter((t) => t.includes("…") || /\w\.\.\.|[A-Za-z0-9]\.\.\.$/.test(t) || / · \d*\.\.\.|\$[\d.]+[MK]? · \.\.\./.test(t));
+      });
+      assert.deepEqual(trunc, [], vp.tag + " " + tab.file + ": truncated cell text " + JSON.stringify(trunc));
+      if (tab.setup === "portfolio") {
+        const owns = await p.locator(".re-own-pill").allTextContents();
+        assert.ok(owns.some((t) => t.trim() === "Owned"), vp.tag + ": Owned pill fully visible");
+        assert.ok(owns.some((t) => t.trim() === "Leased"), vp.tag + ": Leased pill fully visible");
+      }
+      if (tab.setup === "acquire") {
+        const builds = await p.locator(".re-build-cell").evaluateAll((els) =>
+          els.map((el) => el.innerText.replace(/\s+/g, " ").trim()),
+        );
+        assert.ok(builds.length > 0, vp.tag + ": build cells present");
+        for (const b of builds) {
+          assert.match(b, /\$[\d.,]+[KMB]?\s+\d+w/, vp.tag + ": build cost+weeks readable: " + b);
+          assert.ok(!b.includes("..."), vp.tag + ": build cell truncated: " + b);
+        }
+      }
+    }
+
     const file = path.join(outDir, `re-${tab.file}-${vp.tag}.png`);
     await p.locator(".re-panel").screenshot({ path: file });
     results.push({ file, metrics, tab: tab.file });

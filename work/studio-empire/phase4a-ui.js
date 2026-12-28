@@ -1114,13 +1114,17 @@ export function realEstatePanel(s, uiState = {}, h) {
       const fSlots = assetFilmingSlots(a);
       const pSlots = assetPostSlots(a);
       const upk = assetWeeklyUpkeep(a);
+      const ownClass = a.ownership === "Owned" ? "re-own-owned" : "re-own-leased";
       return [
-        "<strong title=\"" +
-          h.esc(spec?.name || a.type) +
-          "\">" +
+        '<div class="re-prop-cell">' +
+          "<strong>" +
           h.esc(a.name) +
-          "</strong>",
-        a.ownership,
+          "</strong>" +
+          '<span class="re-own-pill ' +
+          ownClass +
+          '">' +
+          h.esc(a.ownership) +
+          "</span></div>",
         a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
         "+" + fSlots + "f / +" + pSlots + "p",
         "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
@@ -1133,21 +1137,14 @@ export function realEstatePanel(s, uiState = {}, h) {
       "<h4>Owned &amp; leased facilities</h4>" +
       (ownedRows.length
         ? '<div class="re-portfolio-table">' +
-          h.table("Property|Own|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
+          h.table("Property|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
           "</div>"
         : "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>");
   } else if (activeSub === "acquire") {
     const scopeLabel = (spec) => {
       if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";
       if (Array.isArray(spec.genres) && spec.genres.length) {
-        return (
-          "+" +
-          spec.qualityBonus +
-          " craft (" +
-          spec.genres.slice(0, 3).join("/") +
-          (spec.genres.length > 3 ? "+" : "") +
-          ")"
-        );
+        return "+" + spec.qualityBonus + " craft (" + spec.genres.join(", ") + ")";
       }
       if (spec.category === "post") return "+" + spec.qualityBonus + " post craft";
       return "+" + spec.qualityBonus + " shoot craft";
@@ -1155,7 +1152,7 @@ export function realEstatePanel(s, uiState = {}, h) {
     const catalogRows = REAL_ESTATE_TYPES.map((type) => {
       const spec = REAL_ESTATE_CATALOG[type];
       return [
-        "<strong>" +
+        '<div class="re-asset-cell"><strong>' +
           h.esc(spec.name) +
           '</strong><div class="re-cat-meta">+' +
           spec.filmingSlots +
@@ -1163,9 +1160,13 @@ export function realEstatePanel(s, uiState = {}, h) {
           spec.postSlots +
           "p · " +
           h.esc(scopeLabel(spec)) +
-          "</div>",
+          "</div></div>",
         h.money(spec.buyCost),
-        h.money(spec.buildCost) + " · " + spec.buildWeeks + "w",
+        '<div class="re-build-cell"><span>' +
+          h.money(spec.buildCost) +
+          "</span><span>" +
+          spec.buildWeeks +
+          "w</span></div>",
         h.money(spec.leaseWeekly) + "/wk",
         realEstateQtyControls(type, spec, h, qtyByType),
       ];
