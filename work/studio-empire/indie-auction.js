@@ -5,6 +5,7 @@ import { money } from "./currency.js";
 import { recordPersonalEarning, filmFounderRoles, initCareer } from "./career.js";
 import { festivalByLabel } from "./calendar.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { clearFestivalAcquisitionFilmmakerCredit, isFestivalAcquisition } from "./festival-acquisition.js";
 
 export const INDIE_AUCTION_VERSION = 1;
 export const INDIE_AUCTION_WEEKS = 4;
@@ -35,7 +36,13 @@ export function releasedPlayerFilmCount(s) {
 
 export function originalPlayerFilms(s) {
   return (s.films || []).filter(
-    (f) => f && f.company == null && !f.series && !f.distributionOnly && f.stage !== "Cancelled",
+    (f) =>
+      f &&
+      f.company == null &&
+      !f.series &&
+      !f.distributionOnly &&
+      !isFestivalAcquisition(f) &&
+      f.stage !== "Cancelled",
   );
 }
 
@@ -48,7 +55,7 @@ export function isEarlyIndiePlayer(s) {
 }
 
 export function isEarlyIndieFilm(s, f) {
-  if (!f || f.company != null || f.series || f.distributionOnly) return false;
+  if (!f || f.company != null || f.series || f.distributionOnly || isFestivalAcquisition(f)) return false;
   if (f.indieEntry || f.indieFilmmaker) return true;
   const originals = originalPlayerFilms(s);
   const index = originals.findIndex((x) => x.id === f.id);
@@ -57,11 +64,12 @@ export function isEarlyIndieFilm(s, f) {
 }
 
 export function filmmakerName(s, f) {
+  if (isFestivalAcquisition(f)) return f?.seller || f?.filmmaker || "Independent filmmaker";
   return f?.filmmaker || s?.producer || "Independent filmmaker";
 }
 
 export function creditFestivalSubmissionToPlayer(s, f) {
-  if (!f || f.company != null || f.series) return false;
+  if (!f || f.company != null || f.series || isFestivalAcquisition(f)) return false;
   f.attributedTo = "player";
   f.filmmaker = s.producer || "President";
   if (!Array.isArray(f.founderRoles) || !f.founderRoles.length) {
@@ -71,6 +79,7 @@ export function creditFestivalSubmissionToPlayer(s, f) {
 }
 
 export function markIndieFestivalEntry(s, f) {
+  if (isFestivalAcquisition(f)) return false;
   creditFestivalSubmissionToPlayer(s, f);
   if (!isEarlyIndieFilm(s, f)) return false;
   f.indieEntry = true;
@@ -82,12 +91,13 @@ export function isPlayerAttributedFestivalFilm(f) {
   return Boolean(
     f &&
       f.company == null &&
+      !isFestivalAcquisition(f) &&
       (f.attributedTo === "player" || f.filmmaker || f.indieEntry || f.indieFilmmaker),
   );
 }
 
 export function isIndieAuctionFilm(f) {
-  return Boolean(f && (f.indieEntry || f.indieFilmmaker));
+  return Boolean(f && !isFestivalAcquisition(f) && (f.indieEntry || f.indieFilmmaker));
 }
 
 export function splitSaleProceeds(amount) {
@@ -512,7 +522,7 @@ export function linkedPlayerFilm(s, x) {
 }
 
 export function recordIndieFestivalCareer(s, f, label, award, review) {
-  if (!f || f.company != null) return;
+  if (!f || f.company != null || isFestivalAcquisition(f)) return;
   creditFestivalSubmissionToPlayer(s, f);
   const c = initCareer(s);
   f.festivalReview = review;
@@ -550,7 +560,9 @@ export function migrateIndieAuction(s) {
   s.indieAuctionVersion = INDIE_AUCTION_VERSION;
   for (const f of s.films || []) {
     if (!f || typeof f !== "object") continue;
-    if (f.company == null && !f.series && (f.entry || f.premiere || f.indieEntry || f.attributedTo === "player")) {
+    if (isFestivalAcquisition(f)) {
+      clearFestivalAcquisitionFilmmakerCredit(f);
+    } else if (f.company == null && !f.series && (f.entry || f.premiere || f.indieEntry || f.attributedTo === "player")) {
       f.attributedTo ??= "player";
       f.filmmaker ??= s.producer || "President";
     }

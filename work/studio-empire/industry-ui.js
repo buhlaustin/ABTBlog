@@ -2,7 +2,7 @@ import { acquiredLibraryFilms } from "./acquired-library.js";
 import { brandOptions, listedBrands } from "./franchises.js";
 import { date, sum } from "./world.js";
 import { agenda, festivals, festivalOpenInYear, festivalCatalog } from "./calendar.js";
-import { askingPriceFor, RIGHTS_LABELS, rightsPackage, listingPremise } from "./festival.js";
+import { askingPriceFor, RIGHTS_LABELS, rightsPackage, listingPremise, isFestivalAcquisition } from "./festival.js";
 import {
   indieAuctionIsActive,
   openIndieAuctions,
@@ -497,7 +497,7 @@ export function screens(s, h) {
           .join("") +
         "</div>"
       : '<div class="fest-empty"><h4>No festivals on the calendar</h4><p>Festival dates appear here once the current year reaches each event’s founding. Check back as the calendar opens.</p></div>';
-    const submitFilms = s.films.filter((f) => f.stage === "Marketing" && !f.series);
+    const submitFilms = s.films.filter((f) => f.stage === "Marketing" && !f.series && !isFestivalAcquisition(f));
     const submitCards = submitFilms.length
       ? '<div class="fest-submit-grid">' +
         submitFilms
@@ -842,7 +842,7 @@ export function screens(s, h) {
                 ({ film, line }) =>
                   filmTitle(film) +
                   " · " +
-                  esc(filmmakerName(s, film)) +
+                  esc(isFestivalAcquisition(film) ? s.studio || "Studio" : filmmakerName(s, film)) +
                   " · " +
                   esc(line),
               ),

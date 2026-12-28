@@ -4,9 +4,12 @@ import { date } from "./world.js";
 import { seasonal } from "./windows.js";
 
 import { money } from "./currency.js";
+import { isFestivalAcquisition } from "./festival-acquisition.js";
 export { money };
 const studio = (s, f) =>
-  f?.company == null && (f?.attributedTo === "player" || f?.filmmaker || f?.indieEntry || f?.indieFilmmaker)
+  f?.company == null &&
+  !isFestivalAcquisition(f) &&
+  (f?.attributedTo === "player" || f?.filmmaker || f?.indieEntry || f?.indieFilmmaker)
     ? f.filmmaker || s.producer || "Independent filmmaker"
     : s.companies[f.company]?.label ?? s.studio;
 const gross = (f) => f.dom + f.int;
