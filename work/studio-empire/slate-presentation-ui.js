@@ -9,6 +9,7 @@ import {
   createTeaserItem,
   buildSlateSpec,
   renderSlateSvg,
+  parseConventionYear,
 } from "./slate-presentation.js";
 import { simDate } from "./history.js";
 import { allPhases } from "./universes.js";
@@ -75,6 +76,44 @@ export function createDefaultBuilderState(s, event) {
   };
 }
 
+export const SLATE_BUILDER_FIELD_MAP = {
+  slateLayout: "layout",
+  slateTheme: "themeId",
+  slateTitle: "title",
+  slateSubtitle: "subtitle",
+  slateBanner: "banner",
+  slateConvName: "conventionName",
+  slateConvYear: "conventionYear",
+  slateCustomPrimary: "customPrimary",
+  slateCustomAccent: "customAccent",
+  slatePreset: "presetGroup",
+  slateTeaserTitle: "teaserTitle",
+  slateTeaserGenre: "teaserGenre",
+  slateTeaserFormat: "teaserFormat",
+  slateTeaserWindow: "teaserWindow",
+};
+
+/** Fields that drive the live SVG and must not trigger a full-page re-render while editing. */
+export const SLATE_LIVE_PREVIEW_FIELDS = new Set([
+  "slateLayout",
+  "slateTheme",
+  "slateTitle",
+  "slateSubtitle",
+  "slateBanner",
+  "slateConvName",
+  "slateConvYear",
+  "slateCustomPrimary",
+  "slateCustomAccent",
+]);
+
+export function applySlateBuilderField(st, name, value) {
+  const key = SLATE_BUILDER_FIELD_MAP[name];
+  if (!st || !key) return false;
+  // Keep the raw year string so clearing or typing "2" / "20" / "201" never becomes 0.
+  st[key] = name === "slateConvYear" ? String(value ?? "") : value;
+  return true;
+}
+
 export function buildActiveSpecFromState(s, st) {
   const candidates = collectSlateCandidates(s, { includeSecret: true });
   const byKey = new Map();
@@ -100,7 +139,7 @@ export function buildActiveSpecFromState(s, st) {
     customAccent: st.customAccent,
     studioName: s.studio,
     conventionName: st.conventionName,
-    conventionYear: st.conventionYear,
+    conventionYear: parseConventionYear(st.conventionYear, s ? simDate(s).year : new Date().getFullYear()),
     title: st.title,
     subtitle: st.subtitle,
     banner: st.banner,
@@ -318,12 +357,12 @@ export function slateBuilderPanel(s, event, st, h) {
     "</div>";
 
   const previewHtml =
-    '<div class="slate-preview-wrap">' +
+    '<div class="slate-preview-wrap" id="slate-live-preview">' +
     '<div class="slate-preview-bar">' +
     "<strong>Live Deterministic Slate Preview</strong>" +
-    "<small>" + rendered.width + "×" + rendered.height + " SVG · Zero rewards on preview</small>" +
+    '<small id="slate-live-preview-meta">' + rendered.width + "×" + rendered.height + " SVG · Zero rewards on preview</small>" +
     "</div>" +
-    '<div class="slate-svg-stage">' + rendered.svg + "</div>" +
+    '<div class="slate-svg-stage" id="slate-live-svg-stage">' + rendered.svg + "</div>" +
     '<div class="slate-action-bar">' +
     btn("Preview Full-Screen Reveal ▸", "slateOpenPreview", "", "gold") +
     btn("Export SVG", "slateExportSvg", "") +
@@ -349,6 +388,37 @@ export function slateBuilderPanel(s, event, st, h) {
     "Visual Slate Presentation Builder · " + esc(st.conventionName),
     controlsHtml + previewHtml,
   );
+}
+
+export function refreshSlateLivePreview(root, s, st) {
+  if (!root || !st) return false;
+  const wrap = root.querySelector("#slate-live-preview") || root.querySelector(".slate-preview-wrap");
+  if (!wrap) return false;
+  const spec = buildActiveSpecFromState(s, st);
+  const rendered = renderSlateSvg(spec);
+  const meta = wrap.querySelector("#slate-live-preview-meta") || wrap.querySelector(".slate-preview-bar small");
+  if (meta) meta.textContent = rendered.width + "×" + rendered.height + " SVG · Zero rewards on preview";
+  const stage = wrap.querySelector("#slate-live-svg-stage") || wrap.querySelector(".slate-svg-stage");
+  if (stage) stage.innerHTML = rendered.svg;
+
+  const section = wrap.closest("section");
+  const heading = section?.querySelector(":scope > h3");
+  if (heading) heading.textContent = "Visual Slate Presentation Builder · " + (st.conventionName || spec.conventionName);
+
+  const pub = wrap.querySelector('button[data-action="slatePublish"]');
+  if (pub && s) {
+    const live = st.eventWeek === s.week;
+    const alreadyRewarded =
+      (s.presentations || []).some((p) => p.week === st.eventWeek && p.label === st.conventionName) ||
+      (s.slatePresentations || []).some(
+        (p) => p.conventionWeek === st.eventWeek && p.conventionName === st.conventionName && p.reception?.rewardApplied,
+      );
+    pub.textContent =
+      live && !alreadyRewarded
+        ? "Publish Official Presentation at " + (st.conventionName || spec.conventionName)
+        : "Publish & Archive Official Slate";
+  }
+  return true;
 }
 
 export function slateArchiveSection(s, h, { title = "Archived Visual Slate Presentations" } = {}) {

@@ -181,6 +181,10 @@ import {
   slugFilename,
   exportSlateSvgFile,
   exportSlatePngFile,
+  SLATE_BUILDER_FIELD_MAP,
+  SLATE_LIVE_PREVIEW_FIELDS,
+  applySlateBuilderField,
+  refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
 import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
@@ -5821,25 +5825,14 @@ app.oninput = (e) => {
   }
   if (name && name.startsWith("slate")) {
     const st = getSlateBuilder(conventionSeason(s).find((x) => x.week === filters.eventWeek) ?? conventionSeason(s)[0]);
-    const map = {
-      slateLayout: "layout",
-      slateTheme: "themeId",
-      slateTitle: "title",
-      slateSubtitle: "subtitle",
-      slateBanner: "banner",
-      slateConvName: "conventionName",
-      slateConvYear: "conventionYear",
-      slateCustomPrimary: "customPrimary",
-      slateCustomAccent: "customAccent",
-      slatePreset: "presetGroup",
-      slateTeaserTitle: "teaserTitle",
-      slateTeaserGenre: "teaserGenre",
-      slateTeaserFormat: "teaserFormat",
-      slateTeaserWindow: "teaserWindow",
-    };
-    if (map[name]) {
-      st[map[name]] = name === "slateConvYear" ? +value : value;
-      if (name !== "slatePreset" && !name.startsWith("slateTeaser")) render();
+    if (SLATE_BUILDER_FIELD_MAP[name]) {
+      applySlateBuilderField(st, name, value);
+      // Live branding/layout fields update only the preview so the focused input is never destroyed.
+      if (SLATE_LIVE_PREVIEW_FIELDS.has(name)) {
+        refreshSlateLivePreview(app, s, st);
+        return;
+      }
+      // Preset + teaser draft fields stay local until the player clicks Add.
       return;
     }
   }

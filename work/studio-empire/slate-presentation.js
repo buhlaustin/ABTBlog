@@ -120,6 +120,17 @@ function validHex(c) {
   return typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c.trim()) ? c.trim() : null;
 }
 
+/** Accept only a complete 4-digit year in the builder's allowed range. Partial/empty typing falls back. */
+export function parseConventionYear(value, fallbackYear) {
+  const fallback = Number.isInteger(+fallbackYear) ? +fallbackYear : new Date().getFullYear();
+  if (value == null) return fallback;
+  const raw = String(value).trim();
+  if (!/^\d{4}$/.test(raw)) return fallback;
+  const n = +raw;
+  if (n < 1970 || n > 2100) return fallback;
+  return n;
+}
+
 function deepClone(val) {
   return JSON.parse(JSON.stringify(val));
 }
@@ -665,7 +676,7 @@ export function buildSlateSpec(s, input = {}) {
   const studioName = String(input.studioName || s?.studio || "Independent Studio").trim();
   const simYear = s ? simDate(s).year : new Date().getFullYear();
   const conventionName = String(input.conventionName || "San Diego Comic-Con").trim();
-  const conventionYear = Number.isFinite(+input.conventionYear) ? +input.conventionYear : simYear;
+  const conventionYear = parseConventionYear(input.conventionYear, simYear);
   const title = String(input.title || (studioName + " Slate Presentation")).trim();
   const subtitle = String(input.subtitle || "").trim();
   const banner = String(input.banner || "").trim();
