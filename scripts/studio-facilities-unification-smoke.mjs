@@ -63,23 +63,32 @@ async function runCheck(viewport, label) {
   let body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio Infrastructure & Real Estate/i, label + ": panel title");
   assert.doesNotMatch(body, /Core Studio Facilities & Production Tech/i, label + ": duplicate legacy core facilities table removed");
-  assert.match(body, /Production Crews & Contracted Services/i, label + ": production crews section");
-  assert.match(body, /Excess Capacity & Demand-Driven Rival Studio Leasing/i, label + ": rival leasing section");
-  assert.match(body, /Your Unified Facilities Portfolio/i, label + ": unified facilities portfolio");
+  assert.match(body, /Portfolio/i, label + ": portfolio sub-tab");
+  assert.match(body, /Acquire & Build/i, label + ": acquire sub-tab");
+  assert.match(body, /Rival Leasing/i, label + ": rival leasing sub-tab");
+  assert.match(body, /Crews & Overview/i, label + ": crews sub-tab");
 
-  // Buy a Studio Lot (+2 filming, +1 post) and hire a Production Crew
-  await p.locator('button[data-action="buyRealEstate"][data-id="studio_lot"]').first().click();
+  // Acquire & Build → buy a Studio Lot, then Portfolio should list it
+  await p.getByRole("button", { name: "Acquire & Build", exact: true }).click();
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Available real estate/i, label + ": acquire catalog visible");
+  assert.match(body, /Quantity/i, label + ": bulk quantity selector present");
+  await p.locator('button[data-action="buyRealEstate"][data-id^="studio_lot"]').first().click();
+  await p.getByRole("button", { name: "Portfolio", exact: true }).click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Studio Lot #1/i, label + ": bought Studio Lot appears in unified portfolio");
 
+  // Crews & Overview → hire a production crew
+  await p.getByRole("button", { name: "Crews & Overview", exact: true }).click();
   await p.locator('form[data-action="upgradeFacility"] input[value="crews"]').locator("..").locator("button").click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /1 \/ 2 crews/i, label + ": hired 1st crew");
+  assert.match(body, /1 \/ 2/i, label + ": hired 1st crew");
 
-  // Toggle excess rival leasing on and advance weeks until a timed rival lease contract is signed
+  // Rival Leasing → toggle excess leasing on
+  await p.getByRole("button", { name: "Rival Leasing", exact: true }).click();
   await p.locator('button[data-action="toggleLeaseExcess"]').click();
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Pause Rival Capacity Leasing/i, label + ": excess leasing toggled on");
+  assert.match(body, /Pause rival capacity leasing/i, label + ": excess leasing toggled on");
 
   await p.evaluate(async () => {
     const { load, save } = await import("/play/studio-empire/saves.js");
@@ -92,6 +101,7 @@ async function runCheck(viewport, label) {
   });
   await reloadAndOpen();
   await click("Real Estate");
+  await p.getByRole("button", { name: "Rival Leasing", exact: true }).click();
 
   body = await p.locator("main.desk").innerText();
   assert.match(body, /wk.? left \(exp\. W\d+\)/i, label + ": timed rival lease contract rendered with expiry week");

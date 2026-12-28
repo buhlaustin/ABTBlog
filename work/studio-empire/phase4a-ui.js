@@ -30,6 +30,9 @@ import {
   REAL_ESTATE_TYPES,
   MAX_ASSET_TIER,
   FACILITY_MODIFIER_CAPS,
+  REAL_ESTATE_QTY_PRESETS,
+  REAL_ESTATE_QTY_MAX,
+  normalizeRealEstateQty,
   initRealEstate,
   assetBookValue,
   assetFilmingSlots,
@@ -43,6 +46,13 @@ import {
   reservedRivalFilmingSlots,
   reservedRivalPostSlots,
 } from "./realestate.js";
+
+export const REAL_ESTATE_SUB_TABS = [
+  ["portfolio", "Portfolio"],
+  ["acquire", "Acquire & Build"],
+  ["leasing", "Rival Leasing"],
+  ["crews", "Crews & Overview"],
+];
 import {
   NOVUX_TECHS,
   THIRD_PARTY_FORMATS,
@@ -921,7 +931,110 @@ export function industryEventsPanel(s, h) {
   );
 }
 
-export function realEstatePanel(s, h) {
+function realEstateQtyControls(type, spec, h, qtyByType = {}) {
+  const qty = normalizeRealEstateQty(qtyByType[type] ?? 1);
+  const buyTotal = spec.buyCost * qty;
+  const buildTotal = spec.buildCost * qty;
+  const leaseDeposit = spec.leaseWeekly * 4 * qty;
+  const presets =
+    REAL_ESTATE_QTY_PRESETS.map(
+      (n) =>
+        '<button type="button" class="re-qty-btn' +
+        (n === qty ? " selected" : "") +
+        '" data-action="setRealEstateQty" data-id="' +
+        type +
+        '" data-qty="' +
+        n +
+        '">' +
+        n +
+        "</button>",
+    ).join("") +
+    '<input type="number" class="re-qty-input" name="reQty_' +
+    type +
+    '" min="1" max="' +
+    REAL_ESTATE_QTY_MAX +
+    '" value="' +
+    qty +
+    '" data-re-qty-type="' +
+    type +
+    '" aria-label="Quantity for ' +
+    h.esc(spec.name) +
+    '">';
+  const qtyLabel = qty > 1 ? qty + "× " : "";
+  return (
+    '<div class="re-qty-ctrl" data-re-type="' +
+    type +
+    '">' +
+    '<div class="re-qty-presets" role="group" aria-label="Quantity">' +
+    presets +
+    "</div>" +
+    '<div class="re-qty-totals">' +
+    "<span>Buy " +
+    qtyLabel +
+    h.money(buyTotal) +
+    "</span>" +
+    "<span>Build " +
+    qtyLabel +
+    h.money(buildTotal) +
+    "</span>" +
+    "<span>Lease dep. " +
+    qtyLabel +
+    h.money(leaseDeposit) +
+    "</span>" +
+    "</div>" +
+    '<div class="re-acquire-actions">' +
+    h.btn(qty > 1 ? "Buy " + qty : "Buy", "buyRealEstate", type + "|" + qty, "gold") +
+    h.btn(qty > 1 ? "Build " + qty : "Build", "constructRealEstate", type + "|" + qty) +
+    h.btn(qty > 1 ? "Lease " + qty : "Lease", "leaseRealEstate", type + "|" + qty) +
+    "</div></div>"
+  );
+}
+
+function portfolioAssetActions(a, h, pendingSellId) {
+  const val = assetBookValue(a);
+  const tier = a.tier || 1;
+  const canUpgrade =
+    a.ownership === "Owned" && a.status === "Operational" && tier < MAX_ASSET_TIER;
+  const upgradeSlot = canUpgrade
+    ? h.btn("Upgrade · T" + (tier + 1), "upgradeRealEstate", a.id)
+    : a.ownership === "Owned"
+      ? '<span class="re-max-tier" title="Already at maximum tier">Max Tier</span>'
+      : '<span class="re-max-tier re-max-tier-muted" title="Leased facilities cannot be upgraded">—</span>';
+
+  const pending = String(pendingSellId) === String(a.id);
+  let sellSlot;
+  if (pending) {
+    sellSlot =
+      h.btn(
+        a.ownership === "Owned" ? "Confirm sell?" : "Confirm end?",
+        "confirmSellRealEstate",
+        a.id,
+        "danger re-confirm-sell",
+      ) +
+      h.btn("Cancel", "cancelSellRealEstate", a.id, "re-cancel-sell");
+  } else if (a.ownership === "Owned") {
+    sellSlot = h.btn("Sell · " + h.money(val), "promptSellRealEstate", a.id, "danger re-sell-btn");
+  } else {
+    sellSlot = h.btn("End lease", "promptSellRealEstate", a.id, "re-sell-btn");
+  }
+
+  return (
+    '<div class="re-row-actions">' +
+    '<div class="re-upgrade-slot">' +
+    upgradeSlot +
+    "</div>" +
+    '<div class="re-sell-slot">' +
+    sellSlot +
+    "</div></div>"
+  );
+}
+
+export function realEstatePanel(s, uiState = {}, h) {
+  // Backward-compatible: older callers passed (s, h) with helpers as the 2nd arg.
+  if (h == null && uiState && typeof uiState.panel === "function") {
+    h = uiState;
+    uiState = {};
+  }
   const fac = initFacilities(s);
   const re = initRealEstate(s);
   const bonuses = realEstateBonuses(s);
@@ -936,142 +1049,177 @@ export function realEstatePanel(s, h) {
   const rivalPost = reservedRivalPostSlots(s);
   const era = eraConditions(s);
   const totalInfraUpkeep = weeklyCost + facilityWeeklyUpkeep(s);
-
-  const ownedRows = re.assets.map((a) => {
-    const spec = REAL_ESTATE_CATALOG[a.type];
-    const val = assetBookValue(a);
-    const fSlots = assetFilmingSlots(a);
-    const pSlots = assetPostSlots(a);
-    const upk = assetWeeklyUpkeep(a);
-    const actions =
-      (a.ownership === "Owned" && a.status === "Operational" && (a.tier || 1) < MAX_ASSET_TIER
-        ? h.btn("Upgrade (Tier " + ((a.tier || 1) + 1) + ")", "upgradeRealEstate", a.id) + " "
-        : "") +
-      h.btn(
-        a.ownership === "Owned" ? "Sell (" + h.money(val) + ")" : "End lease",
-        "sellRealEstate",
-        a.id,
-      );
-    return [
-      h.esc(a.name),
-      h.esc(spec?.name || a.type),
-      a.ownership,
-      a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Operational",
-      "+" + fSlots + " film / +" + pSlots + " post",
-      "Tier " + (a.tier || 1) + "/" + MAX_ASSET_TIER,
-      a.ownership === "Owned" ? h.money(val) : "Leased",
-      h.money(upk) + "/wk",
-      actions,
-    ];
-  });
-
-  const scopeLabel = (spec) => {
-    if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";
-    if (Array.isArray(spec.genres) && spec.genres.length) {
-      return "+" + spec.qualityBonus + " qual (" + spec.genres.slice(0, 3).join("/") + (spec.genres.length > 3 ? "+" : "") + ")";
-    }
-    if (spec.category === "post") return "+" + spec.qualityBonus + " post craft";
-    return "+" + spec.qualityBonus + " shoot craft";
-  };
-
-  const catalogRows = REAL_ESTATE_TYPES.map((type) => {
-    const spec = REAL_ESTATE_CATALOG[type];
-    return [
-      h.esc(spec.name),
-      "+" + spec.filmingSlots + " film / +" + spec.postSlots + " post",
-      h.esc(scopeLabel(spec)),
-      h.money(spec.buyCost),
-      h.money(spec.buildCost) + " (" + spec.buildWeeks + "w)",
-      h.money(spec.leaseWeekly) + "/wk",
-      h.btn("Buy", "buyRealEstate", type, "gold") +
-        " " +
-        h.btn("Build", "constructRealEstate", type) +
-        " " +
-        h.btn("Lease", "leaseRealEstate", type),
-    ];
-  });
-
-  const crewRows = [
-    [
-      "In-House Production Crews",
-      fac.crews + " / " + crewCap + " crews (scales with filming facilities)",
-      inHouseFilmingCapacity(s) + " in-house / " + contractedCrewSlots(s) + " contracted slots",
-      crewCost != null
-        ? h.form(
-            "upgradeFacility",
-            '<input type="hidden" name="kind" value="crews">',
-            "Hire production crew · " + h.money(crewCost),
-          )
-        : "At facility cap (" + crewCap + ") — acquire/lease more filming lots to expand",
-    ],
-  ];
-
-  const leaseRows = re.activeRivalLeases.map((l) => {
-    const buyout = earlyTerminationFee(l);
-    return [
-      h.esc(l.tenant),
-      l.slots + " " + (l.slotType === "post" ? "post" : "filming") + " slot" + (l.slots === 1 ? "" : "s"),
-      h.money(l.weeklyRent) + "/wk",
-      l.weeksRemaining + " wk" + (l.weeksRemaining === 1 ? "" : "s") + " left (exp. W" + l.expiryWeek + ")",
-      h.btn("Buy Out Early (" + h.money(buyout) + ")", "terminateRivalLease", l.id),
-    ];
-  });
-
   const d = excess.demand;
+  const activeSub = REAL_ESTATE_SUB_TABS.some(([id]) => id === uiState.realEstateSubTab)
+    ? uiState.realEstateSubTab
+    : "portfolio";
+  const pendingSellId = uiState.realEstatePendingSell ?? null;
+  const qtyByType = uiState.realEstateQty || {};
 
-  return h.panel(
-    "Studio Infrastructure & Real Estate",
-    h.stats([
+  const tabBar =
+    '<div class="sub-tabs re-sub-tabs" role="tablist" aria-label="Real Estate views">' +
+    REAL_ESTATE_SUB_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (activeSub === id) +
+        '" class="' +
+        (activeSub === id ? "selected" : "") +
+        '" data-action="realEstateSubTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>";
+
+  const kpiStrip =
+    '<div class="stats re-kpi" role="group" aria-label="Infrastructure summary">' +
+    [
       [
-        "Filming Capacity",
-        activeFilming(s) + " / " + filmingCapacity(s) + (rivalFilm > 0 ? " (" + rivalFilm + " leased to rivals)" : ""),
+        "Filming capacity",
+        activeFilming(s) +
+          " / " +
+          filmingCapacity(s) +
+          (rivalFilm > 0 ? " · " + rivalFilm + " leased out" : ""),
       ],
+      ["Production crews", fac.crews + " / " + crewCap + " in-house"],
       [
-        "Production Crews",
-        fac.crews + " / " + crewCap + " in-house",
+        "Post capacity",
+        activePost(s) +
+          " / " +
+          postCapacity(s) +
+          (rivalPost > 0 ? " · " + rivalPost + " leased out" : ""),
       ],
+      ["Facilities", bonuses.ownedCount + " owned · " + bonuses.leasedCount + " leased"],
+      ["Book value", h.money(bookVal)],
+      ["Weekly upkeep", h.money(totalInfraUpkeep)],
+      ["Rival demand", d.marketLabel + " · " + d.demandIndex + "/100"],
       [
-        "Post Capacity",
-        activePost(s) + " / " + postCapacity(s) + (rivalPost > 0 ? " (" + rivalPost + " leased to rivals)" : ""),
+        "Lease revenue",
+        h.money(re.weeklyRentalLast) + "/wk · " + excess.occupancyPct + "% occ",
       ],
-      ["Unified Facilities", bonuses.ownedCount + " owned / " + bonuses.leasedCount + " leased"],
-      ["Real Estate Fixed Assets", h.money(bookVal)],
-      ["Total Weekly Upkeep & Leases", h.money(totalInfraUpkeep)],
-      ["Rival Market Demand", d.marketLabel + " (" + d.demandIndex + "/100)"],
-      ["Rival Lease Revenue", h.money(re.weeklyRentalLast) + "/wk · " + excess.occupancyPct + "% occ (" + h.money(re.totalRentalIncome) + " total)"],
-    ]) +
-      "<h4>Production Crews &amp; Contracted Services</h4>" +
-      h.table("Staffing|Active / Dynamic Cap|Slot Coverage|Action", crewRows) +
-      "<p><small>Day-1 indie studios with 0 owned facilities can still shoot 1 film at a time on rented locations &amp; contracted crews (" +
-      h.money(RENTAL_FEES.stage + RENTAL_FEES.crew) +
-      "/shoot) and finish via outside post houses (" +
-      h.money(RENTAL_FEES.post) +
-      "/title). Once you own or lease physical filming lots, shoots staffed by in-house crews pay $0 crew rental; shoots beyond your in-house crew count automatically hire contracted crews (" +
-      h.money(RENTAL_FEES.crew) +
-      "/shoot). Crew capacity scales with total filming facilities (" +
-      totalFilm +
-      " filming / " +
-      totalPost +
-      " post slots) with no 10-crew ceiling. " +
-      h.esc(era.eraLabel) +
-      " (avg ticket $" +
-      era.ticketPrice.toFixed(2) +
-      ").</small></p>" +
-      "<h4>Excess Capacity &amp; Demand-Driven Rival Studio Leasing</h4>" +
-      "<p>" +
+    ]
+      .map(
+        ([label, value]) =>
+          "<div><small>" + h.esc(label) + "</small><b>" + value + "</b></div>",
+      )
+      .join("") +
+    "</div>";
+
+  let body = "";
+  if (activeSub === "portfolio") {
+    const ownedRows = re.assets.map((a) => {
+      const spec = REAL_ESTATE_CATALOG[a.type];
+      const val = assetBookValue(a);
+      const fSlots = assetFilmingSlots(a);
+      const pSlots = assetPostSlots(a);
+      const upk = assetWeeklyUpkeep(a);
+      return [
+        "<strong title=\"" +
+          h.esc(spec?.name || a.type) +
+          "\">" +
+          h.esc(a.name) +
+          "</strong>",
+        a.ownership,
+        a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
+        "+" + fSlots + "f / +" + pSlots + "p",
+        "T" + (a.tier || 1) + "/" + MAX_ASSET_TIER,
+        a.ownership === "Owned" ? h.money(val) : "—",
+        h.money(upk) + "/wk",
+        portfolioAssetActions(a, h, pendingSellId),
+      ];
+    });
+    body =
+      "<h4>Owned &amp; leased facilities</h4>" +
+      (ownedRows.length
+        ? '<div class="re-portfolio-table">' +
+          h.table("Property|Own|Status|Slots|Tier|Book|Upkeep|Actions", ownedRows) +
+          "</div>"
+        : "<p>No studio real estate yet. Open <strong>Acquire &amp; Build</strong> to buy, construct, or lease facilities.</p>");
+  } else if (activeSub === "acquire") {
+    const scopeLabel = (spec) => {
+      if (spec.intlBoost > 0) return "Intl BO +" + Math.round(spec.intlBoost * 100) + "%";
+      if (Array.isArray(spec.genres) && spec.genres.length) {
+        return (
+          "+" +
+          spec.qualityBonus +
+          " craft (" +
+          spec.genres.slice(0, 3).join("/") +
+          (spec.genres.length > 3 ? "+" : "") +
+          ")"
+        );
+      }
+      if (spec.category === "post") return "+" + spec.qualityBonus + " post craft";
+      return "+" + spec.qualityBonus + " shoot craft";
+    };
+    const catalogRows = REAL_ESTATE_TYPES.map((type) => {
+      const spec = REAL_ESTATE_CATALOG[type];
+      return [
+        "<strong>" +
+          h.esc(spec.name) +
+          '</strong><div class="re-cat-meta">+' +
+          spec.filmingSlots +
+          "f / +" +
+          spec.postSlots +
+          "p · " +
+          h.esc(scopeLabel(spec)) +
+          "</div>",
+        h.money(spec.buyCost),
+        h.money(spec.buildCost) + " · " + spec.buildWeeks + "w",
+        h.money(spec.leaseWeekly) + "/wk",
+        realEstateQtyControls(type, spec, h, qtyByType),
+      ];
+    });
+    body =
+      "<h4>Available real estate &amp; construction</h4>" +
+      '<p class="re-hint">Pick a quantity, then Buy, Build, or Lease. Totals update with the quantity. Facility bonuses apply to matching genres and phases (caps: +' +
+      FACILITY_MODIFIER_CAPS.qualityBonus +
+      " craft, −" +
+      Math.round(FACILITY_MODIFIER_CAPS.speedBonus * 100) +
+      "% schedule, −" +
+      Math.round(FACILITY_MODIFIER_CAPS.costDiscount * 100) +
+      "% shoot cost, +" +
+      Math.round(FACILITY_MODIFIER_CAPS.intlBoost * 100) +
+      "% international BO).</p>" +
+      '<div class="re-acquire-table">' +
+      h.table("Asset class|Buy|Build|Lease/wk|Quantity &amp; actions", catalogRows) +
+      "</div>";
+  } else if (activeSub === "leasing") {
+    const leaseRows = re.activeRivalLeases.map((l) => {
+      const buyout = earlyTerminationFee(l);
+      return [
+        h.esc(l.tenant),
+        l.slots +
+          " " +
+          (l.slotType === "post" ? "post" : "filming") +
+          " slot" +
+          (l.slots === 1 ? "" : "s"),
+        h.money(l.weeklyRent) + "/wk",
+        l.weeksRemaining +
+          " wk" +
+          (l.weeksRemaining === 1 ? "" : "s") +
+          " left (exp. W" +
+          l.expiryWeek +
+          ")",
+        h.btn("Buy out · " + h.money(buyout), "terminateRivalLease", l.id),
+      ];
+    });
+    body =
+      "<h4>Excess capacity &amp; rival leasing</h4>" +
+      '<div class="re-lease-toggle">' +
       h.btn(
         re.leaseExcessEnabled
-          ? "Pause Rival Capacity Leasing (Active)"
-          : "Lease Excess Capacity to Competing Studios",
+          ? "Pause rival capacity leasing"
+          : "Lease excess capacity to rivals",
         "toggleLeaseExcess",
         re.leaseExcessEnabled ? "0" : "1",
         re.leaseExcessEnabled ? "" : "gold",
       ) +
-      " <small>Active rival demand: <strong>" +
+      '<p class="re-hint">Rival demand: <strong>' +
       h.esc(d.marketLabel) +
       "</strong> (" +
       d.rivalFilmingCount +
-      " rival shoots filming, " +
+      " filming, " +
       d.rivalPostCount +
       " in post) · Open owned slots: " +
       excess.excessFilming +
@@ -1079,28 +1227,51 @@ export function realEstatePanel(s, h) {
       excess.excessPost +
       " post · Occupancy: " +
       excess.occupancyPct +
-      "%.</small></p>" +
+      "%.</p></div>" +
       (leaseRows.length
-        ? h.table("Tenant Studio|Reserved Capacity|Weekly Rent|Lease Term|Early Exit", leaseRows)
-        : "<p><small>No active rival lease contracts. When excess leasing is enabled, rival studios with active productions sign 4–12 week leases that reserve your capacity until expiry (or early buyout). If rival production demand is dormant, excess space remains vacant.</small></p>") +
-      "<h4>Your Unified Facilities Portfolio</h4>" +
-      (ownedRows.length
-        ? h.table("Property|Asset Class|Ownership|Status|Slots|Tier|Book Value|Upkeep|Actions", ownedRows)
-        : "<p>No studio real estate acquired yet. Purchase, construct, or lease facilities below.</p>") +
-      "<h4>Available Real Estate &amp; Construction</h4>" +
-      "<p><small>Facility modifiers apply to matching project genres &amp; phases and are bounded against excessive stacking (caps: +" +
-      FACILITY_MODIFIER_CAPS.qualityBonus +
-      " craft, -" +
-      Math.round(FACILITY_MODIFIER_CAPS.speedBonus * 100) +
-      "% schedule, -" +
-      Math.round(FACILITY_MODIFIER_CAPS.costDiscount * 100) +
-      "% shoot cost, +" +
-      Math.round(FACILITY_MODIFIER_CAPS.intlBoost * 100) +
-      "% international BO).</small></p>" +
-      h.table(
-        "Asset Class|Capacity|Project-Scoped Benefit|Buy Turnkey|Construct|Lease|Actions",
-        catalogRows,
-      ),
+        ? h.table("Tenant|Reserved|Rent|Term|Early exit", leaseRows)
+        : '<p class="re-hint">No active rival leases. When leasing is on, rivals with productions can sign 4–12 week contracts that reserve your capacity until expiry or buyout. Quiet rival demand leaves excess space vacant.</p>');
+  } else {
+    const crewRows = [
+      [
+        "In-house production crews",
+        fac.crews + " / " + crewCap + " (scales with filming lots)",
+        inHouseFilmingCapacity(s) + " in-house · " + contractedCrewSlots(s) + " contracted",
+        crewCost != null
+          ? h.form(
+              "upgradeFacility",
+              '<input type="hidden" name="kind" value="crews">',
+              "Hire crew · " + h.money(crewCost),
+            )
+          : "At facility cap (" + crewCap + ") — add filming lots to expand",
+      ],
+    ];
+    body =
+      "<h4>Production crews &amp; slot coverage</h4>" +
+      h.table("Staffing|Active / cap|Slot coverage|Action", crewRows) +
+      '<div class="re-guidance">' +
+      "<p>Day-one indie studios with no owned lots can still shoot one film at a time on rented locations and contracted crews (" +
+      h.money(RENTAL_FEES.stage + RENTAL_FEES.crew) +
+      "/shoot) and finish via outside post houses (" +
+      h.money(RENTAL_FEES.post) +
+      "/title).</p>" +
+      "<p>Once you own or lease physical filming lots, shoots covered by in-house crews pay $0 crew rental. Extra simultaneous shoots hire contracted crews (" +
+      h.money(RENTAL_FEES.crew) +
+      "/shoot). Crew capacity scales with filming facilities (" +
+      totalFilm +
+      " filming / " +
+      totalPost +
+      " post slots) with no hard 10-crew ceiling.</p>" +
+      "<p>" +
+      h.esc(era.eraLabel) +
+      " · average ticket $" +
+      era.ticketPrice.toFixed(2) +
+      ".</p></div>";
+  }
+
+  return h.panel(
+    "Studio Infrastructure & Real Estate",
+    '<div class="re-panel">' + kpiStrip + tabBar + '<div class="re-tab-body">' + body + "</div></div>",
   );
 }
 

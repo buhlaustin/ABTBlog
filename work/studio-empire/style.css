@@ -4688,3 +4688,317 @@ form[data-action="market"] button {
   }
   .pc-score-svg { width: 160px; }
 }
+
+/* === Studio Infrastructure & Real Estate redesign === */
+.re-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.re-panel .re-kpi.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.re-panel .re-kpi.stats > div {
+  min-width: 0;
+}
+.re-panel .re-kpi.stats small {
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.re-panel .re-kpi.stats b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.re-sub-tabs {
+  margin: 0 0 14px;
+  flex-wrap: nowrap;
+  overflow-x: hidden;
+}
+.re-sub-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: center;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.re-tab-body {
+  min-width: 0;
+}
+.re-tab-body > h4 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-family: Georgia, serif;
+  font-weight: 400;
+}
+.re-hint,
+.re-guidance {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0 0 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.re-guidance {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: rgba(13, 21, 29, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  margin-top: 12px;
+}
+.re-guidance p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.re-portfolio-table .scroll,
+.re-acquire-table .scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+  max-width: 100%;
+}
+.re-portfolio-table table,
+.re-acquire-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.re-portfolio-table th,
+.re-portfolio-table td,
+.re-acquire-table th,
+.re-acquire-table td {
+  word-break: normal;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+.re-portfolio-table td:not(:last-child),
+.re-acquire-table td:not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-portfolio-table th:nth-child(1),
+.re-portfolio-table td:nth-child(1) { width: 16%; }
+.re-portfolio-table th:nth-child(2),
+.re-portfolio-table td:nth-child(2) { width: 7%; }
+.re-portfolio-table th:nth-child(3),
+.re-portfolio-table td:nth-child(3) { width: 9%; }
+.re-portfolio-table th:nth-child(4),
+.re-portfolio-table td:nth-child(4) { width: 9%; }
+.re-portfolio-table th:nth-child(5),
+.re-portfolio-table td:nth-child(5) { width: 6%; }
+.re-portfolio-table th:nth-child(6),
+.re-portfolio-table td:nth-child(6) { width: 10%; }
+.re-portfolio-table th:nth-child(7),
+.re-portfolio-table td:nth-child(7) { width: 9%; }
+.re-portfolio-table th:nth-child(8),
+.re-portfolio-table td:nth-child(8) { width: 34%; }
+.re-acquire-table th:nth-child(1),
+.re-acquire-table td:nth-child(1) { width: 24%; }
+.re-acquire-table th:nth-child(2),
+.re-acquire-table td:nth-child(2),
+.re-acquire-table th:nth-child(3),
+.re-acquire-table td:nth-child(3),
+.re-acquire-table th:nth-child(4),
+.re-acquire-table td:nth-child(4) { width: 10%; white-space: nowrap; }
+.re-acquire-table th:nth-child(5),
+.re-acquire-table td:nth-child(5) { width: 46%; white-space: normal; }
+.re-cat-meta {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.re-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.re-upgrade-slot {
+  flex: 0 0 108px;
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
+}
+.re-upgrade-slot > button,
+.re-upgrade-slot > .re-max-tier {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.re-max-tier {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: default;
+  user-select: none;
+  opacity: 0.9;
+}
+.re-max-tier-muted {
+  opacity: 0.45;
+  border-style: dashed;
+}
+.re-sell-slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.re-sell-slot > button {
+  margin: 0;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.re-sell-slot:has(.re-confirm-sell) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.re-sell-slot:has(.re-confirm-sell) > button {
+  width: 100%;
+  justify-content: center;
+}
+.re-sell-btn.danger,
+.re-confirm-sell.danger,
+button.danger {
+  background: rgba(120, 36, 28, 0.45);
+  border-color: rgba(224, 122, 95, 0.55);
+  color: #ffc7bc;
+}
+.re-sell-btn.danger:hover:not(:disabled),
+.re-confirm-sell.danger:hover:not(:disabled),
+button.danger:hover:not(:disabled) {
+  background: rgba(150, 42, 32, 0.65);
+  border-color: rgba(255, 150, 130, 0.7);
+  color: #ffe4de;
+}
+.re-cancel-sell {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--muted);
+}
+.re-qty-ctrl {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.re-qty-presets {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+}
+.re-qty-btn {
+  margin: 0;
+  min-width: 32px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.re-qty-btn.selected {
+  background: #243847;
+  border-color: rgba(243, 196, 119, 0.45);
+  color: var(--gold);
+}
+.re-qty-input {
+  width: 56px;
+  min-width: 56px;
+  max-width: 56px;
+  padding: 5px 6px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #0f1820;
+  color: #f6f2e8;
+}
+.re-qty-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.re-acquire-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+.re-acquire-actions > button {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.re-lease-toggle {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.re-lease-toggle > button {
+  justify-self: start;
+}
+@media (max-width: 1100px) {
+  .re-panel .re-kpi.stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .re-sub-tabs {
+    flex-wrap: wrap;
+  }
+  .re-sub-tabs button {
+    flex: 1 1 calc(50% - 6px);
+  }
+}
+@media (max-width: 720px) {
+  .re-panel .re-kpi.stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .re-row-actions {
+    flex-wrap: wrap;
+  }
+  .re-upgrade-slot {
+    flex-basis: 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .re-acquire-actions {
+    flex-wrap: wrap;
+  }
+}
