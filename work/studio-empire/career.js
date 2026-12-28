@@ -1002,7 +1002,7 @@ export function checkCareerMilestones(s) {
   // Lifetime Achievement Award
   if (
     !c.lifetimeAchievement &&
-    stats.totalCredits >= 8 &&
+    stats.totalCredits >= 16 &&
     (stats.totalWins >= 3 || stats.totalGross >= 2500000 || c.reputation >= 85)
   ) {
     c.lifetimeAchievement = {
@@ -1020,7 +1020,7 @@ export function checkCareerMilestones(s) {
   // Hall of Fame Induction
   if (
     !c.hallOfFame &&
-    stats.totalCredits >= 10 &&
+    stats.totalCredits >= 20 &&
     (stats.totalGross >= 4000000 || stats.totalWins >= 5 || (c.lifetimeAchievement && c.reputation >= 88))
   ) {
     c.hallOfFame = {

@@ -148,12 +148,13 @@ test("1. Creative Careers: President title, all 7 roles with independent stats, 
   s.rep = 12; // Studio suffers crisis
   assert.equal(computeCareerStats(s).reputation, personalRepBefore, "Personal reputation must remain independent of studio rep");
 
-  // Milestones, Lifetime Achievement & Hall of Fame
+  // Milestones still unlock at 11 credits; Lifetime Achievement and Hall of Fame
+  // now require 16 and 20 released credits respectively.
   checkCareerMilestones(s);
   assert.ok(s.career.milestones.some((m) => m.id === "triple_threat"));
   assert.ok(s.career.milestones.some((m) => m.id === "polymath"));
-  assert.ok(s.career.lifetimeAchievement, "Should confer Lifetime Achievement Award");
-  assert.ok(s.career.hallOfFame, "Should induct into Hall of Fame");
+  assert.equal(s.career.lifetimeAchievement, null, "11 credits must not confer Lifetime Achievement");
+  assert.equal(s.career.hallOfFame, null, "11 credits must not induct into the Hall of Fame");
 
   // All-Time Career Leaderboards
   const lbAll = careerLeaderboard(s, "All", "totalGross");
