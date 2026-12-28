@@ -12,8 +12,9 @@ import {
 import { acquisitionsPanel } from "../work/studio-empire/corporate-ui.js";
 import { studioValuation } from "../work/studio-empire/production.js";
 import { realEstateBookValue } from "../work/studio-empire/realestate.js";
-import { initNovux } from "../work/studio-empire/novux.js";
+import { initNovux, PREMIUM_FORMATS } from "../work/studio-empire/novux.js";
 import { money } from "../work/studio-empire/currency.js";
+import { selfDistributionReach } from "../work/studio-empire/distribution.js";
 
 const helpers = {
   panel: (t, b) => "<section><h3>" + t + "</h3>" + b + "</section>",
@@ -190,6 +191,237 @@ test("Entertainment & Venues Division valuation tracks premium-format screens an
   assert.ok(afterDeal.displayValuation > floor, "premium-format exhibition deals lift Venues display valuation");
   assert.match(afterDeal.valuationDriver, /premium-format screens/);
   assert.ok(operatingDivisionMechanics(s, "Entertainment & Venues Division").premiumScreens >= 120);
+});
+
+function seedConglomerateReach(s) {
+  s.cash = 2500000;
+  s.rep = 88;
+  s.week = 80;
+  s.opex = { ...(s.opex || {}), departments: { distribution: { headcount: 120 } } };
+  s.execSuite = { seats: { "Head of Distribution": { status: "Active" } } };
+  s.films = Array.from({ length: 30 }, (_, i) => ({
+    id: i + 1,
+    title: "Library " + i,
+    stage: "Library",
+    actualRelease: 10,
+    strategy: "Wide",
+    releaseFormats: [],
+  }));
+  s.seq = 30;
+  return s;
+}
+
+function addSelfDistributedBooking(s, { id, title, status, releaseWeek, formats, screens }) {
+  const film = {
+    id,
+    title,
+    stage: status === "Booked" ? "Scheduled" : status === "Released" ? "In theaters" : "Library",
+    actualRelease: status === "Booked" ? null : releaseWeek,
+    release: releaseWeek,
+    strategy: "Wide",
+    releaseFormats: formats,
+    preferSelfDistribution: true,
+  };
+  s.films.push(film);
+  s.seq = Math.max(s.seq || 0, id);
+  s.distribution ??= { agreements: [], bookings: [], nextBookingId: 1 };
+  s.distribution.bookings ??= [];
+  s.distribution.bookings.push({
+    id: s.distribution.nextBookingId++,
+    filmId: id,
+    agreementId: null,
+    releaseWeek,
+    theaters: Math.max(1, Math.round(screens / 8)),
+    screens,
+    domesticScreens: Math.round(screens * 0.35),
+    internationalScreens: Math.round(screens * 0.65),
+    worldwideScreens: screens,
+    territories: { domestic: true, international: true },
+    status,
+    formats: ["Standard 2D", ...formats],
+  });
+  return film;
+}
+
+test("brand-new Venues Division stays at the $250K floor with no deals and no self-distributed releases", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  const sum = summaryFor(s, "Venue Co");
+  const mechanics = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+  assert.equal(sum.displayValuation, 250);
+  assert.equal(sum.valuation, 250);
+  assert.equal(mechanics.premiumScreens, 0);
+  assert.equal(mechanics.exhibitionReach, 0);
+  assert.equal(mechanics.attributed, 0);
+  assert.equal(sum.valuationDriver, "0 premium-format screens · exhibition reach 0 screens");
+  assert.ok(selfDistributionReach(s).worldwideScreens > 0, "capability reach exists even before any release");
+});
+
+test("self-distributed multi-format bookings lift Venues reach without overinflating valuation", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  s = found(s, "Release Co", "Distribution Arm");
+  s = found(s, "Release Co 2", "Distribution Arm");
+  seedConglomerateReach(s);
+  const reach = selfDistributionReach(s);
+  assert.ok(reach.worldwideScreens >= 10000, "fixture should model a conglomerate self-distribution footprint");
+
+  addSelfDistributedBooking(s, {
+    id: 101,
+    title: "Tentpole One",
+    status: "Released",
+    releaseWeek: 78,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+  addSelfDistributedBooking(s, {
+    id: 102,
+    title: "Tentpole Two",
+    status: "Booked",
+    releaseWeek: 82,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+
+  const mechanics = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+  const sum = summaryFor(s, "Venue Co");
+  assert.ok(mechanics.exhibitionReach >= 10000, "self-distribution screen reach is counted");
+  assert.ok(mechanics.premiumScreens > 0, "self-distributed premium formats are counted");
+  assert.ok(mechanics.premiumScreens <= 224, "self-distributed premium screens stay capped");
+  assert.ok(sum.displayValuation > 250, "active self-distribution lifts Venues display valuation");
+  assert.ok(sum.displayValuation >= 1000, "conglomerate self-distribution lands in a realistic million-dollar range");
+  assert.ok(sum.displayValuation <= 12000, "conglomerate self-distribution stays in a conservative low-double-digit $M range");
+  assert.equal(sum.valuation, 250, "Venues carrying valuation stays at the founding stake");
+  assert.match(sum.valuationDriver, /premium-format screens · exhibition reach /);
+  assert.doesNotMatch(sum.valuationDriver, /exhibition reach 0 screens/);
+});
+
+test("many historical self-distributed bookings keep Venues valuation bounded", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  s = found(s, "Release Co", "Distribution Arm");
+  s = found(s, "Release Co 2", "Distribution Arm");
+  seedConglomerateReach(s);
+  const reach = selfDistributionReach(s);
+
+  addSelfDistributedBooking(s, {
+    id: 201,
+    title: "Current Tentpole",
+    status: "Released",
+    releaseWeek: 78,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+  addSelfDistributedBooking(s, {
+    id: 202,
+    title: "Upcoming Tentpole",
+    status: "Booked",
+    releaseWeek: 82,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+  const activeOnly = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+
+  for (let i = 0; i < 24; i++) {
+    addSelfDistributedBooking(s, {
+      id: 300 + i,
+      title: "Archive Tentpole " + i,
+      status: "Completed",
+      releaseWeek: 4 + i,
+      formats: [...PREMIUM_FORMATS],
+      screens: reach.worldwideScreens,
+    });
+  }
+
+  const stressed = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+  const sum = summaryFor(s, "Venue Co");
+  assert.equal(stressed.premiumScreens, activeOnly.premiumScreens, "old completed bookings do not keep adding premium screens");
+  assert.equal(stressed.exhibitionReach, activeOnly.exhibitionReach, "old completed bookings do not keep adding exhibition reach");
+  assert.equal(stressed.attributed, activeOnly.attributed, "historical self-distributed bookings do not inflate attributed value");
+  assert.ok(sum.displayValuation <= 12000, "30-year archive stress stays inside the conservative valuation band");
+  assert.ok(stressed.premiumScreens <= 224);
+});
+
+test("signed exhibition deals still count and do not double-count self-distribution reach", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  s = found(s, "Release Co", "Distribution Arm");
+  s = found(s, "Release Co 2", "Distribution Arm");
+  seedConglomerateReach(s);
+  const reach = selfDistributionReach(s);
+  addSelfDistributedBooking(s, {
+    id: 401,
+    title: "Self Tentpole",
+    status: "Released",
+    releaseWeek: 78,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+  const selfOnly = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+
+  s = command(s, "distNegotiate", {
+    kind: "exhibition",
+    exhibitor: "amc",
+    studioShare: 45,
+    exhibitorShare: 55,
+    guaranteedScreens: 4000,
+    guaranteedFilms: 1,
+    domestic: true,
+    international: true,
+    format_standard: "on",
+    format_imax: "on",
+    guaranteedImaxScreens: 120,
+    premiumStudioShare: 52,
+  });
+
+  const combined = operatingDivisionMechanics(s, "Entertainment & Venues Division");
+  assert.ok(combined.signedExhibitionReach >= 4000, "signed exhibition screens still count");
+  assert.ok(combined.signedPremiumScreens >= 120, "signed premium-format screens still count");
+  assert.equal(
+    combined.exhibitionReach,
+    Math.max(combined.signedExhibitionReach, combined.selfScreens),
+    "display reach takes the larger of signed deals and self-distribution without adding them",
+  );
+  assert.ok(
+    combined.exhibitionReach < combined.signedExhibitionReach + combined.selfScreens,
+    "signed and self-distribution screens are not summed together",
+  );
+  assert.ok(combined.attributed > selfOnly.attributed, "a signed premium exhibition deal still lifts Venues value");
+  assert.ok(combined.signedPremiumScreens >= 120);
+  assert.ok(
+    combined.signedPremiumScreens * 8 > combined.signedPremiumScreens * 5,
+    "committed signed premium screens keep a higher per-screen weight than self-distribution formats",
+  );
+});
+
+test("self-distribution Venues display valuation leaves parent studio finances unchanged", () => {
+  let s = fresh();
+  s = found(s, "Venue Co", "Entertainment & Venues Division");
+  s = found(s, "Release Co", "Distribution Arm");
+  s = found(s, "Release Co 2", "Distribution Arm");
+  seedConglomerateReach(s);
+  const reach = selfDistributionReach(s);
+  addSelfDistributedBooking(s, {
+    id: 501,
+    title: "Finance Tentpole",
+    status: "Released",
+    releaseWeek: 78,
+    formats: [...PREMIUM_FORMATS],
+    screens: reach.worldwideScreens,
+  });
+
+  const before = parentFinanceSnapshot(s);
+  const stateBefore = JSON.parse(JSON.stringify(s));
+  const sum = summaryFor(s, "Venue Co");
+  operatingDivisionMechanics(s, "Entertainment & Venues Division");
+  acquisitionsPanel(s, { acquisitionsSubTab: "owned", maDiligenceTarget: null }, helpers);
+
+  assert.ok(sum.displayValuation > 250, "self-distribution is visible on the Venues display valuation");
+  assert.equal(sum.valuation, 250, "carrying valuation stays on the founding stake");
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), stateBefore, "reading Venues display valuation must not mutate studio state");
+  const after = parentFinanceSnapshot(s);
+  assert.deepEqual(after.studioValuation, before.studioValuation);
+  assert.deepEqual(after, before, "parent studioValuation and financial statements stay unchanged");
 });
 
 test("Interactive & Gaming Division valuation scales with franchise recognition and high-pop IP", () => {

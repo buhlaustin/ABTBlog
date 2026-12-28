@@ -20,7 +20,7 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
-import { initDistribution, agreementFormatTerms } from "./distribution.js";
+import { initDistribution, agreementFormatTerms, selfDistributionReach } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
@@ -1513,27 +1513,136 @@ function ipLicensingDivisionPool(s) {
   return { attributed, driver, ownedIpValue, brandEquity, portfolio, licensingInflows };
 }
 
+const SELF_DIST_VENUE_WINDOW_WEEKS = 52;
+const SELF_DIST_PREMIUM_SCREENS_PER_FORMAT = 32;
+const SELF_DIST_PREMIUM_SCREEN_CAP = 224;
+const SIGNED_PREMIUM_SCREEN_WEIGHT = 8;
+const SELF_DIST_PREMIUM_SCREEN_WEIGHT = 5;
+const SIGNED_REACH_WEIGHT = 0.15;
+const SELF_DIST_REACH_WEIGHT = 0.1;
+const SIGNED_PREMIUM_DEAL_CREDIT = 250;
+const SELF_DIST_PREMIUM_BOOKING_CREDIT = 80;
+const SELF_DIST_PREMIUM_BOOKING_CAP = 3;
+
+function recentVenueWeek(s, week) {
+  if (week == null || week === "") return false;
+  return (s.week || 0) - Number(week) <= SELF_DIST_VENUE_WINDOW_WEEKS;
+}
+
+function isSelfDistributedBooking(booking) {
+  return Boolean(booking) && (booking.agreementId == null || booking.agreementId === "");
+}
+
+function isOpenOrRecentBooking(s, booking) {
+  if (!booking) return false;
+  if (booking.status === "Booked" || booking.status === "Released") return true;
+  return recentVenueWeek(s, booking.releaseWeek);
+}
+
+function filmHasPartnerDistribution(s, film) {
+  if (!film) return false;
+  const partnerBooking = (s.distribution?.bookings || []).some(
+    (booking) => booking && booking.filmId === film.id && booking.agreementId != null && booking.agreementId !== "",
+  );
+  if (partnerBooking) return true;
+  if (film.distributionAgreementId == null || film.distributionAgreementId === "") return false;
+  const agreement = (s.distribution?.agreements || []).find(
+    (row) => row && row.id === +film.distributionAgreementId,
+  );
+  return Boolean(agreement && agreement.kind !== "self" && agreement.kind !== "streaming-license");
+}
+
+function isRecentSelfDistributedFilm(s, film) {
+  if (!film || isSoldStudioFilm(film) || film.strategy === "Streaming") return false;
+  if (filmHasPartnerDistribution(s, film)) return false;
+  if (film.stage === "In theaters") return true;
+  if (film.stage === "Library" || film.stage === "Streaming") {
+    return recentVenueWeek(s, film.actualRelease ?? film.release);
+  }
+  return false;
+}
+
+function collectPremiumFormats(target, formats) {
+  for (const fmt of formats || []) {
+    if (PREMIUM_FORMATS.includes(fmt)) target.add(fmt);
+  }
+}
+
+function selfDistributionVenueSlice(s, signedFormats) {
+  const filmsById = new Map((s.films || []).map((film) => [film.id, film]));
+  const recentBookings = (s.distribution?.bookings || []).filter(
+    (booking) => isSelfDistributedBooking(booking) && isOpenOrRecentBooking(s, booking),
+  );
+  const recentFilms = (s.films || []).filter((film) => isRecentSelfDistributedFilm(s, film));
+  const formats = new Set();
+  let premiumBookings = 0;
+  for (const booking of recentBookings) {
+    const film = filmsById.get(booking.filmId);
+    const before = formats.size;
+    collectPremiumFormats(formats, booking.formats);
+    collectPremiumFormats(formats, film?.releaseFormats);
+    if (formats.size > before) premiumBookings += 1;
+  }
+  for (const film of recentFilms) collectPremiumFormats(formats, film.releaseFormats);
+  const uniqueSelfFormats = [...formats].filter((fmt) => !signedFormats.has(fmt));
+  const hasActivity = recentBookings.length > 0 || recentFilms.length > 0;
+  const screens = hasActivity ? Math.max(0, selfDistributionReach(s).worldwideScreens || 0) : 0;
+  const premiumScreens = Math.min(
+    SELF_DIST_PREMIUM_SCREEN_CAP,
+    uniqueSelfFormats.length * SELF_DIST_PREMIUM_SCREENS_PER_FORMAT,
+  );
+  return {
+    screens,
+    premiumScreens,
+    premiumBookings: Math.min(SELF_DIST_PREMIUM_BOOKING_CAP, premiumBookings),
+    hasActivity,
+  };
+}
+
 function venuesDivisionPool(s) {
   const active = liveAgreements(s);
-  let premiumScreens = 0;
-  let exhibitionReach = 0;
+  let signedPremiumScreens = 0;
+  let signedExhibitionReach = 0;
   let premiumDeals = 0;
+  const signedFormats = new Set();
   for (const agreement of active) {
     const screens = Math.max(0, agreement.terms?.guaranteedScreens || 0);
-    if (agreement.kind === "exhibition" || agreement.kind === "self") exhibitionReach += screens;
+    if (agreement.kind === "exhibition" || agreement.kind === "self") signedExhibitionReach += screens;
     const formats = agreementFormatTerms(agreement);
     if (!formats) continue;
     premiumDeals += 1;
+    collectPremiumFormats(signedFormats, formats.formats);
     const committed = sum(Object.values(formats.guaranteedScreens || {}), (n) => Math.max(0, n || 0));
-    premiumScreens += committed > 0 ? committed : PREMIUM_FORMATS.filter((fmt) => (formats.formats || []).includes(fmt)).length * 40;
+    signedPremiumScreens += committed > 0 ? committed : PREMIUM_FORMATS.filter((fmt) => (formats.formats || []).includes(fmt)).length * 40;
   }
-  const attributed = Math.round(premiumScreens * 8 + exhibitionReach * 0.15 + premiumDeals * 250);
+  const self = selfDistributionVenueSlice(s, signedFormats);
+  const premiumScreens = signedPremiumScreens + self.premiumScreens;
+  const exhibitionReach = Math.max(signedExhibitionReach, self.screens);
+  const selfReachExtra = Math.max(0, self.screens - signedExhibitionReach);
+  const attributed = Math.round(
+    signedPremiumScreens * SIGNED_PREMIUM_SCREEN_WEIGHT +
+      signedExhibitionReach * SIGNED_REACH_WEIGHT +
+      premiumDeals * SIGNED_PREMIUM_DEAL_CREDIT +
+      self.premiumScreens * SELF_DIST_PREMIUM_SCREEN_WEIGHT +
+      selfReachExtra * SELF_DIST_REACH_WEIGHT +
+      self.premiumBookings * SELF_DIST_PREMIUM_BOOKING_CREDIT,
+  );
   const driver =
     premiumScreens +
     " premium-format screens · exhibition reach " +
     exhibitionReach.toLocaleString("en-US") +
     " screens";
-  return { attributed, driver, premiumScreens, exhibitionReach, premiumDeals };
+  return {
+    attributed,
+    driver,
+    premiumScreens,
+    exhibitionReach,
+    premiumDeals,
+    signedPremiumScreens,
+    signedExhibitionReach,
+    selfPremiumScreens: self.premiumScreens,
+    selfScreens: self.screens,
+  };
 }
 
 function gamingDivisionPool(s) {
