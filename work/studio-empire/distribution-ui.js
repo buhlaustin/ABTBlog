@@ -107,10 +107,32 @@ function agreementActionsHtml(s, a, h) {
   );
 }
 
+const HISTORICAL_AGREEMENT_STATUSES = new Set(["Fulfilled", "Terminated", "Expired"]);
+
+function agreementRecency(a) {
+  const histWeek = (a.history || []).reduce((max, row) => Math.max(max, row.week || 0), 0);
+  return Math.max(a.endWeek || 0, histWeek, a.signedWeek || a.startWeek || 0, a.id || 0);
+}
+
+function historicalMetaLabel(s, a) {
+  const filmsDelivered = (a.filmIds || []).length || (a.fulfillment || []).length || 0;
+  if (a.status === "Fulfilled") {
+    return filmsDelivered + (filmsDelivered === 1 ? " film delivered" : " films delivered");
+  }
+  if (a.signedWeek != null || a.startWeek != null || a.endWeek != null) {
+    const start = a.signedWeek != null || a.startWeek != null ? date(s, a.signedWeek ?? a.startWeek) : "—";
+    const end = a.endWeek != null ? date(s, a.endWeek) : "—";
+    return start + " – " + end;
+  }
+  return filmsDelivered + (filmsDelivered === 1 ? " film delivered" : " films delivered");
+}
+
 function agreementListHtml(s, h) {
   const { esc, money, btn } = h;
-  const rows = listAgreements(s);
-  if (!rows.length) return "<p>No theatrical distribution agreements yet. Self-distribution remains available for every finished film.</p>";
+  const rows = listAgreements(s, { status: "Active" });
+  if (!rows.length) {
+    return '<p class="agreement-empty">No active agreements. Self-distribution remains available for every finished film.</p>';
+  }
   return (
     '<div class="agreement-list">' +
     rows
@@ -143,6 +165,75 @@ function agreementListHtml(s, h) {
           agreementActionsHtml(s, a, h) +
           "</article>",
       )
+      .join("") +
+    "</div>"
+  );
+}
+
+function historicalAgreementDetailsHtml(s, a, h) {
+  const { esc, money, btn } = h;
+  const filmsDelivered = (a.filmIds || []).length || (a.fulfillment || []).length || 0;
+  const slots = (a.slots || []).length || 0;
+  return (
+    '<div class="historical-agreement-details">' +
+    "<p>" +
+    esc(a.title) +
+    " · " +
+    moneyShare(a.terms?.studioShare) +
+    " studio · " +
+    filmsDelivered +
+    " / " +
+    slots +
+    " films · " +
+    unusedLockedOptions(a) +
+    " unused option" +
+    (unusedLockedOptions(a) === 1 ? "" : "s") +
+    (a.endWeek != null ? " · term ends " + date(s, a.endWeek) : "") +
+    (a.financing?.grant?.amount ? " · grant " + money(a.financing.grant.amount) : "") +
+    " · " +
+    esc(formatCommitmentSummary(a) || "Standard 2D") +
+    "</p>" +
+    '<div class="historical-agreement-actions">' +
+    btn("Open agreement", "distAgreement", a.id) +
+    agreementActionsHtml(s, a, h) +
+    "</div></div>"
+  );
+}
+
+function historicalAgreementsHtml(s, h) {
+  const { esc } = h;
+  const rows = listAgreements(s)
+    .filter((a) => HISTORICAL_AGREEMENT_STATUSES.has(a.status))
+    .slice()
+    .sort((a, b) => agreementRecency(b) - agreementRecency(a) || (b.id || 0) - (a.id || 0));
+  if (!rows.length) return "";
+  return (
+    '<div class="historical-agreement-list">' +
+    rows
+      .map((a) => {
+        const statusClass = "historical-status-" + String(a.status || "").toLowerCase();
+        return (
+          '<details class="historical-agreement-row">' +
+          '<summary class="historical-agreement-summary">' +
+          '<span class="historical-agreement-partner">' +
+          esc(a.counterparty?.name || "Partner") +
+          "</span>" +
+          '<span class="historical-agreement-scope">' +
+          esc(DEAL_TYPE_LABELS[a.kind] || a.kind) +
+          "</span>" +
+          '<span class="historical-agreement-status ' +
+          statusClass +
+          '">' +
+          esc(a.status) +
+          "</span>" +
+          '<span class="historical-agreement-meta">' +
+          esc(historicalMetaLabel(s, a)) +
+          "</span>" +
+          "</summary>" +
+          historicalAgreementDetailsHtml(s, a, h) +
+          "</details>"
+        );
+      })
       .join("") +
     "</div>"
   );
@@ -1308,6 +1399,7 @@ export function distributionPanel(s, h) {
     esc(reach.nextGrowth) +
     ".</p></div>";
   const deals = agreementListHtml(s, h);
+  const historical = historicalAgreementsHtml(s, h);
 
   const facilities = (s.distribution.facilities || []).length
     ? table(
@@ -1448,7 +1540,8 @@ export function distributionPanel(s, h) {
           overview +
           selfReachCard,
       ) +
-      panel("Current agreements", "<p>Open an agreement to review commitments, partner satisfaction, performance, and bookings.</p>" + deals + attach);
+      panel("Current agreements", "<p>Open an agreement to review commitments, partner satisfaction, performance, and bookings.</p>" + deals + attach) +
+      (historical ? panel("Historical Agreements", historical) : "");
   }
 
   return subNav + body;
