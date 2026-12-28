@@ -1786,12 +1786,16 @@ form > .form-actions {
 
 /* Confirmation & Outcome Banners (YC / Accelerator / Funding Rounds) */
 .notice-banner {
+  position: relative;
   border-radius: 10px;
-  padding: 15px 18px;
+  padding: 15px 42px 15px 18px;
   margin: 0 0 16px;
   border: 1px solid var(--line);
   background: rgba(20, 32, 43, 0.9);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .notice-banner.is-success {
   border-color: rgba(111, 220, 161, 0.45);
@@ -1809,16 +1813,168 @@ form > .form-actions {
   align-items: center;
   gap: 10px;
   margin-bottom: 6px;
+  padding-right: 4px;
+  min-width: 0;
 }
 .notice-banner-head strong {
   font-size: 15.5px;
   color: #fffaf0;
+  overflow-wrap: anywhere;
 }
 .notice-banner p {
   margin: 0;
   font-size: 13.5px;
   color: #dce5eb;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notice-banner-dismiss {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  margin: 0;
+  padding: 2px 8px;
+  min-width: 28px;
+  line-height: 1.2;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.notice-banner-dismiss:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Cap Table & Startup — sub-tabs shell (UI layout only) */
+.cap-startup-shell {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.cap-startup-summary > .stats {
+  margin-top: 0;
+  margin-bottom: 10px;
+}
+/* Financing Hub: 12 KPIs as a fixed 4×3 grid so "Bootstrapped" never mid-word wraps at 1280. */
+.cap-startup-shell .stats.cap-financing-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cap-startup-shell .stats.cap-financing-kpis > div {
+  min-width: 0;
+}
+.cap-startup-shell .stats.cap-financing-kpis small,
+.cap-startup-shell .stats.cap-financing-kpis b {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+@media (max-width: 900px) {
+  .cap-startup-shell .stats.cap-financing-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cap-startup-tabs {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+.cap-startup-body {
+  min-width: 0;
+  max-width: 100%;
+}
+.cap-startup-shell .scroll.cap-ownership-table,
+.cap-startup-shell .scroll.cap-financing-table,
+.cap-startup-shell .scroll.cap-history-table,
+.cap-startup-shell .scroll.cap-bonds-table {
+  overflow-x: hidden;
+  overflow-y: visible;
+  max-width: 100%;
+}
+.cap-startup-shell .scroll.cap-ownership-table table,
+.cap-startup-shell .scroll.cap-financing-table table,
+.cap-startup-shell .scroll.cap-history-table table,
+.cap-startup-shell .scroll.cap-bonds-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.cap-startup-shell .scroll.cap-ownership-table th,
+.cap-startup-shell .scroll.cap-ownership-table td,
+.cap-startup-shell .scroll.cap-financing-table th,
+.cap-startup-shell .scroll.cap-financing-table td,
+.cap-startup-shell .scroll.cap-history-table th,
+.cap-startup-shell .scroll.cap-history-table td,
+.cap-startup-shell .scroll.cap-bonds-table th,
+.cap-startup-shell .scroll.cap-bonds-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+.cap-startup-shell .scroll.cap-financing-table th:last-child,
+.cap-startup-shell .scroll.cap-financing-table td:last-child,
+.cap-startup-shell .scroll.cap-bonds-table th:last-child,
+.cap-startup-shell .scroll.cap-bonds-table td:last-child {
+  width: 7.75rem;
+  min-width: 7.25rem;
+  white-space: nowrap;
+  overflow: visible;
+}
+.cap-startup-shell .scroll.cap-financing-table td:last-child button,
+.cap-startup-shell .scroll.cap-bonds-table td:last-child button {
+  margin: 0;
+  white-space: nowrap;
+  max-width: none;
+}
+.cap-startup-shell .inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.cap-startup-shell .inline-form select {
+  max-width: 100%;
+  min-width: 0;
+}
+.cap-startup-shell .cap-structure-grid,
+.cap-startup-shell .action-grid {
+  min-width: 0;
+}
+.cap-startup-shell .action-card {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cap-startup-shell .action-card .form-actions,
+.cap-startup-shell .action-card form > button,
+.cap-startup-shell .action-card .card-form .form-actions button {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+.cap-startup-shell .panel-hint,
+.cap-startup-shell .panel-lead,
+.cap-startup-shell .panel-empty,
+.cap-startup-shell .action-card-desc {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .cap-startup-shell .scroll.cap-financing-table th:nth-child(1),
+  .cap-startup-shell .scroll.cap-financing-table td:nth-child(1) {
+    width: 12%;
+  }
+  .cap-startup-shell .scroll.cap-financing-table th:nth-child(4),
+  .cap-startup-shell .scroll.cap-financing-table td:nth-child(4),
+  .cap-startup-shell .scroll.cap-financing-table th:nth-child(5),
+  .cap-startup-shell .scroll.cap-financing-table td:nth-child(5) {
+    width: 11%;
+  }
 }
 
 /* Sub-Tabs & Segmented Navigation */
@@ -2436,12 +2592,90 @@ form.corp-card-form > button {
 }
 
 /* Executive Annual Report Cards */
-.annual-card-header {
+.annual-card-header,
+.annual-year-nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
+}
+.annual-report-tabs { margin-top: 4px; }
+.annual-scorecard-grid { margin-top: 8px; }
+.annual-scorecard-grid h4 { margin-top: 0; }
+.annual-yoy { text-transform: none; letter-spacing: 0; }
+.annual-metric-value { overflow-wrap: anywhere; }
+.annual-scorecard-table .scroll { overflow-x: auto; }
+.annual-scorecard-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.annual-scorecard-table th:nth-child(1),
+.annual-scorecard-table td:nth-child(1) { width: 22%; }
+.annual-scorecard-table th:nth-child(2),
+.annual-scorecard-table td:nth-child(2) { width: 28%; }
+.annual-scorecard-table th:nth-child(3),
+.annual-scorecard-table td:nth-child(3) { width: 18%; }
+.annual-scorecard-table th:nth-child(4),
+.annual-scorecard-table td:nth-child(4) { width: 16%; }
+.annual-scorecard-table th:nth-child(5),
+.annual-scorecard-table td:nth-child(5) { width: 16%; }
+.annual-scorecard-table td,
+.annual-scorecard-table th {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}
+@media (max-width: 720px) {
+  .annual-scorecard-table table {
+    table-layout: auto;
+    width: max-content;
+    min-width: 640px;
+  }
+  .annual-scorecard-table td,
+  .annual-scorecard-table th {
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+  .annual-scorecard-table td:nth-child(2),
+  .annual-scorecard-table td:nth-child(3) {
+    white-space: normal;
+    max-width: 220px;
+  }
+  .annual-scorecard-table th:nth-child(1),
+  .annual-scorecard-table td:nth-child(1) {
+    position: sticky;
+    left: 0;
+    background: #13202b;
+    z-index: 1;
+  }
+}
+.annual-year-index { display: flex; flex-direction: column; gap: 10px; }
+.annual-year-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.4fr) repeat(5, minmax(0, 1fr)) auto;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 21, 29, 0.45);
+}
+.annual-year-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.annual-year-row b { display: block; margin-top: 2px; }
+.annual-year-action { justify-self: end; }
+@media (max-width: 900px) {
+  .annual-year-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .annual-year-action { grid-column: 1 / -1; justify-self: start; }
 }
 .annual-highlights {
   margin: 0;
@@ -4228,10 +4462,117 @@ input:disabled {
   border-radius: 8px;
   padding: 12px 14px;
   background: #101a22;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .agreement-list-card p {
   margin: 8px 0 0;
   color: var(--muted);
+}
+.agreement-empty {
+  margin: 0;
+  color: var(--muted);
+}
+.historical-agreement-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.historical-agreement-row {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #101a22;
+  min-width: 0;
+}
+.historical-agreement-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) auto minmax(0, 1.2fr);
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+  min-width: 0;
+}
+.historical-agreement-summary::-webkit-details-marker {
+  display: none;
+}
+.historical-agreement-summary::marker {
+  content: "";
+}
+.historical-agreement-partner,
+.historical-agreement-scope,
+.historical-agreement-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-size: 13px;
+}
+.historical-agreement-partner {
+  color: #fffaf0;
+  font-weight: 600;
+}
+.historical-agreement-scope,
+.historical-agreement-meta {
+  color: var(--muted);
+}
+.historical-agreement-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #16222c;
+  color: #f6f2e8;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
+  max-width: 100%;
+}
+.historical-status-fulfilled {
+  border-color: rgba(120, 180, 120, 0.45);
+}
+.historical-status-terminated {
+  border-color: rgba(200, 110, 110, 0.45);
+}
+.historical-status-expired {
+  border-color: rgba(243, 196, 119, 0.4);
+}
+.historical-agreement-details {
+  padding: 0 12px 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  min-width: 0;
+}
+.historical-agreement-details p {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.historical-agreement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.historical-agreement-actions .agreement-card-actions {
+  margin-top: 0;
+}
+@media (max-width: 980px) {
+  .historical-agreement-summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "partner status"
+      "scope scope"
+      "meta meta";
+  }
+  .historical-agreement-partner { grid-area: partner; }
+  .historical-agreement-scope { grid-area: scope; }
+  .historical-agreement-status { grid-area: status; justify-self: end; }
+  .historical-agreement-meta { grid-area: meta; }
 }
 .partner-offer {
   border: 1px solid var(--line);
@@ -4853,6 +5194,127 @@ form[data-action="market"] button {
   }
   .pc-score-svg { width: 160px; }
 }
+.novux-tabs {
+  margin-top: 4px;
+}
+.novux-auto-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0 14px;
+}
+.novux-quote {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 21, 29, 0.55);
+}
+.novux-quote p {
+  margin: 6px 0 0;
+}
+details.novux-custom-deal {
+  margin-top: 16px;
+}
+details.novux-custom-deal > summary,
+details.novux-partner-auto > summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 600;
+}
+details.novux-partner-auto {
+  margin: 8px 0 16px;
+}
+.novux-kpis .stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.novux-table,
+.novux-table .scroll {
+  max-width: 100%;
+  min-width: 0;
+}
+.novux-table .scroll {
+  overflow-x: hidden;
+}
+.novux-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.novux-table th,
+.novux-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+.novux-rd-table th:nth-child(1),
+.novux-rd-table td:nth-child(1) { width: 14%; }
+.novux-rd-table th:nth-child(2),
+.novux-rd-table td:nth-child(2) { width: 12%; }
+.novux-rd-table th:nth-child(3),
+.novux-rd-table td:nth-child(3) { width: 9%; }
+.novux-rd-table th:nth-child(4),
+.novux-rd-table td:nth-child(4) { width: 9%; }
+.novux-rd-table th:nth-child(5),
+.novux-rd-table td:nth-child(5) { width: 15%; }
+.novux-rd-table th:nth-child(6),
+.novux-rd-table td:nth-child(6) { width: 26%; }
+.novux-rd-table th:nth-child(7),
+.novux-rd-table td:nth-child(7) { width: 15%; }
+.novux-rd-table td:nth-child(7) button {
+  max-width: 100%;
+  white-space: normal;
+  margin: 0;
+  padding: 7px 8px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.novux-enterprise-table th:nth-child(1),
+.novux-enterprise-table td:nth-child(1) { width: 22%; }
+.novux-enterprise-table th:nth-child(2),
+.novux-enterprise-table td:nth-child(2) { width: 16%; }
+.novux-enterprise-table th:nth-child(3),
+.novux-enterprise-table td:nth-child(3) { width: 14%; }
+.novux-enterprise-table th:nth-child(4),
+.novux-enterprise-table td:nth-child(4) { width: 16%; }
+.novux-enterprise-table th:nth-child(5),
+.novux-enterprise-table td:nth-child(5) { width: 16%; }
+.novux-enterprise-table th:nth-child(6),
+.novux-enterprise-table td:nth-child(6) { width: 16%; }
+.novux-film-table th:nth-child(1),
+.novux-film-table td:nth-child(1) { width: 16%; }
+.novux-film-table th:nth-child(2),
+.novux-film-table td:nth-child(2) { width: 14%; }
+.novux-film-table th:nth-child(3),
+.novux-film-table td:nth-child(3) { width: 18%; }
+.novux-film-table th:nth-child(4),
+.novux-film-table td:nth-child(4) { width: 20%; }
+.novux-film-table th:nth-child(5),
+.novux-film-table td:nth-child(5),
+.novux-film-table th:nth-child(6),
+.novux-film-table td:nth-child(6),
+.novux-film-table th:nth-child(7),
+.novux-film-table td:nth-child(7) { width: 10.6%; }
+.novux-history-table th:nth-child(1),
+.novux-history-table td:nth-child(1) { width: 18%; }
+.novux-history-table th:nth-child(2),
+.novux-history-table td:nth-child(2) { width: 16%; }
+.novux-history-table th:nth-child(3),
+.novux-history-table td:nth-child(3) { width: 16%; }
+.novux-history-table th:nth-child(4),
+.novux-history-table td:nth-child(4) { width: 20%; }
+.novux-history-table th:nth-child(5),
+.novux-history-table td:nth-child(5) { width: 18%; }
+.novux-history-table th:nth-child(6),
+.novux-history-table td:nth-child(6) { width: 12%; }
+@media (max-width: 900px) {
+  .novux-kpis .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 /* === Studio Infrastructure & Real Estate redesign === */
 .re-panel {
@@ -5224,6 +5686,192 @@ button.danger:hover:not(:disabled) {
   }
 }
 
+/* === Executives sub-tabs redesign === */
+.exec-panel {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.exec-panel .exec-kpi.stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.exec-panel .exec-kpi.stats > div {
+  min-width: 0;
+}
+.exec-panel .exec-kpi.stats small {
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 11px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.exec-panel .exec-kpi.stats b {
+  font-size: 15px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-height: 1.3;
+}
+.exec-sub-tabs {
+  margin: 0 0 14px;
+  flex-wrap: nowrap;
+  overflow-x: hidden;
+  gap: 6px;
+}
+.exec-sub-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.exec-tab-body {
+  min-width: 0;
+  max-width: 100%;
+}
+.exec-tab-body > section {
+  margin-top: 0;
+}
+.exec-tab-body > section + section {
+  margin-top: 14px;
+}
+.exec-roster-table,
+.exec-panel .subsidiary-seat-table {
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+.exec-roster-table .scroll,
+.exec-panel .subsidiary-seat-table.scroll,
+.exec-panel .subsidiary-seat-table .scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+  max-width: 100%;
+}
+.exec-roster-table table,
+.exec-panel .subsidiary-seat-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.exec-roster-table th,
+.exec-roster-table td,
+.exec-panel .subsidiary-seat-table th,
+.exec-panel .subsidiary-seat-table td {
+  word-break: normal;
+  overflow-wrap: break-word;
+  white-space: normal;
+  vertical-align: middle;
+  overflow: visible;
+  text-overflow: clip;
+}
+.exec-roster-table th:nth-child(1),
+.exec-roster-table td:nth-child(1) {
+  width: 18%;
+}
+.exec-roster-table th:nth-child(2),
+.exec-roster-table td:nth-child(2) {
+  width: 14%;
+}
+.exec-roster-table th:nth-child(3),
+.exec-roster-table td:nth-child(3) {
+  width: 18%;
+}
+.exec-roster-table th:nth-child(4),
+.exec-roster-table td:nth-child(4),
+.exec-roster-table th:nth-child(5),
+.exec-roster-table td:nth-child(5),
+.exec-roster-table th:nth-child(6),
+.exec-roster-table td:nth-child(6) {
+  width: 10%;
+}
+.exec-roster-table th:nth-child(7),
+.exec-roster-table td:nth-child(7) {
+  width: 20%;
+}
+.exec-panel .exec-seats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.exec-panel .exec-tools,
+.exec-panel .exec-tools-right,
+.exec-panel .exec-vacant-bar,
+.exec-panel .action-grid,
+.exec-panel .seat-actions {
+  max-width: 100%;
+  min-width: 0;
+}
+.exec-panel .action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.exec-panel .action-card {
+  min-width: 0;
+}
+.exec-panel form label {
+  min-width: 0;
+}
+.exec-panel form input,
+.exec-panel form select {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 1200px) {
+  .exec-panel .exec-kpi.stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .exec-panel .exec-seats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .exec-sub-tabs {
+    flex-wrap: wrap;
+  }
+  .exec-sub-tabs button {
+    flex: 1 1 calc(33.33% - 6px);
+  }
+  .exec-panel .exec-seats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .exec-panel .action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .exec-panel .exec-kpi.stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .exec-sub-tabs button {
+    flex: 1 1 calc(50% - 6px);
+  }
+  .exec-panel .exec-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exec-roster-table th:nth-child(2),
+  .exec-roster-table td:nth-child(2),
+  .exec-roster-table th:nth-child(5),
+  .exec-roster-table td:nth-child(5),
+  .exec-roster-table th:nth-child(6),
+  .exec-roster-table td:nth-child(6) {
+    display: none;
+  }
+}
+
 /* === Finances → Overview sub-tabs (UI layout only) === */
 .fin-overview {
   min-width: 0;
@@ -5370,4 +6018,3 @@ button.danger:hover:not(:disabled) {
     flex: 1 1 100%;
   }
 }
-

@@ -186,7 +186,7 @@ import {
   applySlateBuilderField,
   refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
-import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
@@ -209,8 +209,8 @@ import { isSoldStudioFilm } from "./sold-film.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null };
+let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {} };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -2283,7 +2283,7 @@ function box() {
   if (p3bState.selectedStudio) return studioDirectoryPanel(s, helpers, p3bState);
   return panel("This week", rankings()) + studioDirectoryPanel(s, helpers, p3bState);
 }
-import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat } from "./executives-p4c.js";
+import { initExecSuite, execEfficiencyModifiers, EXEC_ROLE_IDS, EXEC_ROLE_TO_DEPARTMENT, managedExecutiveSeat, isSubsidiarySeatRole } from "./executives-p4c.js";
 function finance() {
   const corpHelpers = { panel, stats, table, form, field, select, btn, esc, money, filmLink, exact };
   return financeOverviewPanel(
@@ -3355,7 +3355,7 @@ function renderInner() {
     () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
-    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
@@ -3366,7 +3366,7 @@ function renderInner() {
       panel(
         "Research & Development",
         "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and distribution technology to give your films and series a competitive edge, and license proven breakthroughs to rival studios.</p>",
-      ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+      ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4aState),
     () => acquisitionsPanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
     () => suite.founderSettings(),
     () => corporateLifePanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
@@ -3841,6 +3841,7 @@ function navigate(i) {
   p4dState.selectedFilmId = null;
   if (i !== 35) p4dState.maDiligenceTarget = null;
   if (i !== 21) p4dState.festAcqDetailId = null;
+  if (i === 24) resetAnnualReportView();
   original = false;
   window.scrollTo(0, 0);
 }
@@ -4047,7 +4048,18 @@ async function handle(a, d) {
         filters.department = d.id;
         filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
+        // Org-chart subsidiary seats keep the Org Chart inspector; table Select Candidate / Inspect opens Subsidiary Leadership with the inspector inline.
+        if (isSubsidiarySeatRole(d.id)) {
+          filters.executivesSubTab = d.orgSeat === "subsidiary" ? "org" : "subsidiary";
+        } else {
+          filters.executivesSubTab = "org";
+        }
         break;
+      case "executivesSubTab": {
+        const allowed = ["org", "subsidiary", "roster", "comp", "sandbox"];
+        filters.executivesSubTab = allowed.includes(d.id) ? d.id : "org";
+        break;
+      }
       case "execPage":
         filters.index = id;
         break;
@@ -4077,6 +4089,22 @@ async function handle(a, d) {
         } catch {}
         finReportCopied = true;
         notify("Financial report copied");
+        break;
+      }
+      case "annualReportYear":
+        setAnnualReportYear(d.id === "" || d.id == null ? null : d.id);
+        window.scrollTo(0, 0);
+        break;
+      case "annualReportTab":
+        setAnnualReportTab(d.id || "scorecard");
+        break;
+      case "copyAnnualReport": {
+        const txt = formatClosedAnnualReportText(s, d.id, money);
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+        } catch {}
+        setAnnualReportCopied(true);
+        notify("Annual report copied");
         break;
       }
       case "printFinReport":
@@ -4633,6 +4661,11 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "novuxTab") {
+            p4aState.novuxTab = ["rd", "licensing", "history"].includes(d.id) ? d.id : "rd";
+            render();
+            return;
+          }
           if (a === "openMaDiligence") {
             const raw = String(d.id || "");
             const [kind, val] = raw.split(":");
@@ -4685,6 +4718,7 @@ async function handle(a, d) {
           }
           if (a === "toggleLeaseExcess") d = { ...d, enabled: d.id };
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
+          if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
@@ -4711,6 +4745,16 @@ async function handle(a, d) {
             if (typeof window !== "undefined" && typeof window.print === "function") {
               window.print();
             }
+            return;
+          }
+          if (a === "capTableTab") {
+            p4dState.capTableTab = d.id || "cap";
+            render();
+            return;
+          }
+          if (a === "dismissCapTableAlert") {
+            p4dState.capTableDismissedAlert = d.id || "";
+            render();
             return;
           }
           if (a === "corpLifeTab") {
@@ -4788,6 +4832,7 @@ async function handle(a, d) {
           }
           if (a === "applyForFinancing" && s.startup?.lastOutcome) {
             const out = s.startup.lastOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               out.approved
                 ? "Accepted by " + out.name + "! +" + money(out.amount) + (out.dilutive ? " (" + out.equityPct + "% equity)" : " (non-dilutive)")
@@ -4796,6 +4841,7 @@ async function handle(a, d) {
           }
           if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
             const rnd = s.ownership.lastRoundOutcome;
+            p4dState.capTableDismissedAlert = "";
             notify(
               "Closed " + rnd.roundName + " — +" + money(rnd.amount) + " from " + rnd.investorName + " (" + Number(rnd.equityPct).toFixed(2) + "% equity)",
             );
@@ -5390,6 +5436,21 @@ app.addEventListener("change", async (e) => {
       render();
     }
     return;
+  }
+  if (e.target instanceof HTMLElement && e.target.closest("form[data-action='licenseNovuxToRival']")) {
+    const formEl = e.target.closest("form");
+    if (formEl && ["techId", "companyIndex", "filmId", "termYears", "customTitle"].includes(e.target.name)) {
+      p4aState.novuxDealTech = formEl.elements.techId?.value || "";
+      p4aState.novuxDealCompany = formEl.elements.companyIndex?.value || "0";
+      p4aState.novuxDealFilm = formEl.elements.filmId?.value || "";
+      p4aState.novuxDealYears = formEl.elements.termYears?.value || "3";
+      p4aState.novuxDealCustomTitle = formEl.elements.customTitle?.value || "";
+      p4aState.novuxTab = "licensing";
+      render();
+      const details = app.querySelector("details.novux-custom-deal");
+      if (details) details.open = true;
+      return;
+    }
   }
   if (e.target instanceof HTMLElement && e.target.closest(".streaming-catalog-tools")) {
     const map = {

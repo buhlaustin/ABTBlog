@@ -67,10 +67,15 @@ try {
   await click("Company");
   await click("Executives");
   body = await p.locator("main.desk").innerText();
-  assert.match(body, /Executive Leadership Roster/i);
+  assert.match(body, /Org Chart & Recruiting/i);
   assert.match(body, /President/i);
   assert.match(body, /CFO/i);
+  await click("Full Roster");
+  body = await p.locator("main.desk").innerText();
+  assert.match(body, /Executive Leadership Roster/i);
   await p.locator('button[data-action="appointPlayerExecutive"][data-role="CMO"]').click();
+  await click("Org Chart & Recruiting");
+  await p.locator('.exec-seats button[data-id="Marketing"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Alex West.*Founder/i);
 

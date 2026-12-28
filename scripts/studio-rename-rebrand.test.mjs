@@ -10,7 +10,7 @@ import {
 } from "../work/studio-empire/corporate.js";
 import { serializeSaveFile, parseSaveFile } from "../work/studio-empire/saves.js";
 import { executiveOverviewPanel } from "../work/studio-empire/executive-overview-ui.js";
-import { office } from "../work/studio-empire/empire-ui.js";
+import { office, setAnnualReportYear, resetAnnualReportView } from "../work/studio-empire/empire-ui.js";
 import { studioIdentityPanel } from "../work/studio-empire/corporate-ui.js";
 import { generateFinancialReport } from "../work/studio-empire/corporate.js";
 import { captureAnnualArchive, getArchiveYear } from "../work/studio-empire/archives.js";
@@ -128,8 +128,13 @@ test("captured archives and past annual report names stay historical after a reb
   s = command(s, "renameStudio", { newName: "Novux Entertainment" });
   const archived = getArchiveYear(s, 2026);
   assert.equal(archived.studio, "Novux Studios");
+  resetAnnualReportView();
   const reportsHtml = office(s, helpers).views[3]();
-  assert.match(reportsHtml, /Novux Studios Executive Annual Report/);
+  assert.match(reportsHtml, /Novux Studios/);
+  setAnnualReportYear(2026);
+  const yearHtml = office(s, helpers).views[3]();
+  assert.match(yearHtml, /Novux Studios Executive Annual Report/);
+  resetAnnualReportView();
   assert.equal(generateFinancialReport(s, "Annual").branding.studio, "Novux Entertainment");
 });
 
