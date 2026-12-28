@@ -15,6 +15,7 @@ import {
   usesPortfolioPresident,
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
+  managedExecutiveSeat,
 } from "./executives-p4c.js";
 import {
   initStartupFinance,
@@ -609,7 +610,72 @@ export function subsidiaryLeadershipPanel(s, { panel, table, esc, money }, opts 
   );
 }
 
-export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money }) {
+function filledRenegotiationRoles(s, { includePresident = false } = {}) {
+  const ex = initExecSuite(s);
+  const roleIds = includePresident ? EXEC_ROLE_IDS : EXEC_ROLE_IDS.filter((id) => id !== "President");
+  return [
+    ...roleIds.filter((id) => ex.seats[id]).map((id) => [id, id + " (" + ex.seats[id].name + ")"]),
+    ...(ex.seats[PORTFOLIO_PRESIDENT_ROLE]
+      ? [[PORTFOLIO_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE + " (" + ex.seats[PORTFOLIO_PRESIDENT_ROLE].name + ")"]]
+      : []),
+    ...subsidiaryLeadershipRows(s)
+      .filter((row) => row.seat)
+      .map((row) => [row.roleId, row.label + " (" + row.seat.name + ")"]),
+  ];
+}
+
+function defaultRenegotiationRole(filledRoles, preferred) {
+  if (preferred && filledRoles.some(([id]) => String(id) === String(preferred))) return preferred;
+  return filledRoles[0]?.[0];
+}
+
+function renegotiationNumberField(label, key, value, min, max, step, esc) {
+  return (
+    "<label>" +
+    label +
+    '<input required name="' +
+    key +
+    '" type="number" min="' +
+    min +
+    '" max="' +
+    max +
+    '" step="' +
+    step +
+    '" value="' +
+    esc(value) +
+    '"></label>'
+  );
+}
+
+export function executiveCompensationForm(s, { form, select, esc }, opts = {}) {
+  const filledRoles = filledRenegotiationRoles(s, { includePresident: Boolean(opts.includePresident) });
+  if (!filledRoles.length) return "";
+  const roleId = defaultRenegotiationRole(filledRoles, opts.roleId);
+  const seat = managedExecutiveSeat(s, roleId) || {};
+  const equityNow = Number(seat.equityPct || 0).toFixed(2);
+  return form(
+    "renegotiateExecutive",
+    select("Executive Seat", "role", filledRoles, roleId) +
+      renegotiationNumberField("Annual Base Salary ($K)", "baseSalary", seat.baseSalary ?? 0, 0, 50000, 1, esc) +
+      renegotiationNumberField("Performance Bonus (%)", "performanceBonusPct", seat.performanceBonusPct ?? 0, 0, 50, 1, esc) +
+      renegotiationNumberField("Profit Participation (%)", "profitParticipationPct", seat.profitParticipationPct ?? 0, 0, 15, "0.01", esc) +
+      renegotiationNumberField(
+        "Additional Equity Grant (%) · currently " + equityNow + "%",
+        "equityGrantPct",
+        0,
+        0,
+        5,
+        "0.01",
+        esc,
+      ) +
+      '<p class="panel-hint" data-reneg-equity-hint>Current equity: ' +
+      equityNow +
+      "%. Additional grant is added on top of that stake.</p>",
+    "Update Compensation Package",
+  );
+}
+
+export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters = {} }) {
   const ex = initExecSuite(s);
   const eff = execEfficiencyModifiers(s);
   const pres = ex.seats.President;
@@ -679,20 +745,7 @@ export function cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field
     ];
   });
 
-  const filledRoles = [
-    ...EXEC_ROLE_IDS.filter((id) => ex.seats[id]).map((id) => [id, id + " (" + ex.seats[id].name + ")"]),
-    ...(ex.seats[PORTFOLIO_PRESIDENT_ROLE] ? [[PORTFOLIO_PRESIDENT_ROLE, PORTFOLIO_PRESIDENT_ROLE + " (" + ex.seats[PORTFOLIO_PRESIDENT_ROLE].name + ")"]] : []),
-    ...subsidiaryLeadershipRows(s).filter((row) => row.seat).map((row) => [row.roleId, row.label + " (" + row.seat.name + ")"]),
-  ];
-  const renegForm = form(
-    "renegotiateExecutive",
-    select("Executive Seat", "role", filledRoles) +
-      field("Annual Base Salary ($K)", "baseSalary", pres?.baseSalary || 0, 0, 50000) +
-      field("Performance Bonus (%)", "performanceBonusPct", 10, 0, 50) +
-      field("Profit Participation (%)", "profitParticipationPct", 0, 0, 15) +
-      field("Additional Equity Grant (%)", "equityGrantPct", 0, 0, 5),
-    "Update Compensation Package",
-  );
+  const renegForm = executiveCompensationForm(s, { form, select, esc }, { includePresident: true, roleId: filters.renegRole });
 
   const histRows = ex.history
     .slice(-10)

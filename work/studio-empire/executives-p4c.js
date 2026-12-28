@@ -439,6 +439,11 @@ function getManagedSeat(ex, roleId) {
   return ex.seats?.[roleId] || null;
 }
 
+export function managedExecutiveSeat(s, roleId) {
+  const ex = initExecSuite(s);
+  return getManagedSeat(ex, roleId);
+}
+
 function setManagedSeat(ex, roleId, seat) {
   if (isSubsidiarySeatRole(roleId)) {
     ex.subsidiarySeats ??= {};
@@ -471,6 +476,9 @@ function syncDepartmentStaffFromSeat(s, seat, dept) {
     specialty: seat.specialty ?? staff.specialty,
     formerStudio: seat.formerStudio ?? staff.formerStudio,
     equityPct: seat.equityPct ?? staff.equityPct ?? 0,
+    performanceBonusPct: seat.performanceBonusPct ?? staff.performanceBonusPct ?? 0,
+    profitParticipationPct: seat.profitParticipationPct ?? staff.profitParticipationPct ?? 0,
+    deferredComp: seat.deferredComp ?? staff.deferredComp ?? false,
     history: seat.careerHistory ? [seat.careerHistory] : staff.history,
   });
 }
@@ -722,11 +730,12 @@ export function renegotiateExecutive(s, d, pay) {
   if (d.profitParticipationPct != null && d.profitParticipationPct !== "") {
     seat.profitParticipationPct = floatNum(d.profitParticipationPct, 0, 15);
   }
-  if (d.equityGrantPct != null && Number(d.equityGrantPct) > 0 && seat.holderType !== "player") {
+  if (d.equityGrantPct != null && d.equityGrantPct !== "" && Number(d.equityGrantPct) > 0 && seat.holderType !== "player") {
+    const grantPct = floatNum(d.equityGrantPct, 0.05, 5);
     const res = grantEquityShares(s, {
       name: seat.name,
       category: "Executive",
-      targetPct: floatNum(d.equityGrantPct, 0.1, 5),
+      targetPct: grantPct,
       role: roleId,
     });
     seat.equityPct = Math.round(((seat.equityPct || 0) + res.postPct) * 100) / 100;
@@ -735,6 +744,8 @@ export function renegotiateExecutive(s, d, pay) {
     s.corporate.execComp.ceoSalary = seat.baseSalary;
     s.corporate.execComp.bonusPoolPct = seat.performanceBonusPct;
   }
+  const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
+  if (dept) syncDepartmentStaffFromSeat(s, seat, dept);
   computeExecEffectiveness(s, seat);
   ex.history.push({ week: s.week || 0, type: "Renegotiated", name: seat.name, role: managedRoleLabel(s, roleId), baseSalary: seat.baseSalary });
   news(s, "Renegotiated " + managedRoleLabel(s, roleId) + " (" + seat.name + ") compensation: " + money(seat.baseSalary) + "/yr");
