@@ -272,11 +272,16 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       : "") +
     "</div>";
 
+  const formatEquityPct = (pct) => {
+    const n = Math.round((Number(pct) || 0) * 100) / 100;
+    return (Number.isInteger(n) ? String(n) : n.toFixed(2)) + "% equity";
+  };
+
   const formatTerms = (ev) => {
     if (ev.path.financingKind === "debt") {
       return "Debt · " + (ev.path.termYears || 5) + "y · 0% equity";
     }
-    if (ev.dilutive) return ev.equityPct + "% equity";
+    if (ev.dilutive) return formatEquityPct(ev.equityPct);
     if (ev.path.financingKind === "grant") return "Grant · 0% equity";
     if (ev.path.financingKind === "crowdfunding") return "Crowdfunding · 0% equity";
     if (ev.path.financingKind === "advance" || ev.path.financingKind === "prelicense") return "Advance · 0% equity";
@@ -455,7 +460,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       h.financingKind === "debt"
         ? "Debt"
         : h.dilutive
-          ? h.equityPct + "% equity"
+          ? formatEquityPct(h.equityPct)
           : "Non-dilutive",
       esc(h.notes || ""),
     ]);
