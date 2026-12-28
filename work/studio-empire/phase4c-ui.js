@@ -4,6 +4,10 @@ import {
   FUNDING_ROUND_TYPES,
   canGoPublic,
   activeBondPrincipal,
+  FUNDING_ROUND_AMOUNT_MAX,
+  CORPORATE_BOND_PRINCIPAL_MAX,
+  CORPORATE_BOND_TERM_YEARS_MAX,
+  SHARE_BUYBACK_AMOUNT_MAX,
 } from "./ownership.js";
 import {
   initExecSuite,
@@ -206,10 +210,18 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
           "Shareholder",
           "holderId",
           outsideHolders.map((h) => [h.id, h.name + " (" + h.pct.toFixed(2) + "%)"]),
-        ) + field("Repurchase Spend ($K)", "amount", 500, 50, 10000000),
+        ) + field("Repurchase Spend ($K)", "amount", 500, 50, SHARE_BUYBACK_AMOUNT_MAX),
         "Repurchase & Retire Shares",
       )
     : '<p class="panel-empty">100% founder-owned — no outside shares available to repurchase.</p>';
+
+  const bondCapacity = Math.max(10000, ct.valuation * 1.5);
+  const remainingBondCapacity = Math.max(0, Math.floor(bondCapacity - bondDebt));
+  const bondPrincipalMax =
+    s.rules?.unlimited || s.rules?.noInvestorPressure
+      ? CORPORATE_BOND_PRINCIPAL_MAX
+      : Math.min(CORPORATE_BOND_PRINCIPAL_MAX, Math.max(500, remainingBondCapacity));
+  const bondPrincipalDefault = Math.min(5000, bondPrincipalMax);
 
   const bondRows = own.bonds.map((b) => [
     esc(b.label),
@@ -486,7 +498,9 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       select("Round Type", "roundType", roundOptions) +
         field("Investor Name", "investorName", "Horizon Ventures") +
         field("Equity Sold (%)", "equityPct", 12, 1, 49) +
-        '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="2000000" placeholder="Auto from valuation"></label>',
+        '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="' +
+        FUNDING_ROUND_AMOUNT_MAX +
+        '" placeholder="Auto from valuation"></label>',
       "Close Funding Round",
       "gold",
     ) +
@@ -511,8 +525,8 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     cardForm(
       "issueCorporateBond",
       field("Bond Label", "label", "Senior Notes " + (own.bonds.length + 1)) +
-        field("Principal ($K)", "principal", 5000, 500, 1000000) +
-        field("Term (Years)", "termYears", 3, 1, 10),
+        field("Principal ($K)", "principal", bondPrincipalDefault, 500, bondPrincipalMax) +
+        field("Term (Years)", "termYears", 3, 1, CORPORATE_BOND_TERM_YEARS_MAX),
       "Issue Corporate Bond",
     ) +
     "</div>" +

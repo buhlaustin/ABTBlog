@@ -57,7 +57,7 @@ export const FUNDING_ROUND_TYPES = {
     category: "VC",
     defaultPct: 18,
     minAmount: 5000,
-    maxAmount: 75000,
+    maxAmount: 5_000_000, // $5B — conglomerate Series A+ auto-size
     valMult: 1.25,
   },
   pe: {
@@ -66,7 +66,7 @@ export const FUNDING_ROUND_TYPES = {
     category: "PE",
     defaultPct: 25,
     minAmount: 20000,
-    maxAmount: 500000,
+    maxAmount: 25_000_000, // $25B
     valMult: 1.15,
   },
   strategic: {
@@ -75,10 +75,19 @@ export const FUNDING_ROUND_TYPES = {
     category: "Strategic",
     defaultPct: 15,
     minAmount: 5000,
-    maxAmount: 250000,
+    maxAmount: 15_000_000, // $15B
     valMult: 1.2,
   },
 };
+
+/** Manual Capital Structure funding-round amount ceiling ($50B in $K). */
+export const FUNDING_ROUND_AMOUNT_MAX = 50_000_000;
+/** Corporate bond principal ceiling ($100B in $K). Debt capacity still applies. */
+export const CORPORATE_BOND_PRINCIPAL_MAX = 100_000_000;
+/** Longest corporate-note term, matching 30-year real-world notes. */
+export const CORPORATE_BOND_TERM_YEARS_MAX = 30;
+/** Share-buyback spend ceiling ($100B in $K), aligned with dividends. */
+export const SHARE_BUYBACK_AMOUNT_MAX = 100_000_000;
 
 const INITIAL_SHARES = 10_000_000;
 
@@ -333,7 +342,7 @@ export function raiseFundingRound(s, d, pay) {
     spec.minAmount,
     Math.min(spec.maxAmount, Math.round((preMoney * targetPct) / (100 - targetPct))),
   );
-  const amount = d.amount != null && d.amount !== "" ? num(d.amount, 50, 2000000) : defaultAmt;
+  const amount = d.amount != null && d.amount !== "" ? num(d.amount, 50, FUNDING_ROUND_AMOUNT_MAX) : defaultAmt;
 
   if (!s.rules?.noInvestorPressure) {
     const founderPost = capTable(s).founderPct * (1 - targetPct / 100);
@@ -445,7 +454,7 @@ export function buybackShares(s, d, pay, availableCash) {
   check(target, "Select a valid outside shareholder for share repurchase");
 
   const val = currentEquityValuation(s);
-  const spend = num(d.amount, 50, 10000000);
+  const spend = num(d.amount, 50, SHARE_BUYBACK_AMOUNT_MAX);
   if (!s.rules?.unlimited) {
     check(spend <= (availableCash ?? s.cash), "Insufficient available cash for share buyback");
   }
@@ -554,7 +563,7 @@ export function payOwnershipDividend(s, amountInput, pay, availableCash) {
 
 export function issueCorporateBond(s, d, pay) {
   const o = initOwnership(s);
-  const principal = num(d.principal ?? d.amount, 500, 1000000);
+  const principal = num(d.principal ?? d.amount, 500, CORPORATE_BOND_PRINCIPAL_MAX);
   const val = currentEquityValuation(s);
   const currentBonds = activeBondPrincipal(s);
   if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
@@ -563,7 +572,7 @@ export function issueCorporateBond(s, d, pay) {
       "Bond issuance exceeds debt capacity (1.5x valuation)",
     );
   }
-  const termYears = num(d.termYears ?? 3, 1, 10);
+  const termYears = num(d.termYears ?? 3, 1, CORPORATE_BOND_TERM_YEARS_MAX);
   // Coupon rate reflects creditworthiness (5% to 10%)
   const leverage = (currentBonds + principal + (s.debt || 0)) / Math.max(5000, val);
   const couponRate =
