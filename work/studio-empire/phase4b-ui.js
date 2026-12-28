@@ -6,7 +6,9 @@ import {
   activeLicensesFor,
   ipExpansionOpportunities,
   ipPortfolioValuation,
+  ipEntryValuation,
   ipDemandModifier,
+  quoteIpLicense,
 } from "./ip.js";
 import {
   TV_FORMAT_LIST,
@@ -24,6 +26,13 @@ import { getUniverse, allPhases } from "./universes.js";
 import { genres } from "./world.js";
 import { ipTvAdaptationPartners } from "./tv-partners.js";
 import { subsidiaryPickerField, tvSubsidiaryControl } from "./corporate-ui.js";
+
+export const IP_LICENSING_TABS = [
+  ["portfolio", "IP Portfolio"],
+  ["license", "Sign Licensing Deal"],
+  ["contracts", "Contracts & History"],
+  ["commission", "Commission Original IP"],
+];
 
 function optList(pairs, esc) {
   return pairs
@@ -101,8 +110,56 @@ function linkSelects(s, esc, show) {
   );
 }
 
-export function ipPortfolioPanel(s, h) {
-  const { panel, stats, table, form, field, select, esc, money } = h;
+function normalizeIpSubTab(id) {
+  return IP_LICENSING_TABS.some(([tab]) => tab === id) ? id : "portfolio";
+}
+
+function eligibilityLabel(s, ip, week) {
+  const active = activeLicensesFor(ip, week);
+  const locks = active
+    .filter((l) => l.exclusive)
+    .map((l) => l.categoryLabel + " locked until wk " + l.endWeek);
+  const opps = ipExpansionOpportunities(s, ip)
+    .slice(0, 3)
+    .map((o) => o.kind);
+  const bits = [];
+  if (opps.length) bits.push(opps.join(", "));
+  if (locks.length) bits.push("Exclusive: " + locks.join("; "));
+  if (!bits.length) bits.push("Open for licensing");
+  return bits.join(" · ");
+}
+
+function formatDealPreview(quote, money) {
+  if (!quote) return "Select an IP and category to preview fees.";
+  return (
+    "Upfront fee " +
+    money(quote.upfrontFee) +
+    " · Est. quarterly royalty " +
+    money(quote.quarterlyRoyaltyEst) +
+    " (" +
+    Math.round(quote.royaltyRate * 100) +
+    "%) · Dev " +
+    quote.devWeeks +
+    " weeks · Default partner " +
+    quote.partner
+  );
+}
+
+export function ipLicenseDealPreviewText(s, d, money) {
+  const p = initIpPortfolio(s);
+  const ip = p.entries.find((e) => String(e.id) === String(d?.ipId)) || p.entries[0];
+  if (!ip) return "Commission an original IP or release a film/series to unlock licensing deals.";
+  const exclusive = !(d?.exclusive === false || d?.exclusive === "false" || d?.exclusive === "0");
+  const creativeApproval = !(d?.creativeApproval === false || d?.creativeApproval === "false" || d?.creativeApproval === "0");
+  const termWeeks = Math.max(52, Math.min(260, Math.trunc(+d?.termWeeks || 104)));
+  const territory = IP_TERRITORIES.includes(d?.territory) ? d.territory : "Worldwide";
+  const category = IP_CATEGORY_LIST.some((c) => c.id === d?.category) ? d.category : IP_CATEGORY_LIST[0].id;
+  const quote = quoteIpLicense(s, ip, category, { territory, exclusive, creativeApproval, termWeeks });
+  return formatDealPreview(quote, money);
+}
+
+export function ipPortfolioPanel(s, h, uiState = {}) {
+  const { panel, table, form, field, select, esc, money, btn } = h;
   const p = syncIpPortfolio(s);
   const week = s.week || 0;
   const activeCount = p.entries.reduce(
@@ -110,17 +167,224 @@ export function ipPortfolioPanel(s, h) {
     0,
   );
   const val = ipPortfolioValuation(s);
+  const activeSub = normalizeIpSubTab(uiState.ipSubTab);
+  const prefillIpId = uiState.ipLicenseIpId ? String(uiState.ipLicenseIpId) : "";
 
-  const summaryHtml = stats([
-    ["Owned IPs", String(p.entries.length)],
-    ["Active Licenses", String(activeCount)],
-    ["Lifetime Licensing Income", money(p.totalLicensingRevenue || 0)],
-    ["Incremental IP Valuation", money(val)],
-  ]);
+  const summaryHtml =
+    '<div class="stats ip-kpis" role="group" aria-label="IP licensing summary">' +
+    [
+      ["Owned IPs", String(p.entries.length)],
+      ["Active Licenses", String(activeCount)],
+      ["Lifetime Licensing Income", money(p.totalLicensingRevenue || 0)],
+      ["Incremental IP Valuation", money(val)],
+    ]
+      .map(([a, b]) => "<div><small>" + a + "</small><b>" + b + "</b></div>")
+      .join("") +
+    "</div>";
 
+  const tabBar =
+    '<div class="sub-tabs ip-sub-tabs" role="tablist" aria-label="IP & Licensing views">' +
+    IP_LICENSING_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (activeSub === id) +
+        '" class="' +
+        (activeSub === id ? "selected" : "") +
+        '" data-action="ipSubTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>";
+
+  const header = panel(
+    "Intellectual Property Portfolio & Licensing",
+    summaryHtml + tabBar,
+  );
+
+  if (activeSub === "portfolio") {
+    const registryRows = p.entries.map((ip) => {
+      const demand = ipDemandModifier(s, { ipId: ip.id });
+      return [
+        "<strong>" +
+          esc(ip.title) +
+          '</strong><br><small class="ip-origin">' +
+          esc(ip.origin) +
+          " · " +
+          esc(ip.genre) +
+          " · " +
+          ip.filmIds.length +
+          "F / " +
+          ip.seriesIds.length +
+          "TV · Demand " +
+          Math.round((demand - 1) * 100) +
+          "%</small>",
+        ip.recognition + "/100<br><small>Sentiment " + (ip.sentiment >= 0 ? "+" : "") + ip.sentiment + "</small>",
+        money(ipEntryValuation(s, ip)) +
+          "<br><small>Income " +
+          money(ip.totalLicensingIncome || 0) +
+          "</small>",
+        '<span class="ip-eligibility">' + esc(eligibilityLabel(s, ip, week)) + "</span>",
+        btn("License", "licenseIpPrefill", ip.id, "gold"),
+      ];
+    });
+    const registryHtml = registryRows.length
+      ? '<div class="ip-portfolio-table">' +
+        table("IP|Recognition|Valuation|Eligibility|", registryRows) +
+        "</div>"
+      : "<p>No studio IP registered yet. Commission an original IP or release a film/series to build your portfolio.</p>";
+    return header + panel("Owned Intellectual Property", registryHtml);
+  }
+
+  if (activeSub === "license") {
+    const ipSelectOpts = p.entries.map((ip) => [
+      ip.id,
+      ip.title + " (Rec " + ip.recognition + "/100)",
+    ]);
+    const catSelectOpts = IP_CATEGORY_LIST.map((c) => [c.id, c.label]);
+    const selectedIp =
+      p.entries.find((ip) => String(ip.id) === prefillIpId) || p.entries[0] || null;
+    const selectedIpId = selectedIp ? selectedIp.id : "";
+    const defaultCat = IP_CATEGORY_LIST[0]?.id || "video_game";
+    const previewText = ipLicenseDealPreviewText(
+      s,
+      {
+        ipId: selectedIpId,
+        category: defaultCat,
+        territory: "Worldwide",
+        exclusive: "true",
+        creativeApproval: "true",
+        termWeeks: 104,
+      },
+      money,
+    );
+
+    const sel = (v, cur) => (String(v) === String(cur ?? "") ? " selected" : "");
+    const licenseForm = p.entries.length
+      ? '<form class="ip-license-form" data-action="licenseIpDeal" data-id="">' +
+        '<label>Intellectual Property<select name="ipId">' +
+        ipSelectOpts
+          .map(
+            ([v, l]) =>
+              '<option value="' + esc(v) + '"' + sel(v, selectedIpId) + ">" + esc(l) + "</option>",
+          )
+          .join("") +
+        "</select></label>" +
+        '<label>Licensing Category<select name="category">' +
+        optList(catSelectOpts, esc) +
+        "</select></label>" +
+        select("Territory", "territory", IP_TERRITORIES) +
+        '<label>Exclusivity<select name="exclusive"><option value="true">Exclusive (Locks Category)</option><option value="false">Non-Exclusive</option></select></label>' +
+        '<label>Creative Approval<select name="creativeApproval"><option value="true">Studio Creative Approval</option><option value="false">Hands-Off Licensee</option></select></label>' +
+        field("Contract Term (Weeks)", "termWeeks", 104, 52, 260) +
+        '<label>Partner (optional)<input name="partner" value="" maxlength="150" list="ip-partner-suggestions" placeholder="Blank = default licensee"></label>' +
+        '<datalist id="ip-partner-suggestions">' +
+        ipTvAdaptationPartners(s)
+          .map((n) => '<option value="' + esc(n) + '"></option>')
+          .join("") +
+        "</datalist>" +
+        '<output class="ip-deal-preview">' +
+        esc(previewText) +
+        "</output>" +
+        '<div class="form-actions"><button type="submit" class="gold">Sign Licensing Deal</button></div>' +
+        "</form>"
+      : "<p>Commission an original IP or release a film/series to unlock licensing deals.</p>";
+
+    return (
+      header +
+      panel(
+        "Sign Licensing Deal",
+        "<p class=\"ip-tab-lede\">Choose an owned IP, category, and terms. The fee preview updates as you change the deal.</p>" +
+          licenseForm,
+      )
+    );
+  }
+
+  if (activeSub === "contracts") {
+    const allLicenses = p.entries.flatMap((ip) =>
+      (ip.licenses || []).map((l) => ({ ipTitle: ip.title, ...l })),
+    );
+    allLicenses.sort((a, b) => (b.startWeek || 0) - (a.startWeek || 0));
+    const activeLicenses = allLicenses.filter((l) => l.active);
+    const pastLicenses = allLicenses.filter((l) => !l.active);
+
+    const activeRows = activeLicenses.map((l) => [
+      esc(l.ipTitle),
+      esc(l.categoryLabel),
+      esc(l.partner),
+      esc(l.territory) + (l.exclusive ? " · Exclusive" : " · Non-Excl"),
+      "Active · reverts wk " + l.endWeek,
+      l.quality != null ? "Q" + l.quality + " · " + esc(l.reception) : "In Dev (Wk " + l.releaseWeek + ")",
+      money(l.upfrontFee || 0),
+      money(l.totalRoyalties || 0),
+    ]);
+
+    const historyRows = (p.history || [])
+      .slice()
+      .reverse()
+      .slice(0, 40)
+      .map((hEntry) => [
+        "Wk " + (hEntry.week || 0),
+        '<span class="badge-muted">' + esc(hEntry.kind || "event") + "</span>",
+        esc(hEntry.summary || ""),
+      ]);
+
+    const adaptationRows = p.entries
+      .flatMap((ip) =>
+        (ip.adaptations || []).map((a) => ({
+          ipTitle: ip.title,
+          ...a,
+        })),
+      )
+      .sort((a, b) => (b.releaseWeek || 0) - (a.releaseWeek || 0))
+      .slice(0, 30)
+      .map((a) => [
+        esc(a.ipTitle),
+        esc(a.categoryLabel || a.category || "—"),
+        esc(a.partner || "—"),
+        "Wk " + (a.releaseWeek || a.startWeek || 0),
+        a.quality != null ? "Q" + a.quality : "—",
+        esc(a.reception || "—"),
+        money(a.upfrontFee || 0),
+        money(a.totalRoyalties || 0),
+      ]);
+
+    const pastNote = pastLicenses.length
+      ? "<p class=\"ip-tab-lede\">" + pastLicenses.length + " expired / reverted contract" + (pastLicenses.length === 1 ? "" : "s") + " on file.</p>"
+      : "";
+
+    return (
+      header +
+      panel(
+        "Active Licensing Contracts",
+        activeRows.length
+          ? '<div class="ip-contracts-table">' +
+            table("IP|Category|Partner|Rights|Status|Reception|Upfront|Royalties", activeRows) +
+            "</div>"
+          : "<p>No active licensing deals. Sign a deal from the Sign Licensing Deal tab.</p>",
+      ) +
+      panel(
+        "Adaptation & Licensing History",
+        pastNote +
+          (adaptationRows.length
+            ? '<div class="ip-contracts-table">' +
+              table("IP|Category|Partner|Released|Quality|Reception|Upfront|Royalties", adaptationRows) +
+              "</div>"
+            : "") +
+          (historyRows.length
+            ? '<div class="ip-contracts-table" style="margin-top:12px">' +
+              table("Week|Event|Summary", historyRows) +
+              "</div>"
+            : "<p>No adaptation or licensing history yet.</p>"),
+      )
+    );
+  }
+
+  // Commission Original IP
   const uniOptions = [
     ["", "None (Standalone)"],
-    ...(s.universes || []).map((u) => [u.id, u.name]),
+    ...(s.universes || []).map((u) => [u.id, u.name || u.title || "Universe"]),
   ];
   const commissionForm = form(
     "commissionOriginalIp",
@@ -128,87 +392,22 @@ export function ipPortfolioPanel(s, h) {
       select("Genre", "genre", genres) +
       field("World-Building Budget ($K)", "budget", 500, 150, 5000) +
       '<label>Premise / World Bible<input name="premise" value="" maxlength="150"></label>' +
-      '<label>Shared Universe<select name="universeId">' + optList(uniOptions, esc) + "</select></label>" +
-      '<label><input type="checkbox" name="creativeApproval" value="1" checked> Require Creative Approval on Licenses</label>',
+      '<label>Shared Universe<select name="universeId">' +
+      optList(uniOptions, esc) +
+      "</select></label>" +
+      '<label class="ip-check"><input type="checkbox" name="creativeApproval" value="1" checked> Require creative approval on licenses</label>',
     "Commission Original IP",
   );
 
-  const ipSelectOpts = p.entries.map((ip) => [
-    ip.id,
-    ip.title + " (Rec " + ip.recognition + "/100)",
-  ]);
-  const catSelectOpts = IP_CATEGORY_LIST.map((c) => [c.id, c.label]);
-
-  const licenseForm = p.entries.length
-    ? form(
-        "licenseIpDeal",
-        '<label>Intellectual Property<select name="ipId">' + optList(ipSelectOpts, esc) + "</select></label>" +
-          '<label>Licensing Category (8 Categories)<select name="category">' + optList(catSelectOpts, esc) + "</select></label>" +
-          select("Territory", "territory", IP_TERRITORIES) +
-          '<label>Exclusivity<select name="exclusive"><option value="true">Exclusive (Locks Category)</option><option value="false">Non-Exclusive</option></select></label>' +
-          '<label>Creative Approval<select name="creativeApproval"><option value="true">Studio Creative Approval</option><option value="false">Hands-Off Licensee</option></select></label>' +
-          field("Contract Term (Weeks)", "termWeeks", 104, 52, 260) +
-          '<label>Partner (optional)<input name="partner" value="" maxlength="150" list="ip-partner-suggestions" placeholder="Blank = default licensee"></label><datalist id="ip-partner-suggestions">' +
-      ipTvAdaptationPartners(s).map((n) => '<option value="' + esc(n) + '"></option>').join("") +
-      "</datalist>" +
-        "Sign Licensing Deal",
-      )
-    : "<p>Commission an original IP or release a film/series to unlock licensing deals.</p>";
-
-  const registryRows = p.entries.map((ip) => {
-    const active = activeLicensesFor(ip, week);
-    const locks = active
-      .filter((l) => l.exclusive)
-      .map((l) => l.categoryLabel + " (Wk " + l.endWeek + ")")
-      .join(", ") || "None";
-    const opps = ipExpansionOpportunities(s, ip)
-      .slice(0, 2)
-      .map((o) => o.kind)
-      .join(", ") || "—";
-    const demand = ipDemandModifier(s, { ipId: ip.id });
-    return [
-      esc(ip.title) + " <small>(" + esc(ip.origin) + ")</small>",
-      esc(ip.genre),
-      ip.recognition + "/100",
-      (ip.sentiment >= 0 ? "+" : "") + ip.sentiment,
-      Math.round((demand - 1) * 100) + "%",
-      ip.filmIds.length + "F / " + ip.seriesIds.length + "TV",
-      esc(locks),
-      money(ip.totalLicensingIncome || 0),
-      esc(opps),
-    ];
-  });
-
-  const registryHtml = registryRows.length
-    ? table("IP Title|Genre|Recognition|Sentiment|Demand Impact|Linked Titles|Exclusive Locks|Licensing Income|Expansion Opportunities", registryRows)
-    : "<p>No studio IP registered yet.</p>";
-
-  const allLicenses = p.entries.flatMap((ip) =>
-    (ip.licenses || []).map((l) => ({ ipTitle: ip.title, ...l })),
-  );
-  allLicenses.sort((a, b) => (b.startWeek || 0) - (a.startWeek || 0));
-
-  const licRows = allLicenses.slice(0, 30).map((l) => [
-    esc(l.ipTitle),
-    esc(l.categoryLabel),
-    esc(l.partner),
-    esc(l.territory) + (l.exclusive ? " · Exclusive" : " · Non-Excl"),
-    l.active ? "Active (Reverts Wk " + l.endWeek + ")" : "Reverted",
-    l.quality != null ? "Q" + l.quality + " · " + esc(l.reception) : "In Dev (Wk " + l.releaseWeek + ")",
-    money(l.upfrontFee || 0),
-    money(l.totalRoyalties || 0),
-  ]);
-
-  const licHtml = licRows.length
-    ? table("IP|Category|Partner|Rights Scope|Status|Reception|Upfront|Royalties", licRows)
-    : "<p>No licensing deals signed yet across the 8 IP categories.</p>";
-
   return (
-    panel("Intellectual Property Portfolio & Licensing (8 Categories)", summaryHtml) +
-    panel("Commission Standalone Original IP", commissionForm) +
-    panel("Sign IP Licensing Agreement", licenseForm) +
-    panel("Owned IP Registry & Expansion Opportunities", registryHtml) +
-    panel("Licensing Contracts & Adaptation History", licHtml)
+    header +
+    panel(
+      "Commission Original IP",
+      '<p class="ip-tab-lede">Creates a new standalone franchise/IP seed your studio owns outright and can develop or license.</p>' +
+        '<div class="ip-commission-form">' +
+        commissionForm +
+        "</div>",
+    )
   );
 }
 
