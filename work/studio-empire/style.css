@@ -4656,3 +4656,31 @@ form[data-action="market"] button {
   }
   .pc-score-svg { width: 160px; }
 }
+.novux-tabs {
+  margin-top: 4px;
+}
+.novux-auto-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0 14px;
+}
+.novux-quote {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 21, 29, 0.55);
+}
+.novux-quote p {
+  margin: 6px 0 0;
+}
+details.novux-custom-deal {
+  margin-top: 16px;
+}
+details.novux-custom-deal > summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-weight: 600;
+}

@@ -56,6 +56,14 @@ import {
   canLicenseTechToRivals,
   quoteReRelease,
   reReleaseLabel,
+  isFilmLicenseTech,
+  partnerStudioFilms,
+  quoteFilmLicense,
+  quoteEnterpriseLicense,
+  activeEnterpriseContracts,
+  enterpriseAnnualRunRate,
+  studioAutoLicensingEnabled,
+  ENTERPRISE_TERM_YEARS,
 } from "./novux.js";
 import {
   initFacilities,
@@ -1104,10 +1112,137 @@ export function realEstatePanel(s, h) {
   );
 }
 
-export function novuxPanel(s, h) {
+function novuxLicenseScopeLabel(tech) {
+  if (!tech?.licensable) return "Internal only";
+  return tech.licenseScope === "film" ? "Film / format" : "Studio-wide";
+}
+
+function novuxTermRemaining(s, contract) {
+  const left = Math.max(0, (contract.endWeek || 0) - (s.week || 0));
+  const years = Math.floor(left / 52);
+  const weeks = left % 52;
+  if (years && weeks) return years + "y " + weeks + "w";
+  if (years) return years + "y";
+  return weeks + "w";
+}
+
+function novuxCustomDealBuilder(s, h, ui, licensableTechs) {
+  if (!licensableTechs.length) {
+    return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before rival studios will sign licensing deals.</p>";
+  }
+  const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
+  const defaultTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0].id;
+  const defaultCompany = companyOpts.some(([id]) => id === String(ui.novuxDealCompany))
+    ? String(ui.novuxDealCompany)
+    : companyOpts[0]?.[0] || "0";
+  const filmTech = isFilmLicenseTech(defaultTech);
+  const films = partnerStudioFilms(s, defaultCompany);
+  const filmOpts = [
+    ...films.map((f) => {
+      const when = (f.release || 0) >= (s.week || 0) ? "upcoming" : "released";
+      return [String(f.id), f.title + " · " + when];
+    }),
+    ["slate", "Studio slate (multiple films)"],
+    ["custom", "Custom title"],
+  ];
+  const defaultFilm = filmOpts.some(([id]) => id === String(ui.novuxDealFilm))
+    ? String(ui.novuxDealFilm)
+    : filmOpts[0][0];
+  const defaultYears = ENTERPRISE_TERM_YEARS.includes(+ui.novuxDealYears) ? String(ui.novuxDealYears) : "3";
+
+  let quoteHtml = "";
+  try {
+    if (filmTech) {
+      const quote = quoteFilmLicense(s, {
+        techId: defaultTech,
+        companyIndex: defaultCompany,
+        filmId: defaultFilm,
+        filmTitle: defaultFilm === "custom" ? ui.novuxDealCustomTitle || "" : "",
+        slate: defaultFilm === "slate",
+      });
+      quoteHtml =
+        '<div class="novux-quote"><strong>Quote preview</strong><p>' +
+        h.esc(quote.partnerName) +
+        " · " +
+        h.esc(quote.filmTitle) +
+        " · projected worldwide " +
+        h.money(quote.expectedGross) +
+        "</p><p>Upfront " +
+        h.money(quote.upfrontFee) +
+        " · PLF royalty " +
+        h.money(quote.royaltyFee) +
+        " · Total " +
+        h.money(quote.totalFee) +
+        "</p></div>";
+    } else {
+      const quote = quoteEnterpriseLicense(s, {
+        techId: defaultTech,
+        companyIndex: defaultCompany,
+        termYears: defaultYears,
+      });
+      quoteHtml =
+        '<div class="novux-quote"><strong>Quote preview</strong><p>' +
+        h.esc(quote.partnerName) +
+        " · " +
+        quote.termYears +
+        "-year studio license</p><p>Upfront " +
+        h.money(quote.upfrontFee) +
+        " · " +
+        h.money(quote.annualFee) +
+        "/year (" +
+        h.money(quote.quarterlyFee) +
+        " quarterly) · Contract value " +
+        h.money(quote.contractValue) +
+        "</p></div>";
+    }
+  } catch {
+    quoteHtml = '<div class="novux-quote"><small>Choose a partner and technology to preview fees.</small></div>';
+  }
+
+  const scopeFields = filmTech
+    ? h.select("Partner Film", "filmId", filmOpts, defaultFilm) +
+      (defaultFilm === "custom"
+        ? '<label>Custom film title<input name="customTitle" value="' +
+          h.esc(ui.novuxDealCustomTitle || "") +
+          '" maxlength="150" placeholder="Film title"></label>'
+        : "")
+    : h.select(
+        "Contract Term",
+        "termYears",
+        ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
+        defaultYears,
+      );
+
+  return (
+    '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
+    "<p><small>Use this only when you want a specific partner, film, or contract term. Day-to-day licensing stays automatic.</small></p>" +
+    h.form(
+      "licenseNovuxToRival",
+      h.select(
+        "Technology / Format",
+        "techId",
+        licensableTechs.map((t) => [
+          t.id,
+          t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+        ]),
+        defaultTech,
+      ) +
+        h.select("Partner Studio", "companyIndex", companyOpts, defaultCompany) +
+        scopeFields +
+        quoteHtml,
+      "Execute licensing deal",
+    ) +
+    "</details>"
+  );
+}
+
+export function novuxPanel(s, h, ui = {}) {
   const n = initNovux(s);
+  const tab = ["rd", "licensing", "history"].includes(ui.novuxTab) ? ui.novuxTab : "rd";
   const unlockedCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.unlocked).length;
   const researchingCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.researching).length;
+  const enterpriseActive = activeEnterpriseContracts(s);
+  const runRate = enterpriseAnnualRunRate(s);
 
   const techRows = NOVUX_TECHS.map((t) => {
     const st = n.techs[t.id];
@@ -1127,6 +1262,7 @@ export function novuxPanel(s, h) {
     }
     return [
       "<strong>" + h.esc(t.name) + "</strong>",
+      novuxLicenseScopeLabel(t),
       h.money(t.cost),
       t.duration + " wks",
       status,
@@ -1135,57 +1271,138 @@ export function novuxPanel(s, h) {
     ];
   });
 
-  const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
-  const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
+  const tabBar =
+    '<div class="sub-tabs novux-tabs" role="tablist" aria-label="Novux views">' +
+    [
+      ["rd", "R&D Portfolio"],
+      ["licensing", "Enterprise & Format Licensing"],
+      ["history", "Licensing History"],
+    ]
+      .map(([id, label]) => h.btn(label, "novuxTab", id, tab === id ? "selected" : ""))
+      .join("") +
+    "</div>";
 
-  const licenseForm = licensableTechs.length
-    ? h.form(
-        "licenseNovuxToRival",
-        h.select(
-          "Technology / Format",
-          "techId",
-          licensableTechs.map((t) => [t.id, t.name + (t.isFormat ? " (Format + PLF Royalty)" : "")]),
-        ) +
-          h.select("Partner Studio", "companyIndex", companyOpts) +
-          h.field("Partner Film / Slate Title", "filmTitle", "Avengers: Secret Wars", undefined, undefined, "text"),
-        "Execute rival licensing deal",
+  const kpi = h.panel(
+    "Novux Technology Portfolio",
+    h.stats([
+      ["Unlocked Technologies", unlockedCount + " / 17"],
+      ["Active R&D Tracks", researchingCount],
+      ["Novux Sphere Proven Films", n.sphereProvenFilms],
+      ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
+      ["Active Enterprise Contracts", enterpriseActive.length],
+      ["Annual Enterprise Run-Rate", h.money(runRate)],
+      ["Film / Format Deals", n.licenses.length],
+      ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
+    ]),
+  );
+
+  if (tab === "rd") {
+    return kpi + tabBar + h.panel("R&D Portfolio", h.table("Technology|License Scope|R&D Cost|Duration|Status|Capability|Action", techRows));
+  }
+
+  const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  const filmDeals = [...n.licenses].reverse();
+  const historyRows = [
+    ...enterpriseActive.map((c) => [
+      date(s, c.startWeek),
+      "Studio license",
+      h.esc(c.techName),
+      h.esc(c.partnerName),
+      c.termYears + "-year term",
+      h.money(c.collected || c.upfrontFee),
+    ]),
+    ...(n.enterpriseContracts || [])
+      .filter((c) => c.status !== "active")
+      .slice()
+      .reverse()
+      .map((c) => [
+        date(s, c.startWeek),
+        "Expired studio license",
+        h.esc(c.techName),
+        h.esc(c.partnerName),
+        c.termYears + "-year term",
+        h.money(c.collected || c.upfrontFee),
+      ]),
+    ...filmDeals.map((d) => [
+      date(s, d.week),
+      "Film / format",
+      h.esc(d.techName),
+      h.esc(d.partnerName),
+      h.esc(d.filmTitle || "—"),
+      h.money(d.totalFee),
+    ]),
+  ];
+
+  if (tab === "history") {
+    return (
+      kpi +
+      tabBar +
+      h.panel(
+        "Licensing History",
+        historyRows.length
+          ? h.table("When|Type|Technology|Partner Studio|Project / Term|Collected", historyRows)
+          : "<p>No licensing deals yet. Auto-licensing will sign film and studio contracts as rival projects and partners appear.</p>",
       )
-    : "<p>Prove Novux Sphere on at least 1 released film (or unlock NovuxVision / Novux VR / other Novux tech) to execute external rival licensing deals.</p>";
+    );
+  }
+
+  const studioToggleRows = (s.companies || []).map((c, i) => {
+    const on = studioAutoLicensingEnabled(s, i);
+    return [
+      h.esc(c.label),
+      on ? "On" : "Paused",
+      h.btn(on ? "Pause" : "Resume", "setNovuxStudioAutoLicensing", i + ":" + (on ? "0" : "1"), on ? "" : "gold"),
+    ];
+  });
+
+  const enterpriseRows = enterpriseActive.map((c) => [
+    h.esc(c.partnerName),
+    h.esc(c.techName),
+    novuxTermRemaining(s, c),
+    h.money(c.quarterlyFee) + " / quarter",
+    h.money(c.annualFee) + " / year",
+    c.autoRenew !== false && studioAutoLicensingEnabled(s, c.partnerCompany) ? "Auto-renews" : "Ends at term",
+  ]);
+
+  const recentFilmRows = filmDeals.slice(0, 12).map((d) => [
+    date(s, d.week),
+    h.esc(d.techName),
+    h.esc(d.partnerName),
+    h.esc(d.filmTitle || "—"),
+    h.money(d.upfrontFee),
+    h.money(d.royaltyFee),
+    h.money(d.totalFee),
+  ]);
 
   return (
+    kpi +
+    tabBar +
     h.panel(
-      "Novux Technology Portfolio",
-      h.stats([
-        ["Unlocked Technologies", unlockedCount + " / 17"],
-        ["Active R&D Tracks", researchingCount],
-        ["Novux Sphere Proven Films", n.sphereProvenFilms],
-        ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
-        ["External Licensing Deals", n.licenses.length],
-        ["Total Licensing Revenue", h.money(n.totalLicensingRevenue)],
-      ]) +
-        h.table("Technology|R&D Cost|Duration|Status|Capability|Action", techRows),
-    ) +
-    h.panel(
-      "External Technology & Format Licensing (Rival Studios)",
-      "<p>License unlocked Novux technologies and premium formats (such as NovuxVision &amp; Novux VR) to competing studios for high-margin fees and PLF royalties without financing their productions.</p>" +
-        licenseForm +
-        (n.licenses.length
-          ? h.table(
-              "Week|Technology|Partner Studio|Project|Upfront|Royalty|Total Fee",
-              [...n.licenses]
-                .reverse()
-                .slice(0, 20)
-                .map((d) => [
-                  date(s, d.week),
-                  h.esc(d.techName),
-                  h.esc(d.partnerName),
-                  h.esc(d.filmTitle),
-                  h.money(d.upfrontFee),
-                  h.money(d.royaltyFee),
-                  h.money(d.totalFee),
-                ]),
-            )
-          : ""),
+      "Enterprise & Format Licensing",
+      "<p>Film and format technologies license to a partner's movies. Production, post, and studio tools license to the whole company for several years. Both lanes stay automatic unless you pause them.</p>" +
+        '<div class="novux-auto-row">' +
+        h.btn(
+          n.autoLicensing ? "Pause Auto-Licensing" : "Resume Auto-Licensing",
+          "setNovuxAutoLicensing",
+          n.autoLicensing ? "0" : "1",
+          n.autoLicensing ? "" : "gold",
+        ) +
+        " <small>Auto-licensing is <strong>" +
+        (n.autoLicensing ? "on" : "paused") +
+        "</strong>. Recurring studio fees still collect on active contracts while paused.</small></div>" +
+        "<h4>Partner Auto-Licensing</h4>" +
+        (studioToggleRows.length
+          ? h.table("Partner Studio|Auto-Licensing|Action", studioToggleRows)
+          : "<p>No rival studios are available.</p>") +
+        "<h4>Active Studio-Wide Enterprise Contracts</h4>" +
+        (enterpriseRows.length
+          ? h.table("Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows)
+          : "<p>No active studio-wide contracts yet. Unlocked production tools will sign automatically with rival studios.</p>") +
+        "<h4>Recent Film / Format Licensing Deals</h4>" +
+        (recentFilmRows.length
+          ? h.table("Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows)
+          : "<p>No film or format deals yet. Premium formats license automatically when rival tentpoles approach release.</p>") +
+        novuxCustomDealBuilder(s, h, ui, licensableTechs),
     )
   );
 }

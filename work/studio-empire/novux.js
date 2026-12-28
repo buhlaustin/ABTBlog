@@ -18,6 +18,7 @@ export const NOVUX_TECHS = [
     duration: 52,
     ownedFromStart: true,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 650,
     capability: "Reduced filming costs and duration; flagship volumetric stage (Next-Gen R&D upgrade: $25M / 52 wks)",
     effects: { shootCostDisc: 0.12, shootWeekCut: 1, qualityBonus: 4 },
@@ -29,6 +30,7 @@ export const NOVUX_TECHS = [
     cost: 15000,
     duration: 36,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 420,
     capability: "Improved VFX efficiency",
     effects: { postCostDisc: 0.12, qualityBonus: 3 },
@@ -39,6 +41,7 @@ export const NOVUX_TECHS = [
     cost: 10000,
     duration: 26,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 320,
     capability: "Premium immersive audio",
     effects: { qualityBonus: 3, plfSynergy: 0.02 },
@@ -50,6 +53,7 @@ export const NOVUX_TECHS = [
     duration: 78,
     licensable: true,
     isFormat: true,
+    licenseScope: "film",
     formatName: "NovuxVision",
     baseLicenseFee: 3200,
     royaltyRate: 0.045,
@@ -62,6 +66,7 @@ export const NOVUX_TECHS = [
     cost: 50000,
     duration: 52,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 900,
     capability: "Production efficiency across scheduling, post, and asset pipelines",
     effects: { shootCostDisc: 0.1, shootWeekCut: 1, postCostDisc: 0.12 },
@@ -72,6 +77,7 @@ export const NOVUX_TECHS = [
     cost: 20000,
     duration: 40,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 480,
     capability: "Advanced motion capture",
     effects: { qualityBonus: 4, genres: ["Action", "Sci-Fi", "Fantasy", "Superhero", "Animation"] },
@@ -82,6 +88,7 @@ export const NOVUX_TECHS = [
     cost: 35000,
     duration: 52,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 700,
     capability: "Proprietary animation engine, lower animation production costs",
     effects: { animCostDisc: 0.22, qualityBonus: 5, genres: ["Animation", "Family"] },
@@ -92,6 +99,7 @@ export const NOVUX_TECHS = [
     cost: 40000,
     duration: 52,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 780,
     capability: "Streaming infrastructure, reduced platform operating costs",
     effects: { streamOpexDisc: 0.25, streamRevLift: 0.1 },
@@ -102,6 +110,7 @@ export const NOVUX_TECHS = [
     cost: 15000,
     duration: 26,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 400,
     capability: "Audience analytics, improved box office forecasting and marketing targeting",
     effects: { forecastPrecision: 0.35, marketingLift: 0.08 },
@@ -112,6 +121,7 @@ export const NOVUX_TECHS = [
     cost: 30000,
     duration: 40,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 580,
     capability: "Proprietary digital cinema cameras, improved cinematography",
     effects: { qualityBonus: 5 },
@@ -122,6 +132,7 @@ export const NOVUX_TECHS = [
     cost: 60000,
     duration: 78,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 1100,
     capability: "Persistent digital environments reusable across films and franchises",
     effects: { franchiseCostDisc: 0.15, qualityBonus: 4 },
@@ -132,6 +143,7 @@ export const NOVUX_TECHS = [
     cost: 20000,
     duration: 36,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 460,
     capability: "Digital extras and large-scale battle simulation",
     effects: { shootCostDisc: 0.06, qualityBonus: 3, genres: ["Action", "War", "Fantasy", "Sci-Fi", "Superhero"] },
@@ -142,6 +154,7 @@ export const NOVUX_TECHS = [
     cost: 12000,
     duration: 26,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 340,
     capability: "Film restoration and remastering for theatrical re-releases",
     effects: { reReleaseBoost: 0.25, reReleaseCostDisc: 0.4 },
@@ -152,6 +165,7 @@ export const NOVUX_TECHS = [
     cost: 15000,
     duration: 32,
     licensable: true,
+    licenseScope: "enterprise",
     baseLicenseFee: 420,
     capability: "Automated dubbing and localization, improved international reach",
     effects: { intlReachBoost: 0.14 },
@@ -162,6 +176,7 @@ export const NOVUX_TECHS = [
     cost: 10000,
     duration: 26,
     licensable: false,
+    licenseScope: "enterprise",
     baseLicenseFee: 0,
     capability: "Digital asset management and reduced archival costs",
     effects: { vaultCostDisc: 0.6 },
@@ -173,6 +188,7 @@ export const NOVUX_TECHS = [
     duration: 104,
     licensable: true,
     isFormat: true,
+    licenseScope: "film",
     formatName: "Novux Immersion",
     baseLicenseFee: 4200,
     royaltyRate: 0.05,
@@ -186,6 +202,7 @@ export const NOVUX_TECHS = [
     duration: 52,
     licensable: true,
     isFormat: true,
+    licenseScope: "film",
     formatName: "Novux VR",
     baseLicenseFee: 1900,
     royaltyRate: 0.035,
@@ -195,6 +212,21 @@ export const NOVUX_TECHS = [
 ];
 
 export const NOVUX_TECH_MAP = Object.fromEntries(NOVUX_TECHS.map((t) => [t.id, t]));
+export const ENTERPRISE_TERM_YEARS = [1, 2, 3, 5];
+export const FILM_LICENSE_TECH_IDS = NOVUX_TECHS.filter((t) => t.licenseScope === "film").map((t) => t.id);
+export const ENTERPRISE_LICENSE_TECH_IDS = NOVUX_TECHS.filter((t) => t.licenseScope === "enterprise").map((t) => t.id);
+
+export function techLicenseScope(techId) {
+  return NOVUX_TECH_MAP[techId]?.licenseScope || "enterprise";
+}
+
+export function isFilmLicenseTech(techId) {
+  return techLicenseScope(techId) === "film";
+}
+
+export function isEnterpriseLicenseTech(techId) {
+  return techLicenseScope(techId) === "enterprise";
+}
 
 export const NOVUX_FORMATS = ["NovuxVision", "Novux VR", "Novux Immersion"];
 export const THIRD_PARTY_FORMATS = ["IMAX", "Dolby Cinema", "3D", "4DX"];
@@ -377,9 +409,13 @@ export function initNovux(s) {
       sphereProvenFilms: 0,
       sphereCredibility: 0, // 0..100 — starts at 0 so NO week-1 licensing payout!
       licenses: [], // Active & completed rival studio tech/format licenses
+      enterpriseContracts: [],
       pendingOffers: [],
       totalLicensingRevenue: 0,
       nextLicenseId: 1,
+      nextEnterpriseId: 1,
+      autoLicensing: true,
+      autoLicensingByStudio: {},
     };
   }
   const n = s.novux;
@@ -400,9 +436,13 @@ export function initNovux(s) {
   if (typeof n.sphereProvenFilms !== "number") n.sphereProvenFilms = 0;
   if (typeof n.sphereCredibility !== "number") n.sphereCredibility = 0;
   if (!Array.isArray(n.licenses)) n.licenses = [];
+  if (!Array.isArray(n.enterpriseContracts)) n.enterpriseContracts = [];
   if (!Array.isArray(n.pendingOffers)) n.pendingOffers = [];
   if (typeof n.totalLicensingRevenue !== "number") n.totalLicensingRevenue = 0;
   if (typeof n.nextLicenseId !== "number") n.nextLicenseId = 1;
+  if (typeof n.nextEnterpriseId !== "number") n.nextEnterpriseId = 1;
+  if (typeof n.autoLicensing !== "boolean") n.autoLicensing = true;
+  if (!n.autoLicensingByStudio || typeof n.autoLicensingByStudio !== "object") n.autoLicensingByStudio = {};
   return n;
 }
 
@@ -608,58 +648,424 @@ export function canLicenseTechToRivals(s, techId) {
   return true;
 }
 
-export function licenseTechToRival(s, { techId, companyIndex = null, filmTitle = "", expectedGross = 250000 }, pay) {
+export function rivalFilmGross(rf) {
+  if (!rf) return 0;
+  const actual = Math.max(0, (rf.dom || 0) + (rf.int || 0));
+  if (actual > 0) return actual;
+  return Math.max(0, Math.round((rf.power || 0) * 18));
+}
+
+export function partnerStudioFilms(s, companyIndex) {
+  const idx = +companyIndex;
+  return (s.competition || [])
+    .filter((f) => f.company === idx && f.title)
+    .slice()
+    .sort((a, b) => {
+      const aUp = (a.release || 0) >= (s.week || 0) ? 0 : 1;
+      const bUp = (b.release || 0) >= (s.week || 0) ? 0 : 1;
+      if (aUp !== bUp) return aUp - bUp;
+      return (a.release || 0) - (b.release || 0);
+    });
+}
+
+export function partnerStudioScale(s, companyIndex) {
+  const c = (s.companies || [])[+companyIndex] || {};
+  const prestige = Number(c.prestige || c.reputation || 40);
+  const capital = Number(c.capital || c.workingCapital || 0);
+  const gross = Number(c.gross || 0);
+  const scale = 0.72 + prestige / 140 + Math.min(0.35, capital / 500000) + Math.min(0.25, gross / 2000000);
+  return Math.round(Math.min(1.95, Math.max(0.7, scale)) * 1000) / 1000;
+}
+
+function techTierBoost(spec) {
+  if ((spec?.cost || 0) >= 50000) return 1.35;
+  if ((spec?.cost || 0) >= 25000) return 1.15;
+  return 1;
+}
+
+function licenseFeeBoosts(s, techId) {
   const n = initNovux(s);
+  const levelBoost = techId === "novux_sphere" && n.techs.novux_sphere?.level >= 2 ? 1.5 : 1;
+  const techLicBoost = departmentOperationalEffects(s).techLicenseBoost || 0;
+  return { levelBoost, techLicBoost };
+}
+
+function resolveCompanyIndex(s, companyIndex) {
+  const companies = s.companies || [];
+  if (companyIndex != null && companyIndex !== "" && companies[+companyIndex]) return +companyIndex;
+  const marvel = companies.findIndex((c) => /Marvel/i.test(c.label));
+  return marvel >= 0 ? marvel : 0;
+}
+
+function slateExpectedGross(s, companyIndex) {
+  const films = partnerStudioFilms(s, companyIndex);
+  const upcoming = films.filter((f) => (f.release || 0) >= (s.week || 0));
+  const pool = upcoming.length ? upcoming : films.slice(0, 4);
+  if (pool.length) return pool.reduce((n, f) => n + rivalFilmGross(f), 0);
+  const prestige = Number((s.companies || [])[companyIndex]?.prestige || 40);
+  return Math.max(80000, Math.round(prestige * 4000));
+}
+
+function findPartnerFilm(s, companyIndex, filmId, filmTitle) {
+  const films = partnerStudioFilms(s, companyIndex);
+  if (filmId != null && filmId !== "" && filmId !== "slate" && filmId !== "custom") {
+    const byId = films.find((f) => String(f.id) === String(filmId));
+    if (byId) return byId;
+  }
+  if (filmTitle) {
+    const byTitle = films.find((f) => f.title === filmTitle);
+    if (byTitle) return byTitle;
+  }
+  return null;
+}
+
+export function quoteFilmLicense(s, { techId, companyIndex = null, filmId = "", filmTitle = "", expectedGross = null, slate = false } = {}) {
+  const spec = NOVUX_TECH_MAP[techId];
+  check(spec && spec.licensable && isFilmLicenseTech(techId), "Select a film or format technology");
+  const targetIdx = resolveCompanyIndex(s, companyIndex);
+  const partnerName = (s.companies || [])[targetIdx]?.label || "Competing Studio";
+  const film = slate ? null : findPartnerFilm(s, targetIdx, filmId, filmTitle);
+  const useSlate = slate || filmId === "slate" || (!film && !filmTitle);
+  const gross =
+    expectedGross != null && expectedGross !== "" && Number.isFinite(Number(expectedGross))
+      ? Math.max(0, Number(expectedGross))
+      : useSlate
+        ? slateExpectedGross(s, targetIdx)
+        : rivalFilmGross(film) || slateExpectedGross(s, targetIdx);
+  const { levelBoost, techLicBoost } = licenseFeeBoosts(s, techId);
+  const partner = partnerStudioScale(s, targetIdx);
+  const upfrontFee = Math.round(spec.baseLicenseFee * levelBoost * (1 + techLicBoost) * (0.85 + partner * 0.15));
+  const royaltyFee = spec.royaltyRate ? Math.round(Math.max(0, gross) * spec.royaltyRate) : 0;
+  return {
+    scope: "film",
+    techId,
+    techName: spec.name,
+    companyIndex: targetIdx,
+    partnerName,
+    filmId: film?.id ?? null,
+    filmTitle: filmTitle || film?.title || partnerName + " Studio Slate",
+    expectedGross: gross,
+    upfrontFee,
+    royaltyFee,
+    totalFee: upfrontFee + royaltyFee,
+    slate: useSlate,
+  };
+}
+
+export function quoteEnterpriseLicense(s, { techId, companyIndex = null, termYears = 3 } = {}) {
+  const spec = NOVUX_TECH_MAP[techId];
+  check(spec && spec.licensable && isEnterpriseLicenseTech(techId), "Select a studio-wide enterprise technology");
+  const years = ENTERPRISE_TERM_YEARS.includes(+termYears) ? +termYears : 3;
+  const targetIdx = resolveCompanyIndex(s, companyIndex);
+  const partnerName = (s.companies || [])[targetIdx]?.label || "Competing Studio";
+  const { levelBoost, techLicBoost } = licenseFeeBoosts(s, techId);
+  const partner = partnerStudioScale(s, targetIdx);
+  const feeBase = spec.baseLicenseFee * levelBoost * (1 + techLicBoost) * partner * techTierBoost(spec);
+  const upfrontFee = Math.round(feeBase * (2.4 + years * 0.55));
+  const annualFee = Math.round(feeBase * 1.55);
+  const quarterlyFee = Math.max(1, Math.round(annualFee / 4));
+  return {
+    scope: "enterprise",
+    techId,
+    techName: spec.name,
+    companyIndex: targetIdx,
+    partnerName,
+    termYears: years,
+    termWeeks: years * 52,
+    partnerScale: partner,
+    upfrontFee,
+    annualFee,
+    quarterlyFee,
+    contractValue: upfrontFee + annualFee * years,
+    royaltyFee: 0,
+    totalFee: upfrontFee,
+  };
+}
+
+export function activeEnterpriseContracts(s) {
+  return (initNovux(s).enterpriseContracts || []).filter((c) => c.status === "active" && (c.endWeek || 0) > (s.week || 0));
+}
+
+export function enterpriseAnnualRunRate(s) {
+  return activeEnterpriseContracts(s).reduce((n, c) => n + (c.annualFee || 0), 0);
+}
+
+export function studioAutoLicensingEnabled(s, companyIndex) {
+  const n = initNovux(s);
+  if (n.autoLicensing === false) return false;
+  if (companyIndex == null || companyIndex === "") return true;
+  return n.autoLicensingByStudio?.[companyIndex] !== false && n.autoLicensingByStudio?.[String(companyIndex)] !== false;
+}
+
+export function setNovuxAutoLicensing(s, enabled) {
+  const n = initNovux(s);
+  n.autoLicensing = Boolean(enabled);
+  return n.autoLicensing;
+}
+
+export function setNovuxStudioAutoLicensing(s, companyIndex, enabled) {
+  const n = initNovux(s);
+  const idx = String(+companyIndex);
+  n.autoLicensingByStudio[idx] = Boolean(enabled);
+  return n.autoLicensingByStudio[idx];
+}
+
+function alreadyLicensedFilm(n, techId, companyIndex, film) {
+  if (!film) return false;
+  return (n.licenses || []).some(
+    (l) =>
+      l.techId === techId &&
+      l.partnerCompany === companyIndex &&
+      ((film.id != null && l.filmId === film.id) || l.filmTitle === film.title),
+  );
+}
+
+function activeEnterpriseFor(n, techId, companyIndex) {
+  return (n.enterpriseContracts || []).find(
+    (c) => c.techId === techId && c.partnerCompany === companyIndex && c.status === "active",
+  );
+}
+
+function creditLicensingRevenue(s, n, pay, amount, label) {
+  if (!amount) return;
+  n.totalLicensingRevenue += amount;
+  pay(s, null, label, amount);
+}
+
+export function licenseTechToRival(
+  s,
+  { techId, companyIndex = null, filmTitle = "", filmId = "", expectedGross = null, slate = false, termYears = 3 } = {},
+  pay,
+) {
   const spec = NOVUX_TECH_MAP[techId];
   check(spec && spec.licensable, "This Novux technology is not externally licensable");
-  check(canLicenseTechToRivals(s, techId),
+  check(
+    canLicenseTechToRivals(s, techId),
     techId === "novux_sphere"
       ? "Prove Novux Sphere on at least one released film before competing studios will license it"
-      : "Unlock " + spec.name + " before licensing it to competing studios");
+      : "Unlock " + spec.name + " before licensing it to competing studios",
+  );
+  if (isEnterpriseLicenseTech(techId)) {
+    return signEnterpriseContract(s, { techId, companyIndex, termYears }, pay);
+  }
 
-  const companies = s.companies || [];
-  const targetIdx =
-    companyIndex != null && companies[companyIndex]
-      ? +companyIndex
-      : companies.findIndex((c) => /Marvel/i.test(c.label)) >= 0
-        ? companies.findIndex((c) => /Marvel/i.test(c.label))
-        : 0;
-  const partnerName = companies[targetIdx]?.label || "Competing Studio";
-  const levelBoost = techId === "novux_sphere" && n.techs.novux_sphere.level >= 2 ? 1.5 : 1;
-  const techLicBoost = departmentOperationalEffects(s).techLicenseBoost || 0;
-  const upfrontFee = Math.round(spec.baseLicenseFee * levelBoost * (1 + techLicBoost));
-  const royaltyFee = spec.royaltyRate
-    ? Math.round(Math.max(0, expectedGross) * spec.royaltyRate)
-    : 0;
-  const totalFee = upfrontFee + royaltyFee;
+  const n = initNovux(s);
+  const quote = quoteFilmLicense(s, { techId, companyIndex, filmId, filmTitle, expectedGross, slate });
+  const film = findPartnerFilm(s, quote.companyIndex, filmId, filmTitle);
+  check(!alreadyLicensedFilm(n, techId, quote.companyIndex, film), spec.name + " is already licensed for this film");
 
   const deal = {
     id: n.nextLicenseId++,
+    scope: "film",
     techId,
     techName: spec.name,
-    partnerCompany: targetIdx,
-    partnerName,
-    filmTitle: filmTitle || partnerName + " Tentpole",
+    partnerCompany: quote.companyIndex,
+    partnerName: quote.partnerName,
+    filmId: quote.filmId,
+    filmTitle: quote.filmTitle,
     week: s.week || 0,
-    upfrontFee,
-    royaltyFee,
-    totalFee,
+    expectedGross: quote.expectedGross,
+    upfrontFee: quote.upfrontFee,
+    royaltyFee: quote.royaltyFee,
+    totalFee: quote.totalFee,
   };
   n.licenses.push(deal);
-  n.totalLicensingRevenue += totalFee;
-  pay(s, null, "Novux licensing · " + spec.name + " (" + partnerName + ")", totalFee);
+  creditLicensingRevenue(s, n, pay, deal.totalFee, "Novux licensing · " + spec.name + " (" + quote.partnerName + ")");
   news(
     s,
-    partnerName +
+    quote.partnerName +
       " licensed " +
       spec.name +
       " for " +
       deal.filmTitle +
       " (+" +
-      Math.round(totalFee / 1000 * 10) / 10 +
+      Math.round((deal.totalFee / 1000) * 10) / 10 +
       "M)",
   );
   return deal;
+}
+
+export function signEnterpriseContract(s, { techId, companyIndex = null, termYears = 3, autoRenew = true } = {}, pay) {
+  const n = initNovux(s);
+  const spec = NOVUX_TECH_MAP[techId];
+  check(spec && spec.licensable, "This Novux technology is not externally licensable");
+  check(isEnterpriseLicenseTech(techId), spec.name + " is licensed per film, not as a studio-wide contract");
+  check(
+    canLicenseTechToRivals(s, techId),
+    techId === "novux_sphere"
+      ? "Prove Novux Sphere on at least one released film before competing studios will license it"
+      : "Unlock " + spec.name + " before licensing it to competing studios",
+  );
+  const quote = quoteEnterpriseLicense(s, { techId, companyIndex, termYears });
+  check(
+    !activeEnterpriseFor(n, techId, quote.companyIndex),
+    quote.partnerName + " already holds an active " + spec.name + " studio license",
+  );
+
+  const contract = {
+    id: n.nextEnterpriseId++,
+    scope: "enterprise",
+    techId,
+    techName: spec.name,
+    partnerCompany: quote.companyIndex,
+    partnerName: quote.partnerName,
+    termYears: quote.termYears,
+    startWeek: s.week || 0,
+    endWeek: (s.week || 0) + quote.termWeeks,
+    nextPaymentWeek: (s.week || 0) + 13,
+    upfrontFee: quote.upfrontFee,
+    annualFee: quote.annualFee,
+    quarterlyFee: quote.quarterlyFee,
+    collected: quote.upfrontFee,
+    autoRenew: autoRenew !== false,
+    renewals: 0,
+    status: "active",
+    week: s.week || 0,
+  };
+  n.enterpriseContracts.push(contract);
+  creditLicensingRevenue(
+    s,
+    n,
+    pay,
+    contract.upfrontFee,
+    "Novux enterprise license · " + spec.name + " (" + quote.partnerName + ")",
+  );
+  news(
+    s,
+    quote.partnerName +
+      " signed a " +
+      quote.termYears +
+      "-year " +
+      spec.name +
+      " studio license (+" +
+      Math.round((quote.upfrontFee / 1000) * 10) / 10 +
+      "M upfront, " +
+      Math.round((quote.annualFee / 1000) * 10) / 10 +
+      "M/year)",
+  );
+  return contract;
+}
+
+function collectEnterpriseRevenue(s, n, pay) {
+  for (const contract of n.enterpriseContracts || []) {
+    if (contract.status !== "active") continue;
+    while (
+      contract.nextPaymentWeek <= (s.week || 0) &&
+      contract.nextPaymentWeek < (contract.endWeek || 0)
+    ) {
+      const fee = contract.quarterlyFee || Math.round((contract.annualFee || 0) / 4);
+      contract.collected = (contract.collected || 0) + fee;
+      contract.nextPaymentWeek += 13;
+      creditLicensingRevenue(
+        s,
+        n,
+        pay,
+        fee,
+        "Novux enterprise fee · " + contract.techName + " (" + contract.partnerName + ")",
+      );
+    }
+  }
+}
+
+function renewOrExpireEnterprise(s, n, pay) {
+  for (const contract of n.enterpriseContracts || []) {
+    if (contract.status !== "active") continue;
+    if ((s.week || 0) < (contract.endWeek || 0)) continue;
+    const canRenew =
+      contract.autoRenew !== false &&
+      studioAutoLicensingEnabled(s, contract.partnerCompany) &&
+      canLicenseTechToRivals(s, contract.techId);
+    if (!canRenew) {
+      contract.status = "expired";
+      news(s, contract.partnerName + "'s " + contract.techName + " studio license expired");
+      continue;
+    }
+    const quote = quoteEnterpriseLicense(s, {
+      techId: contract.techId,
+      companyIndex: contract.partnerCompany,
+      termYears: contract.termYears,
+    });
+    const renewalFee = Math.round(quote.upfrontFee * 0.5);
+    contract.startWeek = s.week || 0;
+    contract.endWeek = (s.week || 0) + quote.termWeeks;
+    contract.nextPaymentWeek = (s.week || 0) + 13;
+    contract.upfrontFee = quote.upfrontFee;
+    contract.annualFee = quote.annualFee;
+    contract.quarterlyFee = quote.quarterlyFee;
+    contract.collected = (contract.collected || 0) + renewalFee;
+    contract.renewals = (contract.renewals || 0) + 1;
+    creditLicensingRevenue(
+      s,
+      n,
+      pay,
+      renewalFee,
+      "Novux enterprise renewal · " + contract.techName + " (" + contract.partnerName + ")",
+    );
+    news(
+      s,
+      contract.partnerName +
+        " renewed its " +
+        contract.termYears +
+        "-year " +
+        contract.techName +
+        " studio license",
+    );
+  }
+}
+
+function autoLicenseFilmFormats(s, n, pay) {
+  const formatTechs = NOVUX_TECHS.filter((t) => isFilmLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
+  if (!formatTechs.length || !Array.isArray(s.competition)) return;
+  const candidates = s.competition.filter((rf) => {
+    if (!studioAutoLicensingEnabled(s, rf.company)) return false;
+    const release = rf.release || 0;
+    const inWindow = release === s.week || (release > s.week && release - s.week <= 6) || (release < s.week && s.week - release <= 2);
+    if (!inWindow) return false;
+    return rivalFilmGross(rf) >= 120000 || (rf.power || 0) >= 5000;
+  });
+  for (const [idx, rf] of candidates.slice(0, 3).entries()) {
+    if (novuxRoll(s, 10 + idx, 100) >= 45) continue;
+    const chosen = formatTechs[novuxRoll(s, 20 + idx, formatTechs.length)];
+    if (alreadyLicensedFilm(n, chosen.id, rf.company, rf)) continue;
+    licenseTechToRival(
+      s,
+      {
+        techId: chosen.id,
+        companyIndex: rf.company,
+        filmId: rf.id,
+        filmTitle: rf.title,
+        expectedGross: rivalFilmGross(rf),
+      },
+      pay,
+    );
+  }
+}
+
+function studioEnterpriseCap(s, companyIndex) {
+  const prestige = Number((s.companies || [])[companyIndex]?.prestige || 40);
+  return prestige >= 70 ? 6 : 4;
+}
+
+function autoLicenseEnterprise(s, n, pay) {
+  const prodTechs = NOVUX_TECHS.filter((t) => t.licensable && isEnterpriseLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
+  if (!prodTechs.length || !(s.companies || []).length) return;
+  if ((s.week || 0) <= 0 || (s.week || 0) % 8 !== 0) return;
+
+  let signed = 0;
+  const maxSignings = 3;
+  for (let attempt = 0; attempt < 8 && signed < maxSignings; attempt++) {
+    const chosen = prodTechs[novuxRoll(s, 30 + attempt, prodTechs.length)];
+    const credibilityChance = chosen.id === "novux_sphere" ? Math.min(75, n.sphereCredibility) : 50;
+    if (novuxRoll(s, 40 + attempt, 100) >= credibilityChance) continue;
+    const idx = novuxRoll(s, 50 + attempt, s.companies.length);
+    if (!studioAutoLicensingEnabled(s, idx)) continue;
+    if (activeEnterpriseFor(n, chosen.id, idx)) continue;
+    const held = activeEnterpriseContracts(s).filter((c) => c.partnerCompany === idx).length;
+    if (held >= studioEnterpriseCap(s, idx)) continue;
+    const termYears = ENTERPRISE_TERM_YEARS[1 + novuxRoll(s, 60 + attempt, 3)]; // 2, 3, or 5
+    signEnterpriseContract(s, { techId: chosen.id, companyIndex: idx, termYears, autoRenew: true }, pay);
+    signed += 1;
+  }
 }
 
 export function novuxWeek(s, pay) {
@@ -689,53 +1095,14 @@ export function novuxWeek(s, pay) {
     }
   }
 
-  // 2. Organic rival studio tech & format licensing (NEVER fires on Week 1 for unproven Novux Sphere)
-  const licensableUnlocked = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
-  if (!licensableUnlocked.length) return;
+  // 2. Collect recurring enterprise fees and renew or expire contracts
+  collectEnterpriseRevenue(s, n, pay);
+  renewOrExpireEnterprise(s, n, pay);
 
-  // Check if any rival tentpole is releasing this week for format licensing (NovuxVision / Novux VR / Immersion)
-  const formatTechs = licensableUnlocked.filter((t) => t.isFormat);
-  if (formatTechs.length && Array.isArray(s.competition)) {
-    const rivalOpeners = s.competition.filter(
-      (rf) => rf.release === s.week && (rf.dom + rf.int >= 120000 || (rf.power || 0) >= 5000),
-    );
-    for (const [idx, rf] of rivalOpeners.slice(0, 2).entries()) {
-      if (novuxRoll(s, 10 + idx, 100) < 45) {
-        const chosen = formatTechs[novuxRoll(s, 20 + idx, formatTechs.length)];
-        const expectedGross = Math.max(120000, (rf.dom || 0) + (rf.int || 0) || (rf.power || 5000) * 18);
-        licenseTechToRival(
-          s,
-          {
-            techId: chosen.id,
-            companyIndex: rf.company,
-            filmTitle: rf.title,
-            expectedGross,
-          },
-          pay,
-        );
-      }
-    }
-  }
-
-  // Periodic production tech licensing (Novux Sphere once proven, Render, Audio, AI, etc.)
-  const prodTechs = licensableUnlocked.filter((t) => !t.isFormat);
-  if (prodTechs.length && s.week > 0 && s.week % 10 === 0) {
-    const chosen = prodTechs[novuxRoll(s, 30, prodTechs.length)];
-    const credibilityChance = chosen.id === "novux_sphere" ? Math.min(75, n.sphereCredibility) : 45;
-    if (novuxRoll(s, 31, 100) < credibilityChance && (s.companies || []).length) {
-      const idx = novuxRoll(s, 32, s.companies.length);
-      licenseTechToRival(
-        s,
-        {
-          techId: chosen.id,
-          companyIndex: idx,
-          filmTitle: s.companies[idx].label + " Studio Slate",
-          expectedGross: 0,
-        },
-        pay,
-      );
-    }
-  }
+  // 3. Auto-managed film/format and enterprise licensing (paused when the player turns auto-licensing off)
+  if (n.autoLicensing === false) return;
+  autoLicenseFilmFormats(s, n, pay);
+  autoLicenseEnterprise(s, n, pay);
 }
 
 // ---- Film Re-Releases ----
@@ -1035,12 +1402,35 @@ export function novuxAction(s, f, a, d, pay, availableCash) {
         {
           techId: d.techId,
           companyIndex: d.companyIndex != null && d.companyIndex !== "" ? +d.companyIndex : null,
-          filmTitle: d.filmTitle || "",
-          expectedGross: Number(d.expectedGross) || 250000,
+          filmTitle: d.customTitle || d.filmTitle || "",
+          filmId: d.filmId || "",
+          expectedGross: d.expectedGross != null && d.expectedGross !== "" ? Number(d.expectedGross) : null,
+          slate: d.filmId === "slate" || d.slate === true || d.slate === "1",
+          termYears: d.termYears != null && d.termYears !== "" ? +d.termYears : 3,
         },
         pay,
       );
       return true;
+    case "signNovuxEnterprise":
+      signEnterpriseContract(
+        s,
+        {
+          techId: d.techId,
+          companyIndex: d.companyIndex != null && d.companyIndex !== "" ? +d.companyIndex : null,
+          termYears: d.termYears != null && d.termYears !== "" ? +d.termYears : 3,
+        },
+        pay,
+      );
+      return true;
+    case "setNovuxAutoLicensing":
+      setNovuxAutoLicensing(s, d.enabled === true || d.enabled === "1" || d.enabled === "true" || d.id === "1");
+      return true;
+    case "setNovuxStudioAutoLicensing": {
+      const raw = String(d.id || "");
+      const [idx, flag] = raw.includes(":") ? raw.split(":") : [d.companyIndex, d.enabled];
+      setNovuxStudioAutoLicensing(s, idx, flag === true || flag === "1" || flag === "true");
+      return true;
+    }
     case "reReleaseFilm": {
       check(f, "Select a library film to re-release");
       const formats = collectReleaseFormats(d);
