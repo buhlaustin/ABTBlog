@@ -229,7 +229,7 @@ test("legacy saves with missing round fields and undefined career titles are rep
   assert.ok(Math.abs(capTable(s).exactTotalPct - 100) < 0.001);
 });
 
-test("custom funding amounts still use the shared $50K–$2B clamp without changing auto pricing", () => {
+test("custom funding amounts still use the shared $50K–$50B clamp without changing auto pricing", () => {
   let s = makeStudio({ studio: "Amount Clamp" }, 5401);
   const auto = command(s, "raiseFundingRound", {
     roundType: "angel",
