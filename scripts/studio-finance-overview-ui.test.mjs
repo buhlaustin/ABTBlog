@@ -201,8 +201,10 @@ test("non-regression: balance sheet, valuation, and ledger still render authorit
   assert.equal(commitmentsPanel(s, h).includes("Upcoming Financial Commitments Calendar"), true);
 
   const overviewLedger = financeOverviewPanel(s, { financeOverviewSubTab: "ledger", ledgerPage: 1 }, h);
-  assert.match(overviewLedger, /Week/);
+  assert.match(overviewLedger, /Date/);
   assert.match(overviewLedger, /Theatrical/);
+  assert.match(overviewLedger, /Category/);
+  assert.match(overviewLedger, /\+\$/);
   assert.match(overviewLedger, /Showing 1–25 of \d+/);
   assert.match(overviewLedger, /Page 1 of 2/);
   assert.match(overviewLedger, /data-action="ledgerPage" data-id="2"/);

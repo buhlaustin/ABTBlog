@@ -830,6 +830,19 @@ function chase(f) {
   );
 }
 let filters = {};
+let ledgerView = {
+  page: 1,
+  query: "",
+  category: "all",
+  project: "all",
+  flow: "all",
+  period: "all",
+  fromWeek: "",
+  toWeek: "",
+  sort: "date",
+  dir: "desc",
+  group: "none",
+};
 function legacyPage() {
   const {
     metric = "Worldwide",
@@ -2297,7 +2310,8 @@ function finance() {
     s,
     {
       financeOverviewSubTab,
-      ledgerPage: filters.ledgerPage || 1,
+      ledgerPage: ledgerView.page || 1,
+      ledgerView,
     },
     corpHelpers,
   );
@@ -3166,6 +3180,9 @@ function render() {
   const studioFilmSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "studioFilmQuery";
   const studioFilmSearchCaret = studioFilmSearchActive ? document.activeElement.selectionStart : null;
+  const ledgerSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "ledgerQuery";
+  const ledgerSearchCaret = ledgerSearchActive ? document.activeElement.selectionStart : null;
   const reQtyActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-re-qty-type");
   const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
@@ -3200,6 +3217,15 @@ function render() {
       box.focus();
       try {
         if (studioFilmSearchCaret != null) box.setSelectionRange(studioFilmSearchCaret, studioFilmSearchCaret);
+      } catch {}
+    }
+  }
+  if (ledgerSearchActive) {
+    const box = app.querySelector('input[name="ledgerQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (ledgerSearchCaret != null) box.setSelectionRange(ledgerSearchCaret, ledgerSearchCaret);
       } catch {}
     }
   }
@@ -4112,7 +4138,42 @@ async function handle(a, d) {
         licenses.offset = id;
         break;
       case "ledgerPage":
+        ledgerView.page = id;
         filters.ledgerPage = id;
+        financeOverviewSubTab = "ledger";
+        break;
+      case "ledgerSort": {
+        const key = String(d.id || "date");
+        if (ledgerView.sort === key) ledgerView.dir = ledgerView.dir === "asc" ? "desc" : "asc";
+        else {
+          ledgerView.sort = key;
+          ledgerView.dir = key === "date" || key === "amount" ? "desc" : "asc";
+        }
+        ledgerView.page = 1;
+        financeOverviewSubTab = "ledger";
+        break;
+      }
+      case "ledgerPeriod":
+        ledgerView.period = ["quarter", "trailing52", "all"].includes(d.id) ? d.id : "all";
+        ledgerView.fromWeek = "";
+        ledgerView.toWeek = "";
+        ledgerView.page = 1;
+        financeOverviewSubTab = "ledger";
+        break;
+      case "ledgerClear":
+        ledgerView = {
+          page: 1,
+          query: "",
+          category: "all",
+          project: "all",
+          flow: "all",
+          period: "all",
+          fromWeek: "",
+          toWeek: "",
+          sort: ledgerView.sort,
+          dir: ledgerView.dir,
+          group: ledgerView.group,
+        };
         financeOverviewSubTab = "ledger";
         break;
       case "financeOverviewTab":
@@ -6133,6 +6194,64 @@ app.oninput = (e) => {
   }
   if (name === "producerSort") {
     p3bState.producerSort = value;
+    render();
+    return;
+  }
+  if (name === "ledgerQuery") {
+    ledgerView.query = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerCategory") {
+    ledgerView.category = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerProject") {
+    ledgerView.project = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerFlow") {
+    ledgerView.flow = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerGroup") {
+    ledgerView.group = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerSortField") {
+    ledgerView.sort = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerSortDir") {
+    ledgerView.dir = value === "asc" ? "asc" : "desc";
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerFromWeek" || name === "ledgerToWeek") {
+    if (name === "ledgerFromWeek") ledgerView.fromWeek = value;
+    else ledgerView.toWeek = value;
+    ledgerView.period = ledgerView.fromWeek === "" && ledgerView.toWeek === "" ? "all" : "custom";
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
     render();
     return;
   }

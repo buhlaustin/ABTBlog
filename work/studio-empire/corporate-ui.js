@@ -51,7 +51,7 @@ import {
 import { skill as executiveSkill } from "./empire.js";
 import { reserve, available, credit, lineAvailable } from "./engine.js";
 import { deals, commitment } from "./agreements.js";
-import { exact as formatExact } from "./currency.js";
+import { ledgerPanel, normalizeLedgerView } from "./ledger-ui.js";
 
 export const FINANCE_OVERVIEW_SUB_TABS = [
   ["balance", "Balance Sheet"],
@@ -707,45 +707,11 @@ function financeOverviewLoansBody(s, h) {
 }
 
 function financeOverviewLedgerBody(s, uiState, h) {
-  const { panel, table, btn, esc, filmLink, exact } = h;
-  const exactFn = exact || formatExact;
-  const pageSize = 25;
-  const total = (s.ledger || []).length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const cur = Math.min(totalPages, Math.max(1, uiState.ledgerPage || 1));
-  const start = (cur - 1) * pageSize;
-  const slice = (s.ledger || []).slice().reverse().slice(start, start + pageSize);
-  return panel(
-    "Ledger",
-    table(
-      "Week|Account|Project|Amount",
-      slice.map(([w, t, n, id]) => [
-        date(s, w),
-        esc(t),
-        id ? (filmLink ? filmLink(s.films.find((f) => f.id === id)) : esc(String(id))) : "Studio",
-        exactFn(n),
-      ]),
-    ) +
-      '<div class="ledger-pager"><span>' +
-      (total
-        ? "Showing " +
-          (start + 1) +
-          "–" +
-          (start + slice.length) +
-          " of " +
-          total +
-          " · Page " +
-          cur +
-          " of " +
-          totalPages
-        : "No transactions yet.") +
-      "</span><div>" +
-      (cur > 1 ? btn("Previous", "ledgerPage", cur - 1) : '<button type="button" disabled>Previous</button>') +
-      (cur < totalPages
-        ? btn("Next", "ledgerPage", cur + 1)
-        : '<button type="button" disabled>Next</button>') +
-      "</div></div>",
-  );
+  const view = normalizeLedgerView({
+    ...(uiState.ledgerView || {}),
+    page: uiState.ledgerView?.page || uiState.ledgerPage || 1,
+  });
+  return ledgerPanel(s, view, h);
 }
 
 /** Finances → Overview: KPI strip + 4 sub-tabs (UI layout only; no finance math changes). */
