@@ -27,7 +27,7 @@ import { publish } from "./editor.js";
 import { syncAcquiredLibrary } from "./acquired-library.js";
 import { assetBookValue } from "./realestate.js";
 import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
-import { activeLicensesFor } from "./ip.js";
+import { studioIpAssetValue } from "./ip.js";
 
 const floatNum = (x, lo, hi) => {
   const n = Number(x);
@@ -1427,24 +1427,7 @@ function liveAgreements(s) {
 }
 
 function readIpPortfolioValuation(s) {
-  const entries = s.ipPortfolio?.entries || [];
-  let total = 0;
-  for (const ip of entries) {
-    if (!ip) continue;
-    if (ip.brandId == null) {
-      const baseEquity = Math.round(
-        (ip.commissionCost || 0) * 0.65 +
-          (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
-      );
-      total += Math.max(0, baseEquity);
-    }
-    for (const lic of activeLicensesFor(ip, s.week || 0)) {
-      const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - (s.week || 0)) / 13));
-      const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
-      total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
-    }
-  }
-  return Math.round(total);
+  return studioIpAssetValue(s);
 }
 
 function facilitiesDivisionPool(s) {
@@ -1499,21 +1482,18 @@ function technologyDivisionPool(s) {
 }
 
 function ipLicensingDivisionPool(s) {
-  const ownedIpValue = sum(
-    (s.empire?.ips || []).filter((ip) => ip && ip.holder === s.studio),
-    (ip) => Math.round((ip.value || 0) * 0.5),
-  );
-  const brandEquity = sum(liveOwnedBrands(s), (b) => Math.round((b.recognition || 0) * 25));
   const portfolio = readIpPortfolioValuation(s);
+  const ownedIpValue = portfolio;
+  const brandEquity = 0;
   const catalogStreamingInflows = ledgerInflows(
     s,
     /^(Catalogue residuals|Subsidiary catalog)|royalties$|Streaming sale|Streaming original|Streaming license/i,
   );
   const licensingInflows = Math.max(0, s.ipPortfolio?.totalLicensingRevenue || 0) + catalogStreamingInflows;
-  const attributed = ownedIpValue + brandEquity + portfolio + Math.round(licensingInflows * 0.25);
+  const attributed = portfolio + Math.round(licensingInflows * 0.25);
   const driver =
     "Owned IP & franchises " +
-    money(ownedIpValue + brandEquity) +
+    money(portfolio) +
     " · licensing inflows " +
     money(licensingInflows);
   return { attributed, driver, ownedIpValue, brandEquity, portfolio, licensingInflows };
@@ -1691,10 +1671,11 @@ function venuesDivisionPool(s) {
 
 function gamingDivisionPool(s) {
   const brands = liveOwnedBrands(s);
-  const recognitionValue = sum(brands, (b) => Math.round((b.recognition || 0) * 25));
+  const ipValue = studioIpAssetValue(s);
+  const recognitionValue = Math.round(ipValue * 0.04);
   const highPopFranchises = brands.filter((b) => (b.recognition || 0) >= 40).length;
   const highPopIps = (s.empire?.ips || []).filter(
-    (ip) => ip && ip.holder === s.studio && (ip.pop || 0) >= 50,
+    (ip) => ip && (ip.deal === "Purchase" || ip.holder === s.studio) && (ip.pop || 0) >= 50,
   ).length;
   const gameLicenses = sum(s.ipPortfolio?.entries || [], (ip) =>
     (ip?.licenses || []).filter((lic) => lic && lic.active !== false && lic.category === "video_game").length,
