@@ -1301,6 +1301,114 @@ export function tvRoadmapEntries(s, { universeId = null, brandId = null } = {}) 
   return out.sort((a, b) => (a.releaseWeek || 0) - (b.releaseWeek || 0));
 }
 
+export function tvSeasonRemainingWeeks(season) {
+  if (!season || ["Completed", "Cancelled"].includes(season.stage)) return 0;
+  if (season.stage === "Airing") return Math.max(0, season.airingWeeksLeft || 0);
+  if (season.stage === "Ready to Release") return 0;
+  const sch = season.schedule || {};
+  let left = Math.max(0, season.stageWeeksLeft || 0);
+  if (season.stage === "Development") left += (sch.writersWeeks || 0) + (sch.prodWeeks || 0) + (sch.postWeeks || 0);
+  else if (season.stage === "Writers Room") left += (sch.prodWeeks || 0) + (sch.postWeeks || 0);
+  else if (season.stage === "Production") left += sch.postWeeks || 0;
+  return left;
+}
+
+export function tvProjectedCompletionWeek(s, season) {
+  if (!season) return s.week || 0;
+  if (season.premiereWeek != null && ["Airing", "Completed"].includes(season.stage)) return season.premiereWeek;
+  return (s.week || 0) + tvSeasonRemainingWeeks(season);
+}
+
+function tvTimelineStatus(s, season) {
+  if (!season) return "Projected";
+  if (season.stage === "Airing") return "Airing";
+  if (season.stage === "Completed" || (season.premiereWeek != null && season.premiereWeek < (s.week || 0) && season.stage !== "Ready to Release")) {
+    return "Premiered";
+  }
+  if (season.scheduledPremiereWeek != null) return "Scheduled";
+  return "Projected";
+}
+
+function filmTimelineStatus(s, f) {
+  const week = s.week || 0;
+  if (f.release != null && f.release < week) return "Premiered";
+  if (f.release != null && f.release === week) return "Airing";
+  if (f.release != null && f.release > week) return "Scheduled";
+  if (f.stage === "Scheduled" && f.release != null) return "Scheduled";
+  return "Projected";
+}
+
+function filmTimelineWeek(s, f) {
+  if (f.release != null) return f.release;
+  if (f.targetWeek != null) return f.targetWeek;
+  if (f.left) return (s.week || 0) + f.left;
+  return s.week || 0;
+}
+
+// Chronological Television timeline: player seasons plus linked universe / franchise films.
+export function tvTimelineEntries(s) {
+  const tv = initTelevision(s);
+  const out = [];
+  const linkedUniverses = new Set();
+  const linkedBrands = new Set();
+  for (const show of tv.series) {
+    const uid = tvSeriesUniverse(s, show);
+    const bid = tvSeriesBrand(s, show);
+    if (uid != null) linkedUniverses.add(uid);
+    if (bid != null) linkedBrands.add(bid);
+    for (const season of show.seasons || []) {
+      if (season.stage === "Cancelled") continue;
+      const status = tvTimelineStatus(s, season);
+      const week =
+        season.premiereWeek ??
+        season.scheduledPremiereWeek ??
+        tvProjectedCompletionWeek(s, season);
+      out.push({
+        kind: "TV",
+        seriesId: show.id,
+        seasonNumber: season.seasonNumber,
+        title: show.title + " · Season " + season.seasonNumber,
+        format: show.format,
+        partner: season.partner || "",
+        cadence: season.releaseCadence || "",
+        stage: season.stage,
+        status,
+        week,
+        dateLabel: date(s, week),
+        quality: season.quality,
+        universeId: uid,
+        brandId: bid,
+      });
+    }
+  }
+  for (const f of s.films || []) {
+    if (!f || f.stage === "Cancelled") continue;
+    const uid = filmUniverse(s, f);
+    const bid = primaryBrandOf(f);
+    const linked =
+      (uid != null && linkedUniverses.has(uid)) ||
+      (bid != null && linkedBrands.has(bid));
+    if (!linked) continue;
+    const week = filmTimelineWeek(s, f);
+    out.push({
+      kind: "Film",
+      filmId: f.id,
+      title: f.title,
+      format: "Film",
+      partner: "",
+      cadence: "",
+      stage: f.stage,
+      status: filmTimelineStatus(s, f),
+      week,
+      dateLabel: date(s, week),
+      quality: f.audienceScore ?? f.critics ?? null,
+      universeId: uid,
+      brandId: bid,
+    });
+  }
+  return out.sort((a, b) => (a.week || 0) - (b.week || 0) || String(a.title).localeCompare(String(b.title)));
+}
+
 // Clean TV WIP & Library valuation for studioValuation() (zero double-counting with films)
 export function tvValuation(s) {
   const tv = initTelevision(s);

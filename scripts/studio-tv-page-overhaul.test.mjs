@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
-import { initTelevision } from "../work/studio-empire/tv.js";
+import { date } from "../work/studio-empire/world.js";
+import { initTelevision, tvTimelineEntries } from "../work/studio-empire/tv.js";
 import { TV_PAGE_TABS, televisionPanel } from "../work/studio-empire/phase4b-ui.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
@@ -114,6 +115,9 @@ test("Television page keeps summary stats and splits the old stacked sections in
   const timeline = televisionPanel(s, helpers, { tvSubTab: "timeline" });
   assert.match(timeline, /Episodic Timeline/);
   assert.match(timeline, /Harbor Lanterns/);
+  assert.match(timeline, /Projected/);
+  assert.doesNotMatch(timeline, /Week \d+/);
+  assert.doesNotMatch(shows + green + earnings + timeline, /Week \d+/);
 
   const links = televisionPanel(s, helpers, { tvSubTab: "links" });
   assert.match(links, /linkTvSeries/);
@@ -122,4 +126,42 @@ test("Television page keeps summary stats and splits the old stacked sections in
   const awards = televisionPanel(s, helpers, { tvSubTab: "awards" });
   assert.match(awards, /Television Academy Awards/);
   assert.equal(initTelevision(s).series[0].title, "Harbor Lanterns");
+});
+
+test("Television timeline uses calendar dates and lists linked universe films", () => {
+  const s = fresh();
+  act(s, "createUniverse", { title: "Lantern Universe" });
+  const uni = s.universes[0];
+  act(s, "createTvSeries", {
+    title: "Lantern Watch",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 6,
+    budgetPerEpisode: 1600,
+    universeId: String(uni.id),
+    distribution: "Third-Party License",
+  });
+  s.films.push({
+    id: 8801,
+    title: "Lantern Watch: Pilot Film",
+    stage: "Library",
+    brands: [],
+    primaryBrand: null,
+    universe: uni.id,
+    release: s.week,
+    audienceScore: 80,
+  });
+  const rows = tvTimelineEntries(s);
+  assert.ok(rows.some((r) => r.kind === "TV" && r.title.includes("Lantern Watch") && r.status === "Projected"));
+  assert.ok(rows.some((r) => r.kind === "Film" && r.title === "Lantern Watch: Pilot Film"));
+  for (const row of rows) {
+    assert.equal(row.dateLabel, date(s, row.week));
+    assert.match(row.dateLabel, / · W\d{2}$/);
+    assert.ok(["Premiered", "Airing", "Scheduled", "Projected"].includes(row.status));
+  }
+  const html = televisionPanel(s, helpers, { tvSubTab: "timeline" });
+  assert.match(html, /Lantern Watch: Pilot Film/);
+  assert.doesNotMatch(html, /Week \d+/);
+  const awards = televisionPanel(s, helpers, { tvSubTab: "awards" });
+  assert.doesNotMatch(awards, /Week \d+/);
 });

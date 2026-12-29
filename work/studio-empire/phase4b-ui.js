@@ -18,14 +18,14 @@ import {
   TV_DISTRIBUTIONS,
   tvPartnerOptions,
   initTelevision,
-  tvRoadmapEntries,
+  tvTimelineEntries,
   tvSeriesBrand,
   tvSeriesUniverse,
   tvShowCrossMediaStrength,
   filmBoostForTv,
 } from "./tv.js";
 import { getUniverse, allPhases } from "./universes.js";
-import { genres } from "./world.js";
+import { date, genres } from "./world.js";
 import { ipTvAdaptationPartners } from "./tv-partners.js";
 import { subsidiaryPickerField, tvSubsidiaryControl } from "./corporate-ui.js";
 
@@ -466,7 +466,9 @@ export function tvAwardsPanel(s, h) {
   if (!tv.awards.length) {
     return panel(
       "Television Academy Awards (Emmy-Style Annual Ceremony)",
-      "<p>No Television Academy Awards held yet. Ceremonies take place annually in September (Week 37).</p>",
+      "<p>No Television Academy Awards held yet. Ceremonies take place annually in September (" +
+        esc(date(s, Math.floor((s.week || 0) / 52) * 52 + 37)) +
+        ").</p>",
     );
   }
   const latest = tv.awards[tv.awards.length - 1];
@@ -642,18 +644,21 @@ export function televisionPanel(s, h, uiState = {}) {
         .join("")
     : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
 
-  const roadmap = tvRoadmapEntries(s);
+  const roadmap = tvTimelineEntries(s);
   const roadmapHtml = roadmap.length
-    ? table("Title|Format|Stage|Cadence|Target / Premiere Week|Quality",
+    ? '<div class="tv-timeline-table">' +
+      table(
+        "Date|Status|Title|Kind|Network|Quality",
         roadmap.map((r) => [
+          esc(r.dateLabel),
+          esc(r.status),
           esc(r.title),
-          esc(r.format),
-          esc(r.stage),
-          esc(r.cadence),
-          "Week " + r.releaseWeek,
-          r.quality != null ? "Q" + r.quality : "TBD",
+          esc(r.kind === "Film" ? "Film" : r.format),
+          esc(r.partner || "—"),
+          r.quality != null ? "Q" + r.quality : "—",
         ]),
-      )
+      ) +
+      "</div>"
     : "<p>Greenlight a series to populate the episodic release timeline.</p>";
 
   const earningsRows = tv.series.map((show) => [
