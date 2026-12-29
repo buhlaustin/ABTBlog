@@ -1011,6 +1011,190 @@ test("a tiny quarterly loss barely moves a large studio", () => {
   console.log("tiny loss", row.result, drop.toFixed(2) + "%");
 });
 
+function quote(s) {
+  return {
+    cap: s.ownership.publicCompany.marketCap,
+    price: s.ownership.publicCompany.sharePrice,
+    cash: s.cash,
+    fund: fundamentalEquityValue(s),
+  };
+}
+
+test("buybacks and dividends move market cap by the cash paid", () => {
+  let s = create(
+    { studio: "Payout Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58601,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "PAY", floatPct: 20 });
+  s = command(s, "advance", { weeks: 30 });
+  const beforeBuy = quote(s);
+  const floatId = s.ownership.shareholders.find((h) => h.category === "PublicFloat").id;
+  s = command(s, "buybackShares", { holderId: floatId, amount: 800_000 });
+  const afterBuy = quote(s);
+  const paid = beforeBuy.cash - afterBuy.cash;
+  assert.ok(paid > 700_000, "buyback spent " + paid);
+  assert.ok(afterBuy.cap < beforeBuy.cap, "buyback raised market cap");
+  assert.ok(Math.abs(afterBuy.cap - (beforeBuy.cap - paid)) / beforeBuy.cap < 0.04);
+  assert.ok(Math.abs(afterBuy.price - beforeBuy.price) / beforeBuy.price < 0.04, "buyback price moved from " + beforeBuy.price + " to " + afterBuy.price);
+  console.log("buyback cap", beforeBuy.cap, "->", afterBuy.cap, "price", beforeBuy.price, "->", afterBuy.price);
+
+  const beforeDiv = quote(s);
+  const shares = s.ownership.totalShares;
+  s = command(s, "payOwnershipDividend", { amount: 500_000 });
+  const afterDiv = quote(s);
+  const dividendPerShare = (500_000 * 1000) / shares;
+  assert.ok(afterDiv.cap < beforeDiv.cap);
+  assert.ok(Math.abs(afterDiv.cap - (beforeDiv.cap - 500_000)) / beforeDiv.cap < 0.04);
+  assert.ok(afterDiv.price < beforeDiv.price);
+  assert.ok(Math.abs((beforeDiv.price - afterDiv.price) - dividendPerShare) / beforeDiv.price < 0.04);
+  console.log("dividend cap", beforeDiv.cap, "->", afterDiv.cap, "price", beforeDiv.price, "->", afterDiv.price);
+
+  const beforePlace = quote(s);
+  s = command(s, "executePrivatePlacement", { pct: 5 });
+  const afterPlace = quote(s);
+  const raised = afterPlace.cash - beforePlace.cash;
+  assert.ok(afterPlace.cap > beforePlace.cap);
+  assert.ok(afterPlace.cap < beforePlace.cap + raised, "placement counted proceeds twice or skipped the dilution reaction");
+  assert.ok(afterPlace.cap > beforePlace.cap + raised * 0.2);
+  console.log("placement cap", beforePlace.cap, "->", afterPlace.cap, "price", beforePlace.price, "->", afterPlace.price, "proceeds", raised);
+
+  const beforeFollow = quote(s);
+  const accepted = structuredClone(s);
+  accepted.rules = { ...(accepted.rules || {}), accept: true };
+  s = command(accepted, "applyForFinancing", { pathId: "inst_public_follow_on" });
+  const afterFollow = quote(s);
+  const followRaised = afterFollow.cash - beforeFollow.cash;
+  assert.ok(followRaised > 0);
+  assert.ok(afterFollow.cap > beforeFollow.cap);
+  assert.ok(afterFollow.cap < beforeFollow.cap + followRaised);
+  assert.ok(afterFollow.cap > beforeFollow.cap + followRaised * 0.2);
+  console.log("follow-on cap", beforeFollow.cap, "->", afterFollow.cap, "price", beforeFollow.price, "->", afterFollow.price, "proceeds", followRaised);
+});
+
+test("repeated buybacks or a following founder sale cannot pump the share price", () => {
+  let s = create(
+    { studio: "Pump Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58602,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "PMP", floatPct: 20 });
+  s = command(s, "advance", { weeks: 30 });
+  const start = quote(s);
+  for (let i = 0; i < 3; i++) {
+    const floatId = s.ownership.shareholders.find((h) => h.category === "PublicFloat").id;
+    s = command(s, "buybackShares", { holderId: floatId, amount: 400_000 });
+  }
+  const afterBuys = quote(s);
+  assert.ok(afterBuys.price <= start.price * 1.04, "repeated buybacks pumped price from " + start.price + " to " + afterBuys.price);
+  s = command(s, "executeFounderSale", { pct: 5 });
+  const afterSale = quote(s);
+  assert.ok(afterSale.price <= start.price * 1.04, "buyback then founder sale left price at " + afterSale.price);
+  console.log("pump check price", start.price, "->", afterBuys.price, "->", afterSale.price);
+});
+
+test("one small release does not drag a cash-rich studio far from fundamental value", () => {
+  let s = create(
+    { studio: "Harbor Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58603,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "HRB", floatPct: 20 });
+  s.films.push({
+    id: 940,
+    title: "Harbor Lights",
+    stage: "Library",
+    release: 2,
+    budget: 1800,
+    cost: 3700,
+    dom: 120,
+    int: 80,
+    revenue: 200,
+    contracts: [],
+    weekly: [],
+  });
+  s = command(s, "advance", { weeks: 38 });
+  const fund = fundamentalEquityValue(s);
+  const gap = Math.abs(s.ownership.publicCompany.marketCap - fund) / fund;
+  assert.ok(gap < 0.05, "single film left market cap " + (gap * 100).toFixed(2) + "% from fundamental value");
+  console.log("single film gap", (gap * 100).toFixed(2) + "%", "cap", s.ownership.publicCompany.marketCap, "fund", fund, "price", s.ownership.publicCompany.sharePrice);
+});
+
+test("a smaller profitable quarter does not pull the stock down hard", () => {
+  let s = create(
+    { studio: "Profit Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58604,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "PRF", floatPct: 20 });
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  s.ledger.push([13, "Box office", 2_000_000, 0]);
+  s.ownership.publicCompany.lockedQuarterExpectation = 2_000_000;
+  closeEarningsQuarter(s);
+  const atBigQuarter = s.ownership.publicCompany.sharePrice;
+  s.week = 26;
+  s.ledger.push([26, "Box office", 1_000_000, 0]);
+  s.ownership.publicCompany.lockedQuarterExpectation = 1_000_000;
+  closeEarningsQuarter(s);
+  for (let week = 27; week <= 39; week++) {
+    s.week = week;
+    tickPublicMarket(s);
+  }
+  const later = s.ownership.publicCompany.sharePrice;
+  assert.ok(later >= atBigQuarter * 0.95, "price fell from " + atBigQuarter + " to " + later);
+  console.log("profit path price", atBigQuarter, "->", later);
+});
+
+test("sustained losses and heavy debt still lower the stock", () => {
+  let s = create(
+    { studio: "Debt Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58605,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "DBT", floatPct: 20 });
+  s.debt = Math.round(fundamentalEquityValue(s) * 0.9);
+  const start = s.ownership.publicCompany.sharePrice;
+  for (let week = 1; week <= 52; week++) {
+    s.week = week;
+    s.ledger.push([week, "Writeoff", -40_000, 0]);
+    tickPublicMarket(s);
+  }
+  const later = s.ownership.publicCompany.sharePrice;
+  assert.ok(later < start * 0.9, "distressed studio only moved from " + start + " to " + later);
+  console.log("distress price", start, "->", later);
+});
+
+test("a legacy public save with many releases does not lurch in the first 26 weeks", () => {
+  let s = create(
+    { studio: "Northline Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58606,
+  );
+  s.cash = 6_400_000;
+  for (let i = 0; i < 12; i++) {
+    s.films.push({
+      id: 960 + i,
+      title: "Catalog " + i,
+      stage: "Library",
+      release: -20,
+      budget: 20_000,
+      cost: 20_000,
+      dom: i % 2 === 0 ? 40_000 : 8_000,
+      int: 0,
+      revenue: i % 2 === 0 ? 40_000 : 8_000,
+      contracts: [],
+      weekly: [],
+    });
+  }
+  s = command(s, "launchIPO", { ticker: "NLX", floatPct: 15 });
+  const loaded = migrate(structuredClone(s));
+  const start = loaded.ownership.publicCompany.sharePrice;
+  const next = command(loaded, "advance", { weeks: 26 });
+  const change = Math.abs(next.ownership.publicCompany.sharePrice - start) / start;
+  assert.ok(change < 0.12, "legacy catalog lurched " + (change * 100).toFixed(2) + "%");
+  console.log("legacy catalog price", start, "->", next.ownership.publicCompany.sharePrice, (change * 100).toFixed(2) + "%");
+});
+
 test("sandbox noPublicMarkets still blocks IPO and splits", () => {
   let s = create(
     {
