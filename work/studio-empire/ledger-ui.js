@@ -594,7 +594,7 @@ export function ledgerPanel(s, rawView, h) {
     esc(exactMoney(result.totals.moneyIn)) +
     "</b></div>" +
     "<div><small>Money Out</small><b class=\"ledger-out\">" +
-    esc("-" + formatExact(result.totals.moneyOut).replace(/^-/, "")) +
+    esc(result.totals.moneyOut ? "-" + formatExact(result.totals.moneyOut).replace(/^-/, "") : "$0") +
     "</b></div>" +
     "<div><small>Net</small><b class=\"" +
     (result.totals.net > 0 ? "ledger-in" : result.totals.net < 0 ? "ledger-out" : "") +
