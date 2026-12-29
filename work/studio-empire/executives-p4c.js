@@ -586,7 +586,7 @@ export function hireExecutive(s, d, pay, availableCash) {
   const signingBonus = d.signingBonus != null && d.signingBonus !== "" ? num(d.signingBonus, 0, 10000) : cand.askSigningBonus;
   const performanceBonusPct = num(d.performanceBonusPct ?? 10, 0, 50);
   const profitParticipationPct = floatNum(d.profitParticipationPct ?? 0, 0, 10);
-  const equityPct = d.equityPct != null && d.equityPct !== "" ? floatNum(d.equityPct, 0, 10) : cand.askEquityPct;
+  const equityPct = Math.round((d.equityPct != null && d.equityPct !== "" ? floatNum(d.equityPct, 0, 10) : cand.askEquityPct) * 100) / 100;
   const severanceMonths = num(d.severanceMonths ?? 6, 0, 24);
 
   // Acceptance check unless Sandbox accept
@@ -731,7 +731,7 @@ export function renegotiateExecutive(s, d, pay) {
     seat.profitParticipationPct = floatNum(d.profitParticipationPct, 0, 15);
   }
   if (d.equityGrantPct != null && d.equityGrantPct !== "" && Number(d.equityGrantPct) > 0 && seat.holderType !== "player") {
-    const grantPct = floatNum(d.equityGrantPct, 0.05, 5);
+    const grantPct = Math.round(floatNum(d.equityGrantPct, 0.05, 5) * 100) / 100;
     const res = grantEquityShares(s, {
       name: seat.name,
       category: "Executive",
@@ -946,7 +946,7 @@ export function createCustomExecutive(s, d = {}) {
   const skill = clampNum(d.skill ?? 85, 1, 99);
   const experience = clampNum(d.experience ?? 12, 0, 45);
   const baseSalary = clampNum(d.baseSalary ?? d.salary ?? 1200, 0, 100000);
-  const equityPct = Math.round(clampNum(d.equityPct ?? 0.5, 0, 25) * 100) / 100;
+  const equityPct = Math.round(floatNum(d.equityPct ?? 0.5, 0, 25) * 100) / 100;
   const specialty = String(d.specialty || roleSpec(roleId)?.impactArea || roleLabel || "Studio Leadership").trim().slice(0, 80);
   const formerStudio = String(d.formerStudio || "Independent").trim().slice(0, 60);
   const age = Math.min(66, 26 + experience);
