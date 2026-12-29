@@ -109,6 +109,22 @@ function wrapCapScroll(html, extraClass) {
   );
 }
 
+function formatEps(eps) {
+  const value = Number(eps) || 0;
+  if (value === 0) return "$0.00";
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (abs < 0.01) return sign + "<$0.01";
+  return sign + "$" + abs.toFixed(2);
+}
+
+function earningsResultLabel(result) {
+  const text = String(result || "");
+  if (text === "in line") return "In line";
+  if (!text) return "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 function pctLabel(n) {
   const v = Number(n) || 0;
   return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
@@ -238,7 +254,9 @@ function ipoPlannerHtml(s, { field, esc, money, stats }, state) {
     "<h4>" +
     esc(preview.splitLabel) +
     "</h4>" +
-    '<p class="panel-hint">The offer price is set by splitting existing shares before new shares are issued. Company value, proceeds, and ownership percentages stay the same.</p>' +
+    (Math.abs((preview.splitRatio ?? 1) - 1) > 1e-9
+      ? '<p class="panel-hint">The offer price is set by splitting existing shares before new shares are issued. Company value, proceeds, and ownership percentages stay the same.</p>'
+      : "") +
     stats([
       ["Founder Shares Before", formatShareCount(preview.founderSharesBefore)],
       ["Founder Shares After", formatShareCount(preview.founderSharesAfterSplit)],
@@ -395,7 +413,7 @@ function publicCompanyHtml(s, helpers, state) {
         ["Fundamental Value", money(dash.fundamentalValue)],
         ["Premium / Discount", (dash.premiumPct > 0 ? "+" : "") + dash.premiumPct.toFixed(1) + "%"],
         ["Enterprise Value", money(dash.enterpriseValue)],
-        ["EPS", "$" + dash.eps.toFixed(2)],
+        ["EPS", formatEps(dash.eps)],
         ["P/E", dash.peLabel],
         ["Public Float", dash.floatPct.toFixed(2) + "%"],
         ["Insider Ownership", dash.insiderPct.toFixed(2) + "%"],
@@ -414,14 +432,14 @@ function publicCompanyHtml(s, helpers, state) {
         esc(date(s, e.week || 0)),
         money(e.expected),
         money(e.actual),
-        esc(e.result),
+        esc(earningsResultLabel(e.result)),
         (e.movePct > 0 ? "+" : "") + Number(e.movePct || 0).toFixed(1) + "%",
       ]);
     return (
       subNav +
       stats([
         ["Current Expectation", money(pub.marketExpectation || 0)],
-        ["Next Report", "Week " + (((pub.lastEarningsWeek ?? pub.ipoWeek ?? 0) + 13))],
+        ["Next Report", date(s, (pub.lastEarningsWeek ?? pub.ipoWeek ?? 0) + 13)],
       ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
       (rows.length
         ? wrapCapScroll(table("Date|Expected|Actual|Result|Move", rows), "cap-history-table")
@@ -746,7 +764,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   const financingKpis = String(
     stats([
       ["Maturity Stage", esc(lc.stageLabel)],
-      ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
+      ["Startup Status", lc.graduatedFromStartup ? "Graduated · " + date(s, st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
       ["Maturity Index", lc.maturityScore + "/100"],
       ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
       ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],

@@ -1209,6 +1209,7 @@ export function launchIPO(s, d, pay) {
 
   const plan = previewIPO(s, d);
   check(plan.ticker.length >= 2, "Enter a 2-5 letter ticker symbol");
+  const preIpoValue = studioValuation(s).total;
 
   if (Math.abs(plan.splitRatio - 1) > 1e-12) {
     applyShareRatio(s, plan.splitRatio, { integer: true });
@@ -1257,6 +1258,8 @@ export function launchIPO(s, d, pay) {
     lastPlacementWeek: null,
     expectationSetWeek: null,
     lastEarningsWeek: null,
+    publicValueAnchor: Math.round(preIpoValue + plan.netProceeds),
+    publicBookAtAnchor: studioValuation(s).book,
   };
 
   if (s.startup) {

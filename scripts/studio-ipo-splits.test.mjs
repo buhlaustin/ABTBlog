@@ -30,6 +30,7 @@ import {
   computeLifecycleProfile,
 } from "../work/studio-empire/startup-finance.js";
 import { grantEquityShares } from "../work/studio-empire/ownership.js";
+import { studioValuation, latestPricedRound } from "../work/studio-empire/production.js";
 import { setBenefitPolicy } from "../work/studio-empire/corporate-life.js";
 
 function publicStudio(seed = 58441) {
@@ -415,6 +416,7 @@ test("IPO planner leaves the target range blank by default", () => {
   assert.match(html, /name="targetPriceHigh" value=""/);
   assert.match(html, /Leave the target range blank to list at the current price with no split/);
   assert.match(html, /No split before listing/);
+  assert.doesNotMatch(html, /splitting existing shares/);
   assert.doesNotMatch(html, /name="targetPriceLow"[^>]*required/);
 });
 
@@ -815,6 +817,198 @@ test("a one-off blockbuster does not ratchet the next expectation", () => {
   s.ownership.publicCompany.lockedQuarterExpectation = null;
   const next = lockQuarterExpectation(s, { fresh: true });
   assert.ok(next < 1_000_000, "expectation jumped to " + next);
+});
+
+function snapshotValue(s) {
+  return {
+    cash: s.cash,
+    fund: fundamentalEquityValue(s),
+    cap: s.ownership.publicCompany.marketCap,
+    book: studioValuation(s).book,
+  };
+}
+
+function assertCashOnly(before, after, label) {
+  const cashDelta = after.cash - before.cash;
+  const fundDelta = after.fund - before.fund;
+  assert.ok(Math.abs(fundDelta - cashDelta) <= 1, label + " fundamental moved " + fundDelta + " while cash moved " + cashDelta);
+  console.log(
+    label,
+    "cash",
+    before.cash,
+    "->",
+    after.cash,
+    "fund",
+    before.fund,
+    "->",
+    after.fund,
+    "cap",
+    before.cap,
+    "->",
+    after.cap,
+  );
+}
+
+function legacyPublicSave(seed) {
+  const s = publicStudio(seed);
+  delete s.ownership.publicCompany.publicValueAnchor;
+  delete s.ownership.publicCompany.publicBookAtAnchor;
+  const priced = latestPricedRound(s);
+  const book = studioValuation(s).book;
+  const baseline = priced.bookAtRound != null ? priced.bookAtRound : priced.amount;
+  const legacyTotal = Math.max(0, Math.round(priced.postMoney + (book - baseline)));
+  return { s, legacyTotal };
+}
+
+test("public capital actions change fundamental value only by studio cash", () => {
+  let s = create(
+    { studio: "Northline Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58501,
+  );
+  s.cash = 6_400_000;
+  const pre = { cash: s.cash, fund: fundamentalEquityValue(s), cap: 0 };
+  s = command(s, "launchIPO", { ticker: "NLX", floatPct: 20 });
+  const afterIpo = snapshotValue(s);
+  assert.equal(afterIpo.cash - pre.cash, s.ownership.publicCompany.ipoNetProceeds);
+  assert.ok(Math.abs(afterIpo.fund - (pre.fund + (afterIpo.cash - pre.cash))) <= 1);
+  console.log("IPO cash", pre.cash, "->", afterIpo.cash, "fund", pre.fund, "->", afterIpo.fund, "cap", afterIpo.cap);
+
+  s.ownership.publicCompany.marketCap = Math.round(fundamentalEquityValue(s) * 1.6);
+  let before = snapshotValue(s);
+  s = command(s, "executePrivatePlacement", { pct: 5 });
+  assertCashOnly(before, snapshotValue(s), "placement");
+
+  before = snapshotValue(s);
+  const accepted = structuredClone(s);
+  accepted.rules = { ...(accepted.rules || {}), accept: true };
+  s = command(accepted, "applyForFinancing", { pathId: "inst_public_follow_on" });
+  assert.ok(s.cash > before.cash);
+  assertCashOnly(before, snapshotValue(s), "follow-on");
+
+  assert.ok(fundamentalEquityValue(s) < s.ownership.publicCompany.marketCap);
+
+  before = snapshotValue(s);
+  const floatId = s.ownership.shareholders.find((h) => h.category === "PublicFloat").id;
+  s = command(s, "buybackShares", { holderId: floatId, amount: 5000 });
+  assertCashOnly(before, snapshotValue(s), "buyback");
+
+  before = snapshotValue(s);
+  s = command(s, "payOwnershipDividend", { amount: 5000 });
+  assertCashOnly(before, snapshotValue(s), "dividend");
+
+  before = snapshotValue(s);
+  s = command(s, "executeStockSplit", { kind: "forward", factor: 2 });
+  assert.equal(s.cash, before.cash);
+  assert.equal(fundamentalEquityValue(s), before.fund);
+  assert.equal(s.ownership.publicCompany.marketCap, before.cap);
+  console.log("split cash", before.cash, "fund", before.fund, "cap", before.cap);
+
+  before = snapshotValue(s);
+  s = command(s, "executeFounderSale", { pct: 5 });
+  assert.equal(s.cash, before.cash);
+  assert.equal(fundamentalEquityValue(s), before.fund);
+  console.log("founder sale cash", before.cash, "fund", before.fund, "cap", before.cap, "->", s.ownership.publicCompany.marketCap);
+
+  before = snapshotValue(s);
+  grantEquityShares(s, { name: "Casey Grant", category: "Executive", targetPct: 1, role: "CFO" });
+  assert.equal(s.cash, before.cash);
+  assert.equal(fundamentalEquityValue(s), before.fund);
+  console.log("executive grant cash", before.cash, "fund", before.fund);
+
+  before = snapshotValue(s);
+  grantEquityShares(s, { name: "Employee Pool", category: "Employee", targetPct: 1 });
+  assert.equal(s.cash, before.cash);
+  assert.equal(fundamentalEquityValue(s), before.fund);
+  console.log("employee grant cash", before.cash, "fund", before.fund);
+});
+
+test("legacy public saves keep their valuation until a new cash action", () => {
+  const { s: raw, legacyTotal } = legacyPublicSave(58502);
+  const loaded = migrate(structuredClone(raw));
+  assert.equal(studioValuation(loaded).total, legacyTotal);
+  assert.equal(fundamentalEquityValue(loaded), Math.max(500, Math.round(legacyTotal - 0)));
+  const price = loaded.ownership.publicCompany.sharePrice;
+  const cap = loaded.ownership.publicCompany.marketCap;
+  const fund = fundamentalEquityValue(loaded);
+  const next = command(loaded, "advance", { weeks: 1 });
+  assert.ok(Math.abs(fundamentalEquityValue(next) - fund) <= Math.abs(studioValuation(next).book - studioValuation(loaded).book) + 1);
+  assert.ok(Math.abs(next.ownership.publicCompany.marketCap - cap) / cap < 0.15);
+  assert.ok(Math.abs(next.ownership.publicCompany.sharePrice - price) / price < 0.15);
+
+  let legacy = migrate(structuredClone(raw));
+  legacy.ownership.publicCompany.marketCap = Math.round(fundamentalEquityValue(legacy) * 1.5);
+  let before = snapshotValue(legacy);
+  legacy = command(legacy, "executePrivatePlacement", { pct: 5 });
+  assertCashOnly(before, snapshotValue(legacy), "legacy placement");
+
+  before = snapshotValue(legacy);
+  const accepted = structuredClone(legacy);
+  accepted.rules = { ...(accepted.rules || {}), accept: true };
+  legacy = command(accepted, "applyForFinancing", { pathId: "inst_public_follow_on" });
+  assertCashOnly(before, snapshotValue(legacy), "legacy follow-on");
+
+  before = snapshotValue(legacy);
+  legacy = command(legacy, "executeStockSplit", { kind: "forward", factor: 2 });
+  assert.equal(fundamentalEquityValue(legacy), before.fund);
+  before = snapshotValue(legacy);
+  legacy = command(legacy, "executeFounderSale", { pct: 5 });
+  assert.equal(legacy.cash, before.cash);
+  assert.equal(fundamentalEquityValue(legacy), before.fund);
+  before = snapshotValue(legacy);
+  grantEquityShares(legacy, { name: "Legacy Grant", category: "Executive", targetPct: 1 });
+  assert.equal(fundamentalEquityValue(legacy), before.fund);
+  before = snapshotValue(legacy);
+  const floatId = legacy.ownership.shareholders.find((h) => h.category === "PublicFloat").id;
+  legacy = command(legacy, "buybackShares", { holderId: floatId, amount: 4000 });
+  assertCashOnly(before, snapshotValue(legacy), "legacy buyback");
+  before = snapshotValue(legacy);
+  legacy = command(legacy, "payOwnershipDividend", { amount: 4000 });
+  assertCashOnly(before, snapshotValue(legacy), "legacy dividend");
+});
+
+test("an idle loss-making studio does not climb after its IPO", () => {
+  let s = create(
+    { studio: "Idle Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58503,
+  );
+  s.cash = 6_400_000;
+  s = command(s, "launchIPO", { ticker: "IDL", floatPct: 20 });
+  const startCap = s.ownership.publicCompany.marketCap;
+  const startFund = fundamentalEquityValue(s);
+  const startCash = s.cash;
+  s = command(s, "advance", { weeks: 104 });
+  assert.ok(s.cash < startCash, "idle studio should lose cash");
+  assert.ok(fundamentalEquityValue(s) <= startFund);
+  assert.ok(s.ownership.publicCompany.marketCap <= startCap * 1.02);
+  assert.ok(s.ownership.publicCompany.marketCap < 10_000_000);
+  console.log(
+    "idle 104w cash",
+    startCash,
+    "->",
+    s.cash,
+    "fund",
+    startFund,
+    "->",
+    fundamentalEquityValue(s),
+    "cap",
+    startCap,
+    "->",
+    s.ownership.publicCompany.marketCap,
+  );
+});
+
+test("a tiny quarterly loss barely moves a large studio", () => {
+  const s = publicStudio(58504);
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  s.ownership.publicCompany.lastEarningsWeek = null;
+  s.ledger.push([13, "Writeoff", -520, 0]);
+  s.ownership.publicCompany.lockedQuarterExpectation = 0;
+  const before = s.ownership.publicCompany.marketCap;
+  const row = closeEarningsQuarter(s);
+  const drop = ((s.ownership.publicCompany.marketCap - before) / before) * 100;
+  assert.ok(row.result === "in line" || Math.abs(drop) < 0.5, "tiny loss moved " + drop.toFixed(2) + "% as " + row.result);
+  console.log("tiny loss", row.result, drop.toFixed(2) + "%");
 });
 
 test("sandbox noPublicMarkets still blocks IPO and splits", () => {

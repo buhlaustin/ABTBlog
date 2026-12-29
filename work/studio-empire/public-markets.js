@@ -251,10 +251,14 @@ export function lockOpeningExpectations(s) {
   }
 }
 
-function classifyEarnings(actual, expected) {
-  const base = Math.max(500, Math.abs(expected));
+function earningsMateriality(s, expected) {
+  const fund = Math.max(1, fundamentalEquityValue(s));
+  return Math.max(500, Math.abs(expected) * 0.08, fund * 0.002);
+}
+
+function classifyEarnings(actual, expected, s) {
   const delta = actual - expected;
-  if (Math.abs(delta) <= base * 0.08) return "in line";
+  if (Math.abs(delta) <= earningsMateriality(s, expected)) return "in line";
   return delta > 0 ? "beat" : "miss";
 }
 
@@ -301,7 +305,9 @@ function earningsMarketMove(s, actual, expected, result) {
   }
   const lossSeverity = Math.max(0, -actual) / fund;
   const missSeverity = Math.max(0, expected - actual) / Math.max(fund, Math.abs(expected), 500);
-  let drop = clampNum(0.03 + lossSeverity * 2.2 + missSeverity * 0.8, 0.03, 0.16);
+  let drop = lossSeverity * 2.2 + missSeverity * 0.8;
+  if (drop < 0.002) return 0;
+  drop = Math.min(0.16, drop);
   if (debt > 0.45) drop = Math.min(0.28, drop * (1 + (debt - 0.45) * 1.6));
   return -drop;
 }
@@ -316,7 +322,7 @@ export function closeEarningsQuarter(s) {
 
   const expected = Number(pub.lockedQuarterExpectation ?? pub.marketExpectation) || 0;
   const actual = quarterActual(s);
-  const result = classifyEarnings(actual, expected);
+  const result = classifyEarnings(actual, expected, s);
   let move = earningsMarketMove(s, actual, expected, result);
   const already = openingMoveThisQuarter(pub, week);
   if (move < 0 && already < 0) move = Math.min(0, move - already);

@@ -1634,6 +1634,16 @@ export function studioValuation(s) {
     const baseline = priced.bookAtRound != null ? priced.bookAtRound : priced.amount;
     market = Math.round(priced.postMoney + (book - baseline));
   }
+  const pub = s.ownership?.publicCompany;
+  if (pub?.isPublic) {
+    // Public issuance must not re-price the studio. Legacy public saves keep the
+    // valuation they already had, then move only with book value.
+    if (pub.publicValueAnchor == null || pub.publicBookAtAnchor == null) {
+      pub.publicValueAnchor = Math.max(0, Math.round(market));
+      pub.publicBookAtAnchor = book;
+    }
+    market = Math.round(pub.publicValueAnchor + (book - pub.publicBookAtAnchor));
+  }
   const total = Math.max(0, market);
   return {
     total,
