@@ -278,6 +278,7 @@ export function initOwnership(s) {
       dividends: [],
       bonds: [],
       acquisitionFinancings: [],
+      splits: [],
       publicCompany: {
         isPublic: false,
         ticker: makeTicker(s.studio),
@@ -289,6 +290,8 @@ export function initOwnership(s) {
         priceHistory: [],
         marketExpectation: 0,
         lastRevenueSnapshot: 0,
+        lastSplitWeek: null,
+        ipoNetProceeds: 0,
       },
     };
   }
@@ -315,6 +318,7 @@ export function initOwnership(s) {
   if (!Array.isArray(o.dividends)) o.dividends = [];
   if (!Array.isArray(o.bonds)) o.bonds = [];
   if (!Array.isArray(o.acquisitionFinancings)) o.acquisitionFinancings = [];
+  if (!Array.isArray(o.splits)) o.splits = [];
   repairFundingRoundLabels(s, o);
   if (!o.publicCompany) {
     o.publicCompany = {
@@ -328,7 +332,152 @@ export function initOwnership(s) {
       priceHistory: [],
       marketExpectation: 0,
       lastRevenueSnapshot: 0,
+      lastSplitWeek: null,
+      ipoNetProceeds: 0,
     };
+  }
+  if (o.publicCompany.lastSplitWeek === undefined) o.publicCompany.lastSplitWeek = null;
+  if (o.publicCompany.ipoNetProceeds == null) {
+    o.publicCompany.ipoNetProceeds = o.publicCompany.isPublic ? ipoProceedsFromLedger(s) : 0;
+  }
+  syncCorporateEquity(s);
+  return o;
+}
+
+export const PUBLIC_EQUITY_BLOCK_REASON =
+  "This studio now raises equity through public markets.";
+
+export const FORWARD_SPLIT_RATIOS = [2, 3, 4, 5, 10];
+export const REVERSE_SPLIT_RATIOS = [2, 3, 4, 5, 10];
+export const SPLIT_COOLDOWN_WEEKS = 13;
+export const DEFAULT_IPO_TARGET_LOW = 18;
+export const DEFAULT_IPO_TARGET_HIGH = 28;
+
+export function isPublicStudio(s) {
+  return Boolean(s?.ownership?.publicCompany?.isPublic);
+}
+
+export function formatShareCount(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v - Math.round(v)) < 0.001) return Math.round(v).toLocaleString("en-US");
+  return v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function roundPrice(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function ipoProceedsFromLedger(s) {
+  let total = 0;
+  for (const row of s?.ledger || []) {
+    if (/^IPO Proceeds/i.test(String(row?.[1] || "")) && row[2] > 0) total += row[2];
+  }
+  return total;
+}
+
+export function ipoProceedsRaised(s) {
+  const o = s?.ownership;
+  if (!o?.publicCompany?.isPublic) return 0;
+  if (o.publicCompany.ipoNetProceeds > 0) return o.publicCompany.ipoNetProceeds;
+  return ipoProceedsFromLedger(s);
+}
+
+function founderShareCount(o) {
+  return sum(
+    (o.shareholders || []).filter((h) => h.category === "Founder"),
+    (h) => h.shares || 0,
+  );
+}
+
+function snapshotHolders(o) {
+  const total = o.totalShares || 1;
+  return (o.shareholders || []).map((h) => ({
+    id: h.id,
+    name: h.name,
+    category: h.category,
+    shares: h.shares || 0,
+    pct: ((h.shares || 0) / total) * 100,
+  }));
+}
+
+export function formatSplitRatioLabel(ratio, { beforeListing = false } = {}) {
+  const r = Number(ratio) || 1;
+  if (Math.abs(r - 1) < 1e-9) return beforeListing ? "No split before listing" : "No split";
+  const suffix = beforeListing ? " before listing" : "";
+  if (r > 1) {
+    const n = Math.abs(r - Math.round(r)) < 0.005 ? String(Math.round(r)) : r.toFixed(2);
+    return n + ":1 split" + suffix;
+  }
+  const inv = 1 / r;
+  const n = Math.abs(inv - Math.round(inv)) < 0.005 ? String(Math.round(inv)) : inv.toFixed(2);
+  return "1:" + n + " reverse split" + suffix;
+}
+
+function parseSplitRatio(d = {}) {
+  if (d.ratio != null && d.ratio !== "") {
+    const r = Number(d.ratio);
+    check(Number.isFinite(r) && r > 0 && r !== 1, "Choose a valid split ratio");
+    return r;
+  }
+  const kind = String(d.kind || d.splitKind || "forward").toLowerCase();
+  const factor = Number(d.factor ?? d.splitFactor);
+  if (kind === "reverse") {
+    check(REVERSE_SPLIT_RATIOS.includes(factor), "Choose a reverse split of 1:2, 1:3, 1:4, 1:5, or 1:10");
+    return 1 / factor;
+  }
+  check(FORWARD_SPLIT_RATIOS.includes(factor), "Choose a forward split of 2:1, 3:1, 4:1, 5:1, or 10:1");
+  return factor;
+}
+
+function allocateSplitShares(holders, ratio, { integer = false } = {}) {
+  const active = holders.filter((h) => h.shares > 0);
+  if (!integer) {
+    return holders.map((h) => (h.shares > 0 ? h.shares * ratio : h.shares));
+  }
+  const exact = active.map((h) => h.shares * ratio);
+  const floors = exact.map((v) => Math.max(1, Math.floor(v)));
+  let remain = Math.max(0, Math.round(sum(exact, (v) => v)) - sum(floors, (v) => v));
+  const order = exact
+    .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+    .sort((a, b) => b.frac - a.frac);
+  for (const row of order) {
+    if (remain <= 0) break;
+    floors[row.i] += 1;
+    remain -= 1;
+  }
+  const nextById = new Map(active.map((h, i) => [h.id, floors[i]]));
+  return holders.map((h) => (h.shares > 0 ? nextById.get(h.id) : h.shares));
+}
+
+function applyShareRatio(s, ratio, { integer = false } = {}) {
+  const o = initOwnership(s);
+  check(Number.isFinite(ratio) && ratio > 0, "Split ratio must be positive");
+  const oldTotal = o.totalShares || 1;
+  const nextShares = allocateSplitShares(o.shareholders, ratio, { integer });
+  o.shareholders.forEach((h, i) => {
+    if (!(h.shares > 0)) return;
+    check(nextShares[i] > 0, "A split cannot drop a holder to zero shares");
+    h.shares = nextShares[i];
+  });
+  o.totalShares = sum(o.shareholders, (h) => Math.max(0, h.shares || 0));
+  const actualRatio = o.totalShares / oldTotal;
+  for (const r of o.rounds || []) {
+    if (r.sharesIssued > 0) r.sharesIssued = r.sharesIssued * actualRatio;
+  }
+  for (const b of o.buybacks || []) {
+    if (b.sharesRetired > 0) b.sharesRetired = b.sharesRetired * actualRatio;
+  }
+  ratio = actualRatio;
+  const pub = o.publicCompany;
+  if (pub.ipoPrice > 0) pub.ipoPrice = roundPrice(pub.ipoPrice / ratio);
+  if (pub.sharePrice > 0) pub.sharePrice = roundPrice(pub.sharePrice / ratio);
+  if (Array.isArray(pub.priceHistory)) {
+    for (const pt of pub.priceHistory) {
+      if (pt && pt.price > 0) pt.price = roundPrice(pt.price / ratio);
+    }
+  }
+  if (pub.isPublic && pub.marketCap > 0 && o.totalShares > 0) {
+    pub.sharePrice = roundPrice((pub.marketCap * 1000) / o.totalShares);
   }
   syncCorporateEquity(s);
   return o;
@@ -487,6 +636,7 @@ function repairFundingRoundLabels(s, o) {
 
 export function raiseFundingRound(s, d, pay) {
   const o = initOwnership(s);
+  check(!o.publicCompany.isPublic, PUBLIC_EQUITY_BLOCK_REASON);
   const spec = FUNDING_ROUND_TYPES[d.roundType] || FUNDING_ROUND_TYPES.seed;
   const roundLabel = resolveFundingRoundLabel(s, spec);
   const targetPct = Math.round(floatNum(d.equityPct ?? spec.defaultPct, 0.5, 49) * 100) / 100;
@@ -882,60 +1032,310 @@ export function canGoPublic(s) {
   return { eligible: true, valuation: val };
 }
 
+function parseOptionalPrice(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  check(Number.isFinite(n) && n > 0, "Enter a share price above $0");
+  return n;
+}
+
+function ipoTargetPrice(d = {}) {
+  const single = parseOptionalPrice(d.targetPrice);
+  const low = parseOptionalPrice(d.targetPriceLow ?? d.targetLow);
+  const high = parseOptionalPrice(d.targetPriceHigh ?? d.targetHigh);
+  if (low != null && high != null) {
+    check(high >= low, "Target offer price range must have a high price at least as large as the low price");
+    return { low, high, target: (low + high) / 2 };
+  }
+  if (single != null) return { low: single, high: single, target: single };
+  if (low != null) return { low, high: low, target: low };
+  if (high != null) return { low: high, high, target: high };
+  return { low: null, high: null, target: null };
+}
+
+function simulateFloatIssue(totalShares, floatPct) {
+  const newShares = Math.max(1, Math.round((totalShares * floatPct) / (100 - floatPct)));
+  return { newShares, postTotal: totalShares + newShares };
+}
+
+function plannedPreIpoSplitRatio(totalShares, floatPct, postCap, targetInfo, naturalPrice) {
+  if (!(targetInfo.target > 0) || !(totalShares > 0) || !(postCap > 0)) return 1;
+  if (
+    targetInfo.low != null &&
+    targetInfo.high != null &&
+    naturalPrice >= targetInfo.low &&
+    naturalPrice <= targetInfo.high
+  ) {
+    return 1;
+  }
+  const desiredPostTotal = (postCap * 1000) / targetInfo.target;
+  const desiredPreTotal = (desiredPostTotal * (100 - floatPct)) / 100;
+  const ratio = desiredPreTotal / totalShares;
+  if (!Number.isFinite(ratio) || ratio <= 0) return 1;
+  if (Math.abs(ratio - 1) < 0.002) return 1;
+  return ratio;
+}
+
+export function previewIPO(s, d = {}) {
+  const o = initOwnership(s);
+  const eligibility = canGoPublic(s);
+  const ticker = String(d.ticker || o.publicCompany.ticker || makeTicker(s.studio))
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 5);
+  const floatPct = Math.max(10, Math.min(45, Math.round(Number(d.floatPct ?? 20) || 20)));
+  const preMoney = Math.max(50000, currentEquityValuation(s));
+  const grossProceeds = Math.round((preMoney * floatPct) / (100 - floatPct));
+  const underwritingFee = Math.round(grossProceeds * 0.05);
+  const netProceeds = grossProceeds - underwritingFee;
+  const postCap = preMoney + netProceeds;
+  const targetInfo = ipoTargetPrice(d);
+  const naturalIssue = simulateFloatIssue(o.totalShares, floatPct);
+  const naturalPrice = roundPrice((postCap * 1000) / Math.max(1, naturalIssue.postTotal));
+  const splitRatio = plannedPreIpoSplitRatio(o.totalShares, floatPct, postCap, targetInfo, naturalPrice);
+
+  const founderBefore = founderShareCount(o);
+  const founderPctBefore = (founderBefore / Math.max(1, o.totalShares)) * 100;
+  const founderStakeBefore = Math.round(preMoney * (founderBefore / Math.max(1, o.totalShares)));
+  const sharesBefore = o.totalShares;
+
+  const splitShareList = allocateSplitShares(o.shareholders, splitRatio, { integer: Math.abs(splitRatio - 1) > 1e-12 });
+  const splitHolders = o.shareholders.map((h, i) => ({
+    ...h,
+    shares: splitShareList[i],
+  }));
+  const sharesAfterSplit = sum(splitHolders, (h) => Math.max(0, h.shares || 0));
+  const founderAfterSplit = sum(
+    splitHolders.filter((h) => h.category === "Founder"),
+    (h) => h.shares || 0,
+  );
+  const founderStakeAfterSplit = Math.round(preMoney * (founderAfterSplit / Math.max(1, sharesAfterSplit)));
+  const issued = simulateFloatIssue(sharesAfterSplit, floatPct);
+  const offerPrice = roundPrice((postCap * 1000) / Math.max(1, issued.postTotal));
+  const founderSharesAfterIpo = founderAfterSplit;
+  const founderPctAfter = (founderSharesAfterIpo / Math.max(1, issued.postTotal)) * 100;
+  const founderStakeAfterIpo = Math.round(postCap * (founderSharesAfterIpo / Math.max(1, issued.postTotal)));
+
+  return {
+    eligible: eligibility.eligible,
+    reason: eligibility.reason || "",
+    ticker,
+    floatPct,
+    preMoney,
+    grossProceeds,
+    underwritingFee,
+    netProceeds,
+    postCap,
+    sharesSold: issued.newShares,
+    offerPrice,
+    naturalPrice,
+    targetLow: targetInfo.low,
+    targetHigh: targetInfo.high,
+    targetPrice: targetInfo.target,
+    splitRatio,
+    splitLabel: formatSplitRatioLabel(splitRatio, { beforeListing: true }),
+    sharesBefore,
+    sharesAfterSplit,
+    totalSharesAfter: issued.postTotal,
+    founderSharesBefore: founderBefore,
+    founderSharesAfterSplit: founderAfterSplit,
+    founderPctBefore,
+    founderPctAfter,
+    founderStakeBefore,
+    founderStakeAfterSplit,
+    founderStakeAfterIpo,
+    holdersBefore: snapshotHolders(o),
+  };
+}
+
 export function launchIPO(s, d, pay) {
   const o = initOwnership(s);
   const checkElig = canGoPublic(s);
   check(checkElig.eligible, checkElig.reason || "Not eligible for IPO");
 
-  const ticker = String(d.ticker || o.publicCompany.ticker || makeTicker(s.studio))
-    .toUpperCase()
-    .replace(/[^A-Z]/g, "")
-    .slice(0, 5);
-  check(ticker.length >= 2, "Enter a 2-5 letter ticker symbol");
+  const plan = previewIPO(s, d);
+  check(plan.ticker.length >= 2, "Enter a 2-5 letter ticker symbol");
 
-  const floatPct = num(d.floatPct ?? 20, 10, 45);
-  const preMoney = Math.max(50000, currentEquityValuation(s));
-  const grossProceeds = Math.round((preMoney * floatPct) / (100 - floatPct));
-  const underwritingFee = Math.round(grossProceeds * 0.05);
-  const netProceeds = grossProceeds - underwritingFee;
+  if (Math.abs(plan.splitRatio - 1) > 1e-12) {
+    applyShareRatio(s, plan.splitRatio, { integer: true });
+    const impliedBefore = plan.sharesBefore > 0 ? roundPrice((plan.preMoney * 1000) / plan.sharesBefore) : 0;
+    const impliedAfter = o.totalShares > 0 ? roundPrice((plan.preMoney * 1000) / o.totalShares) : 0;
+    o.splits.push({
+      week: s.week || 0,
+      ratio: plan.splitRatio,
+      label: plan.splitLabel,
+      kind: "pre-ipo",
+      priceBefore: impliedBefore,
+      priceAfter: impliedAfter,
+      sharesBefore: plan.sharesBefore,
+      sharesAfter: o.totalShares,
+    });
+  }
 
   issueNewShares(s, {
-    name: "Public Float (" + ticker + ")",
+    name: "Public Float (" + plan.ticker + ")",
     category: "PublicFloat",
-    targetPct: floatPct,
-    investedAmount: grossProceeds,
+    targetPct: plan.floatPct,
+    investedAmount: plan.grossProceeds,
     round: "IPO",
   });
 
-  pay(s, null, "IPO Proceeds (" + ticker + ")", netProceeds);
+  pay(s, null, "IPO Proceeds (" + plan.ticker + ")", plan.netProceeds);
 
-  const postCap = preMoney + netProceeds;
-  const sharePrice = Math.round(((postCap * 1000) / o.totalShares) * 100) / 100;
+  const sharePrice = Math.round(((plan.postCap * 1000) / o.totalShares) * 100) / 100;
   o.publicCompany = {
     isPublic: true,
-    ticker,
+    ticker: plan.ticker,
     ipoWeek: s.week || 0,
     ipoPrice: sharePrice,
     sharePrice,
-    marketCap: postCap,
-    floatPct: capTable(s).byCategory.PublicFloat || floatPct,
-    priceHistory: [{ week: s.week || 0, price: sharePrice, marketCap: postCap }],
-    marketExpectation: Math.round(postCap * 0.015), // expected quarterly revenue/growth proxy
+    marketCap: plan.postCap,
+    floatPct: capTable(s).byCategory.PublicFloat || plan.floatPct,
+    priceHistory: [{ week: s.week || 0, price: sharePrice, marketCap: plan.postCap }],
+    marketExpectation: Math.round(plan.postCap * 0.015), // expected quarterly revenue/growth proxy
     lastRevenueSnapshot: sum(s.ledger.slice(-13), (x) => (x[2] > 0 ? x[2] : 0)),
+    lastSplitWeek: o.publicCompany.lastSplitWeek ?? null,
+    ipoNetProceeds: plan.netProceeds,
   };
+
+  if (s.startup) {
+    if (!Array.isArray(s.startup.fundingHistory)) s.startup.fundingHistory = [];
+    const already = s.startup.fundingHistory.some((h) => h.pathId === "ipo");
+    if (!already) {
+      s.startup.fundingHistory.push({
+        id: s.startup.fundingHistory.length + 1,
+        week: s.week || 0,
+        year: (s.year || 2026) + Math.floor((s.week || 0) / 52),
+        pathId: "ipo",
+        pathGroup: "Public Capital Markets",
+        name: "Initial Public Offering",
+        investor: "Public Float ($" + plan.ticker + ")",
+        amount: plan.netProceeds,
+        equityPct: o.publicCompany.floatPct,
+        dilutive: true,
+        financingKind: "public_equity",
+        notes: "IPO net proceeds after underwriting fee",
+      });
+    }
+  }
 
   news(
     s,
     s.studio +
       " completed its IPO as $" +
-      ticker +
+      plan.ticker +
       " raising " +
-      money(netProceeds) +
+      money(plan.netProceeds) +
       " at $" +
       sharePrice.toFixed(2) +
       "/share",
   );
   return o.publicCompany;
+}
+
+export function previewStockSplit(s, d = {}) {
+  const o = initOwnership(s);
+  check(o.publicCompany.isPublic, "Stock splits are available after the studio is public");
+  check(!s.rules?.noPublicMarkets, "Public markets disabled in Sandbox");
+  const ratio = parseSplitRatio(d);
+  const last = o.publicCompany.lastSplitWeek;
+  const week = s.week || 0;
+  const cooldownLeft =
+    last != null && week - last < SPLIT_COOLDOWN_WEEKS ? SPLIT_COOLDOWN_WEEKS - (week - last) : 0;
+  const founderShares = founderShareCount(o);
+  const price = o.publicCompany.sharePrice || capTable(s).sharePrice;
+  const afterShares = o.totalShares * ratio;
+  const afterFounder = founderShares * ratio;
+  const afterPrice = roundPrice(price / ratio);
+  return {
+    ratio,
+    label: formatSplitRatioLabel(ratio),
+    cooldownLeft,
+    marketCap: o.publicCompany.marketCap,
+    floatPct: o.publicCompany.floatPct,
+    cash: s.cash || 0,
+    before: {
+      price,
+      totalShares: o.totalShares,
+      founderShares,
+      founderPct: capTable(s).founderPct,
+    },
+    after: {
+      price: afterPrice,
+      totalShares: afterShares,
+      founderShares: afterFounder,
+      founderPct: capTable(s).founderPct,
+    },
+    holders: snapshotHolders(o).map((h) => ({
+      ...h,
+      sharesAfter: h.shares * ratio,
+    })),
+  };
+}
+
+export function executeStockSplit(s, d = {}) {
+  const preview = previewStockSplit(s, d);
+  check(preview.cooldownLeft <= 0, "Stock splits can be done once every " + SPLIT_COOLDOWN_WEEKS + " weeks");
+  const o = applyShareRatio(s, preview.ratio);
+  o.publicCompany.lastSplitWeek = s.week || 0;
+  const entry = {
+    week: s.week || 0,
+    ratio: preview.ratio,
+    label: preview.label,
+    kind: preview.ratio >= 1 ? "forward" : "reverse",
+    priceBefore: preview.before.price,
+    priceAfter: o.publicCompany.sharePrice,
+    sharesBefore: preview.before.totalShares,
+    sharesAfter: o.totalShares,
+  };
+  o.splits.push(entry);
+  news(
+    s,
+    s.studio +
+      " completed a " +
+      preview.label +
+      ". $" +
+      (o.publicCompany.ticker || "PUB") +
+      " now trades at $" +
+      o.publicCompany.sharePrice.toFixed(2) +
+      " with " +
+      formatShareCount(o.totalShares) +
+      " shares outstanding.",
+  );
+  return entry;
+}
+
+export function publicCompanySnapshot(s) {
+  const o = initOwnership(s);
+  const pub = o.publicCompany;
+  const history = Array.isArray(pub.priceHistory) ? pub.priceHistory : [];
+  const prices = history.map((p) => Number(p.price) || 0).filter((p) => p > 0);
+  const last = prices.length ? prices[prices.length - 1] : pub.sharePrice || 0;
+  const prev = prices.length > 1 ? prices[prices.length - 2] : pub.ipoPrice || last;
+  const window = prices.slice(-52);
+  const high52 = window.length ? Math.max(...window) : last;
+  const low52 = window.length ? Math.min(...window) : last;
+  const ipo = pub.ipoPrice || 0;
+  const ret = ipo > 0 ? ((last - ipo) / ipo) * 100 : 0;
+  const weekly = prev > 0 ? ((last - prev) / prev) * 100 : 0;
+  const founderShares = founderShareCount(o);
+  const founderStake = Math.round((pub.marketCap || 0) * (founderShares / Math.max(1, o.totalShares)));
+  return {
+    ticker: pub.ticker,
+    sharePrice: last,
+    ipoPrice: ipo,
+    marketCap: pub.marketCap || 0,
+    floatPct: pub.floatPct || 0,
+    returnSinceIpo: ret,
+    weeklyChange: weekly,
+    high52,
+    low52,
+    founderShares,
+    founderStake,
+    totalShares: o.totalShares,
+    history,
+    splits: o.splits || [],
+  };
 }
 
 export function ownershipWeek(s, pay) {
@@ -1043,6 +1443,12 @@ export function ownershipAction(s, a, d, pay, availableCash) {
       return true;
     case "launchIPO":
       launchIPO(s, d, pay);
+      return true;
+    case "previewStockSplit":
+      previewStockSplit(s, d);
+      return true;
+    case "executeStockSplit":
+      executeStockSplit(s, d);
       return true;
     default:
       return false;

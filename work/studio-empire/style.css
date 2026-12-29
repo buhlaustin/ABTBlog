@@ -2035,7 +2035,106 @@ form > .form-actions {
   margin-top: 0;
   margin-bottom: 10px;
 }
+.cap-startup-summary > .stats b {
+  white-space: nowrap;
+  font-size: 16px;
+}
 /* Financing Hub: 12 KPIs as a fixed 4×3 grid so "Bootstrapped" never mid-word wraps at 1280. */
+.cap-startup-shell .ipo-planner-form,
+.cap-startup-shell .ipo-split-panel,
+.cap-startup-shell .ipo-split-panel form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.cap-startup-shell .stats.ipo-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.cap-startup-shell .stats.ipo-preview-stats > div {
+  min-width: 0;
+  padding: 7px 9px;
+}
+.cap-startup-shell .stats.ipo-preview-stats small {
+  letter-spacing: 0.04em;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.cap-startup-shell .stats.ipo-preview-stats b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap-startup-shell .ipo-planner-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.cap-startup-shell .ipo-planner-fields label,
+.cap-startup-shell .ipo-split-panel label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cap-startup-shell .ipo-planner-fields input,
+.cap-startup-shell .ipo-split-panel select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cap-startup-shell .ipo-price-chart {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 132px;
+  margin-top: 6px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+}
+.cap-startup-shell .ipo-sub-tabs {
+  margin-bottom: 8px;
+}
+.cap-startup-shell .ipo-split-preview h4 {
+  margin: 2px 0 0;
+}
+.cap-startup-shell .ipo-split-preview .panel-hint {
+  margin: 0;
+}
+.cap-startup-body[data-cap-tab="ipo"] section {
+  padding: 12px 14px;
+}
+.cap-startup-shell .ipo-split-panel .stats.ipo-preview-stats > div {
+  padding: 5px 8px;
+}
+.cap-startup-shell .ipo-split-panel .sub-heading {
+  margin: 6px 0 4px;
+}
+.cap-startup-shell .ipo-split-panel .scroll.cap-history-table th,
+.cap-startup-shell .ipo-split-panel .scroll.cap-history-table td {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .cap-startup-shell .stats.ipo-preview-stats,
+  .cap-startup-shell .ipo-planner-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cap-startup-shell .stats.ipo-preview-stats b {
+    white-space: normal;
+  }
+}
 .cap-startup-shell .stats.cap-financing-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

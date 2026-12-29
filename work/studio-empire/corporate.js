@@ -1874,6 +1874,7 @@ export function investorOffers(s) {
 export function raiseInvestment(s, d, pay) {
   const c = initCorporate(s);
   initOwnership(s);
+  check(!s.ownership?.publicCompany?.isPublic, "This studio now raises equity through public markets.");
   const ct = capTable(s);
   const offers = investorOffers(s);
   const picked = offers.find((o) => o.id === d.roundId || o.round === d.round);

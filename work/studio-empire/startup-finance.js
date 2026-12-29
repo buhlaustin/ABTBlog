@@ -6,6 +6,8 @@ import {
   currentEquityValuation,
   snapshotPricedRoundBook,
   activeBondPrincipal,
+  ipoProceedsRaised,
+  PUBLIC_EQUITY_BLOCK_REASON,
 } from "./ownership.js";
 import { initExecSuite } from "./executives-p4c.js";
 import { initNovux, isTechUnlocked } from "./novux.js";
@@ -284,6 +286,7 @@ export const FINANCING_PATHS = [
     repBoost: 6,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$500K standard accelerator deal for 7% equity (one-time per company). Favors proprietary studio tech & sharp pitch.",
   },
@@ -301,6 +304,7 @@ export const FINANCING_PATHS = [
     repBoost: 3,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$120K accelerator deal for 6% equity (one-time per company). Accessible early institutional backing.",
   },
@@ -320,6 +324,7 @@ export const FINANCING_PATHS = [
     repBoost: 2,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$300K angel syndicate round for 8% equity. Early-stage only; responds well to founder pitch & concept readiness.",
   },
@@ -337,6 +342,7 @@ export const FINANCING_PATHS = [
     repBoost: 1,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$90K–$160K first-check equity round for 4% ownership (one-time). Low-dilution starter capital available immediately at $0 cash.",
   },
@@ -354,6 +360,7 @@ export const FINANCING_PATHS = [
     repBoost: 1,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$175K–$320K individual angel check for 5% equity (one-time). Faster close and lighter dilution than a full syndicate.",
   },
@@ -371,6 +378,7 @@ export const FINANCING_PATHS = [
     repBoost: 2,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$450K–$900K specialist indie film fund check for 9% equity (one-time). Rewards strong concept readiness and early scripts.",
   },
@@ -503,6 +511,7 @@ export const FINANCING_PATHS = [
     repBoost: 3,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$750K institutional Pre-Seed round for 10% equity (one-time). First rung of the venture ladder.",
   },
@@ -521,6 +530,7 @@ export const FINANCING_PATHS = [
     repBoost: 4,
     eligibleStages: ["pre_seed", "early_startup"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$3M Seed round for 15% equity (one-time). Requires Pitch Readiness ≥ 45, prior early backing, or an active production.",
   },
@@ -539,6 +549,7 @@ export const FINANCING_PATHS = [
     repBoost: 5,
     eligibleStages: ["early_startup", "growth_studio"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$12M–$25M Series A round (up to 16% equity, scaled to valuation, one-time). Requires Seed/prior institutional backing, $10M+ valuation, or a released film.",
   },
@@ -557,6 +568,7 @@ export const FINANCING_PATHS = [
     repBoost: 5,
     eligibleStages: ["growth_studio", "mid_major"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$35M–$75M Series B expansion round (up to 14% equity, scaled to valuation, one-time). Requires Series A or $30M+ valuation with commercial traction.",
   },
@@ -575,6 +587,7 @@ export const FINANCING_PATHS = [
     repBoost: 6,
     eligibleStages: ["growth_studio", "mid_major"],
     oneTimeAcceptance: true,
+    privateOnly: true,
     description:
       "$80M–$180M late-stage Series C round (up to 12% equity, scaled to valuation, one-time). Requires Series B or $75M+ valuation.",
   },
@@ -730,6 +743,7 @@ export const FINANCING_PATHS = [
     maxAwards: 3,
     repBoost: 3,
     eligibleStages: ["early_startup", "growth_studio", "mid_major"],
+    privateOnly: true,
     description:
       "$2.5M–$150M slate co-investment (up to 8% equity, scaled to valuation, max 3 rounds). Unlocks with an active/released film or $5M+ valuation.",
   },
@@ -797,6 +811,7 @@ export const FINANCING_PATHS = [
     cooldownWeeks: 20,
     repBoost: 4,
     eligibleStages: ["growth_studio", "mid_major", "conglomerate"],
+    privateOnly: true,
     description:
       "Partner-backed slate & corporate co-investment (up to $15B, up to 10% equity scaled to valuation) with a major entertainment or media conglomerate.",
   },
@@ -1100,6 +1115,43 @@ export function startupFinanceWeek(s) {
 // ---------------------------------------------------------------------------
 // State Initialization & Migration Backfill
 // ---------------------------------------------------------------------------
+function backfillIpoFundingHistory(s, st) {
+  if (!s?.ownership?.publicCompany?.isPublic) return;
+  const proceeds = ipoProceedsRaised(s);
+  if (!(proceeds > 0)) return;
+  if (st.fundingHistory.some((h) => h.pathId === "ipo")) return;
+  const week = s.ownership.publicCompany.ipoWeek || 0;
+  st.fundingHistory.push({
+    id: st.fundingHistory.length + 1,
+    week,
+    year: simYear(s, week),
+    pathId: "ipo",
+    pathGroup: "Public Capital Markets",
+    name: "Initial Public Offering",
+    investor: "Public Float ($" + (s.ownership.publicCompany.ticker || "PUB") + ")",
+    amount: proceeds,
+    equityPct: s.ownership.publicCompany.floatPct || 0,
+    dilutive: true,
+    financingKind: "public_equity",
+    notes: "IPO net proceeds after underwriting fee",
+  });
+}
+
+export function financingRaisedDisplay(s) {
+  const st = s.startup || {};
+  const ipo = ipoProceedsRaised(s);
+  const dilutive = (st.totalRaisedDilutive || 0) + ipo;
+  const nonDilutive = st.totalRaisedNonDilutive || 0;
+  const rounds = sum(s.ownership?.rounds || [], (r) => r.amount || 0);
+  const bonds = activeBondPrincipal(s);
+  return {
+    dilutive,
+    nonDilutive,
+    ipo,
+    total: dilutive + nonDilutive + rounds + bonds,
+  };
+}
+
 export function initStartupFinance(s) {
   if (!s.startup) {
     s.startup = {
@@ -1170,6 +1222,8 @@ export function initStartupFinance(s) {
       });
     }
   }
+
+  backfillIpoFundingHistory(s, st);
 
   if (!st.lifecycle || typeof st.lifecycle !== "object") {
     const initialProfile = computeLifecycleProfile(s);
@@ -1484,7 +1538,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
   if (eligible && path.privateOnly && isPublic) {
     eligible = false;
     status = "retired";
-    lockReason = "Private-company financing retired after IPO — use Public Capital Markets instead.";
+    lockReason = PUBLIC_EQUITY_BLOCK_REASON;
   }
 
   // 6. Program-specific milestone / asset / project gates
@@ -1697,6 +1751,13 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
     status = "available";
   }
 
+  // Public studios raise equity on public markets even if Sandbox bypasses other locks.
+  if (isPublic && path.dilutive && path.financingKind === "equity") {
+    eligible = false;
+    status = "retired";
+    lockReason = PUBLIC_EQUITY_BLOCK_REASON;
+  }
+
   return {
     pathId,
     path,
@@ -1879,6 +1940,9 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
     evalInfo.eligible,
     evalInfo.lockReason || path.name + " is not currently eligible for " + s.studio,
   );
+  if (s.ownership?.publicCompany?.isPublic && path.dilutive && path.financingKind === "equity") {
+    check(false, PUBLIC_EQUITY_BLOCK_REASON);
+  }
 
   // Resolve project for project-specific crowdfunding
   let targetProject = null;
