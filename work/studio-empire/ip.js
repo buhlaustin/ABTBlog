@@ -92,6 +92,8 @@ export const IP_CATEGORIES = {
 export const IP_CATEGORY_LIST = Object.values(IP_CATEGORIES);
 export const IP_TERRITORIES = ["Worldwide", "North America", "International"];
 
+const sameId = (a, b) => a != null && a !== "" && b != null && b !== "" && Number(a) === Number(b);
+
 export function initIpPortfolio(s) {
   if (!s.ipPortfolio || typeof s.ipPortfolio !== "object") {
     s.ipPortfolio = {
@@ -132,6 +134,12 @@ function makeIpRecord(p, data) {
     sentiment: clamp(Math.round(data.sentiment ?? 0), -100, 100),
     createdWeek: data.createdWeek ?? 0,
     commissionCost: data.commissionCost ?? 0,
+    acquisitionCost: data.acquisitionCost ?? 0,
+    marketIpId: data.marketIpId ?? null,
+    licensingRecognitionDelta: data.licensingRecognitionDelta ?? 0,
+    baseRecognition: data.recognition ?? 35,
+    worldwide: data.worldwide ?? 0,
+    tvRevenue: data.tvRevenue ?? 0,
     totalLicensingIncome: 0,
     adaptations: [],
     licenses: [],
@@ -143,116 +151,577 @@ function makeIpRecord(p, data) {
   };
 }
 
-// Automatically links existing/new original films, franchises, and TV series into the IP registry
-export function syncIpPortfolio(s) {
-  const p = initIpPortfolio(s);
+export function filmBrandId(f) {
+  if (!f) return null;
+  if (f.primaryBrand != null && f.primaryBrand !== "") return +f.primaryBrand;
+  if (Array.isArray(f.brands) && f.brands.length) return +f.brands[0];
+  if (f.brand != null && f.brand !== "") return +f.brand;
+  if (f.brandId != null && f.brandId !== "") return +f.brandId;
+  return null;
+}
 
-  // 1. Sync franchises / brands
+export function filmUniverseId(s, f) {
+  if (!f) return null;
+  if (f.universe != null && f.universe !== "") return +f.universe;
+  if (f.universeId != null && f.universeId !== "") return +f.universeId;
+  const bid = filmBrandId(f);
+  if (bid != null && s?.brands?.[bid]?.universe != null && s.brands[bid].universe !== "") {
+    return +s.brands[bid].universe;
+  }
+  return null;
+}
+
+function showBrandId(show) {
+  if (!show) return null;
+  if (show.brandId != null && show.brandId !== "") return +show.brandId;
+  if (show.brand != null && show.brand !== "") return +show.brand;
+  return null;
+}
+
+function showUniverseId(s, show) {
+  if (!show) return null;
+  const bid = showBrandId(show);
+  if (bid != null && s?.brands?.[bid]?.universe != null && s.brands[bid].universe !== "") {
+    return +s.brands[bid].universe;
+  }
+  if (show.universeId != null && show.universeId !== "") return +show.universeId;
+  if (show.universe != null && show.universe !== "") return +show.universe;
+  return null;
+}
+
+function filmWorldwide(f) {
+  return (f?.dom || 0) + (f?.int || 0);
+}
+
+function isPlayerFilm(f) {
+  return Boolean(
+    f &&
+      f.company == null &&
+      f.stage !== "Cancelled" &&
+      !f.distributionOnly &&
+      f.ipRights?.ownership !== false,
+  );
+}
+
+function universeById(s, id) {
+  if (id == null || id === "") return null;
+  return (s.universes || []).find((u) => sameId(u.id, id)) || null;
+}
+
+function brandById(s, id) {
+  if (id == null || id === "") return null;
+  const b = s?.brands?.[+id];
+  return b && !b.deleted ? b : null;
+}
+
+export function isOwnedMarketIp(s, ip) {
+  if (!ip || !ip.deal) return false;
+  if (ip.deal === "Purchase") return true;
+  return ip.holder === s?.studio;
+}
+
+export function marketIpAcquisitionCost(ip) {
+  if (!ip) return 0;
+  return Math.max(0, ip.paid || 0, ip.value || 0, ip.deal === "Purchase" ? ip.price || 0 : 0);
+}
+
+function marketIpForBrand(s, brandId) {
+  if (brandId == null) return null;
+  return (s.empire?.ips || []).find((x) => x && sameId(x.brand, brandId) && isOwnedMarketIp(s, x)) || null;
+}
+
+function boxOfficeRecognition(ww) {
+  if (!(ww > 0)) return 0;
+  return clamp(Math.round((Math.log10(ww) - 3.15) * 18), 0, 64);
+}
+
+export function computeFilmRecognition(f) {
+  if (!f) return 12;
+  const ww = filmWorldwide(f);
+  const quality = f.quality ?? f.audienceScore ?? 60;
+  const awards = (f.wins || 0) + Math.round((f.honors || 0) * 0.5) + Math.round((f.nominations || 0) * 0.15);
+  let rec = 16 + quality * 0.22 + boxOfficeRecognition(ww) + Math.min(10, awards);
+  if (ww >= 3_000_000) rec = Math.max(rec, 88 + Math.min(10, (ww - 3_000_000) / 200_000));
+  else if (ww >= 1_000_000) rec = Math.max(rec, 78);
+  else if (ww >= 500_000) rec = Math.max(rec, 68);
+  else if (ww >= 200_000) rec = Math.max(rec, 58);
+  if (f.release == null && ww <= 0) rec = Math.min(rec, 42);
+  return clamp(Math.round(rec), 8, 100);
+}
+
+function computeShowRecognition(show) {
+  if (!show) return 18;
+  const quality = show.avgQuality || show.seasons?.at(-1)?.quality || 65;
+  const revenue = show.totalRevenue || 0;
+  const seasons = (show.seasons || []).filter((se) => se.stage === "Completed" || (se.episodesAired || 0) > 0).length;
+  let rec = 20 + quality * 0.28 + Math.min(28, Math.log10(revenue + 10) * 6) + Math.min(8, seasons * 2);
+  if (revenue >= 400_000) rec = Math.max(rec, 82);
+  else if (revenue >= 150_000) rec = Math.max(rec, 70);
+  return clamp(Math.round(rec), 10, 98);
+}
+
+export function marketPedigreeRecognition(marketIp) {
+  if (!marketIp) return 0;
+  const pop = marketIp.pop || 40;
+  const fans = marketIp.fans || 0;
+  const paid = marketIpAcquisitionCost(marketIp);
+  let rec = 26 + pop * 0.55 + Math.min(14, Math.log10(fans + 10) * 3.2);
+  if (paid >= 5_000_000 || marketIp.tier === "blockbuster") rec = Math.max(rec, 90);
+  else if (paid >= 1_000_000 || marketIp.tier === "major") rec = Math.max(rec, 82);
+  else if (paid >= 100_000) rec = Math.max(rec, 70);
+  else if (marketIp.tier === "pd") rec = Math.max(rec, 58);
+  return clamp(Math.round(rec), 12, 100);
+}
+
+function licensingDeltaOf(ip) {
+  if (typeof ip?.licensingRecognitionDelta === "number") return ip.licensingRecognitionDelta;
+  return sum(ip?.adaptations || [], (a) => a.recognitionDelta || 0);
+}
+
+function filmById(s, id) {
+  return (s.films || []).find((f) => f && f.id === id) || null;
+}
+
+function showById(s, id) {
+  return (s.television?.series || []).find((x) => x && x.id === id) || null;
+}
+
+function uniqueIds(list) {
+  return [...new Set((list || []).filter((id) => id != null))];
+}
+
+function findFranchiseEntry(p, brandId) {
+  return p.entries.find((e) => e && e.origin !== "Shared Universe" && sameId(e.brandId, brandId)) || null;
+}
+
+function findUniverseEntry(p, universeId) {
+  return (
+    p.entries.find((e) => e && e.origin === "Shared Universe" && sameId(e.universeId, universeId)) || null
+  );
+}
+
+function recordFilmAdaptation(s, entry, f) {
+  if (!entry || !f || f.release == null || f.release > (s.week || 0)) return;
+  const ww = filmWorldwide(f);
+  const existing = (entry.adaptations || []).find((a) => a.id === "ad_film_" + f.id);
+  if (existing) {
+    existing.totalRoyalties = ww;
+    existing.quality = f.quality ?? existing.quality;
+    existing.reception = (f.quality ?? 65) >= 72 ? "Hit" : (f.quality ?? 65) >= 52 ? "Mixed" : "Underperformed";
+    return;
+  }
+  entry.adaptations.push({
+    id: "ad_film_" + f.id,
+    category: "film",
+    categoryLabel: "Feature Film",
+    title: f.title,
+    partner: s.studio,
+    startWeek: f.start ?? f.release,
+    releaseWeek: f.release,
+    quality: f.quality ?? 65,
+    upfrontFee: 0,
+    totalRoyalties: ww,
+    reception: (f.quality ?? 65) >= 72 ? "Hit" : (f.quality ?? 65) >= 52 ? "Mixed" : "Underperformed",
+    recognitionDelta: 0,
+    demandDelta: 0,
+    status: "Released",
+  });
+}
+
+function attachFilm(s, entry, f) {
+  if (!entry || !f) return;
+  if (!entry.filmIds.includes(f.id)) entry.filmIds.push(f.id);
+  recordFilmAdaptation(s, entry, f);
+}
+
+function attachShow(entry, show, persist = true) {
+  if (!entry || !show) return;
+  if (!entry.seriesIds.includes(show.id)) entry.seriesIds.push(show.id);
+  if (persist && !show.ipId) show.ipId = entry.id;
+}
+
+function mergeEntryInto(target, source) {
+  if (!target || !source || target === source) return;
+  for (const id of source.filmIds || []) if (!target.filmIds.includes(id)) target.filmIds.push(id);
+  for (const id of source.seriesIds || []) if (!target.seriesIds.includes(id)) target.seriesIds.push(id);
+  for (const lic of source.licenses || []) {
+    if (!target.licenses.some((x) => x.id === lic.id)) {
+      lic.ipId = target.id;
+      target.licenses.push(lic);
+    }
+  }
+  for (const ad of source.adaptations || []) {
+    if (!target.adaptations.some((x) => x.id === ad.id)) target.adaptations.push(ad);
+  }
+  target.totalLicensingIncome = (target.totalLicensingIncome || 0) + (source.totalLicensingIncome || 0);
+  target.licensingRecognitionDelta = (target.licensingRecognitionDelta || 0) + licensingDeltaOf(source);
+  target.commissionCost = Math.max(target.commissionCost || 0, source.commissionCost || 0);
+  target.acquisitionCost = Math.max(target.acquisitionCost || 0, source.acquisitionCost || 0);
+}
+
+function sentimentFromQuality(quality, fallback = 0) {
+  if (quality == null) return fallback;
+  if (quality >= 70) return 12;
+  if (quality < 50) return -8;
+  return 2;
+}
+
+function refreshEntryMetrics(s, ip, persist = true) {
+  const films = (ip.filmIds || []).map((id) => filmById(s, id)).filter(isPlayerFilm);
+  const shows = (ip.seriesIds || []).map((id) => showById(s, id)).filter(Boolean);
+  ip.filmIds = uniqueIds(films.map((f) => f.id));
+  ip.seriesIds = uniqueIds(shows.map((x) => x.id));
+  ip.worldwide = sum(films, filmWorldwide);
+  ip.tvRevenue = sum(shows, (x) => x.totalRevenue || 0);
+
+  const childRecs = [
+    ...films.map(computeFilmRecognition),
+    ...shows.map(computeShowRecognition),
+  ];
+  const pedigree = marketPedigreeRecognition(marketIpForBrand(s, ip.brandId));
+  const brand = brandById(s, ip.brandId);
+  const universe = universeById(s, ip.universeId);
+  if (ip.baseRecognition == null) {
+    ip.baseRecognition = clamp((ip.recognition || 35) - licensingDeltaOf(ip), 0, 100);
+  }
+  let base = ip.baseRecognition || 35;
+
+  if (ip.origin === "Shared Universe") {
+    const memberRecs = [];
+    for (const b of s.brands || []) {
+      if (!b || b.deleted || !sameId(b.universe, ip.universeId)) continue;
+      memberRecs.push(b.recognition || 0);
+    }
+    base = Math.max(10, ...memberRecs, ...childRecs);
+    if (ip.worldwide >= 3_000_000) base = Math.max(base, 88);
+    else if (ip.worldwide >= 1_000_000) base = Math.max(base, 80);
+    if ((s.brands || []).filter((b) => b && !b.deleted && sameId(b.universe, ip.universeId)).length >= 2) {
+      base = Math.min(100, base + 2);
+    }
+  } else if (ip.brandId != null) {
+    base = Math.max(pedigree, ...childRecs, ip.baseRecognition || 0, 8);
+    if (ip.worldwide >= 3_000_000) base = Math.max(base, 88);
+    else if (ip.worldwide >= 1_000_000) base = Math.max(base, 78);
+    if (ip.acquisitionCost >= 5_000_000) base = Math.max(base, 92);
+    else if (ip.acquisitionCost >= 1_000_000) base = Math.max(base, 84);
+  } else if (films.length === 1 && !shows.length) {
+    base = computeFilmRecognition(films[0]);
+  } else if (shows.length && !films.length) {
+    base = Math.max(...shows.map(computeShowRecognition));
+  } else if (films.length || shows.length) {
+    base = Math.max(base, ...childRecs);
+  }
+
+  ip.baseRecognition = clamp(Math.round(base), 0, 100);
+  ip.licensingRecognitionDelta = licensingDeltaOf(ip);
+  ip.recognition = clamp(Math.round(ip.baseRecognition + ip.licensingRecognitionDelta), 0, 100);
+
+  const qualities = [
+    ...films.map((f) => f.audienceScore ?? f.quality).filter((q) => q != null),
+    ...shows.map((x) => x.avgQuality).filter((q) => q != null),
+  ];
+  if (qualities.length) {
+    const avg = sum(qualities, (q) => q) / qualities.length;
+    ip.sentiment = clamp(Math.round((ip.sentiment || 0) * 0.35 + sentimentFromQuality(avg) * 0.65 + (ip.licensingSentimentDelta || 0)), -100, 100);
+  }
+
+  if (persist && brand) brand.recognition = clamp(ip.recognition, 0, 100);
+  if (persist && ip.origin === "Shared Universe" && universe) {
+    universe.recognition = clamp(ip.recognition, 0, 100);
+  }
+}
+
+function rollupParents(s, p, persist = true) {
+  for (const entry of p.entries) {
+    if (entry.origin === "Shared Universe" || entry.brandId == null) continue;
+    const brand = brandById(s, entry.brandId);
+    if (brand?.universe != null) entry.universeId = +brand.universe;
+  }
+
+  for (const uni of p.entries.filter((e) => e.origin === "Shared Universe")) {
+    const filmIds = [...(uni.filmIds || [])];
+    const seriesIds = [...(uni.seriesIds || [])];
+    let acquisitionCost = 0;
+    let licensingIncome = uni.totalLicensingIncome || 0;
+    for (const child of p.entries) {
+      if (child === uni) continue;
+      if (!sameId(child.universeId, uni.universeId)) continue;
+      filmIds.push(...(child.filmIds || []));
+      seriesIds.push(...(child.seriesIds || []));
+      acquisitionCost += child.acquisitionCost || 0;
+      licensingIncome += child.totalLicensingIncome || 0;
+    }
+    uni.filmIds = uniqueIds(filmIds);
+    uni.seriesIds = uniqueIds(seriesIds);
+    uni.acquisitionCost = acquisitionCost;
+    uni.totalLicensingIncome = licensingIncome;
+    refreshEntryMetrics(s, uni, persist);
+  }
+}
+
+function dedupeLegacyEntries(s, p, persist = true) {
+  const claimedFilms = new Map();
+  const claimedShows = new Map();
+  for (const entry of p.entries) {
+    if (entry.origin === "Film" || entry.origin === "Television") continue;
+    for (const id of entry.filmIds || []) claimedFilms.set(id, entry);
+    for (const id of entry.seriesIds || []) claimedShows.set(id, entry);
+  }
+
+  const keep = [];
+  for (const entry of p.entries) {
+    if (entry.origin === "Film") {
+      const filmId = entry.filmIds?.[0];
+      const film = filmById(s, filmId);
+      const brandId = filmBrandId(film);
+      const uniId = filmUniverseId(s, film);
+      const parent =
+        (brandId != null && findFranchiseEntry(p, brandId)) ||
+        (uniId != null && findUniverseEntry(p, uniId)) ||
+        claimedFilms.get(filmId);
+      if (parent && parent !== entry) {
+        mergeEntryInto(parent, entry);
+        if (persist && film) film.ipId = parent.id;
+        continue;
+      }
+    }
+    if (entry.origin === "Television") {
+      const showId = entry.seriesIds?.[0];
+      const show = showById(s, showId);
+      const brandId = showBrandId(show);
+      const uniId = showUniverseId(s, show);
+      const parent =
+        (brandId != null && findFranchiseEntry(p, brandId)) ||
+        (uniId != null && findUniverseEntry(p, uniId)) ||
+        claimedShows.get(showId);
+      if (parent && parent !== entry) {
+        mergeEntryInto(parent, entry);
+        if (persist && show) show.ipId = parent.id;
+        continue;
+      }
+    }
+    keep.push(entry);
+  }
+  p.entries = keep;
+}
+
+function cloneIpPortfolio(s) {
+  const src = s?.ipPortfolio && typeof s.ipPortfolio === "object" ? s.ipPortfolio : null;
+  const cloned = JSON.parse(
+    JSON.stringify({
+      entries: Array.isArray(src?.entries) ? src.entries : [],
+      nextId: typeof src?.nextId === "number" && src.nextId >= 1 ? src.nextId : (src?.entries?.length || 0) + 1,
+      totalLicensingRevenue: typeof src?.totalLicensingRevenue === "number" ? src.totalLicensingRevenue : 0,
+      history: Array.isArray(src?.history) ? src.history : [],
+    }),
+  );
+  if (!Array.isArray(cloned.entries)) cloned.entries = [];
+  if (typeof cloned.nextId !== "number" || cloned.nextId < 1) cloned.nextId = cloned.entries.length + 1;
+  return cloned;
+}
+
+function entryById(p, ipId) {
+  return (p?.entries || []).find((e) => e.id === ipId) || null;
+}
+
+// Automatically links existing/new original films, franchises, universes, and TV series into the IP registry
+export function syncIpPortfolio(s, { persist = true } = {}) {
+  const p = persist ? initIpPortfolio(s) : cloneIpPortfolio(s);
+
+  for (const u of s.universes || []) {
+    if (!u) continue;
+    let entry = findUniverseEntry(p, u.id);
+    if (!entry) {
+      entry = makeIpRecord(p, {
+        title: u.title || u.name || "Shared Universe",
+        genre: u.genre || "Action",
+        origin: "Shared Universe",
+        universeId: u.id,
+        recognition: clamp(Math.round(u.recognition || 10), 5, 100),
+        createdWeek: s.week || 0,
+      });
+      p.entries.push(entry);
+    } else {
+      entry.title = u.title || u.name || entry.title;
+      entry.universeId = u.id;
+      entry.brandId = null;
+    }
+  }
+
   const brands = s.brands || [];
   for (let idx = 0; idx < brands.length; idx++) {
     const b = brands[idx];
     if (!b || b.deleted) continue;
-    let entry = p.entries.find((e) => e.brandId === idx);
+    const brandId = b.id != null ? +b.id : idx;
+    let entry = findFranchiseEntry(p, brandId) || findFranchiseEntry(p, idx);
+    const market = marketIpForBrand(s, brandId) || marketIpForBrand(s, idx);
+    const acquisitionCost = marketIpAcquisitionCost(market);
     if (!entry) {
       entry = makeIpRecord(p, {
         title: b.title || "Franchise #" + (idx + 1),
         genre: b.genre || "Action",
         origin: "Franchise",
-        brandId: idx,
-        universeId: b.universeId ?? null,
-        recognition: clamp(Math.round(b.recognition || 40), 5, 100),
+        brandId,
+        universeId: b.universe ?? b.universeId ?? null,
+        recognition: clamp(Math.round(Math.max(b.recognition || 0, marketPedigreeRecognition(market), 12)), 5, 100),
         createdWeek: s.week || 0,
+        acquisitionCost,
+        marketIpId: market?.id ?? null,
       });
       p.entries.push(entry);
     } else {
       entry.title = b.title || entry.title;
-      if (b.universeId != null) entry.universeId = b.universeId;
+      entry.brandId = brandId;
+      entry.origin = "Franchise";
+      entry.universeId = b.universe ?? b.universeId ?? entry.universeId ?? null;
+      entry.acquisitionCost = Math.max(entry.acquisitionCost || 0, acquisitionCost);
+      if (market) entry.marketIpId = market.id;
     }
   }
 
-  // 2. Sync original player films
   for (const f of s.films || []) {
-    if (!f || f.company != null || f.stage === "Cancelled" || f.distributionOnly || f.ipRights?.ownership === false) continue;
-    if (f.brand != null) {
-      const entry = p.entries.find((e) => e.brandId === f.brand);
-      if (entry && !entry.filmIds.includes(f.id)) {
-        entry.filmIds.push(f.id);
-        if (f.release != null && f.release <= (s.week || 0)) {
-          const ww = (f.dom || 0) + (f.int || 0);
-          entry.adaptations.push({
-            id: "ad_film_" + f.id,
-            category: "film",
-            categoryLabel: "Feature Film",
-            title: f.title,
-            partner: s.studio,
-            startWeek: f.start ?? f.release,
-            releaseWeek: f.release,
-            quality: f.quality ?? 65,
-            upfrontFee: 0,
-            totalRoyalties: ww,
-            reception: (f.quality ?? 65) >= 72 ? "Hit" : (f.quality ?? 65) >= 52 ? "Mixed" : "Underperformed",
-            recognitionDelta: 0,
-            demandDelta: 0,
-            status: "Released",
-          });
-        }
+    if (!isPlayerFilm(f)) continue;
+    const brandId = filmBrandId(f);
+    if (brandId != null && brandById(s, brandId)) {
+      const entry = findFranchiseEntry(p, brandId);
+      if (entry) {
+        attachFilm(s, entry, f);
+        if (persist) f.ipId = entry.id;
       }
       continue;
     }
     if (f.ipId) {
-      const entry = getIpEntry(s, f.ipId);
-      if (entry && !entry.filmIds.includes(f.id)) entry.filmIds.push(f.id);
+      const entry = persist ? getIpEntry(s, f.ipId) : entryById(p, f.ipId);
+      if (entry && entry.origin !== "Shared Universe") {
+        attachFilm(s, entry, f);
+        continue;
+      }
+    }
+    const uniId = filmUniverseId(s, f);
+    if (uniId != null && universeById(s, uniId)) {
+      const entry = findUniverseEntry(p, uniId);
+      if (entry) {
+        attachFilm(s, entry, f);
+        if (persist) f.ipId = entry.id;
+      }
       continue;
     }
-    let entry = p.entries.find((e) => e.filmIds.includes(f.id));
+    let entry = p.entries.find((e) => e.origin === "Film" && e.filmIds.includes(f.id));
     if (!entry && (f.original || f.stage === "Library" || f.release != null)) {
-      const ww = (f.dom || 0) + (f.int || 0);
-      const baseRec = clamp(
-        Math.round(24 + (f.quality ?? 60) * 0.35 + Math.min(35, ww / 18000)),
-        15,
-        96,
-      );
       entry = makeIpRecord(p, {
         title: f.title,
         genre: f.genre || "Drama",
         origin: "Film",
-        universeId: f.universeId ?? null,
+        universeId: f.universe ?? f.universeId ?? null,
         filmIds: [f.id],
-        recognition: baseRec,
-        sentiment: (f.quality ?? 65) >= 70 ? 12 : (f.quality ?? 65) < 50 ? -8 : 2,
+        recognition: computeFilmRecognition(f),
+        sentiment: sentimentFromQuality(f.audienceScore ?? f.quality, 2),
         createdWeek: f.release ?? s.week ?? 0,
       });
       p.entries.push(entry);
+      if (persist) f.ipId = entry.id;
+    } else if (entry) {
+      attachFilm(s, entry, f);
+      if (persist) f.ipId = entry.id;
     }
   }
 
-  // 3. Sync player TV series
   for (const show of s.television?.series || []) {
-    if (!show || show.status === "Cancelled" && !show.seasons?.length) continue;
-    let entry = null;
-    if (show.ipId) entry = getIpEntry(s, show.ipId);
-    if (!entry && show.brandId != null) entry = p.entries.find((e) => e.brandId === show.brandId);
-    if (!entry) entry = p.entries.find((e) => e.seriesIds.includes(show.id));
+    if (!show || (show.status === "Cancelled" && !show.seasons?.length)) continue;
+    const brandId = showBrandId(show);
+    if (brandId != null && brandById(s, brandId)) {
+      const entry = findFranchiseEntry(p, brandId);
+      if (entry) attachShow(entry, show, persist);
+      continue;
+    }
+    if (show.ipId) {
+      const entry = persist ? getIpEntry(s, show.ipId) : entryById(p, show.ipId);
+      if (entry && entry.origin !== "Franchise" && entry.origin !== "Shared Universe") {
+        attachShow(entry, show, persist);
+        continue;
+      }
+    }
+    const uniId = showUniverseId(s, show);
+    if (uniId != null && universeById(s, uniId)) {
+      const entry = findUniverseEntry(p, uniId);
+      if (entry) attachShow(entry, show, persist);
+      continue;
+    }
+    let entry = p.entries.find((e) => e.seriesIds.includes(show.id));
     if (!entry) {
       entry = makeIpRecord(p, {
         title: show.title,
         genre: show.genre || "Drama",
         origin: "Television",
-        brandId: show.brandId ?? null,
+        brandId: null,
         universeId: show.universeId ?? null,
         seriesIds: [show.id],
-        recognition: clamp(Math.round(28 + (show.avgQuality || 65) * 0.35), 15, 92),
+        recognition: computeShowRecognition(show),
         createdWeek: show.createdWeek ?? s.week ?? 0,
       });
       p.entries.push(entry);
-      show.ipId = entry.id;
-    } else {
-      if (!entry.seriesIds.includes(show.id)) entry.seriesIds.push(show.id);
-      if (!show.ipId) show.ipId = entry.id;
     }
+    attachShow(entry, show, persist);
   }
 
+  dedupeLegacyEntries(s, p, persist);
+
+  for (const entry of p.entries) {
+    if (entry.origin === "Shared Universe") continue;
+    refreshEntryMetrics(s, entry, persist);
+  }
+  rollupParents(s, p, persist);
   return p;
+}
+
+export function isTopLevelIp(s, ip) {
+  if (!ip) return false;
+  if (ip.origin === "Shared Universe") return Boolean(universeById(s, ip.universeId));
+  if (ip.brandId != null) {
+    const brand = brandById(s, ip.brandId);
+    if (!brand) return false;
+    if (brand.universe != null && universeById(s, brand.universe)) return false;
+    return true;
+  }
+  if (ip.universeId != null && universeById(s, ip.universeId)) return false;
+  const film = ip.filmIds?.length === 1 ? filmById(s, ip.filmIds[0]) : null;
+  if (film && filmBrandId(film) != null && brandById(s, filmBrandId(film))) return false;
+  const show = ip.seriesIds?.length === 1 ? showById(s, ip.seriesIds[0]) : null;
+  if (show && showBrandId(show) != null && brandById(s, showBrandId(show))) return false;
+  return true;
+}
+
+export function topLevelIpEntries(s, { persist = true } = {}) {
+  const p = syncIpPortfolio(s, { persist });
+  return p.entries.filter((ip) => isTopLevelIp(s, ip));
+}
+
+export function resolveTopLevelIp(s, ipId) {
+  const p = syncIpPortfolio(s);
+  const ip = p.entries.find((e) => String(e.id) === String(ipId)) || null;
+  if (!ip) return topLevelIpEntries(s)[0] || null;
+  if (isTopLevelIp(s, ip)) return ip;
+  if (ip.universeId != null) {
+    const uni = findUniverseEntry(p, ip.universeId);
+    if (uni) return uni;
+  }
+  if (ip.brandId != null) {
+    const brand = brandById(s, ip.brandId);
+    if (brand?.universe != null) {
+      const uni = findUniverseEntry(p, brand.universe);
+      if (uni) return uni;
+    }
+    const franchise = findFranchiseEntry(p, ip.brandId);
+    if (franchise) return franchise;
+  }
+  return ip;
+}
+
+export function rolledUniverseRecognition(s, universeId) {
+  const p = syncIpPortfolio(s, { persist: false });
+  const uni = findUniverseEntry(p, universeId);
+  if (uni) return uni.recognition || 0;
+  return universeById(s, universeId)?.recognition || 0;
 }
 
 // Commission standalone original studio IP independently of film production
@@ -290,6 +759,7 @@ export function commissionOriginalIp(s, d, pay, availableCash) {
     commissionCost: cost,
     creativeApprovalRequired: Boolean(d?.creativeApproval),
   });
+  entry.baseRecognition = initialRec;
   p.entries.push(entry);
   p.history.push({
     week: s.week || 0,
@@ -356,6 +826,11 @@ export function checkLicenseConflict(ip, category, territory, exclusive, week) {
   return null;
 }
 
+function licenseValueMultiplier(s, ip) {
+  const value = Math.max(1, ipEntryValuation(s, ip, { skipLicenseResidual: true }));
+  return clamp(Math.pow(value / 2500, 0.42), 1, 80);
+}
+
 export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exclusive = true, creativeApproval = true, termWeeks = 104 } = {}) {
   const cat = IP_CATEGORIES[categoryId];
   if (!cat || !ip) return null;
@@ -365,10 +840,11 @@ export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exc
   const exclMult = exclusive ? 1.35 : 0.78;
   const termMult = clamp(termWeeks / 104, 0.55, 2.1);
   const repMult = 0.8 + (s.rep || 40) / 200;
+  const valueMult = licenseValueMultiplier(s, ip);
 
   const upfrontFee = Math.max(
     60,
-    Math.round(350 * cat.upfrontMult * recFactor * sentFactor * terrMult * exclMult * termMult * repMult),
+    Math.round(350 * cat.upfrontMult * recFactor * sentFactor * terrMult * exclMult * termMult * repMult * valueMult),
   );
   const quarterlyRoyaltyEst = Math.max(
     25,
@@ -392,7 +868,7 @@ export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exc
 // Create a licensing deal with contractual restrictions & exclusivity lock
 export function licenseIpDeal(s, d, pay) {
   const p = initIpPortfolio(s);
-  const ip = getIpEntry(s, d?.ipId);
+  const ip = resolveTopLevelIp(s, d?.ipId) || getIpEntry(s, d?.ipId);
   check(ip, "IP entry not found");
   const cat = IP_CATEGORIES[d?.category];
   check(cat, "Unknown IP licensing category");
@@ -543,7 +1019,9 @@ export function settleLicensedAdaptation(s, ip, deal) {
   deal.reception = reception;
   deal.settled = true;
 
-  ip.recognition = clamp(Math.round(ip.recognition + recDelta), 0, 100);
+  ip.licensingRecognitionDelta = (ip.licensingRecognitionDelta || 0) + recDelta;
+  ip.licensingSentimentDelta = (ip.licensingSentimentDelta || 0) + sentDelta;
+  ip.recognition = clamp(Math.round((ip.baseRecognition ?? ip.recognition) + ip.licensingRecognitionDelta), 0, 100);
   ip.sentiment = clamp(Math.round(ip.sentiment + sentDelta), -100, 100);
 
   // Propagate brand recognition impact to linked franchise in s.brands
@@ -553,6 +1031,10 @@ export function settleLicensedAdaptation(s, ip, deal) {
       5,
       100,
     );
+  }
+  if (ip.origin === "Shared Universe" && ip.universeId != null) {
+    const uni = universeById(s, ip.universeId);
+    if (uni) uni.recognition = clamp(Math.round((uni.recognition || 10) + recDelta * 0.7), 5, 100);
   }
 
   const adaptation = {
@@ -620,24 +1102,58 @@ export function settleLicensedAdaptation(s, ip, deal) {
   return adaptation;
 }
 
-// Demand multiplier for films & TV series linked to an IP (can be < 1.0 after flops or > 1.0 after hits)
-export function ipDemandModifier(s, { ipId = null, brandId = null, universeId = null, filmId = null, seriesId = null } = {}) {
-  const p = initIpPortfolio(s);
-  const entry = p.entries.find(
-    (e) =>
-      (ipId && e.id === ipId) ||
-      (brandId != null && e.brandId === brandId) ||
-      (filmId != null && e.filmIds.includes(filmId)) ||
-      (seriesId && e.seriesIds.includes(seriesId)) ||
-      (universeId && e.universeId === universeId),
-  );
+function demandFromEntry(entry) {
   if (!entry) return 1.0;
-
-  // Sentiment drives +/- demand; recent licensed adaptations contribute directly
-  const sentimentLift = (entry.sentiment || 0) / 500; // -0.20 to +0.20
+  const sentimentLift = (entry.sentiment || 0) / 500;
   const recentAdaptations = (entry.adaptations || []).slice(-4);
   const adaptationDelta = sum(recentAdaptations, (a) => a.demandDelta || 0);
   return Number(clamp(1 + sentimentLift * 0.55 + adaptationDelta * 0.65, 0.8, 1.24).toFixed(3));
+}
+
+function demandEntryFor(s, { ipId = null, brandId = null, universeId = null, filmId = null, seriesId = null } = {}) {
+  const p = initIpPortfolio(s);
+  let film = filmId != null ? filmById(s, filmId) : null;
+  let show = seriesId ? showById(s, seriesId) : null;
+  let resolvedBrand = brandId;
+  let resolvedUniverse = universeId;
+  if (film) {
+    if (resolvedBrand == null) resolvedBrand = filmBrandId(film);
+    if (resolvedUniverse == null) resolvedUniverse = filmUniverseId(s, film);
+  }
+  if (show) {
+    if (resolvedBrand == null) resolvedBrand = showBrandId(show);
+    if (resolvedUniverse == null) resolvedUniverse = showUniverseId(s, show);
+  }
+  if (resolvedBrand != null && resolvedUniverse == null) {
+    const brand = brandById(s, resolvedBrand);
+    if (brand?.universe != null) resolvedUniverse = brand.universe;
+  }
+
+  if (resolvedUniverse != null) {
+    const uni = findUniverseEntry(p, resolvedUniverse);
+    if (uni) return uni;
+  }
+  if (resolvedBrand != null) {
+    const franchise = findFranchiseEntry(p, resolvedBrand);
+    if (franchise) return franchise;
+  }
+  if (ipId) {
+    const direct = p.entries.find((e) => e.id === ipId);
+    if (direct) return resolveTopLevelIp(s, direct.id) || direct;
+  }
+  return (
+    p.entries.find(
+      (e) =>
+        (filmId != null && e.filmIds.includes(filmId)) ||
+        (seriesId && e.seriesIds.includes(seriesId)),
+    ) || null
+  );
+}
+
+// Demand multiplier for films & TV series linked to an IP (can be < 1.0 after flops or > 1.0 after hits)
+export function ipDemandModifier(s, opts = {}) {
+  const entry = demandEntryFor(s, opts);
+  return demandFromEntry(entry);
 }
 
 // Franchise & cross-media expansion opportunities per IP
@@ -704,32 +1220,49 @@ export function ipExpansionOpportunities(s, ip) {
   return opps;
 }
 
-/** Per-IP incremental valuation (display + portfolio rollup). Brand-linked base equity stays 0 here. */
-export function ipEntryValuation(s, ip) {
-  if (!ip) return 0;
+function licenseResidualValue(s, ip) {
   let total = 0;
-  if (ip.brandId == null) {
-    const baseEquity = Math.round(
-      (ip.commissionCost || 0) * 0.65 +
-        (ip.recognition || 0) * 18 * clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5),
-    );
-    total += Math.max(0, baseEquity);
-  }
   const week = s?.week || 0;
   for (const lic of activeLicensesFor(ip, week)) {
     const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - week) / 13));
     const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
     total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
   }
+  return total;
+}
+
+function performanceEquity(ip) {
+  const rec = ip.recognition || 0;
+  const sentFactor = clamp(1 + (ip.sentiment || 0) / 200, 0.5, 1.5);
+  const recEquity = Math.round(rec * 18 * sentFactor);
+  const boxEquity = Math.round((ip.worldwide || 0) * 0.22 * sentFactor);
+  const tvEquity = Math.round((ip.tvRevenue || 0) * 0.35 * sentFactor);
+  const commission = Math.round((ip.commissionCost || 0) * 0.85);
+  const licensing = Math.round((ip.totalLicensingIncome || 0) * 1.8);
+  return Math.max(0, recEquity + boxEquity + tvEquity + commission + licensing);
+}
+
+/** Per-IP valuation used by the portfolio table, licensing quotes, and studio books. */
+export function ipEntryValuation(s, ip, { skipLicenseResidual = false } = {}) {
+  if (!ip) return 0;
+  const acquisition = Math.max(0, ip.acquisitionCost || 0);
+  const performance = performanceEquity(ip);
+  const grownAcquisition = acquisition > 0
+    ? Math.max(acquisition, Math.round(acquisition * (0.92 + (ip.recognition || 0) / 800) + performance * 0.15))
+    : 0;
+  const core = Math.max(grownAcquisition, performance, acquisition);
+  const licenses = skipLicenseResidual ? 0 : licenseResidualValue(s, ip);
+  return Math.round(core + licenses);
+}
+
+export function ipPortfolioValuation(s) {
+  let total = 0;
+  for (const ip of topLevelIpEntries(s, { persist: false })) total += ipEntryValuation(s, ip);
   return Math.round(total);
 }
 
-// Incremental IP portfolio valuation (excludes s.brands recognition already counted in studioValuation to avoid double-counting)
-export function ipPortfolioValuation(s) {
-  const p = initIpPortfolio(s);
-  let total = 0;
-  for (const ip of p.entries) total += ipEntryValuation(s, ip);
-  return Math.round(total);
+export function studioIpAssetValue(s) {
+  return ipPortfolioValuation(s);
 }
 
 // Weekly IP tick: settle releases, pay quarterly royalties, revert expired licenses

@@ -17,7 +17,7 @@ import { repairFounderCast } from "./casting.js";
 import { initIndustryEvents } from "./events.js";
 import { initRealEstate } from "./realestate.js";
 import { initNovux } from "./novux.js";
-import { initIpPortfolio } from "./ip.js";
+import { initIpPortfolio, syncIpPortfolio } from "./ip.js";
 import { initTelevision } from "./tv.js";
 import { initOwnership } from "./ownership.js";
 import { initExecSuite } from "./executives-p4c.js";
@@ -192,6 +192,7 @@ export function migrate(s) {
     initRealEstate(s);
     initNovux(s);
     initIpPortfolio(s);
+    syncIpPortfolio(s);
     initTelevision(s);
     initOwnership(s);
     initExecSuite(s);
@@ -261,6 +262,7 @@ export function migrate(s) {
   initRealEstate(s);
   initNovux(s);
   initIpPortfolio(s);
+  syncIpPortfolio(s);
   initTelevision(s);
   initOwnership(s);
   initExecSuite(s);

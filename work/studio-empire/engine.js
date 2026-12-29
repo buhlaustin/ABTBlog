@@ -34,6 +34,7 @@ import {
   participatingBrandsOf,
   syncFilmBrands,
   universePowerModifier,
+  filmUniverse,
   updateUniverseOnRelease,
   universeRecoveryTick,
   applyPostCredits,
@@ -520,7 +521,7 @@ function hire(s, f, p, multi, price, weeks, r, assignedRole = null) {
 function shootBudget(s, f, d) {
   return (
     num(d.budget, 200, s.rules ? 1e8 : 750000) *
-    (f?.series ? num(d.episodes, 2, 24) : 1)
+    (f?.series ? num(d.episodes, 1) : 1)
   );
 }
 function shootCost(s, budget) {
@@ -725,7 +726,7 @@ function releasePower(s, f) {
     ),
   );
   const evFx = eventModifiers(s, { subject: "player", genre: f.genre });
-  const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: f.brand, universeId: f.universeId, filmId: f.id });
+  const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: primaryBrandOf(f), universeId: filmUniverse(s, f), filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
   const deptFx = departmentOperationalEffects(s);
   const reFx = projectFacilityModifiers(s, { genre: f.genre, phase: "release" });
@@ -1630,7 +1631,7 @@ function perform(state, action, d = {}) {
       f.virtualTier = vs.tier;
       clearShoot(s, f, pay);
       if (f.series) {
-        f.episodes = num(d.episodes, 2, 24);
+        f.episodes = num(d.episodes, 1);
         f.perEpisode = +d.budget;
         f.cadence = d.cadence === "Weekly" ? "Weekly" : "Binge";
         f.showrunner = filmFounderRoles(f).includes("Showrunner") ? "PLAYER" : f.writer;

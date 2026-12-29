@@ -9,7 +9,7 @@ import {
   reservedRivalFilmingSlots,
   reservedRivalPostSlots,
 } from "./realestate.js";
-import { ipPortfolioValuation } from "./ip.js";
+import { studioIpAssetValue } from "./ip.js";
 import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
@@ -1581,17 +1581,6 @@ export function activeBondPrincipalOf(s) {
   return bonds.filter((b) => b.status === "Active").reduce((n, b) => n + (b.remainingPrincipal || 0), 0);
 }
 
-export function studioIpCarryingValue(s, ip) {
-  if (!ip) return 0;
-  const owned = ip.holder === s.studio || ip.deal === "Purchase";
-  const licensed = Boolean(ip.deal) && ip.deal !== "Purchase";
-  if (!owned && !licensed) return 0;
-  const market = Math.round((ip.value || 0) * 0.5);
-  const cost = Math.max(0, ip.paid || 0);
-  const marked = typeof ip.carryingValue === "number" ? ip.carryingValue : market;
-  return Math.max(cost, marked);
-}
-
 // Comprehensive studio valuation that properly credits work-in-progress
 // productions, facilities, IP/brands, and film library alongside cash & debt.
 export function studioValuation(s) {
@@ -1616,21 +1605,19 @@ export function studioValuation(s) {
   const facilities =
     Math.round((initFacilities(s).invested || 0) * 0.65) +
     realEstateBookValue(s);
-  const ownedIps = sum(s.empire?.ips || [], (ip) => studioIpCarryingValue(s, ip));
-  const brandEquity = sum(
-    s.brands || [],
-    (b) => Math.round((b.recognition || 0) * 25),
-  );
   const tvVal = tvValuation(s);
   const totalWip = wip + tvVal.wip;
   const totalLibrary = library + tvVal.library;
-  const ip = ownedIps + brandEquity + ipPortfolioValuation(s);
+  // One IP total: universes, non-universe franchises, and standalones. Acquisition
+  // cost is carried in full so a purchased mega-IP is not written off or halved.
+  const ip = studioIpAssetValue(s);
   const releasedFilmsCount = (s.films || []).filter((f) => f.stage === "Library" && !isSoldStudioFilm(f)).length;
-  const airedTvSeasons = (s.tv?.series || []).reduce(
+  const airedTvSeasons = (s.television?.series || s.tv?.series || []).reduce(
     (n, ser) => n + (ser.seasons || []).filter((se) => se.aired || (se.episodesAired || 0) > 0).length,
     0,
   );
-  const earnedTrackRecord = releasedFilmsCount + airedTvSeasons + (s.awards || 0);
+  const awardCount = Array.isArray(s.awards) ? s.awards.length : Number(s.awards) || 0;
+  const earnedTrackRecord = releasedFilmsCount + airedTvSeasons + awardCount;
   const goodwill =
     earnedTrackRecord > 0
       ? Math.max(0, Math.round(Math.max(0, (s.rep || 0) - 6) * 200 * Math.min(1, earnedTrackRecord / 3)))

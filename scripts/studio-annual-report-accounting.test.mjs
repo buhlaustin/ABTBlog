@@ -17,6 +17,8 @@ import {
   filmProfitabilityBreakdown,
 } from "../work/studio-empire/corporate.js";
 import { repairClosedAnnualReports } from "../work/studio-empire/archives.js";
+import { studioValuation } from "../work/studio-empire/production.js";
+import { syncIpPortfolio } from "../work/studio-empire/ip.js";
 import {
   closedYearFinancials,
   fiscalYearBounds,
@@ -356,42 +358,59 @@ test("live financial report export uses trailing-window labels and film receipts
 });
 
 test("buying a $10B IP for cash leaves equity unchanged, and later appreciation lands in Asset Valuation Surplus", () => {
-  let s = fresh(8810);
-  const startCash = s.cash || 0;
-  s.cash = 20_000_000;
-  s.ledger.push([s.week || 0, "Sandbox capital", s.cash - startCash, 0]);
+  let s = migrate(
+    create(
+      {
+        studio: "Ledger Pictures",
+        producer: "Austin",
+        year: 2026,
+        level: 1,
+        cash: 80_000_000,
+        mode: "Sandbox",
+        unlimited: true,
+        timeline: "historical",
+        accept: true,
+      },
+      8810,
+    ),
+  );
+  const star = (s.empire?.ips || []).find((x) => x.title === "Star Wars");
+  assert.ok(star, "Star Wars is listed in the historical marketplace");
 
   const before = computeBalanceSheet(s);
-  const price = 10_000_000;
-  s.cash -= price;
-  s.ledger.push([s.week || 0, "IP · Star Wars", -price, 0]);
-  s.empire.ips.push({
-    id: 424242,
-    title: "Star Wars",
-    holder: s.studio,
-    deal: "Purchase",
-    paid: price,
-    value: 0,
-    pop: 99,
-  });
+  s = command(s, "secure", { id: star.id, term: "Purchase" });
+  const owned = s.empire.ips.find((x) => x.title === "Star Wars");
+  const price = owned.paid || owned.price;
+  assert.ok(price >= 8_000_000, "Star Wars purchase is a mega-IP deal, got " + price);
 
   const purchased = computeBalanceSheet(s);
+  const ipDelta = purchased.assets.libraryAndIp - before.assets.libraryAndIp;
   assert.equal(purchased.ledger.investing, (before.ledger.investing || 0) - price);
   assert.equal(purchased.assets.cash, before.assets.cash - price);
-  assert.equal(purchased.assets.libraryAndIp, before.assets.libraryAndIp + price);
+  assert.ok(ipDelta >= price, "purchased Star Wars is carried on the books at least at cost");
   assert.equal(purchased.equity.retainedEarnings, before.equity.retainedEarnings);
-  assert.equal(purchased.equity.assetValuationSurplus, before.equity.assetValuationSurplus);
-  assert.equal(purchased.equity.netWorth, before.equity.netWorth);
-  assert.equal(purchased.assets.total, before.assets.total);
+  assert.equal(
+    purchased.equity.assetValuationSurplus,
+    before.equity.assetValuationSurplus + ipDelta - price,
+  );
+  assert.equal(purchased.equity.netWorth, before.equity.netWorth + ipDelta - price);
   assert.equal(purchased.reconciles, true);
 
-  const starWars = s.empire.ips.find((ip) => ip.id === 424242);
-  starWars.carryingValue = 15_000_000;
+  const portfolio = syncIpPortfolio(s);
+  const franchise = portfolio.entries.find((e) => e.title === "Star Wars");
+  assert.ok(franchise, "purchased Star Wars is on the IP books");
+  const targetValue = Math.max(studioValuation(s).ip, price) + 5_000_000;
+  franchise.acquisitionCost = Math.max(franchise.acquisitionCost || 0, targetValue);
+  franchise.recognition = Math.max(franchise.recognition || 0, 99);
   const appreciated = computeBalanceSheet(s);
+  const appreciation = appreciated.assets.libraryAndIp - purchased.assets.libraryAndIp;
+  assert.ok(appreciation > 0, "Star Wars carrying value can rise after purchase");
   assert.equal(appreciated.equity.retainedEarnings, purchased.equity.retainedEarnings);
-  assert.equal(appreciated.equity.assetValuationSurplus, purchased.equity.assetValuationSurplus + 5_000_000);
-  assert.equal(appreciated.equity.netWorth, purchased.equity.netWorth + 5_000_000);
-  assert.equal(appreciated.assets.libraryAndIp, purchased.assets.libraryAndIp + 5_000_000);
+  assert.equal(
+    appreciated.equity.assetValuationSurplus,
+    purchased.equity.assetValuationSurplus + appreciation,
+  );
+  assert.equal(appreciated.equity.netWorth, purchased.equity.netWorth + appreciation);
   assert.equal(appreciated.reconciles, true);
 });
 

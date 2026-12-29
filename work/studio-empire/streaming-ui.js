@@ -591,6 +591,7 @@ export function renderStreamingHub(s, h) {
             field("Series title", "title", "Untitled Series") +
               select("Format", "format", ["Streaming Original", "Limited Series", "Ongoing Series"], "Streaming Original") +
               select("Genre", "genre", genres, "Drama") +
+              field("Episodes", "episodes", 8, 1) +
               '<input type="hidden" name="distribution" value="Own Streaming">',
             "Commission streaming series",
           ) +
