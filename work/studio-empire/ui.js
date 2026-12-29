@@ -3127,6 +3127,10 @@ function getSlateBuilder(event) {
   return slateBuilder;
 }
 function captureTvDrafts() {
+  if (p4bState.tvSkipCapture) {
+    p4bState.tvSkipCapture = false;
+    return;
+  }
   if (!app || typeof app.querySelectorAll !== "function") return;
   const forms = app.querySelectorAll("form[data-tv-draft]");
   if (!forms.length) return;
@@ -4980,10 +4984,12 @@ async function handle(a, d) {
           if (a === "createTvSeries") {
             if (p4bState.tvDrafts) delete p4bState.tvDrafts.greenlight;
             p4bState.tvSubTab = "shows";
+            p4bState.tvSkipCapture = true;
           }
           if (a === "renewTvSeries") {
             p4bState.tvRenewal = null;
             if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
+            p4bState.tvSkipCapture = true;
           }
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
           if (a === "acquire") {

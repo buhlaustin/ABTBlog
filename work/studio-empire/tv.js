@@ -1620,7 +1620,7 @@ function tvTimelineStatus(s, season) {
   if (season.stage === "Completed" || (season.premiereWeek != null && season.premiereWeek < (s.week || 0) && season.stage !== "Ready to Release")) {
     return "Premiered";
   }
-  if (season.scheduledPremiereWeek != null) return "Scheduled";
+  if (season.scheduledPremiereWeek != null || season.stage === "Ready to Release") return "Scheduled";
   return "Projected";
 }
 

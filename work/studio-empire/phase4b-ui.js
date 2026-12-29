@@ -529,6 +529,32 @@ function tvRenewalScreen(s, h, uiState) {
     : "";
   const html =
     '<div class="tv-renewal-screen">' +
+    "<p>Total cost " +
+    money(preview.totalCost) +
+    " · Deposit due now " +
+    money(preview.deposit) +
+    " · Remaining cost " +
+    money(preview.remainingCost) +
+    " · License fee " +
+    money(preview.licenseFee) +
+    " · " +
+    esc(preview.licenseWhenPaid) +
+    "</p>" +
+    (offer
+      ? "<p>Current partner offer from " +
+        esc(offer.partner) +
+        ": " +
+        money(offer.licenseFee) +
+        " · Quality " +
+        (offer.quality ?? "—") +
+        " · Viewers " +
+        (offer.viewership || 0) +
+        "M · Cast " +
+        offer.castStrength +
+        "</p>"
+      : "<p>Own streaming · subscriber impact is tracked when the season airs. No license fee.</p>") +
+    counterNote +
+    (shopRows ? "<p>Other partner offers</p><ul class=\"tv-renewal-offers\">" + shopRows + "</ul>" : "") +
     "<p>Season " +
     preview.nextSeasonNumber +
     (preview.locked ? " · terms locked from the multi-season order" : "") +
@@ -556,11 +582,19 @@ function tvRenewalScreen(s, h, uiState) {
       draft.partner || terms.partner,
       esc,
     ) +
-    '<label>Showrunner<input name="showrunnerId" value="' +
-    esc(draft.showrunnerId ?? terms.showrunnerId ?? "") +
-    '"' +
-    (preview.locked ? " readonly" : "") +
-    "></label>" +
+    tvSelect(
+      "Showrunner",
+      "showrunnerId",
+      [
+        ["PLAYER", (s.producer || "President") + " (President · Showrunner)"],
+        ...(s.people || [])
+          .filter((p) => p && ["Writer", "Director", "Producer"].includes(p.role))
+          .slice(0, 20)
+          .map((p) => [String(p.id), p.name + " (" + p.role + ")"]),
+      ],
+      draft.showrunnerId ?? terms.showrunnerId ?? "PLAYER",
+      esc,
+    ) +
     '<label>Cast<input name="castIds" value="' +
     esc(castValue) +
     '"' +
@@ -576,32 +610,6 @@ function tvRenewalScreen(s, h, uiState) {
         esc(draft.counterFee ?? "") +
         '"></label>'
       : "") +
-    "<p>Total cost " +
-    money(preview.totalCost) +
-    " · Deposit due now " +
-    money(preview.deposit) +
-    " · Remaining cost " +
-    money(preview.remainingCost) +
-    " · License fee " +
-    money(preview.licenseFee) +
-    " · " +
-    esc(preview.licenseWhenPaid) +
-    "</p>" +
-    (offer
-      ? "<p>Current partner offer from " +
-        esc(offer.partner) +
-        ": " +
-        money(offer.licenseFee) +
-        " · Quality " +
-        (offer.quality ?? "—") +
-        " · Viewers " +
-        (offer.viewership || 0) +
-        "M · Cast " +
-        offer.castStrength +
-        "</p>"
-      : "<p>Own streaming · subscriber impact is tracked when the season airs. No license fee.</p>") +
-    counterNote +
-    (shopRows ? "<p>Other partner offers</p><ul class=\"tv-renewal-offers\">" + shopRows + "</ul>" : "") +
     '<button class="gold" type="submit">Confirm renewal</button></form> ' +
     btn("Close", "closeTvRenewal") +
     "</div>";
@@ -715,6 +723,7 @@ export function televisionPanel(s, h, uiState = {}) {
 
     return [
       "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
+        "<br><small>" + esc(tvBoostLabel(s, show)) + "</small>" +
         '<div class="tv-sub-cell">' + tvSubsidiaryControl(s, show, { form, select, esc }) + "</div>",
       "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
       esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
@@ -723,14 +732,13 @@ export function televisionPanel(s, h, uiState = {}) {
       latest?.quality != null ? "Q" + latest.quality : "—",
       latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
       money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
-      esc(tvBoostLabel(s, show)),
       actions || "—",
     ];
   });
 
   const slateHtml = slateRows.length
     ? '<div class="tv-slate-table">' +
-      table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows) +
+      table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows) +
       "</div>"
     : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>";
 
@@ -905,9 +913,28 @@ export function televisionPanel(s, h, uiState = {}) {
     (earningsRows.length
       ? '<div class="tv-earnings-table">' +
         table(
-          "Show|Season|License & upfront|Airing|Reruns & syndication|Production cost|Profit|Margin|Streaming|Active season",
-          earningsRows,
+          "Show|Season|License & upfront|Airing|Reruns & syndication|Production cost|Profit|Margin",
+          earningsRows.map((row) => row.slice(0, 8)),
         ) +
+        "<p>" +
+        earn.shows
+          .map((show) => {
+            const bits = [];
+            if (show.ownStreaming) bits.push(esc(show.title) + " · " + (show.subImpact || 0) + " subscriber change");
+            if (show.remainingCost || show.contractedIncome) {
+              bits.push(
+                esc(show.title) +
+                  " · remaining cost " +
+                  money(show.remainingCost) +
+                  " · contracted income still to come " +
+                  money(show.contractedIncome),
+              );
+            }
+            return bits.join("<br>");
+          })
+          .filter(Boolean)
+          .join("<br>") +
+        "</p>" +
         "</div>"
       : "<p>Greenlight a series to see television earnings.</p>");
 

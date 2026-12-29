@@ -279,7 +279,7 @@ test("8. Television panel renders franchise picker, badges and link editor", () 
   const shows = televisionPanel(s, h, { tvSubTab: "shows" });
   assert.match(shows, /Franchise · Starwatch/);
   assert.match(shows, /Universe · Novux Cosmic Universe/);
-  assert.match(shows, /Cross-Media/);
+  assert.match(shows, /Linked|Boosting films|Film tie-in|Standalone/);
   const green = televisionPanel(s, h, { tvSubTab: "greenlight" });
   assert.match(green, /<select name="brandId">/);
   const links = televisionPanel(s, h, { tvSubTab: "links" });
