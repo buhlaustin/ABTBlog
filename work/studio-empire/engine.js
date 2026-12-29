@@ -193,6 +193,12 @@ import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek, tvBoostForFilm } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
 import { settlePresidentFilmComp } from "./president-comp.js";
+import {
+  applyStaffProducersFromForm,
+  maybeApplyStaffProducerAssist,
+  recordStaffProducerCredits,
+  staffProducersAction,
+} from "./staff-producers.js";
 import { execSuiteAction, execSuiteWeek, reconcileSubsidiaryLeadership } from "./executives-p4c.js";
 import { startupFinanceAction, startupFinanceWeek, syncLifecycleStage, isPreFundingProtected } from "./startup-finance.js";
 import { opexAction, opexWeek, departmentOperationalEffects } from "./opex.js";
@@ -1058,6 +1064,10 @@ function perform(state, action, d = {}) {
     restore();
     return s;
   }
+  if (staffProducersAction(s, f, action, d)) {
+    restore();
+    return s;
+  }
   if (realEstateAction(s, action, d, pay, available(s))) {
     syncUnifiedFacilities(s);
     restore();
@@ -1404,6 +1414,7 @@ function perform(state, action, d = {}) {
         int: 0,
         weekly: [],
         history: [],
+        staffProducers: [],
       };
       s.films.push(x);
       if (!purchased && d.subsidiaryId !== "" && d.subsidiaryId != null) {
@@ -1561,6 +1572,7 @@ function perform(state, action, d = {}) {
       );
       f.budget = budget;
       f.queuedShoot = { ...d, id: f.id, weeks };
+      applyStaffProducersFromForm(s, f, d);
       f.queuedCast = cast.map((p) => p.id);
       f.castMeta = castMeta;
       f.queueStart = startWeek;
@@ -1605,6 +1617,7 @@ function perform(state, action, d = {}) {
       } else {
         delete f.producer;
       }
+      applyStaffProducersFromForm(s, f, d);
       const vs = virtualStageInfo(s);
       f.virtualTier = vs.tier;
       clearShoot(s, f, pay);
@@ -2577,6 +2590,8 @@ function run(s, f) {
   careers(s, f, [f.writer, ...f.cast].filter((x) => typeof x === "number"), releaseDelta(f));
   recordActorGenreAffinities(s, f);
   settleFounderFilmCareer(s, f);
+  maybeApplyStaffProducerAssist(s, f);
+  recordStaffProducerCredits(s, f);
   settlePresidentFilmComp(s, f);
   recordNovuxSphereProof(s, f);
   updateBrands(s, f);
@@ -2622,6 +2637,7 @@ function tick(s, f) {
           f.producer = producer.id;
           producer.job = f.id;
         }
+        applyStaffProducersFromForm(s, f, d);
         const vs = virtualStageInfo(s);
         f.virtualTier = vs.tier;
         clearShoot(s, f, pay);
@@ -2759,11 +2775,11 @@ function tick(s, f) {
             )
           : 0;
         const virtualBonus = VIRTUAL_STAGES[f.virtualTier || 0]?.qualityBonus || 0;
-        // President producing craft: contributes when the President produces or
-        // executive-produces and no outside producer is attached.
+        // President producing craft: contributes whenever the President produces
+        // or executive-produces, including when other producers are attached.
         const founderRolesNow = filmFounderRoles(f);
         const presidentProdBonus =
-          !prod && (founderRolesNow.includes("Producer") || founderRolesNow.includes("Executive Producer"))
+          founderRolesNow.includes("Producer") || founderRolesNow.includes("Executive Producer")
             ? Math.max(0, Math.round((presidentTalents(s).producing - 65) * 0.2))
             : 0;
         f.cut =
@@ -2791,6 +2807,8 @@ function tick(s, f) {
             ) * 8,
           ) +
           Math.min(6, f.duration - 5);
+        maybeApplyStaffProducerAssist(s, f);
+        recordStaffProducerCredits(s, f);
         stage(s, f, "Post");
         return true;
       }
