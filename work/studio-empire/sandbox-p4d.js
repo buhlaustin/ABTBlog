@@ -1,9 +1,10 @@
 // Phase 4D: Sandbox Expansion — 10 Independent Controls, Classic Film-Focused Mode & Custom World Builder
-import { check, name, num, news } from "./world.js";
+import { check, name, num, news, genres } from "./world.js";
 import { initOwnership } from "./ownership.js";
 import { initExecSuite, createCustomExecutive, EXEC_ROLE_IDS } from "./executives-p4c.js";
 import { initCorporate } from "./corporate.js";
 import { initArchives, recordArchiveEvent, publishBacklotEvent } from "./archives.js";
+import { initProducers, PRODUCER_ROSTER } from "./production.js";
 
 export const SANDBOX_CONTROLS = [
   { id: "corporateOwnership", label: "Corporate ownership & dilution", ruleOff: "noCorporateOwnership", description: "Enable equity dilution, shareholder cap tables, and ownership splits." },
@@ -55,12 +56,14 @@ export function initSandboxExpansion(s) {
     s.sandboxWorld = {
       customCompanies: [],
       customExecutives: [],
+      customProducers: [],
       subsidiaryLinks: [],
       customHistory: [],
     };
   }
   s.sandboxWorld.customCompanies ??= [];
   s.sandboxWorld.customExecutives ??= [];
+  s.sandboxWorld.customProducers ??= [];
   s.sandboxWorld.subsidiaryLinks ??= [];
   s.sandboxWorld.customHistory ??= [];
   return s;
@@ -187,6 +190,83 @@ export function createCustomCompany(s, opts = {}) {
     detail: parent ? "Subsidiary of " + parent : "Independent studio with $" + startCash + "K starting capital",
   });
   news(s, "Sandbox World: Created custom studio " + label + " (" + focus + ")");
+  return record;
+}
+
+export function createCustomProducer(s, opts = {}) {
+  initSandboxExpansion(s);
+  initProducers(s);
+  initArchives(s);
+  check(s.mode === "Sandbox", "Custom world builder requires Sandbox mode");
+  const producerName = name(opts.producerName || opts.name || "");
+  check(producerName.length >= 2, "Producer name is required");
+  const taken = [
+    ...(s.producers || []).map((p) => p.name),
+    ...PRODUCER_ROSTER.map((p) => p.name),
+  ];
+  check(
+    !taken.some((n) => String(n).toLowerCase() === producerName.toLowerCase()),
+    "A producer with that name already exists",
+  );
+  const genre = String(opts.genre || "Drama").trim();
+  const secondary = String(opts.secondary || "Thriller").trim();
+  check(genres.includes(genre), "Choose a valid primary genre");
+  check(genres.includes(secondary), "Choose a valid secondary genre");
+  const skill = num(opts.skill ?? 88, 1, 99);
+  const budgetControl = num(opts.budgetControl ?? 85, 1, 99);
+  const fee = num(opts.fee ?? 1200, 0, 10000);
+  const rep = num(opts.rep ?? 85, 1, 99);
+  const studioAffiliation = String(opts.studioAffiliation || "").trim() || "Independent";
+  const bio = String(opts.bio || "").trim().slice(0, 150);
+  const ids = [
+    999,
+    ...PRODUCER_ROSTER.map((p) => Number(p.id) || 0),
+    ...(s.producers || []).map((p) => Number(p.id) || 0),
+    ...(s.sandboxWorld.customProducers || []).map((p) => Number(p.id) || 0),
+  ];
+  const id = Math.max(...ids) + 1;
+  const producer = {
+    id,
+    name: producerName,
+    genre,
+    secondary,
+    skill,
+    budgetControl,
+    fee,
+    rep,
+    bio: bio || producerName + " is a custom sandbox producer.",
+    studioAffiliation,
+    dualExecutive: false,
+    executiveRole: null,
+    until: 0,
+    job: null,
+    credits: [],
+    awards: [],
+    milestones: [],
+    custom: true,
+  };
+  s.producers.push(producer);
+  const record = {
+    id,
+    name: producerName,
+    genre,
+    secondary,
+    skill,
+    budgetControl,
+    fee,
+    rep,
+    bio: producer.bio,
+    studioAffiliation,
+    custom: true,
+  };
+  s.sandboxWorld.customProducers.push(record);
+  recordArchiveEvent(s, {
+    category: "Milestone",
+    studio: studioAffiliation,
+    title: producerName + " joins the producer roster",
+    detail: genre + " / " + secondary + " · Skill " + skill + " · Fee $" + fee + "K",
+  });
+  news(s, "Sandbox World: Created custom producer " + producerName);
   return record;
 }
 
@@ -410,6 +490,20 @@ export function sandboxP4dAction(s, action, d) {
   }
   if (action === "sbCreateCustomExecutive") {
     createCustomExecutive(s, d);
+    return true;
+  }
+  if (action === "sbCreateCustomProducer") {
+    createCustomProducer(s, {
+      producerName: d.producerName || d.name,
+      genre: d.genre,
+      secondary: d.secondary,
+      skill: d.skill,
+      budgetControl: d.budgetControl,
+      fee: d.fee,
+      rep: d.rep,
+      studioAffiliation: d.studioAffiliation,
+      bio: d.bio,
+    });
     return true;
   }
   if (action === "sbAssignExec") {

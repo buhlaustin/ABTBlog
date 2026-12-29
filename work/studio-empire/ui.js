@@ -3349,7 +3349,7 @@ function renderInner() {
       }),
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
     ...industry.views.slice(1),
-    () => sandboxExpansionPanel(s, { panel, table, form, field, select, esc }) + boxUI().controls(),
+    () => sandboxExpansionPanel(s, { panel, table, form, field, optField, select, esc }) + boxUI().controls(),
     () => {
       if (p4dState.industryHubTab !== "legacy" && !p4dState.selectedFilmId) p4dState.industryHubTab = "legacy";
       return industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage);

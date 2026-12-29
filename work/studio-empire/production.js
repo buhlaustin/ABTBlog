@@ -1197,6 +1197,42 @@ export function findProducer(s, id) {
   };
 }
 
+function customProducerRecord(p) {
+  return {
+    id: p.id,
+    name: p.name,
+    genre: p.genre || "Drama",
+    secondary: p.secondary || "Thriller",
+    skill: p.skill ?? 88,
+    budgetControl: p.budgetControl ?? 85,
+    fee: p.fee ?? 1200,
+    rep: p.rep ?? 85,
+    bio: p.bio || "",
+    studioAffiliation: p.studioAffiliation || "Independent",
+    dualExecutive: Boolean(p.dualExecutive),
+    executiveRole: p.executiveRole || null,
+    until: p.until ?? 0,
+    job: p.job ?? null,
+    credits: Array.isArray(p.credits) ? p.credits : [],
+    awards: Array.isArray(p.awards) ? p.awards : [],
+    milestones: Array.isArray(p.milestones) ? p.milestones : [],
+    custom: true,
+  };
+}
+
+function restoreCustomProducers(s) {
+  const saved = [
+    ...(Array.isArray(s.sandboxWorld?.customProducers) ? s.sandboxWorld.customProducers : []),
+    ...(Array.isArray(s.producers) ? s.producers.filter((p) => p && p.custom) : []),
+  ];
+  const seen = new Set((s.producers || []).map((p) => p.id));
+  for (const custom of saved) {
+    if (!custom || custom.id == null || seen.has(custom.id)) continue;
+    s.producers.push(customProducerRecord(custom));
+    seen.add(custom.id);
+  }
+}
+
 export function initProducers(s) {
   if (!Array.isArray(s.producers) || !s.producers.length) {
     s.producers = PRODUCER_ROSTER.map((p) => ({
@@ -1210,6 +1246,7 @@ export function initProducers(s) {
       awards: [],
       milestones: [],
     }));
+    restoreCustomProducers(s);
     return s.producers;
   }
   const existingIds = new Set(s.producers.map((p) => p.id));
@@ -1240,8 +1277,12 @@ export function initProducers(s) {
     delete p.historicalAwards;
   }
   s.producers = s.producers.filter(
-    (p) => !isRemovedFictionalProducer(p) || fictionalProducerLockedOnActiveJob(s, p),
+    (p) => p?.custom || !isRemovedFictionalProducer(p) || fictionalProducerLockedOnActiveJob(s, p),
   );
+  restoreCustomProducers(s);
+  for (const p of s.producers) {
+    if (p?.custom) p.custom = true;
+  }
   return s.producers;
 }
 

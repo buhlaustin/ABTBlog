@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { create, genres } from "../work/studio-empire/world.js";
+import { command, quote, free } from "../work/studio-empire/engine.js";
 import {
   PRODUCER_ROSTER,
   REMOVED_FICTIONAL_PRODUCERS,
@@ -9,6 +10,7 @@ import {
   producerLeaderboard,
 } from "../work/studio-empire/production.js";
 import { filmCreditsHtml } from "../work/studio-empire/film-detail-ui.js";
+import { sandboxExpansionPanel } from "../work/studio-empire/phase4d-ui.js";
 
 const REAL_WORLD_IDS_12_23 = [
   "Kevin Feige",
@@ -207,4 +209,173 @@ test("initProducers keeps a fictional producer who is locked on an active filmin
   initProducers(s);
   assert.equal(s.producers.some((p) => p.id === 0), false, "fictional producer is pruned after the job ends");
   assert.equal(findProducer(s, 0).name, "Elena Vance");
+});
+
+const makeSandbox = (opts = {}, seed = 77) =>
+  create(
+    {
+      studio: "Sandbox Roster Pictures",
+      producer: "Austin Buhl",
+      cash: 500000,
+      year: 2026,
+      level: 1,
+      mode: "Sandbox",
+      unlimited: true,
+      accept: true,
+      rivals: 4,
+      ...opts,
+    },
+    seed,
+  );
+
+function pickFree(s, role, count = 1) {
+  return s.people
+    .filter((p) => p.role === role && free(s, p))
+    .sort((a, b) => a.fee - b.fee)
+    .slice(0, count);
+}
+
+test("Sandbox Create Custom Producer adds a hireable producer that survives initProducers", () => {
+  let s = makeSandbox();
+  const html = sandboxExpansionPanel(s, {
+    panel: (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>",
+    table: () => "",
+    form: (action, body, label) => '<form data-action="' + action + '">' + body + "<button>" + label + "</button></form>",
+    field: (label, key, value = "", min, max) =>
+      "<label>" + label + '<input name="' + key + '" value="' + value + '"' + (min == null ? "" : ' min="' + min + '" max="' + max + '"') + "></label>",
+    select: (label, key, opts) =>
+      "<label>" + label + '<select name="' + key + '">' + opts.map((o) => "<option>" + (Array.isArray(o) ? o[1] : o) + "</option>").join("") + "</select></label>",
+    esc: (x) => String(x ?? ""),
+  });
+  assert.match(html, /Create Custom Producer/);
+  assert.match(html, /sbCreateCustomProducer/);
+  assert.match(html, /name="producerName"/);
+  assert.match(html, /name="budgetControl"/);
+
+  s = command(s, "sbCreateCustomProducer", {
+    producerName: "  Nova Hale  ",
+    genre: "Sci-Fi",
+    secondary: "Thriller",
+    skill: 91,
+    budgetControl: 86,
+    fee: 1350,
+    rep: 88,
+    studioAffiliation: "Hale Pictures",
+    bio: "Sandbox original with a sharp eye for mid-budget sci-fi.",
+  });
+
+  const created = initProducers(s).find((p) => p.name === "Nova Hale");
+  assert.ok(created, "custom producer must be created");
+  assert.equal(created.custom, true);
+  assert.ok(created.id > 999, "custom producer IDs must sit above the roster");
+  assert.equal(created.genre, "Sci-Fi");
+  assert.equal(created.secondary, "Thriller");
+  assert.equal(created.skill, 91);
+  assert.equal(created.budgetControl, 86);
+  assert.equal(created.fee, 1350);
+  assert.equal(created.rep, 88);
+  assert.equal(created.studioAffiliation, "Hale Pictures");
+  assert.equal(created.job, null);
+
+  assert.throws(
+    () => command(s, "sbCreateCustomProducer", { producerName: "nova hale", genre: "Drama", secondary: "Comedy" }),
+    /already exists/,
+  );
+  assert.throws(
+    () => command(s, "sbCreateCustomProducer", { producerName: "Kevin Feige", genre: "Drama", secondary: "Comedy" }),
+    /already exists/,
+  );
+
+  created.credits = ["Sandbox Reel"];
+  created.job = null;
+  initProducers(s);
+  const persisted = s.producers.find((p) => p.id === created.id);
+  assert.ok(persisted, "custom producer must survive initProducers");
+  assert.equal(persisted.custom, true);
+  assert.deepEqual(persisted.credits, ["Sandbox Reel"]);
+
+  const wiped = structuredClone(s);
+  wiped.producers = [];
+  initProducers(wiped);
+  assert.ok(wiped.producers.some((p) => p.name === "Nova Hale" && p.custom), "custom producers must restore from the sandbox world record");
+
+  const board = producerLeaderboard(s, "name");
+  assert.ok(board.some((row) => row.name === "Nova Hale"), "custom producer must appear on the Producers Leaderboard");
+});
+
+test("Custom producers can be quoted and attached to a film in Casting", () => {
+  let s = makeSandbox({}, 78);
+  s = command(s, "sbCreateCustomProducer", {
+    producerName: "Casting Original",
+    genre: "Action",
+    secondary: "Sci-Fi",
+    skill: 90,
+    budgetControl: 92,
+    fee: 1100,
+    rep: 86,
+  });
+  const custom = s.producers.find((p) => p.name === "Casting Original");
+  assert.ok(custom);
+
+  const writer = pickFree(s, "Writer", 1)[0];
+  s = command(s, "create", {
+    title: "Custom Producer Picture",
+    genre: "Action",
+    premise: "A custom producer shepherd a studio original.",
+    budget: 4000,
+  });
+  const filmId = s.films.at(-1).id;
+  s = command(s, "write", { id: filmId, writer: writer.id, price: writer.fee, weeks: 4 });
+  while (s.films.find((f) => f.id === filmId).stage === "Writing") {
+    s = command(s, "advance", { weeks: 1 });
+  }
+  s = command(s, "approve", { id: filmId });
+
+  const dir = pickFree(s, "Director", 1)[0];
+  const [a1, a2] = pickFree(s, "Actor", 2);
+  const quoted = quote(s, {
+    id: filmId,
+    director: dir.id,
+    lead: a1.id,
+    support: a2.id,
+    producer: custom.id,
+    budget: 4000,
+    weeks: 5,
+  });
+  assert.equal(quoted.producer.id, custom.id);
+  assert.ok(quoted.producerFee >= 0);
+
+  s = command(s, "shoot", {
+    id: filmId,
+    director: dir.id,
+    lead: a1.id,
+    support: a2.id,
+    producer: custom.id,
+    budget: 4000,
+    weeks: 4,
+  });
+  const film = s.films.find((f) => f.id === filmId);
+  assert.equal(film.producer, custom.id);
+  assert.equal(s.producers.find((p) => p.id === custom.id).job, filmId);
+
+  const html = filmCreditsHtml(s, film, {
+    esc: (x) => String(x ?? ""),
+    person: (id) => String(id),
+  });
+  assert.match(html, /Casting Original/);
+
+  while (true) {
+    const current = s.films.find((f) => f.id === filmId);
+    if (current.event) {
+      s = command(s, "resolve", { id: filmId, choice: "pay" });
+      continue;
+    }
+    if (current.stage === "Post" || current.stage === "Library" || current.stage === "Finishing") break;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  const wrapped = s.producers.find((p) => p.id === custom.id);
+  assert.ok(wrapped.credits.includes("Custom Producer Picture"), "custom producer should receive a wrap credit");
+  assert.equal(wrapped.job, null);
+  initProducers(s);
+  assert.ok(s.producers.some((p) => p.id === custom.id && p.custom), "custom producer remains after wrap and init");
 });
