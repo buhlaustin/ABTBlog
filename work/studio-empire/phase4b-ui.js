@@ -20,6 +20,7 @@ import {
   tvTimelineEntries,
   tvProjectedCompletionWeek,
   tvRenewalPreview,
+  tvEarningsReport,
   tvPartnerOptions,
   tvSeriesBrand,
   tvSeriesUniverse,
@@ -840,15 +841,75 @@ export function televisionPanel(s, h, uiState = {}) {
       "</div>"
     : "<p>Greenlight a series to populate the episodic release timeline.</p>";
 
-  const earningsRows = tv.series.map((show) => [
-    esc(show.title),
-    money(show.totalRevenue || 0),
-    money(show.totalCost || 0),
-    money((show.totalRevenue || 0) - (show.totalCost || 0)),
-  ]);
-  const earningsHtml = earningsRows.length
-    ? table("Series|Revenue|Production Spend|Net", earningsRows)
-    : "<p>Greenlight a series to see television earnings.</p>";
+  const earnPeriod = ["quarter", "year", "all"].includes(uiState.tvEarningsPeriod) ? uiState.tvEarningsPeriod : "quarter";
+  const earn = tvEarningsReport(s, earnPeriod);
+  const earnPeriodBar =
+    '<div class="sub-tabs tv-earn-periods">' +
+    [
+      ["quarter", "This quarter"],
+      ["year", "Last 52 weeks"],
+      ["all", "All time"],
+    ]
+      .map(
+        ([id, label]) =>
+          '<button type="button" class="' +
+          (earnPeriod === id ? "selected" : "") +
+          '" data-action="tvEarningsPeriod" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+  const earningsRows = [];
+  for (const show of earn.shows) {
+    earningsRows.push([
+      "<strong>" + esc(show.title) + "</strong>",
+      "All seasons",
+      money(show.license),
+      money(show.airing),
+      money(show.syndication),
+      money(show.cost),
+      money(show.profit),
+      show.income ? Math.round(show.margin * 1000) / 10 + "%" : "—",
+      show.ownStreaming ? String(show.subImpact || 0) + " subs" : "—",
+      show.remainingCost || show.contractedIncome
+        ? money(show.remainingCost) + " left · " + money(show.contractedIncome) + " contracted"
+        : "—",
+    ]);
+    for (const season of show.seasonRows) {
+      earningsRows.push([
+        esc(show.title),
+        "S" + season.seasonNumber + (season.partner ? " · " + esc(season.partner) : ""),
+        money(season.license),
+        money(season.airing),
+        money(season.syndication),
+        money(season.cost),
+        money(season.profit),
+        season.income ? Math.round(season.margin * 1000) / 10 + "%" : "—",
+        season.subImpact ? season.subImpact + " subs" : "—",
+        season.active ? money(season.remainingCost) + " left · " + money(season.contractedIncome) + " contracted" : "—",
+      ]);
+    }
+  }
+  const earningsHtml =
+    earnPeriodBar +
+    "<p>Total income " +
+    money(earn.totals.income) +
+    " · Production cost " +
+    money(earn.totals.cost) +
+    " · Profit " +
+    money(earn.totals.profit) +
+    "</p>" +
+    (earningsRows.length
+      ? '<div class="tv-earnings-table">' +
+        table(
+          "Show|Season|License & upfront|Airing|Reruns & syndication|Production cost|Profit|Margin|Streaming|Active season",
+          earningsRows,
+        ) +
+        "</div>"
+      : "<p>Greenlight a series to see television earnings.</p>");
 
   let body = "";
   if (activeSub === "greenlight") body = panel("Greenlight Television Series", greenlightForm);

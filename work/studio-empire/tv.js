@@ -1704,6 +1704,159 @@ export function tvTimelineEntries(s) {
   return out.sort((a, b) => (a.week || 0) - (b.week || 0) || String(a.title).localeCompare(String(b.title)));
 }
 
+function tvEarningsWindow(s, period) {
+  const week = s.week || 0;
+  if (period === "all") return { afterWeek: -1, endWeek: week, label: "All time" };
+  if (period === "year" || period === "trailing_52w") {
+    return { afterWeek: week - 52, endWeek: week, label: "Last 52 weeks" };
+  }
+  const qIdx = week > 0 ? Math.floor((week - 1) / 13) : 0;
+  return { afterWeek: qIdx * 13, endWeek: week, label: "This quarter" };
+}
+
+function tvShowTitles(show) {
+  const titles = [show.title, ...(show.titleHistory || [])].filter(Boolean);
+  return [...new Set(titles)].sort((a, b) => b.length - a.length);
+}
+
+function matchTvLedgerShow(s, type) {
+  const t = String(type || "");
+  if (!/^TV /i.test(t)) return null;
+  let best = null;
+  let bestTitle = "";
+  for (const show of s.television?.series || []) {
+    for (const title of tvShowTitles(show)) {
+      const needle = " · " + title;
+      let idx = t.indexOf(needle);
+      let matched = false;
+      while (idx >= 0) {
+        const rest = t.slice(idx + needle.length);
+        if (rest === "" || /^ S\d/.test(rest) || rest.startsWith(" (")) {
+          matched = true;
+          break;
+        }
+        idx = t.indexOf(needle, idx + 1);
+      }
+      if (matched && title.length > bestTitle.length) {
+        best = show;
+        bestTitle = title;
+      }
+    }
+  }
+  if (!best) return null;
+  const seasonMatch = t.match(new RegExp(" · " + bestTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " S(\\d+)"));
+  return { show: best, seasonNumber: seasonMatch ? Number(seasonMatch[1]) : null };
+}
+
+function emptyEarn() {
+  return { license: 0, airing: 0, syndication: 0, cost: 0, income: 0 };
+}
+
+function addEarn(bucket, kind, amount) {
+  if (kind === "cost") bucket.cost += amount;
+  else {
+    bucket[kind] += amount;
+    bucket.income += amount;
+  }
+}
+
+export function tvEarningsReport(s, period = "quarter") {
+  initTelevision(s);
+  const win = tvEarningsWindow(s, period);
+  const shows = [];
+  const byId = new Map();
+  for (const show of s.television.series) {
+    const row = {
+      id: show.id,
+      title: show.title,
+      ...emptyEarn(),
+      seasons: {},
+      subImpact: 0,
+      remainingCost: 0,
+      contractedIncome: 0,
+      ownStreaming: false,
+    };
+    for (const season of show.seasons || []) {
+      row.seasons[season.seasonNumber] = {
+        seasonNumber: season.seasonNumber,
+        partner: season.partner || "",
+        ...emptyEarn(),
+        subImpact: season.subImpact || 0,
+        remainingCost: 0,
+        contractedIncome: 0,
+        active: !["Completed", "Cancelled"].includes(season.stage),
+      };
+      row.subImpact += season.subImpact || 0;
+      if (season.distribution === "Own Streaming") row.ownStreaming = true;
+      if (!["Completed", "Cancelled"].includes(season.stage)) {
+        const remain = Math.max(0, (season.totalBudget || 0) - (season.spent || 0));
+        row.seasons[season.seasonNumber].remainingCost = remain;
+        row.remainingCost += remain;
+        if (season.licensePaid) row.seasons[season.seasonNumber].contractedIncome = 0;
+        else if (season.licenseFee) {
+          row.seasons[season.seasonNumber].contractedIncome = season.licenseFee;
+          row.contractedIncome += season.licenseFee;
+        }
+      }
+    }
+    if (show.syndication?.active) {
+      const left = Math.max(0, Math.ceil(((show.syndication.endWeek || 0) - (s.week || 0)) / 13));
+      const qPay = Math.max(80, Math.round((show.syndication.annualFee || 0) / 4));
+      row.contractedIncome += left * qPay;
+    }
+    byId.set(show.id, row);
+    shows.push(row);
+  }
+
+  const totals = { ...emptyEarn(), ledgerIncome: 0, ledgerCost: 0 };
+  for (const row of s.ledger || []) {
+    const week = Number(row?.[0]);
+    if (!(week > win.afterWeek && week <= win.endWeek)) continue;
+    const type = String(row?.[1] || "");
+    const amount = Number(row?.[2]) || 0;
+    if (!/^TV /i.test(type) || amount === 0) continue;
+    if (amount > 0) totals.ledgerIncome += amount;
+    else totals.ledgerCost += -amount;
+
+    const matched = matchTvLedgerShow(s, type);
+    const showRow = matched ? byId.get(matched.show.id) : null;
+    let kind = "airing";
+    if (amount < 0) kind = "cost";
+    else if (/Syndication/i.test(type)) kind = "syndication";
+    else if (/License Upfront|Renewal License/i.test(type)) kind = "license";
+    else kind = "airing";
+    const abs = Math.abs(amount);
+    addEarn(totals, kind, abs);
+    if (!showRow) continue;
+    addEarn(showRow, kind, abs);
+    const seasonNum = matched.seasonNumber;
+    if (seasonNum != null && showRow.seasons[seasonNum]) addEarn(showRow.seasons[seasonNum], kind, abs);
+    else if (kind === "syndication") {
+      showRow.syndicationOnly = (showRow.syndicationOnly || 0) + abs;
+    }
+  }
+
+  for (const show of shows) {
+    show.profit = show.income - show.cost;
+    show.margin = show.income > 0 ? show.profit / show.income : 0;
+    show.seasonRows = Object.values(show.seasons).map((season) => ({
+      ...season,
+      profit: season.income - season.cost,
+      margin: season.income > 0 ? (season.income - season.cost) / season.income : 0,
+    }));
+  }
+  totals.profit = totals.income - totals.cost;
+  totals.margin = totals.income > 0 ? totals.profit / totals.income : 0;
+  return {
+    period: win.label,
+    afterWeek: win.afterWeek,
+    endWeek: win.endWeek,
+    shows,
+    totals,
+    reconciled: totals.income === totals.ledgerIncome && totals.cost === totals.ledgerCost,
+  };
+}
+
 // Clean TV WIP & Library valuation for studioValuation() (zero double-counting with films)
 export function tvValuation(s) {
   const tv = initTelevision(s);

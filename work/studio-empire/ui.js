@@ -4331,6 +4331,10 @@ async function handle(a, d) {
       case "closeTvRenewal":
         p4bState.tvRenewal = null;
         break;
+      case "tvEarningsPeriod":
+        p4bState.tvEarningsPeriod = ["quarter", "year", "all"].includes(d.id) ? d.id : "quarter";
+        p4bState.tvSubTab = "earnings";
+        break;
       case "shopTvRenewal": {
         const raw = String(d.id || "");
         const [seriesId, partner] = raw.split("|");

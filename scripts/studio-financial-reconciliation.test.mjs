@@ -227,7 +227,7 @@ test("classifyLedgerEntry covers financing, investing, and operating rows with z
     ["Streaming operations", -900, "operatingExpense", "streamingPlatform"],
     ["Subsidiary Divestiture · North", 900, "investing", "divestitures"],
     ["Theatrical", 9200, "operatingRevenue", "theatrical"],
-    ["TV License Upfront · Night Desk S1 (North)", 800, "operatingRevenue", "thirdPartyLicensing"],
+    ["TV License Upfront · Night Desk S1 (North)", 800, "operatingRevenue", "television"],
     ["Real estate · Rival lease (Lot)", 180, "operatingRevenue", "facilityLeasing"],
     ["Subsidiary catalog · North Label", 360, "operatingRevenue", "subsidiaryCatalog"],
     ["Distribution grant", 200, "operatingRevenue", "grantsAndOther"],

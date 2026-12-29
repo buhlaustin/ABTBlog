@@ -2549,7 +2549,10 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/^Subscriptions$|^Streaming advertising$/i.test(t)) {
       return { section: "operatingRevenue", bucket: "streamingSubscriptions", amount: n };
     }
-    if (/Streaming|Licensing|Auto-License|TV License|TV Renewal License|TV Broadcast|TV Syndication|Catalogue|Novux licensing|Festival advance|royalties/i.test(t)) {
+    if (/^TV /i.test(t)) {
+      return { section: "operatingRevenue", bucket: "television", amount: n };
+    }
+    if (/Streaming|Licensing|Auto-License|Catalogue|Novux licensing|Festival advance|royalties/i.test(t)) {
       return { section: "operatingRevenue", bucket: "thirdPartyLicensing", amount: n };
     }
     return { section: "operatingRevenue", bucket: "grantsAndOther", amount: n };
@@ -2680,6 +2683,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     theatrical: 0,
     streamingSubscriptions: 0,
     thirdPartyLicensing: 0,
+    television: 0,
     streamingAndLicensing: 0,
     subsidiaryCatalog: 0,
     facilityLeasing: 0,
@@ -2766,6 +2770,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     rev.theatrical +
     rev.streamingSubscriptions +
     rev.thirdPartyLicensing +
+    rev.television +
     rev.subsidiaryCatalog +
     rev.facilityLeasing +
     rev.grantsAndOther;
@@ -2829,6 +2834,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
       theatricalRevenue: rev.theatrical,
       streamingSubscriptionsRevenue: rev.streamingSubscriptions,
       thirdPartyLicensingRevenue: rev.thirdPartyLicensing,
+      televisionRevenue: rev.television,
       streamingLicensingRevenue: rev.streamingAndLicensing,
       catalogSubsidiaryRevenue: rev.subsidiaryCatalog,
       facilityLeasingRevenue: rev.facilityLeasing,
@@ -3101,6 +3107,13 @@ export function incomeStatementRevenueLines(inc, opts = {}) {
       key: "thirdPartyLicensingRevenue",
       label: "Third-Party Licensing",
       amount: split.licensing || 0,
+    });
+  }
+  if (inc?.televisionRevenue) {
+    rows.push({
+      key: "televisionRevenue",
+      label: "Television",
+      amount: inc.televisionRevenue || 0,
     });
   }
   rows.push(

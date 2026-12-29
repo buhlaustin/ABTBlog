@@ -12,7 +12,13 @@ import {
   tvRenewalPreview,
   tvPartnerRenewalOffer,
   tvCounterofferResult,
+  tvEarningsReport,
 } from "../work/studio-empire/tv.js";
+import {
+  classifyLedgerEntry,
+  computeAuthoritativeFinancials,
+  incomeStatementRevenueLines,
+} from "../work/studio-empire/corporate.js";
 import { TV_PAGE_TABS, televisionPanel } from "../work/studio-empire/phase4b-ui.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
@@ -364,4 +370,72 @@ test("renewal preview is deterministic, shows costs, and locks later seasons of 
   const afterSeason = after.television.series.find((x) => x.title === "Copper Hour").seasons[2];
   assert.equal(afterSeason.revenue, revenue, "license is not paid again");
   assert.ok(after.cash <= cash);
+});
+
+test("TV earnings reconcile to the ledger across renamed shows and a season that changes network", () => {
+  let s = fresh();
+  const titles = [
+    ["Amber Signal", "Broadcast/Cable", "NBC"],
+    ["Amber Signal Nights", "Third-Party License", "Netflix"],
+    ["Glass Orchard", "Broadcast/Cable", "HBO"],
+  ];
+  for (const [title, distribution, partner] of titles) {
+    act(s, "createTvSeries", {
+      title,
+      format: "Ongoing Series",
+      genre: "Drama",
+      episodes: 4,
+      budgetPerEpisode: 1400,
+      distribution,
+      partner,
+    });
+  }
+  for (let i = 0; i < 70; i++) {
+    for (const show of initTelevision(s).series) {
+      const season = show.seasons[0];
+      if (season.stage === "Ready to Release") s = command(s, "releaseTvSeason", { seriesId: show.id });
+    }
+    if (initTelevision(s).series.every((show) => show.seasons[0].stage === "Completed")) break;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  const orchard = initTelevision(s).series.find((x) => x.title === "Glass Orchard");
+  s = command(s, "renewTvSeries", {
+    seriesId: orchard.id,
+    distribution: "Broadcast/Cable",
+    partner: "FX",
+  });
+  const amber = initTelevision(s).series.find((x) => x.title === "Amber Signal");
+  amber.titleHistory = [amber.title];
+  amber.title = "Amber Signal Reborn";
+
+  const report = tvEarningsReport(s, "all");
+  assert.equal(report.reconciled, true);
+  assert.equal(report.totals.income, report.totals.ledgerIncome);
+  assert.equal(report.totals.cost, report.totals.ledgerCost);
+  const renamed = report.shows.find((x) => x.title === "Amber Signal Reborn");
+  assert.ok(renamed.income > 0, "renamed show still collects its earlier ledger rows");
+  const moved = report.shows.find((x) => x.title === "Glass Orchard");
+  assert.ok(moved.seasonRows.some((season) => season.partner === "FX"));
+  assert.ok(moved.seasonRows.some((season) => season.partner === "HBO"));
+
+  const html = televisionPanel(s, helpers, { tvSubTab: "earnings", tvEarningsPeriod: "all" });
+  assert.match(html, /Amber Signal Reborn/);
+  assert.match(html, /License &amp; upfront|License & upfront/);
+  assert.match(html, /This quarter/);
+  assert.match(html, /Last 52 weeks/);
+  assert.match(html, /All time/);
+
+  assert.equal(classifyLedgerEntry("TV License Upfront · Amber Signal S1 (NBC)", 500).bucket, "television");
+  assert.equal(classifyLedgerEntry("TV Broadcast/License · Glass Orchard S2", 200).bucket, "television");
+  assert.equal(classifyLedgerEntry("Streaming", 200).bucket, "thirdPartyLicensing");
+  const fin = computeAuthoritativeFinancials(s, { period: "lifetime", scope: "consolidated" });
+  assert.equal(fin.incomeStatement.televisionRevenue, report.totals.ledgerIncome);
+  const lines = incomeStatementRevenueLines(fin.incomeStatement);
+  assert.equal(lines.find((r) => r.label === "Television").amount, fin.incomeStatement.televisionRevenue);
+  assert.equal(
+    lines.reduce((n, r) => n + r.amount, 0),
+    fin.incomeStatement.totalRevenue,
+  );
+  const licensingLine = lines.find((r) => r.label === "Third-Party Licensing");
+  assert.equal(licensingLine.amount, fin.incomeStatement.thirdPartyLicensingRevenue);
 });
