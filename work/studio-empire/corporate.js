@@ -3012,16 +3012,54 @@ export function streamingReportContext(s, afterWeek, endWeek, snapshotValues = n
   };
 }
 
-function streamingSubscriptionsAmount(inc) {
-  const subscriptions = inc?.streamingSubscriptionsRevenue;
-  const licensing = inc?.thirdPartyLicensingRevenue;
+function ledgerStreamingSplit(s, afterWeek, endWeek) {
+  if (!s?.ledger) return null;
+  const start = Number.isFinite(afterWeek) ? afterWeek : -Infinity;
+  const end = Number.isFinite(endWeek) ? endWeek : s.week || 0;
+  let subscriptions = 0;
+  let licensing = 0;
+  let saw = false;
+  for (const row of s.ledger) {
+    const week = Number(row?.[0]);
+    if (!(week > start && week <= end)) continue;
+    const amount = Number(row?.[2]) || 0;
+    if (amount <= 0) continue;
+    const cls = classifyLedgerEntry(row?.[1], amount);
+    if (cls.section !== "operatingRevenue") continue;
+    if (cls.bucket === "streamingSubscriptions") {
+      subscriptions += cls.amount;
+      saw = true;
+    } else if (cls.bucket === "thirdPartyLicensing") {
+      licensing += cls.amount;
+      saw = true;
+    }
+  }
+  return saw ? { subscriptions, licensing } : null;
+}
+
+export function resolveStreamingLicensingSplit(inc, opts = {}) {
+  const splitReady = inc?.streamingSubscriptionsRevenue != null || inc?.thirdPartyLicensingRevenue != null;
+  if (splitReady) {
+    return {
+      mode: "split",
+      subscriptions: inc.streamingSubscriptionsRevenue || 0,
+      licensing: inc.thirdPartyLicensingRevenue || 0,
+    };
+  }
   const combined = inc?.streamingLicensingRevenue || 0;
-  const splitReady = subscriptions != null || licensing != null;
-  return splitReady ? subscriptions || 0 : combined;
+  const rebuilt = ledgerStreamingSplit(opts.s, opts.afterWeek, opts.endWeek);
+  if (rebuilt && rebuilt.subscriptions + rebuilt.licensing === combined) {
+    return { mode: "split", subscriptions: rebuilt.subscriptions, licensing: rebuilt.licensing };
+  }
+  if (!opts.streamingServiceInPeriod) {
+    return { mode: "split", subscriptions: 0, licensing: combined };
+  }
+  return { mode: "combined", subscriptions: 0, licensing: 0, combined };
 }
 
 function showStreamingSubscriptionsLine(inc, opts = {}) {
-  if (streamingSubscriptionsAmount(inc)) return true;
+  const split = resolveStreamingLicensingSplit(inc, opts);
+  if (split.mode === "split" && split.subscriptions) return true;
   return Boolean(opts.streamingServiceInPeriod);
 }
 
@@ -3033,28 +3071,38 @@ function showStreamingPlatformLine(inc, opts = {}) {
 export function incomeStatementLineOptions(s, afterWeek, endWeek, inc, snapshotValues = null) {
   return {
     streamingServiceInPeriod: streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues, inc),
+    s,
+    afterWeek,
+    endWeek,
   };
 }
 
 export function incomeStatementRevenueLines(inc, opts = {}) {
-  const licensing = inc.thirdPartyLicensingRevenue;
-  const splitReady = inc.streamingSubscriptionsRevenue != null || licensing != null;
+  const split = resolveStreamingLicensingSplit(inc, opts);
   const rows = [
     { key: "theatricalRevenue", label: "Theatrical Rentals", amount: inc.theatricalRevenue || 0 },
   ];
-  if (showStreamingSubscriptionsLine(inc, opts)) {
+  if (split.mode === "combined") {
     rows.push({
-      key: "streamingSubscriptionsRevenue",
-      label: "Streaming Subscriptions",
-      amount: streamingSubscriptionsAmount(inc),
+      key: "streamingLicensingRevenue",
+      label: "Streaming & Licensing",
+      amount: split.combined || 0,
+    });
+  } else {
+    if (showStreamingSubscriptionsLine(inc, opts)) {
+      rows.push({
+        key: "streamingSubscriptionsRevenue",
+        label: "Streaming Subscriptions",
+        amount: split.subscriptions || 0,
+      });
+    }
+    rows.push({
+      key: "thirdPartyLicensingRevenue",
+      label: "Third-Party Licensing",
+      amount: split.licensing || 0,
     });
   }
   rows.push(
-    {
-      key: "thirdPartyLicensingRevenue",
-      label: "Third-Party Licensing",
-      amount: splitReady ? licensing || 0 : 0,
-    },
     { key: "catalogSubsidiaryRevenue", label: "Catalog & Subsidiaries", amount: inc.catalogSubsidiaryRevenue || 0 },
     { key: "facilityLeasingRevenue", label: "Facility Leasing", amount: inc.facilityLeasingRevenue || 0 },
     { key: "otherOperatingRevenue", label: "Other Operating Revenue", amount: inc.otherOperatingRevenue || 0 },
@@ -3276,7 +3324,11 @@ export function formatFinancialReportText(report) {
     "============================================================",
     "",
     "INCOME STATEMENT (" + periodLabel + ")",
-    ...incomeStatementRevenueLines(inc, { streamingServiceInPeriod: reportShowsStreamingRows(report) }).map((row) => "  " + row.label + ": " + money(row.amount)),
+    ...incomeStatementRevenueLines(inc, {
+      streamingServiceInPeriod: reportShowsStreamingRows(report),
+      afterWeek: report.window?.afterWeek,
+      endWeek: report.window?.endWeek,
+    }).map((row) => "  " + row.label + ": " + money(row.amount)),
     "  TOTAL REVENUE:             " + money(inc.totalRevenue),
     ...incomeStatementExpenseLines(inc, { streamingServiceInPeriod: reportShowsStreamingRows(report) }).map((row) => "  " + row.label + ": " + money(-row.amount)),
     "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),

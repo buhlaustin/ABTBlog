@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import {
+  classifyLedgerEntry,
   computeAuthoritativeFinancials,
   formatFinancialReportText,
   generateFinancialReport,
   incomeStatementExpenseLines,
   incomeStatementRevenueLines,
+  streamingServiceInPeriod,
   STREAMING_SIGNUPS_KEY,
   LEGACY_STREAMING_SIGNUPS_KEY,
 } from "../work/studio-empire/corporate.js";
+import { streamingPnL } from "../work/studio-empire/streaming-licenses.js";
 import { financialReportModal } from "../work/studio-empire/corporate-ui.js";
 import {
   formatClosedAnnualReportText,
@@ -303,4 +306,116 @@ test("non-zero streaming amounts stay visible so displayed lines still sum to th
   assert.match(text, /Streaming Subscriptions:/);
   assert.match(text, /Streaming Platform Costs:/);
   assert.match(text, /Third-Party Licensing:/);
+});
+
+test("outbound licensing with no service stays in Third-Party Licensing and does not create service rows", () => {
+  resetAnnualReportView();
+  let s = sandbox(6106);
+  s = command(s, "advance", { weeks: 3 });
+  record(s, "Streaming", 1800);
+  record(s, "Exclusive streaming · Beam", 700);
+  record(s, "Auto-License · Shared streaming · Hulu", 400);
+  record(s, "Exclusive streaming royalties", 250);
+  record(s, "Catalogue residuals", 90);
+
+  assert.equal(classifyLedgerEntry("Streaming", 1800).bucket, "thirdPartyLicensing");
+  assert.equal(classifyLedgerEntry("Exclusive streaming · Beam", 700).bucket, "thirdPartyLicensing");
+  assert.equal(classifyLedgerEntry("Subscriptions", 50).bucket, "streamingSubscriptions");
+  assert.equal(classifyLedgerEntry("Streaming advertising", 20).bucket, "streamingSubscriptions");
+
+  const fin = computeAuthoritativeFinancials(s, { period: "lifetime", scope: "consolidated" });
+  assert.equal(fin.incomeStatement.streamingSubscriptionsRevenue, 0);
+  assert.equal(fin.incomeStatement.thirdPartyLicensingRevenue, 3240);
+  assert.equal(streamingServiceInPeriod(s, -Infinity, s.week, null, fin.incomeStatement), false);
+
+  const live = generateFinancialReport(s, "Annual");
+  const text = formatFinancialReportText(live);
+  assert.equal(live.streaming.inPeriod, false);
+  assert.doesNotMatch(text, /Streaming Subscriptions:/);
+  assert.match(text, /Third-Party Licensing: /);
+  assert.ok(text.includes(money(3240)));
+  assertLinesReconcile(fin.incomeStatement, { streamingServiceInPeriod: false }, "outbound licensing without service");
+
+  s = closeYears(s, 1);
+  const exportText = formatClosedAnnualReportText(s, s.empire.reports[0].year, money);
+  assert.doesNotMatch(exportText, /Subscribers:/);
+  assert.doesNotMatch(exportText, /Streaming Subscriptions:/);
+  assert.match(exportText, /Third-Party Licensing:/);
+  resetAnnualReportView();
+});
+
+test("outbound licensing beside an active service stays out of Streaming Subscriptions and service P&L", () => {
+  let s = sandbox(6107);
+  s.cash = Math.max(s.cash, 500000);
+  s.rep = 70;
+  s = command(s, "launch", launch);
+  s = command(s, "advance", { weeks: 2 });
+  record(s, "Subscriptions", 1200);
+  record(s, "Streaming advertising", 80);
+  record(s, "Streaming", 900);
+  record(s, "Shared streaming · Hulu", 300);
+
+  const fin = computeAuthoritativeFinancials(s, { period: "lifetime", scope: "consolidated" });
+  assert.equal(fin.incomeStatement.streamingSubscriptionsRevenue, 1280);
+  assert.equal(fin.incomeStatement.thirdPartyLicensingRevenue, 1200);
+  const opts = { streamingServiceInPeriod: true };
+  const rev = incomeStatementRevenueLines(fin.incomeStatement, opts);
+  assert.equal(rev.find((r) => r.label === "Streaming Subscriptions").amount, 1280);
+  assert.equal(rev.find((r) => r.label === "Third-Party Licensing").amount, 1200);
+  assertLinesReconcile(fin.incomeStatement, opts, "service plus outbound licensing");
+
+  const pnl = streamingPnL(s);
+  assert.equal(pnl.subscriptions, 1200);
+  assert.equal(pnl.ads, 80);
+  assert.equal(pnl.revenue, 1280);
+
+  const live = generateFinancialReport(s, "Quarterly");
+  const text = formatFinancialReportText(live);
+  assert.match(text, /Streaming Subscriptions:/);
+  assert.match(text, /Third-Party Licensing:/);
+  assert.ok(text.includes(money(1280)));
+  assert.ok(text.includes(money(1200)));
+});
+
+test("old combined streaming snapshots rebuild from the ledger or use an honest fallback label", () => {
+  let s = sandbox(6108);
+  s = command(s, "advance", { weeks: 2 });
+  record(s, "Subscriptions", 500);
+  record(s, "Streaming advertising", 40);
+  record(s, "Streaming", 260);
+  const afterWeek = 0;
+  const endWeek = s.week;
+  const combinedOnly = {
+    theatricalRevenue: 0,
+    streamingLicensingRevenue: 800,
+    catalogSubsidiaryRevenue: 0,
+    facilityLeasingRevenue: 0,
+    otherOperatingRevenue: 0,
+    totalRevenue: 800,
+  };
+
+  const rebuilt = incomeStatementRevenueLines(combinedOnly, {
+    s,
+    afterWeek,
+    endWeek,
+    streamingServiceInPeriod: true,
+  });
+  assert.equal(rebuilt.find((r) => r.label === "Streaming Subscriptions").amount, 540);
+  assert.equal(rebuilt.find((r) => r.label === "Third-Party Licensing").amount, 260);
+  assert.equal(rebuilt.reduce((n, r) => n + r.amount, 0), combinedOnly.totalRevenue);
+  assert.equal(rebuilt.some((r) => r.label === "Streaming & Licensing"), false);
+
+  const noLedgerNoService = incomeStatementRevenueLines(combinedOnly, {
+    streamingServiceInPeriod: false,
+  });
+  assert.equal(noLedgerNoService.some((r) => r.label === "Streaming Subscriptions"), false);
+  assert.equal(noLedgerNoService.find((r) => r.label === "Third-Party Licensing").amount, 800);
+  assert.equal(noLedgerNoService.reduce((n, r) => n + r.amount, 0), combinedOnly.totalRevenue);
+
+  const noLedgerWithService = incomeStatementRevenueLines(combinedOnly, {
+    streamingServiceInPeriod: true,
+  });
+  assert.equal(noLedgerWithService.find((r) => r.label === "Streaming & Licensing").amount, 800);
+  assert.equal(noLedgerWithService.some((r) => r.label === "Streaming Subscriptions"), false);
+  assert.equal(noLedgerWithService.reduce((n, r) => n + r.amount, 0), combinedOnly.totalRevenue);
 });
