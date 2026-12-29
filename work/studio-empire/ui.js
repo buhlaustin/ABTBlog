@@ -2619,7 +2619,7 @@ function controls(f) {
               s.rules ? 100000000 : 750000,
             ) +
             (f.series
-              ? field("Episodes", "episodes", 8, 2, 24) +
+              ? field("Episodes", "episodes", 8, 1) +
                 select("Release", "cadence", ["Weekly", "Binge"])
               : "") +
             field("Filming weeks", "weeks", 7, 3, 52) +

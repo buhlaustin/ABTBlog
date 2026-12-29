@@ -482,7 +482,7 @@ export function televisionPanel(s, h) {
     field("Series Title", "title", "") +
       select("Format (7 Formats)", "format", TV_FORMAT_LIST) +
       select("Genre", "genre", genres) +
-      field("Episodes", "episodes", 8, 1, 26) +
+      field("Episodes", "episodes", 8, 1) +
       field("Budget / Episode ($K)", "budgetPerEpisode", 5000, 300, 30000) +
       select("Release Cadence", "releaseCadence", TV_CADENCES) +
       select("Distribution", "distribution", TV_DISTRIBUTIONS) +
