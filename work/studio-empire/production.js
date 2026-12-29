@@ -1581,6 +1581,17 @@ export function activeBondPrincipalOf(s) {
   return bonds.filter((b) => b.status === "Active").reduce((n, b) => n + (b.remainingPrincipal || 0), 0);
 }
 
+export function studioIpCarryingValue(s, ip) {
+  if (!ip) return 0;
+  const owned = ip.holder === s.studio || ip.deal === "Purchase";
+  const licensed = Boolean(ip.deal) && ip.deal !== "Purchase";
+  if (!owned && !licensed) return 0;
+  const market = Math.round((ip.value || 0) * 0.5);
+  const cost = Math.max(0, ip.paid || 0);
+  const marked = typeof ip.carryingValue === "number" ? ip.carryingValue : market;
+  return Math.max(cost, marked);
+}
+
 // Comprehensive studio valuation that properly credits work-in-progress
 // productions, facilities, IP/brands, and film library alongside cash & debt.
 export function studioValuation(s) {
@@ -1605,10 +1616,7 @@ export function studioValuation(s) {
   const facilities =
     Math.round((initFacilities(s).invested || 0) * 0.65) +
     realEstateBookValue(s);
-  const ownedIps = sum(
-    (s.empire?.ips || []).filter((ip) => ip.holder === s.studio),
-    (ip) => Math.round((ip.value || 0) * 0.5),
-  );
+  const ownedIps = sum(s.empire?.ips || [], (ip) => studioIpCarryingValue(s, ip));
   const brandEquity = sum(
     s.brands || [],
     (b) => Math.round((b.recognition || 0) * 25),

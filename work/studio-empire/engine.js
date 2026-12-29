@@ -328,7 +328,14 @@ function pay(s, f, type, n, forced = false) {
   s.ledger.push([s.week, type, n, f?.id || 0]);
   if (f) {
     if (n < 0) f.cost -= n;
-    else f.revenue += n;
+    else {
+      f.revenue += n;
+      if (/Theatrical|Re-release theatrical/i.test(type)) {
+        f.theatricalReceipts = (f.theatricalReceipts || 0) + n;
+      } else {
+        f.postTheatricalReceipts = (f.postTheatricalReceipts || 0) + n;
+      }
+    }
   }
 }
 export function scheduleRivals(s) {
@@ -2968,8 +2975,8 @@ function advance(s, n) {
     track(s);
     evolveFilmRatings(s);
     weeklyCoverage(s);
-    archiveWeek(s);
     if (s.week % 52 === 0) meeting(s, commitment);
+    archiveWeek(s);
     protect();
     if (!s.rules?.solvent && !s.rules?.unlimited && !isPreFundingProtected(s) && available(s) < 0) {
       for (const film of s.films.filter((x) => x.stage === "Filming"))

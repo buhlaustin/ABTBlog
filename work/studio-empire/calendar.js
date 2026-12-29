@@ -24,7 +24,7 @@ import { initExecSuite } from "./executives-p4c.js";
 import { initStartupFinance } from "./startup-finance.js";
 import { initOpex } from "./opex.js";
 import { initCorporateLife } from "./corporate-life.js";
-import { initArchives } from "./archives.js";
+import { initArchives, repairClosedAnnualReports } from "./archives.js";
 import { initSandboxExpansion } from "./sandbox-p4d.js";
 import { initSlatePresentations } from "./slate-presentation.js";
 import { migrateDistribution } from "./distribution.js";
@@ -209,6 +209,7 @@ export function migrate(s) {
     migrateAudiences(s);
     migrateStaffProducers(s);
     reconcileFounderAwardWins(s);
+    repairClosedAnnualReports(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -277,5 +278,6 @@ export function migrate(s) {
   migrateAudiences(s);
   migrateStaffProducers(s);
   reconcileFounderAwardWins(s);
+  repairClosedAnnualReports(s);
   return s;
 }

@@ -19,7 +19,15 @@ import {
   consolidatedFinancialStatements,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, computeAuthoritativeFinancials, studioNameAt, isPlayerStudioName } from "./corporate.js";
+import {
+  computeAuthoritativeFinancials,
+  computeBalanceSheet,
+  ledgerCashAt,
+  reconstructClosedYearBalanceSheet,
+  snapshotYearEndBalanceSheet,
+  studioNameAt,
+  isPlayerStudioName,
+} from "./corporate.js";
 
 export const BACKLOT_TOPICS = [
   "All Topics",
@@ -476,18 +484,19 @@ function buildSnapshotForYear(s, year) {
   };
 
   const isCurrentYear = year === simDate(s).year;
+  const startYear = s.year || 2026;
+  const yearOffset = year - startYear;
+  const afterWeek = yearOffset * 52;
+  const endWeek = isCurrentYear ? s.week || 0 : Math.min(s.week || 0, (yearOffset + 1) * 52);
   const auth = isCurrentYear
-    ? computeAuthoritativeFinancials(s, { period: "trailing_52w", scope: "consolidated" })
-    : (() => {
-        const startYear = s.year || 2026;
-        const yearOffset = year - startYear;
-        const afterWeek = yearOffset * 52;
-        const endWeek = Math.min(s.week || 0, (yearOffset + 1) * 52);
-        return computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
-      })();
+    ? computeAuthoritativeFinancials(s, { period: "ytd", scope: "consolidated" })
+    : computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
   const opex = computeOpexBreakdown(s);
   const wf = workforceSummary(s);
-  const bs = auth.balanceSheet;
+  const storedReport = (s.empire?.reports || []).find((r) => Number(r.year) === Number(year));
+  const bs = isCurrentYear
+    ? snapshotYearEndBalanceSheet(s, s.week || 0)
+    : reconstructClosedYearBalanceSheet(s, endWeek, storedReport?.financials?.balanceSheet);
   const financials = {
     revenue: auth.incomeStatement.totalRevenue,
     expenses: auth.incomeStatement.totalExpenses,
@@ -500,6 +509,7 @@ function buildSnapshotForYear(s, year) {
     assets: bs.assets.total,
     liabilities: bs.liabilities.total,
     equity: bs.equity.netWorth,
+    balanceSheet: bs,
   };
 
   const careerStats = computeCareerStats(s);
@@ -551,6 +561,76 @@ export function captureAnnualArchive(s, targetYear = null) {
   s.archives.years[y] = snapshot;
   s.archives.lastCapturedYear = y;
   return snapshot;
+}
+
+export function fiscalYearBoundsForYear(s, year) {
+  const startYear = s.year || 2026;
+  const offset = Number(year) - startYear;
+  return { afterWeek: offset * 52, endWeek: (offset + 1) * 52, year: Number(year) };
+}
+
+function closedYearReportNeedsRepair(s, report, auth, endWeek) {
+  const values = report.values || {};
+  const snap = report.financials || {};
+  const bs = snap.balanceSheet;
+  if (values.Revenue !== auth.incomeStatement.totalRevenue) return true;
+  if (values.Expenses !== auth.incomeStatement.totalExpenses) return true;
+  if (values.Profit !== auth.incomeStatement.netOperatingIncome) return true;
+  if (values.Cash !== (auth.cashFlow.closingCash ?? auth.cashFlow.endingCash)) return true;
+  if (values["Financing cash flow"] !== auth.cashFlow.financingCashFlow) return true;
+  if (values["Investing cash flow"] !== auth.cashFlow.investingCashFlow) return true;
+  if (snap.incomeStatement?.totalRevenue !== auth.incomeStatement.totalRevenue) return true;
+  if (snap.incomeStatement?.totalExpenses !== auth.incomeStatement.totalExpenses) return true;
+  if (snap.cashFlow?.closingCash !== auth.cashFlow.closingCash) return true;
+  if (snap.cashFlow?.openingCash !== auth.cashFlow.openingCash) return true;
+  if (!bs?.assets) return true;
+  if (bs.assets.cash !== (auth.cashFlow.closingCash ?? auth.cashFlow.endingCash) && bs.assets.cash !== ledgerCashAt(s, endWeek)) {
+    return true;
+  }
+  const live = computeBalanceSheet(s);
+  const yearEndCash = ledgerCashAt(s, endWeek);
+  const looksLive =
+    bs.assets.total != null &&
+    bs.assets.total === live.assets.total &&
+    bs.equity?.netWorth === live.equity.netWorth &&
+    yearEndCash !== (s.cash || 0);
+  if (looksLive) return true;
+  return false;
+}
+
+export function repairClosedAnnualReports(s) {
+  if (!s?.empire) return s;
+  initArchives(s);
+  s.empire.reports ??= [];
+  for (const report of s.empire.reports) {
+    const { afterWeek, endWeek } = fiscalYearBoundsForYear(s, report.year);
+    if (!(endWeek <= (s.week || 0))) continue;
+    const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
+    if (!closedYearReportNeedsRepair(s, report, auth, endWeek)) continue;
+    report.values ??= {};
+    report.values.Revenue = auth.incomeStatement.totalRevenue;
+    report.values.Expenses = auth.incomeStatement.totalExpenses;
+    report.values.Profit = auth.incomeStatement.netOperatingIncome;
+    report.values["Financing cash flow"] = auth.cashFlow.financingCashFlow;
+    report.values["Investing cash flow"] = auth.cashFlow.investingCashFlow;
+    report.values.Cash = auth.cashFlow.closingCash ?? auth.cashFlow.endingCash;
+    const balanceSheet = reconstructClosedYearBalanceSheet(
+      s,
+      endWeek,
+      report.financials?.balanceSheet,
+    );
+    report.financials = {
+      afterWeek,
+      endWeek,
+      incomeStatement: auth.incomeStatement,
+      cashFlow: auth.cashFlow,
+      balanceSheet,
+    };
+    if (s.archives?.years?.[report.year]) {
+      s.archives.years[report.year] = buildSnapshotForYear(s, Number(report.year));
+    }
+  }
+  return s;
 }
 
 export function getArchiveYear(s, year) {

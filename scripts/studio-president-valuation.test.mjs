@@ -57,7 +57,16 @@ test("Accounting: YC + $350K grant + $3.1M borrowing is reconciled without plugs
   assert.equal(bs.assets.cash, 3950);
   assert.equal(bs.liabilities.debt, 3100);
   assert.equal(bs.equity.paidInCapital, 500);
-  assert.equal(bs.equity.retainedEarnings, 350 - bs.liabilities.deferredObligations, "Retained earnings = grant income - accrued obligations");
+  assert.equal(bs.equity.retainedEarnings, 350, "Retained earnings = grant income, without non-cash carrying values");
+  assert.equal(
+    (bs.equity.founderContributedCapital || 0) +
+      bs.equity.paidInCapital +
+      (bs.equity.treasuryAdjustments || 0) +
+      bs.equity.retainedEarnings +
+      bs.equity.assetValuationSurplus +
+      (bs.equity.cashAdjustments || 0),
+    bs.equity.netWorth,
+  );
   assert.equal(bs.equity.netWorth, bs.assets.total - bs.liabilities.total);
   assert.equal(bs.equity.founderEquity + bs.equity.externalInvestorEquity, bs.equity.netWorth);
   const v = studioValuation(s);
@@ -90,7 +99,16 @@ test("Accounting: pre-licensing advances and grants are recognized as other inco
   s.ledger.push([s.week, "Startup Financing · Novux Tech Pre-Licensing Agreement", 1200, 0]);
   const bs = computeBalanceSheet(s);
   assert.equal(bs.liabilities.deferredRevenue, 0);
-  assert.equal(bs.equity.retainedEarnings, 1200 - bs.liabilities.deferredObligations);
+  assert.equal(bs.equity.retainedEarnings, 1200, "Retained earnings = recognized grant/advance income");
+  assert.equal(
+    (bs.equity.founderContributedCapital || 0) +
+      bs.equity.paidInCapital +
+      (bs.equity.treasuryAdjustments || 0) +
+      bs.equity.retainedEarnings +
+      bs.equity.assetValuationSurplus +
+      (bs.equity.cashAdjustments || 0),
+    bs.equity.netWorth,
+  );
   assert.equal(bs.reconciles, true);
 });
 

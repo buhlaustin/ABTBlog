@@ -7,12 +7,15 @@ import {
   generateFinancialReport,
   computeBalanceSheet,
   computeAuthoritativeFinancials,
+  reconstructClosedYearBalanceSheet,
+  filmProfitabilityBreakdown,
   studioNameAt,
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
   cashFlowFinancingLines,
   cashFlowInvestingLines,
 } from "./corporate.js";
+import { repairClosedAnnualReports } from "./archives.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
@@ -113,36 +116,95 @@ export function filmsReleasedInWindow(s, afterWeek, endWeek) {
 export function slateHighlightsForWindow(s, afterWeek, endWeek, limit = 5) {
   return filmsReleasedInWindow(s, afterWeek, endWeek)
     .slice(0, limit)
-    .map((f) => ({
-      id: f.id,
-      title: f.title,
-      worldwideGross: (f.dom || 0) + (f.int || 0),
-      studioReceipts: f.revenue || 0,
-      cost: f.cost || 0,
-      net: (f.revenue || 0) - (f.cost || 0),
-    }));
+    .map((f) => {
+      const profit = filmProfitabilityBreakdown(s, f);
+      return {
+        id: f.id,
+        title: f.title,
+        kind: profit.streaming ? "Streaming original" : "Theatrical",
+        streaming: profit.streaming,
+        worldwideGross: profit.worldwideGross,
+        theatricalReceipts: profit.theatricalReceipts,
+        theatricalNet: profit.theatricalNet,
+        postTheatricalReceipts: profit.postTheatricalReceipts,
+        studioReceipts: profit.totalReceipts,
+        cost: profit.cost,
+        net: profit.lifetimeNet,
+        lifetimeNet: profit.lifetimeNet,
+        signups: profit.streaming ? profit.signups : null,
+      };
+    });
 }
 
-function snapshotBalanceSheet(bs) {
-  return {
-    assets: { total: bs.assets.total, cash: bs.assets.cash },
-    liabilities: { total: bs.liabilities.total },
-    equity: {
-      paidInCapital: bs.equity.paidInCapital,
-      retainedEarnings: bs.equity.retainedEarnings,
-      netWorth: bs.equity.netWorth,
-    },
-  };
+export function formatYoYChange(cur, prior) {
+  if (typeof cur !== "number" || typeof prior !== "number" || !(prior > 0)) return "";
+  const pct = ((cur - prior) / prior) * 100;
+  const rounded = Number(pct.toFixed(1));
+  return " (" + (rounded > 0 ? "+" : "") + rounded.toFixed(1) + "%)";
+}
+
+export function reconciledClosedYearValues(s, report) {
+  const fin = closedYearFinancials(s, report);
+  const values = { ...(report.values || {}) };
+  values.Revenue = fin.incomeStatement.totalRevenue;
+  values.Expenses = fin.incomeStatement.totalExpenses;
+  values.Profit = fin.incomeStatement.netOperatingIncome;
+  values["Financing cash flow"] = fin.cashFlow.financingCashFlow;
+  values["Investing cash flow"] = fin.cashFlow.investingCashFlow;
+  values.Cash = fin.cashFlow.closingCash ?? fin.cashFlow.endingCash;
+  const released = filmsReleasedInWindow(s, fin.afterWeek, fin.endWeek);
+  values.Losses = released.filter(
+    (f) => f.stage === "Library" && (f.revenue || 0) < (f.cost || 0),
+  ).length;
+  values["Attributed Novux+ signups"] = released
+    .filter((f) => f.original || f.strategy === "Streaming")
+    .reduce((n, f) => n + (f.signups || 0), 0);
+  delete values["Theatrical losses"];
+  delete values["Streaming original losses"];
+  return values;
+}
+
+function moneyOrUnrecorded(moneyFn, value) {
+  return value == null || !Number.isFinite(Number(value)) ? "Not recorded at year-end" : moneyFn(value);
+}
+
+function deferredAccruedTotal(bs) {
+  const deferred = bs?.liabilities?.deferredObligations;
+  const revenue = bs?.liabilities?.deferredRevenue;
+  if (deferred == null && revenue == null) return null;
+  return (deferred || 0) + (revenue || 0);
+}
+
+export function closedYearBalanceSheetRows(bs, moneyFn) {
+  const money = moneyFn || ((n) => String(n));
+  return [
+    ["Cash", moneyOrUnrecorded(money, bs?.assets?.cash)],
+    ["Work-in-Progress", moneyOrUnrecorded(money, bs?.assets?.wip)],
+    ["Film Library & IP", moneyOrUnrecorded(money, bs?.assets?.libraryAndIp)],
+    ["Studio Infrastructure", moneyOrUnrecorded(money, bs?.assets?.infrastructure)],
+    ["Subsidiaries", moneyOrUnrecorded(money, bs?.assets?.subsidiaries)],
+    ["Reputation Goodwill", moneyOrUnrecorded(money, bs?.assets?.goodwill)],
+    ["Total Assets", moneyOrUnrecorded(money, bs?.assets?.total)],
+    ["Debt & Credit Line", moneyOrUnrecorded(money, bs?.liabilities?.debt)],
+    ["Commitments", moneyOrUnrecorded(money, bs?.liabilities?.contractualCommitments)],
+    ["Deferred/Accrued", moneyOrUnrecorded(money, deferredAccruedTotal(bs))],
+    ["Total Liabilities", moneyOrUnrecorded(money, bs?.liabilities?.total)],
+    ["Paid-in Investor Capital", moneyOrUnrecorded(money, bs?.equity?.paidInCapital)],
+    ["Retained Earnings", moneyOrUnrecorded(money, bs?.equity?.retainedEarnings)],
+    ["Asset Valuation Surplus", moneyOrUnrecorded(money, bs?.equity?.assetValuationSurplus)],
+    ["Total Net Worth", moneyOrUnrecorded(money, bs?.equity?.netWorth)],
+  ];
 }
 
 export function closedYearFinancials(s, report) {
-  const { afterWeek, endWeek } = fiscalYearBounds(s, report.year);
+  repairClosedAnnualReports(s);
+  const liveReport = (s.empire?.reports || []).find((r) => Number(r.year) === Number(report.year)) || report;
+  const { afterWeek, endWeek } = fiscalYearBounds(s, liveReport.year);
   const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
-  const snap = report.financials;
   return {
-    incomeStatement: snap?.incomeStatement || auth.incomeStatement,
-    cashFlow: snap?.cashFlow || auth.cashFlow,
-    balanceSheet: snap?.balanceSheet || snapshotBalanceSheet(auth.balanceSheet),
+    incomeStatement: auth.incomeStatement,
+    cashFlow: auth.cashFlow,
+    balanceSheet: reconstructClosedYearBalanceSheet(s, endWeek, liveReport.financials?.balanceSheet),
     afterWeek,
     endWeek,
   };
@@ -158,7 +220,7 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
   const idx = reports.findIndex((r) => Number(r.year) === Number(year));
   if (idx < 0) return "";
   const report = reports[idx];
-  const prev = reports[idx - 1]?.values || {};
+  const prevReport = reports[idx - 1];
   const money = moneyFn || ((n) => String(n));
   const cashKeys = new Set([
     "Revenue",
@@ -184,6 +246,8 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
     return String(v);
   };
   const fin = closedYearFinancials(s, report);
+  const values = reconciledClosedYearValues(s, report);
+  const prev = prevReport ? reconciledClosedYearValues(s, prevReport) : {};
   const inc = fin.incomeStatement;
   const bs = fin.balanceSheet;
   const cf = fin.cashFlow;
@@ -196,16 +260,18 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
     "============================================================",
     "",
     "KEY RESULTS",
-    "  Annual Revenue:            " + money(report.values.Revenue || 0),
-    "  Net Profit:                " + money(report.values.Profit || 0),
-    "  Releases:                  " + formatCount(report.values.Releases ?? report.values.Features ?? 0),
-    "  Originals:                 " + formatCount(report.values.Originals ?? 0),
-    "  Awards:                    " + formatCount(report.values.Awards ?? 0),
-    "  Subscribers:               " + (report.values.Subscribers != null ? formatCount(report.values.Subscribers) : "—"),
+    "  Annual Revenue:            " + money(values.Revenue || 0) + formatYoYChange(values.Revenue, prev.Revenue),
+    "  Net Profit:                " + money(values.Profit || 0) + formatYoYChange(values.Profit, prev.Profit),
+    "  Releases:                  " + formatCount(values.Releases ?? values.Features ?? 0),
+    "  Originals:                 " + formatCount(values.Originals ?? 0),
+    "  Awards:                    " + formatCount(values.Awards ?? 0),
+    "  Subscribers:               " + (values.Subscribers != null ? formatCount(values.Subscribers) : "—"),
+    "  Losses:                    " + formatCount(values.Losses ?? 0),
+    "  Attributed Novux+ signups: " + formatCount(values["Attributed Novux+ signups"] ?? 0) + " (memo, not cash revenue)",
     "",
     "FINANCIAL & GOAL SCORECARD",
   ];
-  for (const [k, v] of Object.entries(report.values || {})) {
+  for (const [k, v] of Object.entries(values || {})) {
     const prior = prev[k];
     const goal = report.goals?.[k];
     lines.push(
@@ -215,6 +281,7 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
         fmt(k, v) +
         " | Prior: " +
         fmt(k, prior) +
+        formatYoYChange(v, prior) +
         (goal == null ? "" : " | Goal: " + fmt(k, goal)),
     );
   }
@@ -234,11 +301,8 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
     "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
     "",
     "BALANCE SHEET & CASH FLOW SNAPSHOT",
-    "  Total Assets:              " + money(bs.assets.total),
-    "  Total Liabilities:         " + money(bs.liabilities.total),
-    "  Paid-in Investor Capital:  " + money(bs.equity.paidInCapital),
-    "  Retained Earnings:         " + money(bs.equity.retainedEarnings),
-    "  TOTAL NET WORTH:           " + money(bs.equity.netWorth),
+    ...(bs.note ? ["  " + bs.note] : []),
+    ...closedYearBalanceSheetRows(bs, money).map(([label, amount]) => "  " + label + ": " + amount),
     "  Opening Cash:              " + money(cf.openingCash),
     "  Operating Cash Flow:       " + money(cf.operatingCashFlow),
     "  Investing Cash Flow:       " + money(cf.investingCashFlow),
@@ -256,18 +320,23 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
       lines.push(
         "  - " +
           f.title +
+          " | " +
+          f.kind +
           " | WW Gross: " +
           money(f.worldwideGross) +
-          " | Receipts: " +
-          money(f.studioReceipts) +
-          " | Cost: " +
-          money(f.cost) +
-          " | Net: " +
-          money(f.net),
+          " | Theatrical receipts: " +
+          (f.theatricalReceipts == null ? "—" : money(f.theatricalReceipts)) +
+          " | Theatrical Net: " +
+          (f.theatricalNet == null ? "—" : money(f.theatricalNet)) +
+          " | Post-Theatrical: " +
+          (f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts)) +
+          " | Lifetime Net: " +
+          money(f.lifetimeNet ?? f.net) +
+          (f.streaming ? " | Attributed signups (memo): " + formatCount(f.signups || 0) : ""),
       );
     }
   } else {
-    lines.push("  No theatrical releases in FY " + report.year);
+    lines.push("  No theatrical or streaming releases in FY " + report.year);
   }
   return lines.join("\n");
 }
@@ -1042,6 +1111,7 @@ export function office(
     );
   }
   function reports() {
+    repairClosedAnnualReports(s);
     const liveRep = generateFinancialReport(s, "Annual");
     const liveInc = liveRep.incomeStatement;
     const liveBs = computeBalanceSheet(s);
@@ -1064,17 +1134,20 @@ export function office(
     const slateTable = (films, year) =>
       films.length
         ? "<h4>Slate Performance Highlights</h4>" +
+          '<p class="panel-hint">Losses count every library title, including streaming films. Attributed Novux+ signups are a memo only and are not added to cash revenue.</p>' +
           table(
-            "Film|WW Box Office|Studio Receipts|Cost|Net",
+            "Film|Release|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)",
             films.map((f) => [
               "<strong>" + esc(f.title) + "</strong>",
+              esc(f.kind || "Theatrical"),
               money(f.worldwideGross),
-              money(f.studioReceipts),
-              money(f.cost),
-              money(f.net),
+              f.theatricalNet == null ? "—" : money(f.theatricalNet),
+              f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
+              money(f.lifetimeNet ?? f.net),
+              f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—",
             ]),
           )
-        : '<p class="panel-hint">No theatrical releases in FY ' + year + "</p>";
+        : '<p class="panel-hint">No theatrical or streaming releases in FY ' + year + "</p>";
 
     const ytdCard = panel(
       "FY " + ((s.year || 2026) + Math.floor((s.week || 0) / 52)) + " Executive Report · Live YTD",
@@ -1102,11 +1175,7 @@ export function office(
         ]) +
         "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
         table("Account|Amount", [
-          ["Total Assets", money(liveBs.assets.total)],
-          ["Total Liabilities", money(liveBs.liabilities.total)],
-          ["Paid-in Investor Capital", money(liveBs.equity.paidInCapital)],
-          ["Retained Earnings", money(liveBs.equity.retainedEarnings)],
-          ["<strong>Total Net Worth</strong>", "<strong>" + money(liveBs.equity.netWorth) + "</strong>"],
+          ...closedYearBalanceSheetRows(liveBs, money),
           ["Opening Cash", money(liveCf.openingCash)],
           ["Operating Cash Flow", money(liveCf.operatingCashFlow)],
           ["Investing Cash Flow", money(liveCf.investingCashFlow)],
@@ -1151,8 +1220,8 @@ export function office(
       const idx = e.reports.findIndex((r) => Number(r.year) === Number(selected.year));
       const prevReport = e.reports[idx - 1];
       const nextReport = e.reports[idx + 1];
-      const prev = prevReport?.values || {};
-      const values = selected.values || {};
+      const prev = prevReport ? reconciledClosedYearValues(s, prevReport) : {};
+      const values = reconciledClosedYearValues(s, selected);
       const goals = selected.goals || {};
       const advice = selected.advice || [];
       const reportStudio =
@@ -1196,12 +1265,9 @@ export function office(
             ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
           ]) +
           "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
+          (bs.note ? '<p class="panel-hint">' + esc(bs.note) + "</p>" : "") +
           table("Account|Amount", [
-            ["Total Assets", money(bs.assets.total)],
-            ["Total Liabilities", money(bs.liabilities.total)],
-            ["Paid-in Investor Capital", money(bs.equity.paidInCapital)],
-            ["Retained Earnings", money(bs.equity.retainedEarnings)],
-            ["<strong>Total Net Worth</strong>", "<strong>" + money(bs.equity.netWorth) + "</strong>"],
+            ...closedYearBalanceSheetRows(bs, money),
             ["Opening Cash", money(cf.openingCash)],
             ["Operating Cash Flow", money(cf.operatingCashFlow)],
             ["Investing Cash Flow", money(cf.investingCashFlow)],
@@ -1274,8 +1340,8 @@ export function office(
       .reverse()
       .map((report) => {
         const i = e.reports.findIndex((r) => Number(r.year) === Number(report.year));
-        const values = report.values || {};
-        const prev = e.reports[i - 1]?.values || {};
+        const values = reconciledClosedYearValues(s, report);
+        const prev = i > 0 ? reconciledClosedYearValues(s, e.reports[i - 1]) : {};
         const reportStudio =
           report.studio || studioNameAt(s, Math.max(0, (Number(report.year) - (s.year || 2026) + 1) * 52 - 1));
         return (

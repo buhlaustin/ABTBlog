@@ -198,7 +198,7 @@ test("empty slate years show a fiscal-year empty state", () => {
   setAnnualReportYear(2026);
   setAnnualReportTab("slate");
   const html = reportsView(s);
-  assert.match(html, /No theatrical releases in FY 2026/);
+  assert.match(html, /No theatrical or streaming releases in FY 2026/);
   assert.doesNotMatch(html, /Later Hit/);
   resetAnnualReportView();
 });

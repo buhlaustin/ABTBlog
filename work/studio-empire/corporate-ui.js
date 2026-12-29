@@ -10,6 +10,7 @@ import {
   computeBalanceSheet,
   generateFinancialReport,
   formatFinancialReportText,
+  financialReportPeriodLabel,
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
   cashFlowOperatingLines,
@@ -232,6 +233,7 @@ export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {
         ["Founder Contributed Capital", money(eq.founderContributedCapital || 0)],
         ["Paid-in Investor Capital", money(eq.paidInCapital)],
         ["Retained Earnings", money(eq.retainedEarnings)],
+        ["Asset Valuation Surplus", money(eq.assetValuationSurplus || 0)],
         ...(eq.cashAdjustments ? [["Cash Adjustments", money(eq.cashAdjustments)]] : []),
         ...(eq.treasuryAdjustments ? [["Capital Adjustments", money(eq.treasuryAdjustments)]] : []),
         ["<strong>Total Net Worth</strong>", "<strong>" + money(eq.netWorth) + "</strong>"],
@@ -1222,13 +1224,14 @@ export function financialReportModal(
   const bs = rep.balanceSheet;
   const cf = rep.cashFlow;
   const plainText = formatFinancialReportText(rep);
+  const periodLabel = b.periodLabel || financialReportPeriodLabel(b.period);
 
   return (
     '<div class="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Studio Financial Report">' +
     '<div class="fin-modal">' +
     '<div class="fin-modal-header">' +
     "<div><small>OFFICIAL STUDIO FINANCIAL STATEMENT · " +
-    esc(b.period.toUpperCase()) +
+    esc(periodLabel.toUpperCase()) +
     "</small><h3>" +
     esc(b.studio) +
     "</h3><p>As of " +
@@ -1262,7 +1265,7 @@ export function financialReportModal(
     ]) +
     '<div class="grid">' +
     "<div><h4>Income Statement (" +
-    esc(b.period) +
+    esc(periodLabel) +
     ")</h4>" +
     table("Line Item|Amount", [
       ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
@@ -1272,7 +1275,7 @@ export function financialReportModal(
       ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
     ]) +
     "</div><div><h4>Cash Flow Summary (" +
-    esc(b.period) +
+    esc(periodLabel) +
     ")</h4>" +
     table("Cash Flow Activity|Amount", [
       ["Opening Cash", money(cf.openingCash)],
@@ -1298,13 +1301,14 @@ export function financialReportModal(
     (rep.topFilms.length
       ? "<h4>Top Performing Films</h4>" +
         table(
-          "Title|WW Box Office|Studio Receipts|Cost|Net",
+          "Title|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)",
           rep.topFilms.map((f) => [
             esc(f.title) + (f.coProduction ? ' <span class="badge-gold">Co-Prod</span>' : ""),
             money(f.worldwideGross),
-            money(f.studioReceipts),
-            money(f.cost),
-            money(f.net),
+            f.theatricalNet == null ? "—" : money(f.theatricalNet),
+            f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
+            money(f.lifetimeNet ?? f.net),
+            f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—",
           ]),
         )
       : "") +
