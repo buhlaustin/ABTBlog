@@ -482,7 +482,7 @@ export function televisionPanel(s, h) {
     field("Series Title", "title", "") +
       select("Format (7 Formats)", "format", TV_FORMAT_LIST) +
       select("Genre", "genre", genres) +
-      field("Episodes", "episodes", 8, 1, 26) +
+      field("Episodes", "episodes", 8, 1) +
       field("Budget / Episode ($K)", "budgetPerEpisode", 5000, 300, 30000) +
       select("Release Cadence", "releaseCadence", TV_CADENCES) +
       select("Distribution", "distribution", TV_DISTRIBUTIONS) +
@@ -537,7 +537,9 @@ export function televisionPanel(s, h) {
   });
 
   const slateHtml = slateRows.length
-    ? table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows)
+    ? '<div class="tv-slate-table">' +
+      table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows) +
+      "</div>"
     : "<p>No television series in production or library yet. Greenlight a series above.</p>";
 
   const linkForms = tv.series.length

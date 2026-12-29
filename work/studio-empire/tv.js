@@ -26,8 +26,7 @@ export const TV_FORMATS = {
   "Limited Series": {
     id: "Limited Series",
     defaultEpisodes: 6,
-    minEpisodes: 4,
-    maxEpisodes: 10,
+    minEpisodes: 1,
     defaultBudgetPerEp: 6000,
     minBudgetPerEp: 800,
     maxBudgetPerEp: 25000,
@@ -41,8 +40,7 @@ export const TV_FORMATS = {
   "Ongoing Series": {
     id: "Ongoing Series",
     defaultEpisodes: 10,
-    minEpisodes: 6,
-    maxEpisodes: 22,
+    minEpisodes: 1,
     defaultBudgetPerEp: 5000,
     minBudgetPerEp: 600,
     maxBudgetPerEp: 22000,
@@ -56,8 +54,7 @@ export const TV_FORMATS = {
   "Animated Series": {
     id: "Animated Series",
     defaultEpisodes: 12,
-    minEpisodes: 6,
-    maxEpisodes: 26,
+    minEpisodes: 1,
     defaultBudgetPerEp: 1800,
     minBudgetPerEp: 300,
     maxBudgetPerEp: 10000,
@@ -71,8 +68,7 @@ export const TV_FORMATS = {
   "Streaming Original": {
     id: "Streaming Original",
     defaultEpisodes: 8,
-    minEpisodes: 6,
-    maxEpisodes: 13,
+    minEpisodes: 1,
     defaultBudgetPerEp: 7500,
     minBudgetPerEp: 1000,
     maxBudgetPerEp: 30000,
@@ -86,8 +82,7 @@ export const TV_FORMATS = {
   "Anthology Series": {
     id: "Anthology Series",
     defaultEpisodes: 8,
-    minEpisodes: 4,
-    maxEpisodes: 12,
+    minEpisodes: 1,
     defaultBudgetPerEp: 4500,
     minBudgetPerEp: 600,
     maxBudgetPerEp: 20000,
@@ -101,8 +96,7 @@ export const TV_FORMATS = {
   "Spin-Off": {
     id: "Spin-Off",
     defaultEpisodes: 8,
-    minEpisodes: 6,
-    maxEpisodes: 16,
+    minEpisodes: 1,
     defaultBudgetPerEp: 5500,
     minBudgetPerEp: 800,
     maxBudgetPerEp: 25000,
@@ -117,7 +111,6 @@ export const TV_FORMATS = {
     id: "Special",
     defaultEpisodes: 1,
     minEpisodes: 1,
-    maxEpisodes: 3,
     defaultBudgetPerEp: 4000,
     minBudgetPerEp: 400,
     maxBudgetPerEp: 18000,
@@ -243,7 +236,7 @@ function seasonQualityEstimate(s, show, season) {
 
 function buildSeason(s, show, d, seasonNumber) {
   const fmt = TV_FORMATS[show.format] || TV_FORMATS["Ongoing Series"];
-  const episodes = num(d?.episodes ?? fmt.defaultEpisodes, fmt.minEpisodes, fmt.maxEpisodes);
+  const episodes = num(d?.episodes ?? fmt.defaultEpisodes, fmt.minEpisodes ?? 1);
   const budgetPerEpisode = num(
     d?.budgetPerEpisode ?? fmt.defaultBudgetPerEp,
     fmt.minBudgetPerEp,

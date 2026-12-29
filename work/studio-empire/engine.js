@@ -513,7 +513,7 @@ function hire(s, f, p, multi, price, weeks, r, assignedRole = null) {
 function shootBudget(s, f, d) {
   return (
     num(d.budget, 200, s.rules ? 1e8 : 750000) *
-    (f?.series ? num(d.episodes, 2, 24) : 1)
+    (f?.series ? num(d.episodes, 1) : 1)
   );
 }
 function shootCost(s, budget) {
@@ -1623,7 +1623,7 @@ function perform(state, action, d = {}) {
       f.virtualTier = vs.tier;
       clearShoot(s, f, pay);
       if (f.series) {
-        f.episodes = num(d.episodes, 2, 24);
+        f.episodes = num(d.episodes, 1);
         f.perEpisode = +d.budget;
         f.cadence = d.cadence === "Weekly" ? "Weekly" : "Binge";
         f.showrunner = filmFounderRoles(f).includes("Showrunner") ? "PLAYER" : f.writer;
