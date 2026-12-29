@@ -78,7 +78,8 @@ function conglomerateStudio() {
     },
     34600,
   );
-  return pinPublicValuation(s, CONGLOMERATE_VAL_K);
+  s.cash = CONGLOMERATE_VAL_K;
+  return s;
 }
 
 function earlyStudio() {
@@ -257,6 +258,12 @@ test("Capital Structure forms expose the raised bond, term, round, and buyback m
   assert.doesNotMatch(html, /name="principal"[^>]*max="1000000"/);
   assert.doesNotMatch(html, /name="amount"[^>]*max="2000000"/);
   assert.doesNotMatch(html, /name="termYears"[^>]*max="10"/);
+
+  const pub = pinPublicValuation(structuredClone(mega), CONGLOMERATE_VAL_K);
+  const pubHtml = capTableAndStartupPanel(pub, helpers, { capTableTab: "capital" });
+  assert.match(pubHtml, /public markets/);
+  assert.doesNotMatch(pubHtml, /Close Funding Round/);
+  assert.match(pubHtml, new RegExp('name="principal"[^>]*max="' + expectedPrincipalMax + '"'));
 
   const withOutside = command(mega, "raiseFundingRound", {
     roundType: "strategic",

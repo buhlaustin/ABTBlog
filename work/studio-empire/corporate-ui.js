@@ -439,20 +439,22 @@ export function equityAndCompPanel(
       ["CEO Annual Salary", money(c.execComp.ceoSalary || 0)],
       ["Exec Comp Paid", money(c.execComp.totalPaid || 0)],
     ]) +
-      "<h4>Raise External Equity Round</h4>" +
-      table(
-        "Round|Investor|Equity Offered|Capital Raised|Expectation|Action",
-        offers.map((o) => [
-          esc(o.round),
-          esc(o.name),
-          o.equityPct + "%",
-          money(o.amount),
-          esc(o.expectation),
-          o.available
-            ? btn("Raise " + o.round, "raiseInvestment", o.id, "gold")
-            : '<span class="badge-muted">Equity limit</span>',
-        ]),
-      ) +
+      (s.ownership?.publicCompany?.isPublic
+        ? '<p class="panel-hint">This studio now raises equity through public markets.</p>'
+        : "<h4>Raise External Equity Round</h4>" +
+          table(
+            "Round|Investor|Equity Offered|Capital Raised|Expectation|Action",
+            offers.map((o) => [
+              esc(o.round),
+              esc(o.name),
+              o.equityPct + "%",
+              money(o.amount),
+              esc(o.expectation),
+              o.available
+                ? btn("Raise " + o.round, "raiseInvestment", o.id, "gold")
+                : '<span class="badge-muted">Equity limit</span>',
+            ]),
+          )) +
       (c.investors.length
         ? "<h4>Cap Table · External Investors</h4>" +
           table(

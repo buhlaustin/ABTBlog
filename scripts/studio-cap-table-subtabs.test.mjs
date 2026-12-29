@@ -116,7 +116,7 @@ test("each Cap Table sub-tab renders its panel and keeps the shared summary stri
     const html = capTableAndStartupPanel(s, helpers, { capTableTab: id });
     assert.match(html, /cap-startup-shell/);
     assert.match(html, /cap-startup-tabs/);
-    assert.match(html, /Founder Ownership/);
+    if (id !== "ipo") assert.match(html, /Founder Ownership/);
     assert.match(html, new RegExp('data-action="capTableTab" data-id="' + id + '"'));
     assert.match(html, new RegExp('aria-selected="true"[^>]*data-id="' + id + '"|data-id="' + id + '"[^>]*aria-selected="true"'));
     assert.match(html, expectations[id]);

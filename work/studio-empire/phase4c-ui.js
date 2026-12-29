@@ -8,10 +8,28 @@ import {
   CORPORATE_BOND_PRINCIPAL_MAX,
   CORPORATE_BOND_TERM_YEARS_MAX,
   SHARE_BUYBACK_AMOUNT_MAX,
+  debtCapacityValuation,
   fundingRoundDropdownLabel,
   fundingRoundInvestor,
   fundingRoundLabel,
+  previewIPO,
+  previewStockSplit,
+  publicCompanySnapshot,
+  formatShareCount,
+  formatSplitRatioLabel,
+  FORWARD_SPLIT_RATIOS,
+  REVERSE_SPLIT_RATIOS,
+  SUGGESTED_IPO_TARGET_LOW,
+  SUGGESTED_IPO_TARGET_HIGH,
+  PUBLIC_EQUITY_BLOCK_REASON,
+  previewFounderSale,
 } from "./ownership.js";
+import {
+  investorDashboard,
+  previewPrivatePlacement,
+  initPublicMarkets,
+} from "./public-markets.js";
+import { date } from "./world.js";
 import {
   initExecSuite,
   EXEC_ROLES,
@@ -29,6 +47,7 @@ import {
   eligibleFinancingPaths,
   eligibleCrowdfundingProjects,
   isPreFundingProtected,
+  financingRaisedDisplay,
 } from "./startup-finance.js";
 import {
   initOpex,
@@ -90,11 +109,504 @@ function wrapCapScroll(html, extraClass) {
   );
 }
 
+function formatEps(eps) {
+  const value = Number(eps) || 0;
+  if (value === 0) return "$0.00";
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (abs < 0.01) return sign + "<$0.01";
+  return sign + "$" + abs.toFixed(2);
+}
+
+function earningsResultLabel(result) {
+  const text = String(result || "");
+  if (text === "in line") return "In line";
+  if (!text) return "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function pctLabel(n) {
+  const v = Number(n) || 0;
+  return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+}
+
+function sharePriceChart(s, history, esc) {
+  const pts = (history || []).filter((p) => p && Number(p.price) > 0);
+  if (!pts.length) return '<p class="panel-empty">Share price history will appear after the first trading week.</p>';
+  const w = 960;
+  const h = 220;
+  const padL = 64;
+  const padR = 18;
+  const padT = 22;
+  const padB = 42;
+  const prices = pts.map((p) => Number(p.price) || 0);
+  const minP = Math.min(...prices);
+  const maxP = Math.max(...prices);
+  const range = Math.max(0.01, maxP - minP);
+  const innerW = w - padL - padR;
+  const innerH = h - padT - padB;
+  const xOf = (i) => (pts.length === 1 ? padL + innerW / 2 : padL + (i * innerW) / (pts.length - 1));
+  const yOf = (v) => padT + innerH - ((v - minP) / range) * innerH;
+  const line = pts.map((p, i) => xOf(i).toFixed(1) + "," + yOf(p.price).toFixed(1)).join(" ");
+  const labelIdx = pts.length === 1 ? [0] : pts.length === 2 ? [0, pts.length - 1] : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
+  const axis = labelIdx
+    .map((i, n) => {
+      const anchor = n === 0 ? "start" : n === labelIdx.length - 1 ? "end" : "middle";
+      return (
+        '<text x="' +
+        xOf(i).toFixed(1) +
+        '" y="' +
+        (h - 12) +
+        '" text-anchor="' +
+        anchor +
+        '" fill="#d1d5db" font-size="13">' +
+        esc(date(s, pts[i].week ?? 0)) +
+        "</text>"
+      );
+    })
+    .join("");
+  return (
+    '<svg class="ipo-price-chart" viewBox="0 0 ' +
+    w +
+    " " +
+    h +
+    '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Share price history">' +
+    '<text x="6" y="' +
+    (padT + 4) +
+    '" fill="#d1d5db" font-size="14">$' +
+    maxP.toFixed(2) +
+    "</text>" +
+    '<text x="6" y="' +
+    (padT + innerH) +
+    '" fill="#d1d5db" font-size="14">$' +
+    minP.toFixed(2) +
+    "</text>" +
+    '<polyline fill="none" stroke="#e8b84a" stroke-width="2.6" points="' +
+    line +
+    '" />' +
+    axis +
+    "</svg>"
+  );
+}
+
+function optionalPriceField(label, name, value) {
+  return (
+    '<label>' +
+    label +
+    '<input name="' +
+    name +
+    '" value="' +
+    (value == null ? "" : String(value)) +
+    '" type="number" min="1" max="10000" step="0.01"></label>'
+  );
+}
+
+function ipoPlannerHtml(s, { field, esc, money, stats }, state) {
+  const ipoCheck = canGoPublic(s);
+  if (!ipoCheck.eligible) {
+    return (
+      '<p class="panel-hint">IPO eligibility: ' +
+      esc(ipoCheck.reason || "Build studio valuation to $50M+") +
+      "</p>"
+    );
+  }
+  const ticker = state.ipoTicker || initOwnership(s).publicCompany.ticker;
+  const floatPct = state.ipoFloatPct ?? 20;
+  const targetLow = state.ipoTargetLow == null ? "" : String(state.ipoTargetLow);
+  const targetHigh = state.ipoTargetHigh == null ? "" : String(state.ipoTargetHigh);
+  let preview;
+  try {
+    preview = previewIPO(s, {
+      ticker,
+      floatPct,
+      targetPriceLow: targetLow,
+      targetPriceHigh: targetHigh,
+    });
+  } catch (err) {
+    preview = previewIPO(s, { ticker, floatPct });
+  }
+  const confirm = Boolean(state.ipoConfirm);
+  return (
+    '<form class="card-form ipo-planner-form" data-action="launchIPO">' +
+    '<div class="ipo-planner-fields">' +
+    field("Ticker", "ticker", ticker) +
+    field("Float %", "floatPct", floatPct, 10, 45) +
+    optionalPriceField("Target Low ($)", "targetPriceLow", targetLow) +
+    optionalPriceField("Target High ($)", "targetPriceHigh", targetHigh) +
+    "</div>" +
+    '<p class="panel-hint">Leave the target range blank to list at the current price with no split.</p>' +
+    '<div class="form-actions"><button type="button" data-action="ipoSuggestRange">Use suggested $' +
+    SUGGESTED_IPO_TARGET_LOW +
+    "–$" +
+    SUGGESTED_IPO_TARGET_HIGH +
+    " range</button></div>" +
+    stats([
+      ["Offer Price", "$" + preview.offerPrice.toFixed(2)],
+      ["Shares Sold", formatShareCount(preview.sharesSold)],
+      ["Gross Proceeds", money(preview.grossProceeds)],
+      ["Underwriting Fee", money(preview.underwritingFee)],
+      ["Net Proceeds", money(preview.netProceeds)],
+      ["Post-IPO Market Cap", money(preview.postCap)],
+      ["Float", preview.floatPct.toFixed(0) + "%"],
+      ["Founder After IPO", preview.founderPctAfter.toFixed(2) + "%"],
+    ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+    '<div class="ipo-split-preview">' +
+    "<h4>" +
+    esc(preview.splitLabel) +
+    "</h4>" +
+    (Math.abs((preview.splitRatio ?? 1) - 1) > 1e-9
+      ? '<p class="panel-hint">The offer price is set by splitting existing shares before new shares are issued. Company value, proceeds, and ownership percentages stay the same.</p>'
+      : "") +
+    stats([
+      ["Founder Shares Before", formatShareCount(preview.founderSharesBefore)],
+      ["Founder Shares After", formatShareCount(preview.founderSharesAfterSplit)],
+      ["Founder Stake Before", money(preview.founderStakeBefore)],
+      ["Founder Stake After", money(preview.founderStakeAfterSplit)],
+      ["Pre-IPO Valuation", money(preview.preMoney)],
+      ["Founder Stake After IPO", money(preview.founderStakeAfterIpo)],
+    ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+    "</div>" +
+    (confirm
+      ? '<p class="panel-hint">Confirm the listing at $' +
+        preview.offerPrice.toFixed(2) +
+        " with " +
+        preview.floatPct +
+        "% sold to the public.</p>" +
+        '<div class="form-actions"><button class="gold" type="submit">Confirm IPO →</button>' +
+        '<button type="button" data-action="ipoCancelConfirm">Back</button></div>'
+      : '<div class="form-actions"><button class="gold" type="button" data-action="ipoReview">Review IPO →</button></div>') +
+    "</form>"
+  );
+}
+
+function founderSaleCard(s, helpers, state) {
+  const { field, esc, money, stats } = helpers;
+  const mode = state.saleMode === "shares" ? "shares" : "pct";
+  const pct = state.salePct ?? 5;
+  const shares = state.saleShares ?? "";
+  let preview = null;
+  let err = "";
+  try {
+    preview = previewFounderSale(s, mode === "shares" ? { shares } : { pct });
+  } catch (e) {
+    err = e?.message || "Unable to preview this sale";
+  }
+  const confirming = Boolean(state.saleConfirm) && preview;
+  return (
+    '<div class="action-card founder-sale-card"><h4>Founder Share Sale</h4>' +
+    '<p class="action-card-desc">Sell your own shares to the public. Proceeds go to personal cash. The studio does not receive this money and no new shares are issued.</p>' +
+    '<div class="ipo-planner-fields">' +
+    '<label>Sell By<select name="saleMode" data-sale-live="saleMode">' +
+    '<option value="pct"' +
+    (mode === "pct" ? " selected" : "") +
+    ">Percent of holding</option>" +
+    '<option value="shares"' +
+    (mode === "shares" ? " selected" : "") +
+    ">Number of shares</option></select></label>" +
+    (mode === "shares"
+      ? field("Shares", "saleShares", shares || 1000, 1, 1000000000, "0.01")
+      : field("Percent of Holding", "salePct", pct, 0.1, 100, "0.1")) +
+    "</div>" +
+    (err
+      ? '<p class="panel-hint">' + esc(err) + "</p>"
+      : stats([
+          ["Shares Sold", formatShareCount(preview.shares)],
+          ["Personal Proceeds", money(preview.proceeds)],
+          ["Founder Ownership Before", preview.founderPctBefore.toFixed(2) + "%"],
+          ["Founder Ownership After", preview.founderPctAfter.toFixed(2) + "%"],
+          ["Founder Stake Before", money(preview.founderStakeBefore)],
+          ["Founder Stake After", money(preview.founderStakeAfter)],
+        ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+        (confirming
+          ? '<form class="card-form" data-action="executeFounderSale">' +
+            (mode === "shares"
+              ? '<input type="hidden" name="shares" value="' + esc(String(preview.shares)) + '">'
+              : '<input type="hidden" name="pct" value="' + esc(String(pct)) + '">') +
+            '<p class="panel-hint">Confirm the personal sale of ' +
+            formatShareCount(preview.shares) +
+            " shares.</p>" +
+            '<div class="form-actions"><button class="gold">Confirm Personal Sale</button>' +
+            '<button type="button" data-action="saleCancelConfirm">Back</button></div></form>'
+          : '<div class="form-actions"><button type="button" class="gold" data-action="saleReview">Review Personal Sale</button></div>')) +
+    "</div>"
+  );
+}
+
+function placementCard(s, helpers, state) {
+  const { field, esc, money, stats } = helpers;
+  const pct = state.placementPct ?? 5;
+  let preview = null;
+  let err = "";
+  try {
+    preview = previewPrivatePlacement(s, { pct });
+  } catch (e) {
+    err = e?.message || "Unable to preview this placement";
+  }
+  const confirming = Boolean(state.placementConfirm) && preview;
+  return (
+    '<div class="action-card placement-card"><h4>Private Placement</h4>' +
+    '<p class="action-card-desc">Sell new shares to a strategic partner. The studio receives the proceeds and existing holders are diluted.</p>' +
+    field("New Shares (%)", "placementPct", pct, 0.5, 19.9, "0.1") +
+    (err
+      ? '<p class="panel-hint">' + esc(err) + "</p>"
+      : stats([
+          ["Partner", esc(preview.partner)],
+          ["Deal Price", "$" + preview.dealPrice.toFixed(2)],
+          ["Discount", preview.discountPct.toFixed(1) + "%"],
+          ["Gross Proceeds", money(preview.proceeds)],
+          ["Founder After", preview.founderPctAfter.toFixed(2) + "%"],
+          ["Shares Issued", formatShareCount(preview.shares)],
+        ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+        (preview.cooldownLeft
+          ? '<p class="panel-hint">Next placement available in ' + preview.cooldownLeft + " weeks.</p>"
+          : confirming
+            ? '<form class="card-form" data-action="executePrivatePlacement">' +
+              '<input type="hidden" name="pct" value="' +
+              esc(String(pct)) +
+              '">' +
+              '<div class="form-actions"><button class="gold">Confirm Placement</button>' +
+              '<button type="button" data-action="placementCancelConfirm">Back</button></div></form>'
+            : '<div class="form-actions"><button type="button" class="gold" data-action="placementReview">Review Placement</button></div>')) +
+    "</div>"
+  );
+}
+
+function publicCompanyHtml(s, helpers, state) {
+  const { stats, table, field, select, esc, money } = helpers;
+  const snap = publicCompanySnapshot(s);
+  const own = initOwnership(s);
+  initPublicMarkets(s);
+  const sub = ["overview", "investors", "earnings", "reactions", "split", "actions"].includes(state.ipoSubTab)
+    ? state.ipoSubTab
+    : "overview";
+  const subNav =
+    '<div class="sub-tabs ipo-sub-tabs" role="tablist" aria-label="Public company views">' +
+    [
+      ["overview", "Overview"],
+      ["investors", "Investors"],
+      ["earnings", "Earnings"],
+      ["reactions", "Reactions"],
+      ["split", "Stock Split"],
+      ["actions", "Capital Actions"],
+    ]
+      .map(
+        ([id, label]) =>
+          '<button type="button" role="tab" aria-selected="' +
+          (sub === id) +
+          '" class="' +
+          (sub === id ? "selected" : "") +
+          '" data-action="ipoSubTab" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+
+  if (sub === "investors") {
+    const dash = investorDashboard(s);
+    return (
+      subNav +
+      stats([
+        ["Market Cap", money(dash.marketCap)],
+        ["Fundamental Value", money(dash.fundamentalValue)],
+        ["Premium / Discount", (dash.premiumPct > 0 ? "+" : "") + dash.premiumPct.toFixed(1) + "%"],
+        ["Enterprise Value", money(dash.enterpriseValue)],
+        ["EPS", formatEps(dash.eps)],
+        ["P/E", dash.peLabel],
+        ["Public Float", dash.floatPct.toFixed(2) + "%"],
+        ["Insider Ownership", dash.insiderPct.toFixed(2) + "%"],
+        ["Dividend Yield", dash.dividendYield.toFixed(2) + "%"],
+        ["Earnings Period", dash.periodLabel],
+      ]).replace('class="stats"', 'class="stats ipo-preview-stats"')
+    );
+  }
+
+  if (sub === "earnings") {
+    const pub = own.publicCompany;
+    const rows = (pub.earningsHistory || [])
+      .slice()
+      .reverse()
+      .map((e) => [
+        esc(date(s, e.week || 0)),
+        money(e.expected),
+        money(e.actual),
+        esc(earningsResultLabel(e.result)),
+        (e.movePct > 0 ? "+" : "") + Number(e.movePct || 0).toFixed(1) + "%",
+      ]);
+    return (
+      subNav +
+      stats([
+        ["Current Expectation", money(pub.marketExpectation || 0)],
+        ["Next Report", date(s, (pub.lastEarningsWeek ?? pub.ipoWeek ?? 0) + 13)],
+      ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+      (rows.length
+        ? wrapCapScroll(table("Date|Expected|Actual|Result|Move", rows), "cap-history-table")
+        : '<p class="panel-empty">Quarterly results will appear after the first reporting period.</p>')
+    );
+  }
+
+  if (sub === "reactions") {
+    const rows = (own.publicCompany.reactions || []).map((r) => [
+      esc(date(s, r.week || 0)),
+      esc(r.cause),
+      (r.effectPct > 0 ? "+" : "") + Number(r.effectPct || 0).toFixed(1) + "%",
+    ]);
+    return (
+      subNav +
+      (rows.length
+        ? wrapCapScroll(table("Date|Cause|Effect", rows), "cap-history-table")
+        : '<p class="panel-empty">No investor reactions yet.</p>')
+    );
+  }
+
+  if (sub === "split") {
+    const kind = state.splitKind === "reverse" ? "reverse" : "forward";
+    const factor = Number(state.splitFactor) || (kind === "reverse" ? 2 : 2);
+    let preview = null;
+    let previewError = "";
+    try {
+      preview = previewStockSplit(s, { kind, factor });
+    } catch (err) {
+      previewError = err?.message || "Unable to preview this split";
+    }
+    const confirming = Boolean(state.splitConfirm) && preview;
+    const historyRows = (own.splits || [])
+      .slice()
+      .reverse()
+      .map((sp) => [
+        esc(date(s, sp.week || 0)),
+        esc(sp.label || formatSplitRatioLabel(sp.ratio)),
+        "$" + Number(sp.priceBefore || 0).toFixed(2),
+        "$" + Number(sp.priceAfter || 0).toFixed(2),
+        formatShareCount(sp.sharesBefore || 0) + " → " + formatShareCount(sp.sharesAfter || 0),
+      ]);
+    return (
+      subNav +
+      '<div class="ipo-split-panel">' +
+      '<div class="ipo-planner-fields">' +
+      '<label>Split Type<select name="splitKind" data-ipo-live="splitKind">' +
+      '<option value="forward"' +
+      (kind === "forward" ? " selected" : "") +
+      ">Forward split</option>" +
+      '<option value="reverse"' +
+      (kind === "reverse" ? " selected" : "") +
+      ">Reverse split</option></select></label>" +
+      '<label>Ratio<select name="splitFactor" data-ipo-live="splitFactor">' +
+      (kind === "reverse" ? REVERSE_SPLIT_RATIOS : FORWARD_SPLIT_RATIOS)
+        .map(
+          (n) =>
+            '<option value="' +
+            n +
+            '"' +
+            (Number(factor) === n ? " selected" : "") +
+            ">" +
+            (kind === "reverse" ? "1:" + n : n + ":1") +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      "</div>" +
+      (previewError
+        ? '<p class="panel-hint">' + esc(previewError) + "</p>"
+        : stats([
+            ["Price Before", "$" + preview.before.price.toFixed(2)],
+            ["Price After", "$" + preview.after.price.toFixed(2)],
+            ["Shares Before", formatShareCount(preview.before.totalShares)],
+            ["Shares After", formatShareCount(preview.after.totalShares)],
+            ["Founder Shares Before", formatShareCount(preview.before.founderShares)],
+            ["Founder Shares After", formatShareCount(preview.after.founderShares)],
+            ["Market Cap", money(preview.marketCap)],
+            ["Founder Ownership", preview.before.founderPct.toFixed(2) + "%"],
+          ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+          (preview.cooldownLeft
+            ? '<p class="panel-hint">Next split available in ' + preview.cooldownLeft + " weeks.</p>"
+            : confirming
+              ? '<form class="card-form" data-action="executeStockSplit">' +
+                '<input type="hidden" name="kind" value="' +
+                esc(kind) +
+                '">' +
+                '<input type="hidden" name="factor" value="' +
+                esc(String(factor)) +
+                '">' +
+                '<p class="panel-hint">Confirm ' +
+                esc(preview.label) +
+                ". Market cap and ownership stay the same.</p>" +
+                '<div class="form-actions"><button class="gold">Confirm Split</button>' +
+                '<button type="button" data-action="splitCancelConfirm">Back</button></div></form>'
+              : '<div class="form-actions"><button type="button" class="gold" data-action="splitReview">Review Split</button></div>')) +
+      (historyRows.length
+        ? '<h4 class="sub-heading">Split History</h4>' +
+          wrapCapScroll(table("Week|Split|Price Before|Price After|Shares", historyRows), "cap-history-table")
+        : '<p class="panel-empty">No stock splits yet.</p>') +
+      "</div>"
+    );
+  }
+
+  if (sub === "actions") {
+    const ct = capTable(s);
+    const outsideHolders = ct.rows.filter((r) => r.category !== "Founder");
+    const buybackCardBody = outsideHolders.length
+      ? cardForm(
+          "buybackShares",
+          select(
+            "Shareholder",
+            "holderId",
+            outsideHolders.map((h) => [h.id, h.name + " (" + h.pct.toFixed(2) + "%)"]),
+          ) + field("Repurchase Spend ($K)", "amount", 500, 50, SHARE_BUYBACK_AMOUNT_MAX),
+          "Repurchase & Retire Shares",
+        )
+      : '<p class="panel-empty">No outside shares available to repurchase.</p>';
+    return (
+      subNav +
+      '<div class="action-grid cap-structure-grid">' +
+      '<div class="action-card"><h4>Follow-On Offering</h4>' +
+      '<p class="action-card-desc">Raise equity by selling additional shares to public investors.</p>' +
+      '<button type="button" class="gold" data-action="capTableTab" data-id="financing">Open Financing Hub</button></div>' +
+      '<div class="action-card"><h4>Share Buybacks</h4>' +
+      '<p class="action-card-desc">Repurchase and retire outside shares.</p>' +
+      buybackCardBody +
+      "</div>" +
+      '<div class="action-card"><h4>Shareholder Dividends</h4>' +
+      '<p class="action-card-desc">Distribute cash proportionally to all shareholders.</p>' +
+      cardForm(
+        "payOwnershipDividend",
+        field("Total Dividend Payout ($K)", "amount", 500, 50, 100000000),
+        "Pay Proportional Dividend",
+      ) +
+      "</div>" +
+      '<div class="action-card"><h4>Stock Split</h4>' +
+      '<p class="action-card-desc">Change the share count and price without changing company value.</p>' +
+      '<button type="button" data-action="ipoSubTab" data-id="split">Open Split Preview</button></div>' +
+      founderSaleCard(s, helpers, state) +
+      placementCard(s, helpers, state) +
+      "</div>"
+    );
+  }
+
+  return (
+    subNav +
+    stats([
+      ["Ticker", "$" + snap.ticker],
+      ["Live Share Price", "$" + snap.sharePrice.toFixed(2)],
+      ["IPO Price", "$" + snap.ipoPrice.toFixed(2)],
+      ["Return Since IPO", pctLabel(snap.returnSinceIpo)],
+      ["Weekly Change", pctLabel(snap.weeklyChange)],
+      ["52-Week High", "$" + snap.high52.toFixed(2)],
+      ["52-Week Low", "$" + snap.low52.toFixed(2)],
+      ["Market Cap", money(snap.marketCap)],
+      ["Public Float", snap.floatPct.toFixed(2) + "%"],
+      ["Founder Stake", money(snap.founderStake)],
+    ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
+    sharePriceChart(s, snap.history, esc)
+  );
+}
+
 export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, state = {}) {
   const own = initOwnership(s);
   const ct = capTable(s);
   const st = initStartupFinance(s);
-  const ipoCheck = canGoPublic(s);
   const pub = own.publicCompany;
   const bondDebt = activeBondPrincipal(s);
   const activeTab = CAP_TABLE_SUB_TABS.some(([id]) => id === state.capTableTab)
@@ -185,7 +697,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
 
   const summary = stats([
     ["Founder Ownership", ct.founderPct.toFixed(2) + "%"],
-    ["Total Shares", ct.totalShares.toLocaleString("en-US")],
+    ["Total Shares", formatShareCount(ct.totalShares)],
     ["Implied Valuation", money(ct.valuation)],
     ["Share Price", "$" + ct.sharePrice.toFixed(2)],
     ["Status", pub.isPublic ? "Public ($" + pub.ticker + ")" : "Private"],
@@ -195,7 +707,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   const capRows = ct.rows.map((r) => [
     esc(r.name),
     esc(r.category),
-    r.shares.toLocaleString("en-US"),
+    formatShareCount(r.shares),
     r.pct.toFixed(2) + "%",
     money(r.investedAmount || 0),
     money(r.impliedValue),
@@ -220,7 +732,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       )
     : '<p class="panel-empty">100% founder-owned — no outside shares available to repurchase.</p>';
 
-  const bondCapacity = Math.max(10000, ct.valuation * 1.5);
+  const bondCapacity = Math.max(10000, debtCapacityValuation(s) * 1.5);
   const remainingBondCapacity = Math.max(0, Math.floor(bondCapacity - bondDebt));
   const bondPrincipalMax =
     s.rules?.unlimited || s.rules?.noInvestorPressure
@@ -240,43 +752,29 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   ]);
 
   const ipoHtml = pub.isPublic
-    ? stats([
-        ["Ticker", "$" + pub.ticker],
-        ["Live Share Price", "$" + pub.sharePrice.toFixed(2)],
-        ["IPO Price", "$" + pub.ipoPrice.toFixed(2)],
-        ["Market Cap", money(pub.marketCap)],
-        ["Public Float", pub.floatPct.toFixed(2) + "%"],
-        ["History Points", String(pub.priceHistory.length) + " wks"],
-      ])
-    : ipoCheck.eligible
-      ? cardForm(
-          "launchIPO",
-          field("Ticker Symbol", "ticker", pub.ticker) +
-            field("Public Float (%)", "floatPct", 20, 10, 45),
-          "Launch IPO →",
-          "gold",
-        )
-      : '<p class="panel-hint">IPO eligibility: ' + esc(ipoCheck.reason || "Build studio valuation to $50M+") + "</p>";
+    ? publicCompanyHtml(s, { stats, table, field, select, esc, money }, state)
+    : ipoPlannerHtml(s, { field, esc, money, stats }, state);
 
   const fin = eligibleFinancingPaths(s);
   const lc = fin.profile;
   const crowdProjects = eligibleCrowdfundingProjects(s);
 
   // One 12-card KPI strip → forced 4×3 desktop grid so labels like "Bootstrapped" never mid-word wrap.
+  const raised = financingRaisedDisplay(s);
   const financingKpis = String(
     stats([
       ["Maturity Stage", esc(lc.stageLabel)],
-      ["Startup Status", lc.graduatedFromStartup ? "Graduated · W" + (st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
+      ["Startup Status", lc.graduatedFromStartup ? "Graduated · " + date(s, st.lifecycle?.graduatedWeek ?? 0) : "Active Startup"],
       ["Maturity Index", lc.maturityScore + "/100"],
       ["Trailing 52w Revenue", money(lc.factors.annualRevenue.value)],
       ["Operating History", lc.factors.operatingHistory.years.toFixed(1) + " yrs · " + lc.factors.operatingHistory.releasedCredits + " credits"],
-      ["Total Capital Raised", money(lc.factors.priorFunding.totalRaised)],
+      ["Total Capital Raised", money(raised.total)],
       ["Starting Preset", esc(st.preset)],
       ["Early-Stage Runway", isPreFundingProtected(s) ? "Protected ($0 safe)" : "Standard"],
       ["Pitch Readiness", st.pitchScore + "/100"],
       ["Concept Readiness", st.conceptReadiness + "/100"],
-      ["Non-Dilutive Raised", money(st.totalRaisedNonDilutive || 0)],
-      ["Dilutive Raised", money(st.totalRaisedDilutive || 0)],
+      ["Non-Dilutive Raised", money(raised.nonDilutive)],
+      ["Dilutive Raised", money(raised.dilutive)],
     ]),
   ).replace('class="stats"', 'class="stats cap-financing-kpis"');
 
@@ -528,18 +1026,20 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
     '<div class="action-grid cap-structure-grid">' +
     '<div class="action-card">' +
     "<h4>Funding Rounds</h4>" +
-    '<p class="action-card-desc">Raise primary growth capital from outside investors in exchange for newly issued shares.</p>' +
-    cardForm(
-      "raiseFundingRound",
-      select("Round Type", "roundType", roundOptions) +
-        field("Investor Name", "investorName", "Horizon Ventures") +
-        field("Equity Sold (%)", "equityPct", 12, 0.5, 49, "0.01") +
-        '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="' +
-        FUNDING_ROUND_AMOUNT_MAX +
-        '" placeholder="Auto from valuation"></label>',
-      "Close Funding Round",
-      "gold",
-    ) +
+    (pub.isPublic
+      ? '<p class="action-card-desc">' + esc(PUBLIC_EQUITY_BLOCK_REASON) + "</p>"
+      : '<p class="action-card-desc">Raise primary growth capital from outside investors in exchange for newly issued shares.</p>' +
+        cardForm(
+          "raiseFundingRound",
+          select("Round Type", "roundType", roundOptions) +
+            field("Investor Name", "investorName", "Horizon Ventures") +
+            field("Equity Sold (%)", "equityPct", 12, 0.5, 49, "0.01") +
+            '<label>Amount ($K, optional)<input name="amount" value="" type="number" min="50" max="' +
+            FUNDING_ROUND_AMOUNT_MAX +
+            '" placeholder="Auto from valuation"></label>',
+          "Close Funding Round",
+          "gold",
+        )) +
     "</div>" +
     '<div class="action-card">' +
     "<h4>Shareholder Dividends</h4>" +
@@ -610,6 +1110,9 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
         "</p>" +
         financingKpis +
         freePrepBtns +
+        (pub.isPublic
+          ? '<p class="panel-hint">' + esc(PUBLIC_EQUITY_BLOCK_REASON) + "</p>"
+          : "") +
         '<h4 class="sub-heading">Dilutive Capital — Equity &amp; Venture (' +
         dilutiveAvailableRows.length +
         " open · " +
@@ -655,7 +1158,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   } else if (activeTab === "capital") {
     bodyHtml = panel("Capital Structure", capitalGrid);
   } else if (activeTab === "ipo") {
-    bodyHtml = panel("Public Company & IPO", ipoHtml);
+    bodyHtml = panel(pub.isPublic ? "Public Company & IPO" : "Public Company & IPO", ipoHtml);
   } else {
     bodyHtml =
       panel(
@@ -684,9 +1187,9 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
   return (
     '<div class="cap-startup-shell">' +
     outcomeBanner +
-    '<div class="cap-startup-summary">' +
-    summary +
-    "</div>" +
+    (activeTab === "ipo"
+      ? ""
+      : '<div class="cap-startup-summary">' + summary + "</div>") +
     subNav +
     '<div class="cap-startup-body" data-cap-tab="' +
     esc(activeTab) +
