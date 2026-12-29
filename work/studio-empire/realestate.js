@@ -1034,6 +1034,22 @@ export function applyRealEstateAppreciation(s) {
   return re;
 }
 
+/** Cumulative purchase + upgrade capital for the asset's current tier. */
+export function assetCapitalBasis(asset) {
+  if (!asset || asset.ownership !== "Owned") return 0;
+  if (typeof asset.bookValueOverride === "number") {
+    return Math.max(0, Math.round(asset.bookValueOverride));
+  }
+  const spec = REAL_ESTATE_CATALOG[asset.type];
+  if (!spec) return 0;
+  const tier = Math.max(1, Math.min(MAX_ASSET_TIER, Math.trunc(Number(asset.tier) || 1)));
+  let basis = spec.buyCost;
+  for (let t = 1; t < tier; t++) {
+    basis += Math.round(spec.buyCost * 0.42 * t);
+  }
+  return basis;
+}
+
 export function assetBookValue(asset) {
   if (!asset || asset.ownership !== "Owned") return 0;
   const factor = ownedAppreciationFactor(asset);
@@ -1042,8 +1058,7 @@ export function assetBookValue(asset) {
   }
   const spec = REAL_ESTATE_CATALOG[asset.type];
   if (!spec) return 0;
-  const tierMult = 1 + (Math.max(1, asset.tier || 1) - 1) * 0.45;
-  const base = Math.round(spec.buyCost * 0.85 * tierMult);
+  const base = assetCapitalBasis(asset);
   if (asset.status === "Constructing") {
     const pct = asset.buildTotal
       ? clamp(1 - (asset.buildLeft || 0) / asset.buildTotal, 0.25, 0.95)
