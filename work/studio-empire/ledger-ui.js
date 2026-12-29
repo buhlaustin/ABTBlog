@@ -80,15 +80,23 @@ export function signedExact(n) {
 
 export function ledgerCategory(typeRaw, amount = 0) {
   const t = String(typeRaw || "");
-  const n = Number(amount) || 0;
-  const cls = classifyLedgerEntry(t, n);
+  // Category is a display bucket. It follows the account name, never the sign.
+  void amount;
 
   if (/tax/i.test(t)) return "Taxes";
-  if (cls.section === "financing") return "Financing";
-  if (TV_TYPE_RE.test(t) || cls.bucket === "television") return "Television";
   if (
-    cls.bucket === "streamingSubscriptions" ||
-    cls.bucket === "streamingPlatform" ||
+    classifyLedgerEntry(t, 1).section === "financing" ||
+    classifyLedgerEntry(t, -1).section === "financing" ||
+    /^Private Placement\b/i.test(t) ||
+    /^Startup Financing\b/i.test(t) ||
+    /^Distribution credit interest$/i.test(t) ||
+    /^Corporate Card interest$/i.test(t) ||
+    /^Corporate Bond Coupon\b/i.test(t)
+  ) {
+    return "Financing";
+  }
+  if (TV_TYPE_RE.test(t)) return "Television";
+  if (
     t === "Platform launch" ||
     t === "Streaming operations" ||
     t === "Subscriptions" ||
@@ -97,16 +105,21 @@ export function ledgerCategory(typeRaw, amount = 0) {
     return "Streaming";
   }
   if (
-    cls.bucket === "thirdPartyLicensing" ||
-    /^(IP Acquisition|IP buyout|IP rights|IP · |IP upgrade|Original IP Commission)/.test(t) ||
-    /Licensing|Auto-License|Catalogue|Novux licensing|Streaming rights/i.test(t)
+    /^(IP Acquisition|IP buyout|IP rights|IP · |IP upgrade|Original IP Commission|IP License|IP Royalties)/.test(t) ||
+    /Licensing|Auto-License|Catalogue|Novux licensing|Streaming rights|royalties/i.test(t)
   ) {
     return "Licensing";
   }
-  if (cls.bucket === "payrollAndExec") return "Payroll";
+  const inflow = classifyLedgerEntry(t, 1);
+  const outflow = classifyLedgerEntry(t, -1);
+  if (inflow.bucket === "streamingSubscriptions" || outflow.bucket === "streamingPlatform") {
+    return "Streaming";
+  }
+  if (inflow.bucket === "thirdPartyLicensing") return "Licensing";
+  if (outflow.bucket === "payrollAndExec" || inflow.bucket === "payrollAndExec") return "Payroll";
   if (
-    cls.bucket === "facilityLeasing" ||
-    cls.bucket === "facilitiesUpkeep" ||
+    inflow.bucket === "facilityLeasing" ||
+    outflow.bucket === "facilitiesUpkeep" ||
     /^Real estate/i.test(t) ||
     /^Facility ·/i.test(t) ||
     /Facilities upkeep|Vault storage|Office Upgrade|Office Consolidation|Virtual Stage/i.test(t)
@@ -114,10 +127,11 @@ export function ledgerCategory(typeRaw, amount = 0) {
     return "Real Estate";
   }
   if (
-    cls.bucket === "theatrical" ||
-    cls.bucket === "production" ||
-    cls.bucket === "marketing" ||
-    /Theatrical|Re-release|Marketing|Distribution|Photography|Screenplay/i.test(t)
+    inflow.bucket === "theatrical" ||
+    outflow.bucket === "production" ||
+    outflow.bucket === "marketing" ||
+    /Theatrical|Re-release|Marketing|Photography|Screenplay/i.test(t) ||
+    (/Distribution/i.test(t) && !/^Distribution credit/i.test(t))
   ) {
     return "Film";
   }
@@ -425,19 +439,36 @@ export function queryLedger(s, rawView = {}) {
     for (const g of groups) g.totals = totalsOf(g.rows);
   }
 
-  const flat = [];
+  const ordered = [];
   for (const g of groups) {
-    if (view.group !== "none") flat.push({ kind: "group", group: g });
-    for (const row of g.rows) flat.push({ kind: "row", row, group: g });
-    if (view.group !== "none") flat.push({ kind: "subtotal", group: g });
+    for (let i = 0; i < g.rows.length; i++) {
+      ordered.push({
+        row: g.rows[i],
+        group: g,
+        lastInGroup: i === g.rows.length - 1,
+      });
+    }
   }
 
   const pageSize = LEDGER_PAGE_SIZE;
-  const totalItems = view.group === "none" ? matched.length : flat.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize) || 1);
+  const totalPages = Math.max(1, Math.ceil(matched.length / pageSize) || 1);
   const page = Math.min(totalPages, view.page);
   const start = (page - 1) * pageSize;
-  const pageItems = (view.group === "none" ? matched.map((row) => ({ kind: "row", row })) : flat).slice(start, start + pageSize);
+  const pageEntries = ordered.slice(start, start + pageSize);
+  const pageItems = [];
+  if (view.group === "none") {
+    for (const item of pageEntries) pageItems.push({ kind: "row", row: item.row });
+  } else {
+    let lastKey = null;
+    for (const item of pageEntries) {
+      if (item.group.key !== lastKey) {
+        pageItems.push({ kind: "group", group: item.group });
+        lastKey = item.group.key;
+      }
+      pageItems.push({ kind: "row", row: item.row, group: item.group });
+      if (item.lastInGroup) pageItems.push({ kind: "subtotal", group: item.group });
+    }
+  }
 
   const projects = [];
   const seen = new Set();
@@ -568,6 +599,17 @@ export function ledgerPanel(s, rawView, h) {
     '<label>Group<select name="ledgerGroup">' +
     groupOpts +
     "</select></label>" +
+    '<label class="ledger-sort-narrow">Sort<select name="ledgerSortField">' +
+    option(esc, "date", "Date", view.sort) +
+    option(esc, "account", "Account", view.sort) +
+    option(esc, "category", "Category", view.sort) +
+    option(esc, "project", "Project", view.sort) +
+    option(esc, "amount", "Amount", view.sort) +
+    "</select></label>" +
+    '<label class="ledger-sort-narrow">Direction<select name="ledgerSortDir">' +
+    option(esc, "desc", "Descending", view.dir) +
+    option(esc, "asc", "Ascending", view.dir) +
+    "</select></label>" +
     "</div>" +
     '<div class="ledger-toolbar-row">' +
     '<div class="ledger-period-btns">' +
@@ -638,7 +680,7 @@ export function ledgerPanel(s, rawView, h) {
           return (
             '<tr class="ledger-subtotal-row"><td colspan="4">Subtotal · ' +
             esc(item.group.label) +
-            "</td><td>" +
+            '</td><td class="ledger-amount">' +
             amountCell(t.net, esc) +
             "</td></tr>"
           );
@@ -658,7 +700,7 @@ export function ledgerPanel(s, rawView, h) {
           '<td data-label="Project">' +
           projectCell(s, row, h) +
           "</td>" +
-          '<td data-label="Amount">' +
+          '<td class="ledger-amount" data-label="Amount">' +
           amountCell(row.amount, esc) +
           "</td></tr>"
         );
@@ -673,7 +715,7 @@ export function ledgerPanel(s, rawView, h) {
   }
 
   const shownStart = result.totals.count ? result.start + 1 : 0;
-  const shownEnd = result.totals.count ? result.start + result.pageItems.length : 0;
+  const shownEnd = result.totals.count ? Math.min(result.totals.count, result.start + result.pageSize) : 0;
   const pager =
     '<div class="ledger-pager"><span>' +
     (result.totals.count

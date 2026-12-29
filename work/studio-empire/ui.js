@@ -5593,13 +5593,6 @@ const applyIpMarketFilters = () => {
 };
 app.addEventListener("input", (e) => {
   if (!(e.target instanceof HTMLElement)) return;
-  if (e.target.name === "ledgerQuery" && e.target.closest("[data-ledger-toolbar]")) {
-    ledgerView.query = e.target.value;
-    ledgerView.page = 1;
-    financeOverviewSubTab = "ledger";
-    render();
-    return;
-  }
   if (e.target.hasAttribute("data-re-qty-type")) {
     const type = e.target.getAttribute("data-re-qty-type");
     const qty = Math.max(1, Math.min(25, Math.trunc(Number(e.target.value) || 1)));
@@ -6210,6 +6203,20 @@ app.oninput = (e) => {
   }
   if (name === "ledgerGroup") {
     ledgerView.group = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerSortField") {
+    ledgerView.sort = value;
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerSortDir") {
+    ledgerView.dir = value === "asc" ? "asc" : "desc";
     ledgerView.page = 1;
     financeOverviewSubTab = "ledger";
     render();

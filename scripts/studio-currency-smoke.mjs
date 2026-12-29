@@ -87,7 +87,7 @@ export async function checkCurrency(chromium) {
         .split("\t")
         .at(-1)
         .trim();
-    assert.equal(amount("Currency income"), "$2,923,706,000");
+    assert.equal(amount("Currency income"), "+$2,923,706,000");
     assert.equal(amount("Currency cost"), "-$1,500,000");
     assert.equal(amount("Currency zero"), "$0");
     await financeTab("loans");

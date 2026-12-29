@@ -6806,8 +6806,12 @@ button.danger:hover:not(:disabled) {
   min-width: 0;
   flex: 1 1 8.5rem;
   font-size: 11px;
+  line-height: 1;
   color: var(--muted);
   white-space: nowrap;
+}
+.ledger-sort-narrow {
+  display: none;
 }
 .ledger-toolbar input,
 .ledger-toolbar select {
@@ -6903,7 +6907,8 @@ button.danger:hover:not(:disabled) {
 .ledger-table th:nth-child(4),
 .ledger-table td:nth-child(4) { width: 20%; }
 .ledger-table th:nth-child(5),
-.ledger-table td:nth-child(5) { width: 19%; text-align: right; }
+.ledger-table td:nth-child(5),
+.ledger-table td.ledger-amount { width: 19%; text-align: right; }
 .ledger-table th button {
   margin: 0;
   padding: 0;
@@ -6988,6 +6993,13 @@ button.danger:hover:not(:disabled) {
   .ledger-toolbar label {
     flex: 1 1 calc(50% - 8px);
     white-space: normal;
+  }
+  .ledger-sort-narrow {
+    display: flex;
+  }
+  .ledger-table td.ledger-amount {
+    text-align: left;
+    width: 100%;
   }
   .ledger-group-row td::before,
   .ledger-subtotal-row td::before {

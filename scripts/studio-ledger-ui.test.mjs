@@ -266,6 +266,44 @@ test("television rows relabel from invented shows, renamed titles, and season ne
   assert.equal(legacyRow.account, "TV Renewal License · Red Lantern");
 });
 
+test("display categories stay the same for money in and money out", () => {
+  const pairs = [
+    ["Private Placement · Northline Capital", "Financing"],
+    ["Startup Financing · Harbor Fund", "Financing"],
+    ["Distribution credit interest", "Financing"],
+    ["Corporate Card interest", "Financing"],
+    ["Corporate Bond Coupon · Series A", "Financing"],
+    ["IP License Upfront · Atlas Folio (World)", "Licensing"],
+    ["IP Royalties · Atlas Folio (World)", "Licensing"],
+  ];
+  for (const [type, category] of pairs) {
+    assert.equal(ledgerCategory(type, 250), category, type + " in");
+    assert.equal(ledgerCategory(type, -250), category, type + " out");
+  }
+  const before = classifyLedgerEntry("Distribution credit interest", -40);
+  assert.equal(before.section, "operatingExpense");
+});
+
+test("grouped pages count entries only and repeat a continued group header", () => {
+  const s = fresh();
+  s.ledger = [];
+  for (let i = 1; i <= 40; i++) {
+    s.ledger.push([i, "Theatrical", 10, 0]);
+  }
+  const page1 = queryLedger(s, { ...defaultLedgerView(), group: "project", page: 1 });
+  const page2 = queryLedger(s, { ...defaultLedgerView(), group: "project", page: 2 });
+  assert.equal(page1.totals.count, 40);
+  assert.equal(page1.totalPages, 2);
+  assert.equal(page1.pageItems.filter((x) => x.kind === "row").length, 25);
+  assert.equal(page2.pageItems.filter((x) => x.kind === "row").length, 15);
+  assert.equal(page2.pageItems[0].kind, "group");
+  assert.equal(page2.start, 25);
+  const html = ledgerPanel(s, { ...defaultLedgerView(), group: "project", page: 2 }, h);
+  assert.match(html, /Showing 26–40 of 40/);
+  assert.match(html, /ledger-amount/);
+  assert.equal(page1.groups[0].totals.net, 400);
+});
+
 test("film, property, and subsidiary names replace Studio when the row can be matched", () => {
   const s = fresh();
   s.films.push({ id: 3, title: "Silver Pier", stage: "Library" });
@@ -301,7 +339,9 @@ test("ledger UI source stays in its own module and ui.js persists view state", (
   const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
   const ledger = readFileSync(new URL("../work/studio-empire/ledger-ui.js", import.meta.url), "utf8");
   assert.match(ui, /ledgerView/);
-  assert.match(ui, /name === "ledgerQuery"/);
+  assert.equal((ui.match(/ledgerQuery/g) || []).length >= 2, true);
+  assert.equal((ui.match(/if \(name === "ledgerQuery"\)/g) || []).length, 1);
+  assert.doesNotMatch(ui, /e\.target\.name === "ledgerQuery"/);
   assert.match(ui, /ledgerSearchActive/);
   assert.match(ledger, /classifyLedgerEntry/);
   assert.doesNotMatch(ledger, /NBC|Netflix|HBO|Harbor Watch/);
