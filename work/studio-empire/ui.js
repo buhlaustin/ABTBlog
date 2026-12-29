@@ -3139,8 +3139,10 @@ function captureTvDrafts() {
     const key = form.getAttribute("data-tv-draft");
     if (!key) continue;
     const data = { ...(p4bState.tvDrafts[key] || {}) };
+    const counterOnly = form.classList.contains("tv-counter-form");
     for (const el of form.elements) {
       if (!el.name) continue;
+      if (counterOnly && el.name !== "counterFee") continue;
       if (el.type === "checkbox") data[el.name] = el.checked;
       else if (el.type === "radio") {
         if (el.checked) data[el.name] = el.value;
@@ -4347,11 +4349,13 @@ async function handle(a, d) {
         p4bState.tvSubTab = "earnings";
         break;
       case "shopTvRenewal": {
+        captureTvDrafts();
         const raw = String(d.id || "");
         const [seriesId, partner] = raw.split("|");
         p4bState.tvRenewal = seriesId;
         p4bState.tvDrafts = p4bState.tvDrafts || {};
         p4bState.tvDrafts.renewal = { ...(p4bState.tvDrafts.renewal || {}), seriesId, partner, offerMode: "shop" };
+        p4bState.tvSkipCapture = true;
         break;
       }
       case "licenseIpPrefill":
@@ -5806,6 +5810,10 @@ app.addEventListener("change", async (e) => {
 app.onsubmit = (e) => {
   e.preventDefault();
   const payload = data(e.target);
+  if (e.target.dataset.action === "counterTvRenewal") {
+    const termsForm = app.querySelector("#tv-renewal-form");
+    if (termsForm) Object.assign(payload, data(termsForm), { counterFee: payload.counterFee });
+  }
   if (e.target.dataset.action === "doPersonalLifeActivity") {
     // Education forms read the shared institution / major / degree-type picker.
     const inst = app.querySelector("#pl-institution");

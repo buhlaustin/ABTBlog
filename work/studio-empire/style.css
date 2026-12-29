@@ -2505,10 +2505,14 @@ tbody tr:last-child td {
 }
 .tv-renewal-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 0 0 8px;
   padding: 10px;
+}
+.tv-renewal-stats small {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
 }
 .tv-renewal-side > p {
   margin: 0 0 8px;
@@ -2516,12 +2520,12 @@ tbody tr:last-child td {
 }
 .tv-release-form select {
   width: auto;
-  min-width: 9rem;
+  min-width: 7.25rem;
 }
 .tv-release-row {
   display: flex;
   flex-wrap: nowrap;
-  gap: 8px 10px;
+  gap: 6px 8px;
   align-items: center;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
@@ -2540,8 +2544,10 @@ tbody tr:last-child td {
   outline: 1px solid var(--gold);
   padding: 8px;
 }
-.tv-release-row button[data-action="releaseTvSeason"] {
+.tv-release-row button[data-action="releaseTvSeason"],
+.tv-release-row button[data-action="setTvAutoRelease"] {
   width: auto;
+  white-space: nowrap;
 }
 @media (max-width: 900px) {
   .tv-renewal-layout,

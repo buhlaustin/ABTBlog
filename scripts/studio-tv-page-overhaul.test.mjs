@@ -465,7 +465,7 @@ test("renewal counters cannot be fished by amount or week, and a refusal has a c
   const show = () => initTelevision(s).series.find((x) => x.title === "Counter House");
   s = command(s, "beginTvRenewal", { seriesId: show().id });
   const offer = tvPartnerRenewalOffer(s, show(), "NBC", {});
-  const limit = show().renewalTalk.partners.NBC.limit;
+  const limit = offer.limit;
   const refuseAsk = limit + 1000;
   s = command(s, "counterTvRenewal", { seriesId: show().id, partner: "NBC", counterFee: refuseAsk });
   const afterRefuse = tvPartnerRenewalOffer(s, show(), "NBC", {});
@@ -509,44 +509,61 @@ test("renewal counters cannot be fished by amount or week, and a refusal has a c
   );
 });
 
-test("renewal license fees stay capped and do not scale with a much larger budget", () => {
+test("renewal license fees scale with episodes and the lower budget, and stay capped", () => {
   let s = fresh();
   act(s, "createTvSeries", {
     title: "Fee Cap",
     format: "Ongoing Series",
     genre: "Drama",
-    episodes: 8,
-    budgetPerEpisode: 2000,
+    episodes: 22,
+    budgetPerEpisode: 4000,
     distribution: "Broadcast/Cable",
     partner: "NBC",
   });
   s = finishSeason(s, "Fee Cap");
-  const show = initTelevision(s).series.find((x) => x.title === "Fee Cap");
+  let show = initTelevision(s).series.find((x) => x.title === "Fee Cap");
   show.avgQuality = 82;
   show.seasons[0].quality = 82;
   show.seasons[0].viewership = 8;
   s = command(s, "beginTvRenewal", { seriesId: show.id });
-  const fmtMin = 600;
-  const fmtMax = 22000;
-  let prevFee = null;
-  for (const budget of [fmtMin, 2000, 8000, fmtMax]) {
-    const preview = tvRenewalPreview(s, { seriesId: show.id, episodes: 8, budgetPerEpisode: budget, partner: "NBC" });
-    assert.ok(preview.licenseFee <= Math.round(preview.totalCost * 0.95), "fee cap at budget " + budget);
-    if (budget === 2000) {
+  show = initTelevision(s).series.find((x) => x.title === "Fee Cap");
+  const savedRate = show.renewalTalk.partners.NBC.offerRate;
+  const baseline = tvRenewalPreview(s, { seriesId: show.id, episodes: 22, budgetPerEpisode: 4000, partner: "NBC" });
+  const baseRatio = baseline.licenseFee / baseline.totalCost;
+  assert.ok(baseRatio >= 0.45 && baseRatio <= 0.85, "normal renewal fee ratio " + baseRatio);
+
+  for (const episodes of [4, 10, 22, 44]) {
+    for (const budget of [2000, 4000, 20000]) {
+      const preview = tvRenewalPreview(s, {
+        seriesId: show.id,
+        episodes,
+        budgetPerEpisode: budget,
+        partner: "NBC",
+      });
+      assert.ok(preview.licenseFee <= Math.round(preview.totalCost * 0.95), "fee cap at " + episodes + " x " + budget);
       const ratio = preview.licenseFee / preview.totalCost;
-      assert.ok(ratio >= 0.45 && ratio <= 0.85, "normal renewal fee ratio " + ratio);
+      if (budget <= 4000) {
+        assert.ok(Math.abs(ratio - baseRatio) < 0.03, "same percentage at " + episodes + " x " + budget + ": " + ratio);
+      } else {
+        assert.ok(preview.licenseFee < baseline.licenseFee * (episodes / 22) * 1.05, "bigger budget must not raise the fee");
+        assert.ok(ratio < baseRatio, "bigger budget lowers the fee percentage");
+      }
+      assert.equal(show.renewalTalk.partners.NBC.offerRate, savedRate, "editing terms must not reroll the saved rate");
     }
-    if (prevFee != null && budget >= 8000) {
-      assert.ok(preview.licenseFee < prevFee * 1.35, "raising budget must not raise the fee in proportion");
-    }
-    prevFee = preview.licenseFee;
   }
+
+  const small = tvRenewalPreview(s, { seriesId: show.id, episodes: 4, budgetPerEpisode: 4000, partner: "NBC" });
+  assert.ok(small.licenseFee < small.totalCost * 0.9, "a smaller season must not be priced at the 95% cap");
+  const doubled = tvRenewalPreview(s, { seriesId: show.id, episodes: 44, budgetPerEpisode: 4000, partner: "NBC" });
+  assert.ok(Math.abs(doubled.licenseFee / baseline.licenseFee - 2) < 0.05, "more episodes raise the fee in proportion");
+
   show.avgQuality = 95;
   show.seasons[0].quality = 95;
   show.seasons[0].viewership = 20;
   show.renewalTalk = null;
   s = command(s, "beginTvRenewal", { seriesId: show.id });
-  const hit = tvRenewalPreview(s, { seriesId: show.id, episodes: 8, budgetPerEpisode: 2000, partner: "NBC" });
+  show = initTelevision(s).series.find((x) => x.title === "Fee Cap");
+  const hit = tvRenewalPreview(s, { seriesId: show.id, episodes: 22, budgetPerEpisode: 4000, partner: "NBC" });
   const hitRatio = hit.licenseFee / hit.totalCost;
   assert.ok(hitRatio >= 0.7 && hitRatio <= 0.95, "hit fee ratio " + hitRatio);
 });
