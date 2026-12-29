@@ -2285,6 +2285,38 @@ tbody td {
 tbody tr:last-child td {
   border-bottom: none;
 }
+.tv-slate-table .scroll {
+  overflow-x: hidden;
+}
+.tv-slate-table table {
+  width: 100%;
+}
+.tv-slate-table th,
+.tv-slate-table td {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  padding: 8px 7px;
+  font-size: 12px;
+}
+.tv-slate-table th {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+.tv-slate-table td:nth-child(2),
+.tv-slate-table td:nth-child(3),
+.tv-slate-table td:nth-child(5),
+.tv-slate-table td:nth-child(6),
+.tv-slate-table td:nth-child(8),
+.tv-slate-table td:nth-child(10),
+.tv-slate-table th:nth-child(2),
+.tv-slate-table th:nth-child(3),
+.tv-slate-table th:nth-child(5),
+.tv-slate-table th:nth-child(6),
+.tv-slate-table th:nth-child(8),
+.tv-slate-table th:nth-child(10) {
+  white-space: nowrap;
+}
 tbody tr:hover {
   background: rgba(255, 255, 255, 0.028);
 }

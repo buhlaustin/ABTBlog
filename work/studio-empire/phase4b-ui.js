@@ -537,7 +537,9 @@ export function televisionPanel(s, h) {
   });
 
   const slateHtml = slateRows.length
-    ? table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows)
+    ? '<div class="tv-slate-table">' +
+      table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Cross-Media|Actions", slateRows) +
+      "</div>"
     : "<p>No television series in production or library yet. Greenlight a series above.</p>";
 
   const linkForms = tv.series.length
