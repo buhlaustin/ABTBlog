@@ -18,6 +18,7 @@ import {
   soldIndieBuyerRelease,
 } from "./indie-auction.js";
 import { filmRuntimeLabel } from "./runtime.js";
+import { staffProducerCreditsHtml } from "./staff-producers.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -258,6 +259,7 @@ export function filmCreditsHtml(s, f, h) {
         presidentBits.join(" · ") +
         "</div></div>"
       : "") +
+    staffProducerCreditsHtml(f, h) +
     "</div>"
   );
 }

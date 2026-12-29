@@ -32,6 +32,7 @@ import { migrateFestival } from "./festival.js";
 import { migrateStreamingLicenses } from "./streaming-licenses.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { migrateAudiences } from "./audience.js";
+import { migrateStaffProducers } from "./staff-producers.js";
 // Existing five festivals stay in their original index order so saved submissions keep working.
 export const festivalCatalog = [
   { label: "Sundance Film Festival", week: 3, prestige: 75, genre: "Drama", max: 5000, tier: "major", founded: 1978, region: "United States" },
@@ -206,6 +207,7 @@ export function migrate(s) {
     migrateFestival(s);
     migrateStreamingLicenses(s);
     migrateAudiences(s);
+    migrateStaffProducers(s);
     reconcileFounderAwardWins(s);
     return s;
   }
@@ -273,6 +275,7 @@ export function migrate(s) {
   migrateFestival(s);
   migrateStreamingLicenses(s);
   migrateAudiences(s);
+  migrateStaffProducers(s);
   reconcileFounderAwardWins(s);
   return s;
 }

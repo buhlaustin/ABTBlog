@@ -211,6 +211,7 @@ import {
 import { releaseCalendarHtml, weeklyBoxOfficeHtml, chartFilmTitle } from "./charts-ui.js";
 import { isSoldIndieFilm } from "./indie-auction.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-producers.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
@@ -2589,6 +2590,7 @@ function controls(f) {
               [["", "— Studio producer (none) —"], ...producers],
               f.producer ?? "",
             ) +
+            staffProducerPickerHtml(s, f, { esc }) +
             '<div class="cast-slots" data-max="' +
             MAX_CAST +
             '">' +
@@ -3049,6 +3051,7 @@ function report(f) {
     body =
       panel("Credits", filmCreditsHtml(s, f, helpers)) +
       founderRolesFilmPanel(s, f, { panel, form, esc }) +
+      staffProducersFilmPanel(s, f, { panel, form, esc }) +
       castingDeals(f) +
       filmSignedTermsHtml(f);
   } else if (tab === "production") {
