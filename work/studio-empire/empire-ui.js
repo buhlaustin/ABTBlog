@@ -12,8 +12,16 @@ import {
   studioNameAt,
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
+  incomeStatementLineOptions,
   cashFlowFinancingLines,
   cashFlowInvestingLines,
+  streamingServiceInPeriod,
+  streamingReportContext,
+  attributedStreamingSignupsLabel,
+  isStreamingSignupMetric,
+  readAttributedStreamingSignups,
+  STREAMING_SIGNUPS_KEY,
+  LEGACY_STREAMING_SIGNUPS_KEY,
 } from "./corporate.js";
 import { repairClosedAnnualReports } from "./archives.js";
 import { free } from "./engine.js";
@@ -156,12 +164,39 @@ export function reconciledClosedYearValues(s, report) {
   values.Losses = released.filter(
     (f) => f.stage === "Library" && (f.revenue || 0) < (f.cost || 0),
   ).length;
-  values["Attributed Novux+ signups"] = released
+  const signups = released
     .filter((f) => f.original || f.strategy === "Streaming")
     .reduce((n, f) => n + (f.signups || 0), 0);
+  const inPeriod = streamingServiceInPeriod(
+    s,
+    fin.afterWeek,
+    fin.endWeek,
+    report.values,
+    fin.incomeStatement,
+  );
+  delete values[LEGACY_STREAMING_SIGNUPS_KEY];
+  if (inPeriod) values[STREAMING_SIGNUPS_KEY] = signups;
+  else {
+    delete values[STREAMING_SIGNUPS_KEY];
+    delete values.Subscribers;
+  }
   delete values["Theatrical losses"];
   delete values["Streaming original losses"];
   return values;
+}
+
+function displayScorecardMetric(key, s) {
+  return isStreamingSignupMetric(key) ? attributedStreamingSignupsLabel(s) : key;
+}
+
+function closedYearShowsStreaming(s, report, fin) {
+  return streamingServiceInPeriod(
+    s,
+    fin.afterWeek,
+    fin.endWeek,
+    report?.values,
+    fin.incomeStatement,
+  );
 }
 
 function moneyOrUnrecorded(moneyFn, value) {
@@ -253,6 +288,9 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
   const cf = fin.cashFlow;
   const studio = report.studio || studioNameAt(s, Math.max(0, fin.endWeek - 1));
   const films = slateHighlightsForWindow(s, fin.afterWeek, fin.endWeek);
+  const showStreaming = closedYearShowsStreaming(s, report, fin);
+  const lineOpts = incomeStatementLineOptions(s, fin.afterWeek, fin.endWeek, inc, report.values);
+  const signupLabel = attributedStreamingSignupsLabel(s);
   const lines = [
     "============================================================",
     String(studio).toUpperCase() + " — FY " + report.year + " EXECUTIVE ANNUAL REPORT",
@@ -265,18 +303,30 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
     "  Releases:                  " + formatCount(values.Releases ?? values.Features ?? 0),
     "  Originals:                 " + formatCount(values.Originals ?? 0),
     "  Awards:                    " + formatCount(values.Awards ?? 0),
-    "  Subscribers:               " + (values.Subscribers != null ? formatCount(values.Subscribers) : "—"),
+    ...(showStreaming
+      ? [
+          "  Subscribers:               " + (values.Subscribers != null ? formatCount(values.Subscribers) : "—"),
+        ]
+      : []),
     "  Losses:                    " + formatCount(values.Losses ?? 0),
-    "  Attributed Novux+ signups: " + formatCount(values["Attributed Novux+ signups"] ?? 0) + " (memo, not cash revenue)",
+    ...(showStreaming
+      ? [
+          "  " +
+            signupLabel +
+            ": " +
+            formatCount(readAttributedStreamingSignups(values) ?? 0) +
+            " (memo, not cash revenue)",
+        ]
+      : []),
     "",
     "FINANCIAL & GOAL SCORECARD",
   ];
   for (const [k, v] of Object.entries(values || {})) {
-    const prior = prev[k];
-    const goal = report.goals?.[k];
+    const prior = isStreamingSignupMetric(k) ? readAttributedStreamingSignups(prev) : prev[k];
+    const goal = report.goals?.[k] ?? (isStreamingSignupMetric(k) ? report.goals?.[LEGACY_STREAMING_SIGNUPS_KEY] : undefined);
     lines.push(
       "  " +
-        k +
+        displayScorecardMetric(k, s) +
         ": " +
         fmt(k, v) +
         " | Prior: " +
@@ -294,9 +344,9 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
   lines.push(
     "",
     "INCOME STATEMENT (FY " + report.year + ")",
-    ...incomeStatementRevenueLines(inc).map((row) => "  " + row.label + ": " + money(row.amount)),
+    ...incomeStatementRevenueLines(inc, lineOpts).map((row) => "  " + row.label + ": " + money(row.amount)),
     "  TOTAL REVENUE:             " + money(inc.totalRevenue),
-    ...incomeStatementExpenseLines(inc).map((row) => "  " + row.label + ": " + money(-row.amount)),
+    ...incomeStatementExpenseLines(inc, lineOpts).map((row) => "  " + row.label + ": " + money(-row.amount)),
     "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),
     "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
     "",
@@ -332,7 +382,7 @@ export function formatClosedAnnualReportText(s, year, moneyFn) {
           (f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts)) +
           " | Lifetime Net: " +
           money(f.lifetimeNet ?? f.net) +
-          (f.streaming ? " | Attributed signups (memo): " + formatCount(f.signups || 0) : ""),
+          (showStreaming && f.streaming ? " | Attributed signups (memo): " + formatCount(f.signups || 0) : ""),
       );
     }
   } else {
@@ -1131,21 +1181,34 @@ export function office(
     };
     const ytdWindow = currentFiscalYearBounds(s);
     const ytdFilms = slateHighlightsForWindow(s, ytdWindow.afterWeek, ytdWindow.endWeek);
-    const slateTable = (films, year) =>
+    const ytdStreaming = streamingReportContext(s, ytdWindow.afterWeek, ytdWindow.endWeek, null, liveInc);
+    const ytdLineOpts = incomeStatementLineOptions(s, ytdWindow.afterWeek, ytdWindow.endWeek, liveInc);
+    const slateTable = (films, year, showStreaming) =>
       films.length
         ? "<h4>Slate Performance Highlights</h4>" +
-          '<p class="panel-hint">Losses count every library title, including streaming films. Attributed Novux+ signups are a memo only and are not added to cash revenue.</p>' +
+          '<p class="panel-hint">Losses count every library title, including streaming films.' +
+          (showStreaming
+            ? " " + attributedStreamingSignupsLabel(s) + " are a memo only and are not added to cash revenue."
+            : "") +
+          "</p>" +
           table(
-            "Film|Release|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)",
-            films.map((f) => [
-              "<strong>" + esc(f.title) + "</strong>",
-              esc(f.kind || "Theatrical"),
-              money(f.worldwideGross),
-              f.theatricalNet == null ? "—" : money(f.theatricalNet),
-              f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
-              money(f.lifetimeNet ?? f.net),
-              f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—",
-            ]),
+            showStreaming
+              ? "Film|Release|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)"
+              : "Film|Release|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net",
+            films.map((f) => {
+              const row = [
+                "<strong>" + esc(f.title) + "</strong>",
+                esc(f.kind || "Theatrical"),
+                money(f.worldwideGross),
+                f.theatricalNet == null ? "—" : money(f.theatricalNet),
+                f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
+                money(f.lifetimeNet ?? f.net),
+              ];
+              if (showStreaming) {
+                row.push(f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—");
+              }
+              return row;
+            }),
           )
         : '<p class="panel-hint">No theatrical or streaming releases in FY ' + year + "</p>";
 
@@ -1167,9 +1230,9 @@ export function office(
         '<div class="grid">' +
         "<div><h4>Income Statement (Trailing 52 Weeks)</h4>" +
         table("Line Item|Amount", [
-          ...incomeStatementRevenueLines(liveInc).map((row) => [row.label, money(row.amount)]),
+          ...incomeStatementRevenueLines(liveInc, ytdLineOpts).map((row) => [row.label, money(row.amount)]),
           ["<strong>Total Revenue</strong>", "<strong>" + money(liveInc.totalRevenue) + "</strong>"],
-          ...incomeStatementExpenseLines(liveInc).map((row) => [row.label, money(-row.amount)]),
+          ...incomeStatementExpenseLines(liveInc, ytdLineOpts).map((row) => [row.label, money(-row.amount)]),
           ["<strong>Total Expenses</strong>", "<strong>" + money(-liveInc.totalExpenses) + "</strong>"],
           ["<strong>Net Operating Income</strong>", "<strong>" + money(liveInc.netOperatingIncome) + "</strong>"],
         ]) +
@@ -1187,7 +1250,7 @@ export function office(
           ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
         ]) +
         "</div></div>" +
-        slateTable(ytdFilms, ytdWindow.year),
+        slateTable(ytdFilms, ytdWindow.year, ytdStreaming.inPeriod),
     );
 
     const goalsPanel = panel(
@@ -1232,21 +1295,27 @@ export function office(
       const cf = fin.cashFlow;
       const yearFilms = slateHighlightsForWindow(s, fin.afterWeek, fin.endWeek);
       const exportText = formatClosedAnnualReportText(s, selected.year, money);
+      const showStreaming = closedYearShowsStreaming(s, selected, fin);
+      const lineOpts = incomeStatementLineOptions(s, fin.afterWeek, fin.endWeek, inc, selected.values);
       const metricEntries = Object.entries(values);
       const scorecardTable = table(
         "Metric|FY " + selected.year + "|Prior Year|YoY|Annual Goal",
-        metricEntries.map(([k, v]) => [
-          "<strong>" + esc(k) + "</strong>",
-          '<span class="annual-metric-value">' + measure(k, v) + "</span>",
-          measure(k, prev[k]),
-          typeof v === "number" && typeof prev[k] === "number" ? yoyBadge(v, prev[k]) : "—",
-          goals[k] == null
-            ? "—"
-            : measure(k, goals[k]) +
-              ((k === "Budget cap" ? v <= goals[k] : v >= goals[k])
-                ? ' <span class="badge-ok">Met</span>'
-                : ' <span class="badge-danger">Missed</span>'),
-        ]),
+        metricEntries.map(([k, v]) => {
+          const prior = isStreamingSignupMetric(k) ? readAttributedStreamingSignups(prev) : prev[k];
+          const goal = goals[k] ?? (isStreamingSignupMetric(k) ? goals[LEGACY_STREAMING_SIGNUPS_KEY] : undefined);
+          return [
+            "<strong>" + esc(displayScorecardMetric(k, s)) + "</strong>",
+            '<span class="annual-metric-value">' + measure(k, v) + "</span>",
+            measure(k, prior),
+            typeof v === "number" && typeof prior === "number" ? yoyBadge(v, prior) : "—",
+            goal == null
+              ? "—"
+              : measure(k, goal) +
+                ((k === "Budget cap" ? v <= goal : v >= goal)
+                  ? ' <span class="badge-ok">Met</span>'
+                  : ' <span class="badge-danger">Missed</span>'),
+          ];
+        }),
       );
       const tabBtn = (id, label) =>
         btn(label, "annualReportTab", id, annualReportTab === id ? "selected" : "");
@@ -1258,9 +1327,9 @@ export function office(
           selected.year +
           ")</h4>" +
           table("Line Item|Amount", [
-            ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
+            ...incomeStatementRevenueLines(inc, lineOpts).map((row) => [row.label, money(row.amount)]),
             ["<strong>Total Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
-            ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+            ...incomeStatementExpenseLines(inc, lineOpts).map((row) => [row.label, money(-row.amount)]),
             ["<strong>Total Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
             ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
           ]) +
@@ -1280,7 +1349,7 @@ export function office(
           ]) +
           "</div></div>";
       } else if (annualReportTab === "slate") {
-        tabBody = slateTable(yearFilms, selected.year);
+        tabBody = slateTable(yearFilms, selected.year, showStreaming);
       } else {
         tabBody =
           "<h4>Financial &amp; Goal Scorecard</h4>" +
@@ -1320,7 +1389,9 @@ export function office(
             ["Releases", (values.Releases ?? values.Features ?? 0).toLocaleString("en-US")],
             ["Originals", (values.Originals ?? 0).toLocaleString("en-US")],
             ["Awards", (values.Awards ?? 0).toLocaleString("en-US")],
-            ["Subscribers", values.Subscribers != null ? Number(values.Subscribers).toLocaleString("en-US") : "—"],
+            ...(showStreaming
+              ? [["Subscribers", values.Subscribers != null ? Number(values.Subscribers).toLocaleString("en-US") : "—"]]
+              : []),
           ]) +
           '<div class="sub-tabs annual-report-tabs">' +
           tabBtn("scorecard", "Executive Scorecard & Commentary") +

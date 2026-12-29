@@ -17,7 +17,12 @@ import {
 import { publish } from "./editor.js";
 import { money } from "./currency.js";
 import { networkWeek, networkAction, summary } from "./network.js";
-import { computeAuthoritativeFinancials, snapshotYearEndBalanceSheet } from "./corporate.js";
+import {
+  computeAuthoritativeFinancials,
+  snapshotYearEndBalanceSheet,
+  streamingServiceInPeriod,
+  STREAMING_SIGNUPS_KEY,
+} from "./corporate.js";
 import { workforceSummary } from "./staffing.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { applyChosenRuntime } from "./runtime.js";
@@ -835,10 +840,6 @@ export function meeting(s, commitment) {
     Losses: released.filter(
       (f) => f.stage === "Library" && (f.revenue || 0) < (f.cost || 0),
     ).length,
-    "Attributed Novux+ signups": sum(
-      released.filter((f) => f.original || f.strategy === "Streaming"),
-      (f) => f.signups || 0,
-    ),
     Audience: Math.round(
       sum(released, (f) => f.audienceScore || 0) / Math.max(1, released.length),
     ),
@@ -899,6 +900,12 @@ export function meeting(s, commitment) {
       )
       .join(", "),
   };
+  if (streamingServiceInPeriod(s, start, s.week, null, auth.incomeStatement)) {
+    values[STREAMING_SIGNUPS_KEY] = sum(
+      released.filter((f) => f.original || f.strategy === "Streaming"),
+      (f) => f.signups || 0,
+    );
+  }
   if (p) {
     const originals = new Set(
       s.films.filter((f) => f.original).map((f) => f.id),
