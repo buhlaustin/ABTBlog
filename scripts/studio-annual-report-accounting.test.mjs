@@ -112,15 +112,17 @@ test("Streaming Subscriptions, Third-Party Licensing, and Streaming Platform Cos
 
   const fin = computeAuthoritativeFinancials(s, { period: "lifetime", scope: "consolidated" });
   assert.equal(fin.incomeStatement.streamingSubscriptionsRevenue, 2550);
-  assert.equal(fin.incomeStatement.thirdPartyLicensingRevenue, 1300);
-  assert.equal(fin.incomeStatement.streamingLicensingRevenue, 3850);
+  assert.equal(fin.incomeStatement.thirdPartyLicensingRevenue, 900);
+  assert.equal(fin.incomeStatement.televisionRevenue, 400);
+  assert.equal(fin.incomeStatement.streamingLicensingRevenue, 3450);
   assert.equal(fin.incomeStatement.streamingPlatformCosts, 938);
   assert.equal(fin.incomeStatement.productionCosts, 120);
 
   const revLines = incomeStatementRevenueLines(fin.incomeStatement);
   const expLines = incomeStatementExpenseLines(fin.incomeStatement);
   assert.equal(revLines.find((r) => r.label === "Streaming Subscriptions").amount, 2550);
-  assert.equal(revLines.find((r) => r.label === "Third-Party Licensing").amount, 1300);
+  assert.equal(revLines.find((r) => r.label === "Third-Party Licensing").amount, 900);
+  assert.equal(revLines.find((r) => r.label === "Television").amount, 400);
   assert.equal(expLines.find((r) => r.label === "Streaming Platform Costs").amount, 938);
   assert.equal(
     revLines.reduce((n, r) => n + r.amount, 0),

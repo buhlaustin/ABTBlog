@@ -2449,8 +2449,120 @@ tbody td {
 tbody tr:last-child td {
   border-bottom: none;
 }
-.tv-slate-table .scroll {
-  overflow-x: hidden;
+.tv-sub-tabs {
+  margin-top: 4px;
+}
+.tv-slate-table .scroll,
+.tv-earnings-table .scroll,
+.tv-timeline-table .scroll {
+  overflow-x: auto;
+}
+.tv-renewal-screen {
+  display: grid;
+  gap: 10px;
+}
+.tv-renewal-top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.tv-renewal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+  gap: 12px;
+  align-items: start;
+}
+.tv-renewal-terms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+.tv-renewal-terms label,
+.tv-renewal-side label {
+  margin: 0;
+  font-size: 12px;
+}
+.tv-renewal-side .scroll {
+  max-height: 132px;
+  overflow: auto;
+}
+.tv-renewal-side table {
+  font-size: 12px;
+}
+.tv-renewal-side td,
+.tv-renewal-side th {
+  padding: 4px 6px;
+}
+.tv-cast-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+.tv-renewal-terms button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.tv-renewal-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 10px;
+}
+.tv-renewal-stats small {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.tv-renewal-side > p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.tv-release-form select {
+  width: auto;
+  min-width: 7.25rem;
+}
+.tv-release-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tv-release-row strong { min-width: 0; overflow-wrap: anywhere; }
+.tv-release-row span { white-space: nowrap; }
+.tv-release-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.tv-release-focus {
+  outline: 1px solid var(--gold);
+  padding: 8px;
+}
+.tv-release-row button[data-action="releaseTvSeason"],
+.tv-release-row button[data-action="setTvAutoRelease"] {
+  width: auto;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .tv-renewal-layout,
+  .tv-renewal-terms,
+  .tv-cast-grid {
+    grid-template-columns: 1fr;
+  }
+  .tv-release-row {
+    flex-wrap: wrap;
+  }
+}
+.tv-renewal-offers {
+  display: grid;
+  gap: 8px;
+}
+.tv-page .scroll {
+  max-width: 100%;
 }
 .tv-slate-table table {
   width: 100%;
@@ -2467,19 +2579,81 @@ tbody tr:last-child td {
   font-size: 10px;
   letter-spacing: 0.03em;
 }
-.tv-slate-table td:nth-child(2),
-.tv-slate-table td:nth-child(3),
-.tv-slate-table td:nth-child(5),
-.tv-slate-table td:nth-child(6),
-.tv-slate-table td:nth-child(8),
 .tv-slate-table td:nth-child(10),
-.tv-slate-table th:nth-child(2),
-.tv-slate-table th:nth-child(3),
-.tv-slate-table th:nth-child(5),
-.tv-slate-table th:nth-child(6),
-.tv-slate-table th:nth-child(8),
 .tv-slate-table th:nth-child(10) {
-  white-space: nowrap;
+  white-space: normal;
+  min-width: 9.5rem;
+}
+.tv-earnings-table .scroll,
+.tv-timeline-table .scroll {
+  overflow-x: auto;
+}
+.tv-earnings-table table,
+.tv-slate-table table,
+.tv-timeline-table table {
+  width: 100%;
+}
+@media (max-width: 720px) {
+  .tv-sub-tabs button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .tv-slate-table .scroll,
+  .tv-earnings-table .scroll,
+  .tv-timeline-table .scroll {
+    overflow-x: visible;
+  }
+  .tv-slate-table table,
+  .tv-earnings-table table,
+  .tv-timeline-table table,
+  .tv-slate-table thead,
+  .tv-earnings-table thead,
+  .tv-timeline-table thead,
+  .tv-slate-table tbody,
+  .tv-earnings-table tbody,
+  .tv-timeline-table tbody,
+  .tv-slate-table tr,
+  .tv-earnings-table tr,
+  .tv-timeline-table tr,
+  .tv-slate-table td,
+  .tv-earnings-table td,
+  .tv-timeline-table td {
+    display: block;
+    width: 100%;
+  }
+  .tv-slate-table thead,
+  .tv-earnings-table thead,
+  .tv-timeline-table thead {
+    display: none;
+  }
+  .tv-slate-table tr,
+  .tv-earnings-table tr,
+  .tv-timeline-table tr {
+    border-bottom: 1px solid var(--line);
+    padding: 8px 0;
+  }
+  .tv-slate-table td,
+  .tv-earnings-table td,
+  .tv-timeline-table td {
+    border: 0;
+    padding: 3px 0;
+    white-space: normal;
+  }
+  .tv-earnings-table td:nth-child(3)::before { content: "License & upfront "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(4)::before { content: "Airing "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(5)::before { content: "Reruns & syndication "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(6)::before { content: "Production cost "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(7)::before { content: "Profit "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(8)::before { content: "Margin "; color: var(--muted); }
+  .tv-slate-table td:nth-child(1)::before { content: "Series "; color: var(--muted); }
+  .tv-slate-table td:nth-child(2)::before { content: "Season "; color: var(--muted); }
+  .tv-slate-table td:nth-child(3)::before { content: "Stage "; color: var(--muted); }
+  .tv-slate-table td:nth-child(4)::before { content: "Release "; color: var(--muted); }
+  .tv-slate-table td:nth-child(5)::before { content: "Showrunner "; color: var(--muted); }
+  .tv-slate-table td:nth-child(6)::before { content: "Quality "; color: var(--muted); }
+  .tv-slate-table td:nth-child(7)::before { content: "Viewership "; color: var(--muted); }
+  .tv-slate-table td:nth-child(8)::before { content: "Rev / Cost "; color: var(--muted); }
+  .tv-slate-table td:nth-child(9)::before { content: "Actions "; color: var(--muted); }
 }
 tbody tr:hover {
   background: rgba(255, 255, 255, 0.028);

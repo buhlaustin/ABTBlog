@@ -49,11 +49,22 @@ function showByTitle(s, title) {
   return initTelevision(s).series.find((x) => x.title === title);
 }
 
+function releaseReady(s) {
+  for (const show of initTelevision(s).series) {
+    const season = (show.seasons || []).find((x) => x.stage === "Ready to Release");
+    if (season) s = command(s, "releaseTvSeason", { seriesId: show.id, seasonNumber: season.seasonNumber });
+  }
+  return s;
+}
+
 function advanceUntil(s, pred, maxWeeks = 220) {
   for (let i = 0; i < maxWeeks; i++) {
+    s = releaseReady(s);
     if (pred(s)) return s;
     s = command(s, "advance", { weeks: 1 });
   }
+  s = releaseReady(s);
+  if (pred(s)) return s;
   throw new Error("Series did not reach the expected state within " + maxWeeks + " weeks");
 }
 
@@ -80,7 +91,7 @@ test("TV formats keep defaults and a minimum of 1 episode with no artificial max
 
   const tvSrc = src("tv.js");
   assert.doesNotMatch(tvSrc, /maxEpisodes/);
-  assert.match(src("phase4b-ui.js"), /field\("Episodes", "episodes", 8, 1\)/);
+  assert.match(src("phase4b-ui.js"), /field\("Episodes", "episodes",[\s\S]*?,\s*1\)/);
   assert.doesNotMatch(src("phase4b-ui.js"), /field\("Episodes", "episodes", 8, 1, 26\)/);
   assert.match(src("ui.js"), /field\("Episodes", "episodes", 8, 1\)/);
   assert.doesNotMatch(src("ui.js"), /field\("Episodes", "episodes", 8, 2, 24\)/);

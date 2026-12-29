@@ -75,7 +75,7 @@ test("Documentary appears in script, film, TV, IP and talent genre dropdowns", (
   assert.match(ui, /select\("Genre", "genre", genres\)/);
   assert.match(ui, /select\("Secondary", "secondary", \["", \.\.\.genres\]\)/);
   assert.match(ui, /"talentGenre",\s*\["All", \.\.\.genres\]/);
-  assert.match(src("phase4b-ui.js"), /"createTvSeries"[\s\S]*?select\("Genre", "genre", genres\)/);
+  assert.match(src("phase4b-ui.js"), /"createTvSeries"[\s\S]*?(?:tvSelect|select)\("Genre", "genre", genres/);
   const ip = src("ip-market-ui.js");
   assert.match(ip, /data-ipm-genre/);
   assert.match(ip, /\.\.\.gameGenres/);
@@ -132,7 +132,13 @@ test("Documentary TV docuseries can be created and aired", () => {
   });
   let show = initTelevision(s).series.find((x) => x.title === "The Untold Truth");
   assert.equal(show.genre, "Documentary");
-  for (let i = 0; i < 40; i++) s = command(s, "advance", { weeks: 1 });
+  for (let i = 0; i < 40; i++) {
+    const ready = initTelevision(s).series.find((x) => x.title === "The Untold Truth")?.seasons?.[0];
+    if (ready?.stage === "Ready to Release") {
+      s = command(s, "releaseTvSeason", { seriesId: initTelevision(s).series.find((x) => x.title === "The Untold Truth").id });
+    }
+    s = command(s, "advance", { weeks: 1 });
+  }
   show = initTelevision(s).series.find((x) => x.title === "The Untold Truth");
   const season = show.seasons[0];
   assert.equal(season.stage, "Completed");

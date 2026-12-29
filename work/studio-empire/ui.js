@@ -217,7 +217,7 @@ import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
-let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
+let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
   "Dashboard",
@@ -3126,6 +3126,35 @@ function getSlateBuilder(event) {
   }
   return slateBuilder;
 }
+function captureTvDrafts() {
+  if (p4bState.tvSkipCapture) {
+    p4bState.tvSkipCapture = false;
+    return;
+  }
+  if (!app || typeof app.querySelectorAll !== "function") return;
+  const forms = app.querySelectorAll("form[data-tv-draft]");
+  if (!forms.length) return;
+  if (!p4bState.tvDrafts || typeof p4bState.tvDrafts !== "object") p4bState.tvDrafts = {};
+  for (const form of forms) {
+    const key = form.getAttribute("data-tv-draft");
+    if (!key) continue;
+    const data = { ...(p4bState.tvDrafts[key] || {}) };
+    const counterOnly = form.classList.contains("tv-counter-form");
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      if (counterOnly && el.name !== "counterFee") continue;
+      if (el.type === "checkbox") data[el.name] = el.checked;
+      else if (el.type === "radio") {
+        if (el.checked) data[el.name] = el.value;
+      } else data[el.name] = el.value;
+    }
+    p4bState.tvDrafts[key] = data;
+    if (key.startsWith("link:") && form.closest("details")?.open) {
+      p4bState.tvOpenLinkId = key.slice(5);
+    }
+  }
+}
+
 function render() {
   // Keep focus + caret in the Career Rankings name search across re-renders.
   const lbSearchActive =
@@ -3142,6 +3171,7 @@ function render() {
   const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
   const reQtyCaret = reQtyActive ? document.activeElement.selectionStart : null;
   const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+  captureTvDrafts();
   renderInner();
   if (typeof window !== "undefined" && savedScrollY > 0) {
     window.scrollTo(0, savedScrollY);
@@ -3365,7 +3395,7 @@ function renderInner() {
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, form, field, esc, money, filmLink }),
     () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
-    () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }),
+    () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => cSuiteExecutivesPanel(s, { panel, stats, table, btn, form, field, select, esc, money, filters }),
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
@@ -4294,6 +4324,40 @@ async function handle(a, d) {
         p4bState.ipSubTab = d.id || "portfolio";
         if (p4bState.ipSubTab !== "license") p4bState.ipLicenseIpId = "";
         break;
+      case "tvSubTab":
+        p4bState.tvSubTab = ["shows", "greenlight", "earnings", "timeline", "links", "awards"].includes(d.id)
+          ? d.id
+          : "shows";
+        break;
+      case "openTvRenewal":
+        p4bState.tvRenewal = d.id || d.seriesId || "";
+        p4bState.tvSubTab = "shows";
+        p4bState.tvDrafts = p4bState.tvDrafts || {};
+        p4bState.tvDrafts.renewal = { seriesId: p4bState.tvRenewal };
+        s = command(s, "beginTvRenewal", { seriesId: p4bState.tvRenewal });
+        break;
+      case "closeTvRenewal":
+        p4bState.tvRenewal = null;
+        break;
+      case "focusTvRelease":
+        p4bState.tvSubTab = "shows";
+        p4bState.tvFocusRelease = d.id || "";
+        p4bState.tvRenewal = null;
+        break;
+      case "tvEarningsPeriod":
+        p4bState.tvEarningsPeriod = ["quarter", "year", "all"].includes(d.id) ? d.id : "quarter";
+        p4bState.tvSubTab = "earnings";
+        break;
+      case "shopTvRenewal": {
+        captureTvDrafts();
+        const raw = String(d.id || "");
+        const [seriesId, partner] = raw.split("|");
+        p4bState.tvRenewal = seriesId;
+        p4bState.tvDrafts = p4bState.tvDrafts || {};
+        p4bState.tvDrafts.renewal = { ...(p4bState.tvDrafts.renewal || {}), seriesId, partner, offerMode: "shop" };
+        p4bState.tvSkipCapture = true;
+        break;
+      }
       case "licenseIpPrefill":
         p4bState.ipSubTab = "license";
         p4bState.ipLicenseIpId = d.id || "";
@@ -4757,7 +4821,13 @@ async function handle(a, d) {
           if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
-          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
+          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease", "counterTvRenewal"].includes(a)) {
+            d = { ...d, seriesId: d.seriesId || d.id };
+          }
+          if (a === "setTvAutoRelease") {
+            const show = (s.television?.series || []).find((x) => String(x.id) === String(d.seriesId || d.id));
+            d = { ...d, enabled: !(show && show.autoRelease) };
+          }
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");
@@ -4925,6 +4995,16 @@ async function handle(a, d) {
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           if (a === "renegotiateExecutive" && d.role) filters.renegRole = d.role;
           s = command(s, a, d);
+          if (a === "createTvSeries") {
+            if (p4bState.tvDrafts) delete p4bState.tvDrafts.greenlight;
+            p4bState.tvSubTab = "shows";
+            p4bState.tvSkipCapture = true;
+          }
+          if (a === "renewTvSeries") {
+            p4bState.tvRenewal = null;
+            if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
+            p4bState.tvSkipCapture = true;
+          }
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
           if (a === "acquire") {
             p4dState.festSubTab = "market";
@@ -5521,6 +5601,11 @@ function syncRenegotiateForm(form) {
   }
 }
 app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLElement && e.target.closest("[data-tv-renewal-live]")) {
+    captureTvDrafts();
+    render();
+    return;
+  }
   if (e.target instanceof HTMLElement && e.target.closest(".ipo-planner-form, .ipo-split-panel")) {
     const form = e.target.closest("form.ipo-planner-form");
     if (form) {
@@ -5725,6 +5810,10 @@ app.addEventListener("change", async (e) => {
 app.onsubmit = (e) => {
   e.preventDefault();
   const payload = data(e.target);
+  if (e.target.dataset.action === "counterTvRenewal") {
+    const termsForm = app.querySelector("#tv-renewal-form");
+    if (termsForm) Object.assign(payload, data(termsForm), { counterFee: payload.counterFee });
+  }
   if (e.target.dataset.action === "doPersonalLifeActivity") {
     // Education forms read the shared institution / major / degree-type picker.
     const inst = app.querySelector("#pl-institution");

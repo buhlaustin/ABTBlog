@@ -17,7 +17,20 @@ import { franchiseStats, universeStats } from "../work/studio-empire/universes.j
 import { televisionPanel } from "../work/studio-empire/phase4b-ui.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
-const step = (s, n = 1) => Object.assign(s, command(s, "advance", { weeks: n }));
+function releaseReady(s) {
+  for (const show of initTelevision(s).series) {
+    const season = (show.seasons || []).find((x) => x.stage === "Ready to Release");
+    if (season) act(s, "releaseTvSeason", { seriesId: show.id });
+  }
+  return s;
+}
+const step = (s, n = 1) => {
+  for (let i = 0; i < n; i++) {
+    releaseReady(s);
+    Object.assign(s, command(s, "advance", { weeks: 1 }));
+  }
+  return releaseReady(s);
+};
 
 function freshStudio() {
   // create() reads the PRNG seed from its second argument; a seed on the options object is ignored.
@@ -263,10 +276,12 @@ test("8. Television panel renders franchise picker, badges and link editor", () 
     esc,
     money: (n) => "$" + n,
   };
-  const html = televisionPanel(s, h);
-  assert.match(html, /<select name="brandId">/);
-  assert.match(html, /Franchise · Starwatch/);
-  assert.match(html, /Universe · Novux Cosmic Universe/);
-  assert.match(html, /data-action="linkTvSeries"/);
-  assert.match(html, /Cross-Media/);
+  const shows = televisionPanel(s, h, { tvSubTab: "shows" });
+  assert.match(shows, /Franchise · Starwatch/);
+  assert.match(shows, /Universe · Novux Cosmic Universe/);
+  assert.match(shows, /Linked|Boosting films|Film tie-in|Standalone/);
+  const green = televisionPanel(s, h, { tvSubTab: "greenlight" });
+  assert.match(green, /<select name="brandId">/);
+  const links = televisionPanel(s, h, { tvSubTab: "links" });
+  assert.match(links, /data-action="linkTvSeries"/);
 });

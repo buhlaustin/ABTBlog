@@ -63,6 +63,7 @@ try {
   await click("Television");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Television & Episodic Entertainment \(7 Formats\)/i);
+  await p.locator('button[data-action="tvSubTab"][data-id="greenlight"]').click();
 
   await p.locator('form[data-action="createTvSeries"] input[name="title"]').fill("Vanguard Prime");
   await p.locator('form[data-action="createTvSeries"] select[name="format"]').selectOption("Ongoing Series");
@@ -76,9 +77,16 @@ try {
   // 3. Advance weeks through production, airing, and September Emmy awards (40 weeks = 10x "+4 weeks")
   for (let i = 0; i < 10; i++) {
     await click("+4 weeks");
+    const releaseNow = p.locator('button[data-action="releaseTvSeason"]');
+    if (await releaseNow.count()) await releaseNow.first().click();
   }
+  const releaseNow = p.locator('button[data-action="releaseTvSeason"]');
+  if (await releaseNow.count()) await releaseNow.first().click();
+  for (let i = 0; i < 3; i++) await click("+4 weeks");
   body = await p.locator("main.desk").innerText();
   assert.match(body, /Completed/i, "TV Season 1 should complete after advancing 40 weeks");
+  await p.locator('button[data-action="tvSubTab"][data-id="awards"]').click();
+  body = await p.locator("main.desk").innerText();
   assert.match(body, /Television Academy Awards/i, "Annual Emmy-style Television Academy Awards should run");
 
   // 4. Verify Personal Career Showrunner credit updated
