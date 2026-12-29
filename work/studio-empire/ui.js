@@ -4391,8 +4391,16 @@ async function handle(a, d) {
       case "openTvRenewal":
         p4bState.tvRenewal = d.id || d.seriesId || "";
         p4bState.tvSubTab = "shows";
+        p4bState.tvDrafts = p4bState.tvDrafts || {};
+        p4bState.tvDrafts.renewal = { seriesId: p4bState.tvRenewal };
+        s = command(s, "beginTvRenewal", { seriesId: p4bState.tvRenewal });
         break;
       case "closeTvRenewal":
+        p4bState.tvRenewal = null;
+        break;
+      case "focusTvRelease":
+        p4bState.tvSubTab = "shows";
+        p4bState.tvFocusRelease = d.id || "";
         p4bState.tvRenewal = null;
         break;
       case "tvEarningsPeriod":
@@ -4870,10 +4878,13 @@ async function handle(a, d) {
           if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
-          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease"].includes(a)) {
+          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease", "counterTvRenewal"].includes(a)) {
             d = { ...d, seriesId: d.seriesId || d.id };
           }
-          if (a === "setTvAutoRelease") d = { ...d, enabled: d.enabled === true || d.enabled === "on" || d.enabled === "true" || d.enabled === "1" };
+          if (a === "setTvAutoRelease") {
+            const show = (s.television?.series || []).find((x) => String(x.id) === String(d.seriesId || d.id));
+            d = { ...d, enabled: !(show && show.autoRelease) };
+          }
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");
@@ -5647,6 +5658,11 @@ function syncRenegotiateForm(form) {
   }
 }
 app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLElement && e.target.closest("[data-tv-renewal-live]")) {
+    captureTvDrafts();
+    render();
+    return;
+  }
   if (e.target instanceof HTMLElement && e.target.closest(".ipo-planner-form, .ipo-split-panel")) {
     const form = e.target.closest("form.ipo-planner-form");
     if (form) {
