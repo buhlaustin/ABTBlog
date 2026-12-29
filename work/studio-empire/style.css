@@ -2813,6 +2813,15 @@ form.corp-card-form > button {
 .annual-yoy { text-transform: none; letter-spacing: 0; }
 .annual-metric-value { overflow-wrap: anywhere; }
 .annual-scorecard-table .scroll { overflow-x: auto; }
+.annual-report-tabs + .grid,
+.annual-year-index,
+.annual-scorecard-table {
+  max-width: 100%;
+}
+.annual-scorecard-table table,
+.grid table {
+  max-width: 100%;
+}
 .annual-scorecard-table table {
   width: 100%;
   table-layout: fixed;

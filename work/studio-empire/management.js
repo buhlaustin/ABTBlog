@@ -820,6 +820,7 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
   const inc = auth.incomeStatement;
   const opexMix = [
     { label: "Production", value: inc.productionCosts, color: "#c9a84c" },
+    { label: "Streaming Platform", value: inc.streamingPlatformCosts || 0, color: "#7bdff2" },
     { label: "Marketing", value: inc.marketingCosts, color: "#5b8fd9" },
     { label: "Payroll & Execs", value: inc.payrollAndExecCosts, color: "#52b788" },
     { label: "Corporate Life", value: inc.corporateLifeCosts, color: "#9b7ede" },

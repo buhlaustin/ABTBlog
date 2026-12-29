@@ -17,7 +17,7 @@ import {
 import { publish } from "./editor.js";
 import { money } from "./currency.js";
 import { networkWeek, networkAction, summary } from "./network.js";
-import { computeAuthoritativeFinancials } from "./corporate.js";
+import { computeAuthoritativeFinancials, snapshotYearEndBalanceSheet } from "./corporate.js";
 import { workforceSummary } from "./staffing.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { applyChosenRuntime } from "./runtime.js";
@@ -500,6 +500,7 @@ export function empireAction(s, f, a, d, pay) {
       x.deal = t;
       x.rightsScope = scope;
       x.end = t === "Purchase" ? 0 : s.week + x.weeks;
+      if (t === "Purchase") x.holder = s.studio;
       if (t === "Option") x.deadline = s.week + Math.min(52, x.weeks);
       if (x.brand == null) createBrand(s, x);
       if (x.realWorld) seedPackageCharacters(s, x);
@@ -809,7 +810,7 @@ export function meeting(s, commitment) {
     Profit: revenue - expenses,
     "Financing cash flow": auth.cashFlow.financingCashFlow,
     "Investing cash flow": auth.cashFlow.investingCashFlow,
-    Cash: s.cash,
+    Cash: auth.cashFlow.closingCash ?? auth.cashFlow.endingCash ?? s.cash,
     Employees: wf.totalEmployees,
     Commitments:
       s.debt +
@@ -828,12 +829,16 @@ export function meeting(s, commitment) {
       gross,
     ),
     "Best profit": best(
-      released.filter((f) => !f.original),
+      released.filter((f) => f.stage === "Library"),
       (f) => f.revenue - f.cost,
     ),
     Losses: released.filter(
-      (f) => !f.original && f.stage === "Library" && f.revenue < f.cost,
+      (f) => f.stage === "Library" && (f.revenue || 0) < (f.cost || 0),
     ).length,
+    "Attributed Novux+ signups": sum(
+      released.filter((f) => f.original || f.strategy === "Streaming"),
+      (f) => f.signups || 0,
+    ),
     Audience: Math.round(
       sum(released, (f) => f.audienceScore || 0) / Math.max(1, released.length),
     ),
@@ -884,7 +889,10 @@ export function meeting(s, commitment) {
       s.press.items
         .filter((x) => x.week > start && x.refs.some((r) => /^s\d/.test(r)))
         .sort((a, b) => b.score - a.score)[0]?.headline ?? "—",
-    Payroll: -sum(entries, (r) => (r[1].startsWith("Executive ·") ? r[2] : 0)),
+    Payroll: -sum(
+      (s.ledger || []).filter(([w]) => w > start && w <= s.week),
+      (r) => (r[1].startsWith("Executive ·") ? r[2] : 0),
+    ),
     Team: staff
       .map(
         (x) => x.name + " · " + roles[x.role] + " since " + date(s, x.started),
@@ -968,17 +976,11 @@ export function meeting(s, commitment) {
     goals: e.goals,
     advice,
     financials: {
+      afterWeek: start,
+      endWeek: s.week,
       incomeStatement: auth.incomeStatement,
       cashFlow: auth.cashFlow,
-      balanceSheet: {
-        assets: { total: auth.balanceSheet.assets.total, cash: auth.balanceSheet.assets.cash },
-        liabilities: { total: auth.balanceSheet.liabilities.total },
-        equity: {
-          paidInCapital: auth.balanceSheet.equity.paidInCapital,
-          retainedEarnings: auth.balanceSheet.equity.retainedEarnings,
-          netWorth: auth.balanceSheet.equity.netWorth,
-        },
-      },
+      balanceSheet: snapshotYearEndBalanceSheet(s, s.week),
     },
   });
   e.goals = {};

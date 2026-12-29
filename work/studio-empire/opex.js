@@ -396,13 +396,14 @@ export function consolidatedFinancialStatements(s, lookbackWeeks = 52) {
   const eb = auth.entityBreakdown;
 
   const productionSpend = inc.productionCosts;
+  const streamingPlatformSpend = inc.streamingPlatformCosts || 0;
   const marketingSpend = inc.marketingCosts;
   const execSalaries = inc.payrollAndExecCosts;
   const facilityCosts = inc.facilitiesUpkeepCosts;
   const rdSpend = inc.rdCosts;
   const debtService = 0; // Interest is included in overheadAndInterest; debt principal repayments are financing cash flows
   const otherOpex = inc.corporateLifeCosts + inc.overheadInterestCosts + inc.otherOperatingCosts;
-  const totalCategorySum = productionSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex;
+  const totalCategorySum = productionSpend + streamingPlatformSpend + marketingSpend + execSalaries + facilityCosts + rdSpend + otherOpex;
 
   const activeSubs = (s.corporate?.subsidiaries || []).filter((sub) => sub && sub.active !== false);
   const subById = new Map(activeSubs.map((sub) => [sub.id, sub]));

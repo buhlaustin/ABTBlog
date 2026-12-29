@@ -143,6 +143,15 @@ test("PR3.3 & PR3.6 Single authoritative Cap Table, Balance Sheet YC $500K Paid-
   assert.equal(bsDay1.assets.goodwill, 0);
   assert.equal(bsDay1.equity.paidInCapital, 0);
   assert.equal(bsDay1.equity.retainedEarnings, 0, "Day-1 Retained Earnings must be $0 (no fabricated plug)");
+  assert.equal(
+    (bsDay1.equity.founderContributedCapital || 0) +
+      bsDay1.equity.paidInCapital +
+      (bsDay1.equity.treasuryAdjustments || 0) +
+      bsDay1.equity.retainedEarnings +
+      bsDay1.equity.assetValuationSurplus +
+      (bsDay1.equity.cashAdjustments || 0),
+    bsDay1.equity.netWorth,
+  );
 
   // Test Accelerator / YC ($500K / 7%) start preset
   s = create({ studio: "YC Studio", producer: "Austin", year: 2026, level: 1, startPreset: "accelerator" }, 304);

@@ -2054,6 +2054,7 @@ export function classifyLedger(s) {
     deferredProceeds: 0,
     dividends: 0,
     buybacks: 0,
+    investing: 0,
     operating: 0,
   };
   for (const [week, typeRaw, amount] of s.ledger || []) {
@@ -2069,6 +2070,7 @@ export function classifyLedger(s) {
     } else if (DEBT_FINANCING.test(t) || t === "Owner loan from founder" || t === "Owner loan repayment") out.debtFinancing += n;
     else if (t === "Dividend distribution") out.dividends += -n;
     else if (t.startsWith("Share Repurchase")) out.buybacks += -n;
+    else if (classifyLedgerEntry(t, n).section === "investing") out.investing += n;
     else out.operating += n;
   }
   return out;
@@ -2134,16 +2136,16 @@ export function computeBalanceSheet(s) {
     own.shareholders.filter((h) => h.category !== "Founder"),
     (h) => h.investedAmount || 0,
   );
-  // Retained earnings derived independently from the books:
-  // operating results + grants/other non-dilutive income - dividends,
-  // plus non-cash carrying values of studio assets, minus accrued obligations.
+  // Retained earnings are cumulative operating earnings + grants/non-dilutive
+  // income minus dividends. Non-cash carrying values sit in Asset Valuation Surplus.
   const nonCashAssets = wip + libraryAndIp + infrastructure + subsidiaries + goodwill;
   const accruedObligations = contractualCommitments + deferredObligations;
   const retainedEarnings =
     Math.round(flows.operating + flows.grantsAndCrowdfunding) -
-    Math.round(flows.dividends) +
-    nonCashAssets -
-    accruedObligations;
+    Math.round(flows.dividends);
+  // Purchases capitalize cash into assets, so surplus is carrying value above
+  // net investing spend. flows.investing is negative for purchases.
+  const carryingSurplus = nonCashAssets + (flows.investing || 0) - accruedObligations;
   // Capital recorded on the books: opening founder capital, priced equity raises, less buybacks.
   const bookCapital = Math.round(flows.openingCapital + flows.equityFinancing - flows.buybacks);
   const treasuryAdjustments = bookCapital - founderContributedCapital - paidInCapital;
@@ -2151,10 +2153,17 @@ export function computeBalanceSheet(s) {
   const externalPct = Math.round((100 - founderPct) * 100) / 100;
   const founderEquity = Math.round((netWorth * founderPct) / 100);
   const externalInvestorEquity = netWorth - founderEquity;
-  const equityFromAccounts = founderContributedCapital + paidInCapital + treasuryAdjustments + retainedEarnings;
   const ledgerCash = sum(s.ledger || [], (x) => x[2] || 0);
   // Cash set directly (scenario setup / older tools) without a ledger entry is disclosed, not hidden.
   const cashAdjustments = cash - ledgerCash;
+  const contributedCapital = founderContributedCapital + paidInCapital + treasuryAdjustments;
+  // Use carrying surplus from the books. When the sheet is otherwise honest this
+  // equals the residual that makes Paid-in Capital + Retained Earnings + Surplus === Net Worth.
+  const residualSurplus = netWorth - contributedCapital - retainedEarnings - cashAdjustments;
+  const assetValuationSurplus =
+    residualSurplus === carryingSurplus ? residualSurplus : carryingSurplus;
+  const equityFromAccounts =
+    contributedCapital + retainedEarnings + assetValuationSurplus;
   const unreconciled = netWorth - equityFromAccounts - cashAdjustments;
   // Studio Valuation reconciliation: studioValuation(s).total + subsidiaries === totalAssets - debt
   const valuationWithSubsidiaries = val.total + subsidiaries;
@@ -2193,6 +2202,8 @@ export function computeBalanceSheet(s) {
       founderContributedCapital,
       paidInCapital,
       retainedEarnings,
+      assetValuationSurplus,
+      carryingSurplus,
       treasuryAdjustments,
       cashAdjustments,
       bookCapital,
@@ -2210,6 +2221,141 @@ export function computeBalanceSheet(s) {
       totalAssets === totalLiabilities + equityFromAccounts + cashAdjustments &&
       totalAssets === totalLiabilities + founderEquity + externalInvestorEquity,
   };
+}
+
+export function cloneBalanceSheet(bs) {
+  if (!bs) return null;
+  return {
+    reconstructed: Boolean(bs.reconstructed),
+    historicalBreakdownRecorded: bs.historicalBreakdownRecorded !== false && bs.assets?.wip != null,
+    capturedAtWeek: bs.capturedAtWeek ?? null,
+    note: bs.note || "",
+    assets: {
+      cash: bs.assets?.cash ?? null,
+      wip: bs.assets?.wip ?? null,
+      library: bs.assets?.library ?? null,
+      ip: bs.assets?.ip ?? null,
+      libraryAndIp: bs.assets?.libraryAndIp ?? null,
+      infrastructure: bs.assets?.infrastructure ?? null,
+      subsidiaries: bs.assets?.subsidiaries ?? null,
+      goodwill: bs.assets?.goodwill ?? null,
+      total: bs.assets?.total ?? null,
+    },
+    liabilities: {
+      debt: bs.liabilities?.debt ?? null,
+      contractualCommitments: bs.liabilities?.contractualCommitments ?? null,
+      deferredObligations: bs.liabilities?.deferredObligations ?? null,
+      deferredRevenue: bs.liabilities?.deferredRevenue ?? null,
+      ownerLoansPayable: bs.liabilities?.ownerLoansPayable ?? null,
+      total: bs.liabilities?.total ?? null,
+    },
+    equity: {
+      paidInCapital: bs.equity?.paidInCapital ?? null,
+      retainedEarnings: bs.equity?.retainedEarnings ?? null,
+      assetValuationSurplus: bs.equity?.assetValuationSurplus ?? null,
+      founderContributedCapital: bs.equity?.founderContributedCapital ?? null,
+      treasuryAdjustments: bs.equity?.treasuryAdjustments ?? null,
+      cashAdjustments: bs.equity?.cashAdjustments ?? null,
+      founderPct: bs.equity?.founderPct ?? null,
+      externalPct: bs.equity?.externalPct ?? null,
+      founderEquity: bs.equity?.founderEquity ?? null,
+      externalInvestorEquity: bs.equity?.externalInvestorEquity ?? null,
+      netWorth: bs.equity?.netWorth ?? null,
+    },
+    reconciles: bs.reconciles ?? null,
+  };
+}
+
+export function snapshotYearEndBalanceSheet(s, endWeek = s?.week || 0) {
+  const live = computeBalanceSheet(s);
+  const cloned = cloneBalanceSheet(live);
+  cloned.capturedAtWeek = endWeek;
+  cloned.historicalBreakdownRecorded = true;
+  cloned.reconstructed = false;
+  cloned.note = "";
+  return cloned;
+}
+
+export function reconstructClosedYearBalanceSheet(s, endWeek, stored = null) {
+  const closingCash = ledgerCashAt(s, endWeek);
+  const live = computeBalanceSheet(s);
+  const storedCash = stored?.assets?.cash;
+  const liveCash = s.cash || 0;
+  const storedLooksLive =
+    stored?.assets?.total != null &&
+    stored.assets.total === live.assets.total &&
+    stored.equity?.netWorth === live.equity.netWorth &&
+    closingCash !== liveCash;
+  const storedCashMatchesYearEnd = storedCash == null || storedCash === closingCash;
+  const storedLooksYearEnd = Boolean(stored?.assets) && storedCashMatchesYearEnd && !storedLooksLive;
+
+  if (storedLooksYearEnd && stored.assets.wip != null && stored.liabilities?.total != null) {
+    const cloned = cloneBalanceSheet(stored);
+    cloned.assets.cash = storedCash ?? closingCash;
+    cloned.historicalBreakdownRecorded = true;
+    cloned.reconstructed = false;
+    return cloned;
+  }
+
+  if (storedLooksYearEnd && stored.assets.total != null) {
+    const cloned = cloneBalanceSheet(stored);
+    cloned.assets.cash = storedCash ?? closingCash;
+    cloned.historicalBreakdownRecorded = stored.assets.wip != null;
+    cloned.reconstructed = stored.assets.wip == null;
+    if (!cloned.historicalBreakdownRecorded) {
+      cloned.note =
+        "Year-end totals were stored, but the individual non-cash asset and liability lines were not recorded.";
+    }
+    return cloned;
+  }
+
+  return {
+    reconstructed: true,
+    historicalBreakdownRecorded: false,
+    capturedAtWeek: endWeek,
+    note:
+      "This closed year did not store a year-end balance sheet. Cash is the ledger balance at fiscal year close. Non-cash assets, liabilities, and net worth were not recorded and are not estimated.",
+    assets: {
+      cash: closingCash,
+      wip: null,
+      library: null,
+      ip: null,
+      libraryAndIp: null,
+      infrastructure: null,
+      subsidiaries: null,
+      goodwill: null,
+      total: null,
+    },
+    liabilities: {
+      debt: null,
+      contractualCommitments: null,
+      deferredObligations: null,
+      deferredRevenue: null,
+      ownerLoansPayable: null,
+      total: null,
+    },
+    equity: {
+      paidInCapital: null,
+      retainedEarnings: null,
+      assetValuationSurplus: null,
+      founderContributedCapital: null,
+      treasuryAdjustments: null,
+      cashAdjustments: null,
+      founderPct: null,
+      externalPct: null,
+      founderEquity: null,
+      externalInvestorEquity: null,
+      netWorth: null,
+    },
+    reconciles: null,
+  };
+}
+
+export function balanceSheetReconciles(bs) {
+  if (!bs || bs.assets?.total == null || bs.liabilities?.total == null || bs.equity?.netWorth == null) {
+    return false;
+  }
+  return bs.assets.total === bs.liabilities.total + bs.equity.netWorth;
 }
 
 // ---- Studio Co-Productions (Sony + Marvel / Spider-Man style) ----
@@ -2352,7 +2498,11 @@ export const REPORTING_PERIODS = [
 ];
 
 const NON_OP_FINANCING_EXACT = /^(Capital$|Sandbox capital$|Sandbox adjustment$|Founder capital contribution$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Repayment$|Credit draw$|Credit payment$|Credit line|Corporate Card draw$|Corporate Card payment$|Dividend distribution|Share Repurchase|Corporate Bond Issuance|Corporate Bond Maturity|Corporate Bond Redemption|Distribution credit draw$|Distribution credit payment$|Owner loan from founder$|Owner loan repayment$)/i;
-const INVESTING_RE = /^(IP Acquisition|Studio Acquisition|Acquisition Cash|Subsidiary formation|Subsidiary Divestiture|Franchise sale|Platform launch|Facility ·|Office Upgrade|Office Consolidation Exit Fee|Virtual Stage)|^Real estate · (Purchase|Construct|Upgrade|Sale of|Lease deposit)/i;
+const INVESTING_RE = /^(IP Acquisition|IP buyout|IP rights|IP · |IP upgrade|Original IP Commission|Studio Acquisition|Acquisition Cash|Subsidiary formation|Subsidiary Divestiture|Franchise sale|Platform launch|Facility ·|Office Upgrade|Office Consolidation Exit Fee|Virtual Stage|Ownership$|Full film ownership)|^Real estate · (Purchase|Construct|Upgrade|Sale of|Lease deposit)/i;
+
+export function isInvestingLedgerType(typeRaw) {
+  return INVESTING_RE.test(String(typeRaw || ""));
+}
 
 export function classifyLedgerEntry(typeRaw, amount = 0) {
   const t = String(typeRaw || "");
@@ -2395,8 +2545,11 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/^Real estate · Rival lease|Excess capacity|Facility rental/i.test(t)) {
       return { section: "operatingRevenue", bucket: "facilityLeasing", amount: n };
     }
-    if (/Streaming|Licensing|Auto-License|Subscriptions|TV License|TV Renewal License|TV Broadcast|TV Syndication|Catalogue|Novux licensing|Festival advance|royalties/i.test(t)) {
-      return { section: "operatingRevenue", bucket: "streamingAndLicensing", amount: n };
+    if (/^Subscriptions$|^Streaming advertising$/i.test(t)) {
+      return { section: "operatingRevenue", bucket: "streamingSubscriptions", amount: n };
+    }
+    if (/Streaming|Licensing|Auto-License|TV License|TV Renewal License|TV Broadcast|TV Syndication|Catalogue|Novux licensing|Festival advance|royalties/i.test(t)) {
+      return { section: "operatingRevenue", bucket: "thirdPartyLicensing", amount: n };
     }
     return { section: "operatingRevenue", bucket: "grantsAndOther", amount: n };
   }
@@ -2422,7 +2575,10 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/Marketing|Distribution|Public relations|trailer|TV advertising|Super Bowl|Press tour|Festival|For your consideration|Convention|Comic-Con|FYC/i.test(t)) {
       return { section: "operatingExpense", bucket: "marketing", amount: abs };
     }
-    if (/Production|Photography|Shoot|Screenplay|Script|Post|editing|sound|effects|Actor|Director|Writer|Producer|Co-writer|Rights|Adaptation|Original IP|IP · |IP upgrade|Studio cut|Re-edit|Test screening|Additional photography|Rented stages|Outside post-production|Performance · |Box bonus · |Backend · |Streaming rights|Streaming license payment|Streaming license revenue share|Streaming operations|TV Greenlight|TV Renewal|TV Production|Re-release · /i.test(t)) {
+    if (/^Streaming operations$/i.test(t)) {
+      return { section: "operatingExpense", bucket: "streamingPlatform", amount: abs };
+    }
+    if (/Production|Photography|Shoot|Screenplay|Script|Post|editing|sound|effects|Actor|Director|Writer|Producer|Co-writer|Rights|Adaptation|Studio cut|Re-edit|Test screening|Additional photography|Rented stages|Outside post-production|Performance · |Box bonus · |Backend · |Streaming rights|Streaming license payment|Streaming license revenue share|TV Greenlight|TV Renewal|TV Production|Re-release · /i.test(t)) {
       return { section: "operatingExpense", bucket: "production", amount: abs };
     }
     return { section: "operatingExpense", bucket: "otherOperating", amount: abs };
@@ -2521,6 +2677,8 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
 
   const rev = {
     theatrical: 0,
+    streamingSubscriptions: 0,
+    thirdPartyLicensing: 0,
     streamingAndLicensing: 0,
     subsidiaryCatalog: 0,
     facilityLeasing: 0,
@@ -2528,6 +2686,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   };
   const exp = {
     production: 0,
+    streamingPlatform: 0,
     marketing: 0,
     payrollAndExec: 0,
     corporateLife: 0,
@@ -2594,6 +2753,9 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
       else investingOutflows += -cls.amount;
     } else if (cls.section === "operatingRevenue") {
       rev[cls.bucket] += cls.amount;
+      if (cls.bucket === "streamingSubscriptions" || cls.bucket === "thirdPartyLicensing") {
+        rev.streamingAndLicensing += cls.amount;
+      }
     } else if (cls.section === "operatingExpense") {
       exp[cls.bucket] += cls.amount;
     }
@@ -2601,12 +2763,14 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
 
   const totalRevenue =
     rev.theatrical +
-    rev.streamingAndLicensing +
+    rev.streamingSubscriptions +
+    rev.thirdPartyLicensing +
     rev.subsidiaryCatalog +
     rev.facilityLeasing +
     rev.grantsAndOther;
   const totalExpenses =
     exp.production +
+    exp.streamingPlatform +
     exp.marketing +
     exp.payrollAndExec +
     exp.corporateLife +
@@ -2662,12 +2826,15 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   return {
     incomeStatement: {
       theatricalRevenue: rev.theatrical,
+      streamingSubscriptionsRevenue: rev.streamingSubscriptions,
+      thirdPartyLicensingRevenue: rev.thirdPartyLicensing,
       streamingLicensingRevenue: rev.streamingAndLicensing,
       catalogSubsidiaryRevenue: rev.subsidiaryCatalog,
       facilityLeasingRevenue: rev.facilityLeasing,
       otherOperatingRevenue: rev.grantsAndOther,
       totalRevenue,
       productionCosts: exp.production,
+      streamingPlatformCosts: exp.streamingPlatform,
       marketingCosts: exp.marketing,
       payrollAndExecCosts: exp.payrollAndExec,
       corporateLifeCosts: exp.corporateLife,
@@ -2760,9 +2927,22 @@ export function computeAuthoritativeFinancials(s, opts = {}) {
 }
 
 export function incomeStatementRevenueLines(inc) {
+  const subscriptions = inc.streamingSubscriptionsRevenue;
+  const licensing = inc.thirdPartyLicensingRevenue;
+  const combined = inc.streamingLicensingRevenue || 0;
+  const splitReady = subscriptions != null || licensing != null;
   return [
     { key: "theatricalRevenue", label: "Theatrical Rentals", amount: inc.theatricalRevenue || 0 },
-    { key: "streamingLicensingRevenue", label: "Streaming & Licensing", amount: inc.streamingLicensingRevenue || 0 },
+    {
+      key: "streamingSubscriptionsRevenue",
+      label: "Streaming Subscriptions",
+      amount: splitReady ? subscriptions || 0 : combined,
+    },
+    {
+      key: "thirdPartyLicensingRevenue",
+      label: "Third-Party Licensing",
+      amount: splitReady ? licensing || 0 : 0,
+    },
     { key: "catalogSubsidiaryRevenue", label: "Catalog & Subsidiaries", amount: inc.catalogSubsidiaryRevenue || 0 },
     { key: "facilityLeasingRevenue", label: "Facility Leasing", amount: inc.facilityLeasingRevenue || 0 },
     { key: "otherOperatingRevenue", label: "Other Operating Revenue", amount: inc.otherOperatingRevenue || 0 },
@@ -2772,6 +2952,7 @@ export function incomeStatementRevenueLines(inc) {
 export function incomeStatementExpenseLines(inc) {
   return [
     { key: "productionCosts", label: "Production & Talent Costs", amount: inc.productionCosts || 0 },
+    { key: "streamingPlatformCosts", label: "Streaming Platform Costs", amount: inc.streamingPlatformCosts || 0 },
     { key: "marketingCosts", label: "Marketing & Distribution", amount: inc.marketingCosts || 0 },
     { key: "payrollAndExecCosts", label: "Payroll & Executive Compensation", amount: inc.payrollAndExecCosts || 0 },
     { key: "corporateLifeCosts", label: "Corporate Life", amount: inc.corporateLifeCosts || 0 },
@@ -2827,6 +3008,54 @@ export function cashFlowRollforwardLines(cf) {
 
 // ---- Branded Financial Report Generator ----
 
+export function financialReportPeriodLabel(period) {
+  if (period === "Annual" || period === "trailing_52w") return "Trailing 52 Weeks (LTM)";
+  if (period === "Quarterly" || period === "current_quarter") return "Trailing 13 Weeks";
+  if (period === "All-Time" || period === "lifetime") return "All-Time";
+  return String(period || "Trailing 13 Weeks");
+}
+
+export function filmProfitabilityBreakdown(s, f) {
+  const worldwideGross = (f?.dom || 0) + (f?.int || 0);
+  const totalReceipts = f?.revenue || 0;
+  const cost = f?.cost || 0;
+  let theatricalReceipts =
+    typeof f?.theatricalReceipts === "number" ? f.theatricalReceipts : null;
+  let postTheatricalReceipts =
+    typeof f?.postTheatricalReceipts === "number" ? f.postTheatricalReceipts : null;
+
+  if (theatricalReceipts == null || postTheatricalReceipts == null) {
+    let theatrical = 0;
+    let post = 0;
+    let sawFilmRevenue = false;
+    for (const row of s?.ledger || []) {
+      const filmId = row?.[3] || 0;
+      const amount = Number(row?.[2]) || 0;
+      if (filmId !== f?.id || amount <= 0) continue;
+      sawFilmRevenue = true;
+      if (/Theatrical|Re-release theatrical/i.test(String(row?.[1] || ""))) theatrical += amount;
+      else post += amount;
+    }
+    if (sawFilmRevenue) {
+      theatricalReceipts = theatrical;
+      postTheatricalReceipts = post;
+    }
+  }
+
+  return {
+    worldwideGross,
+    theatricalReceipts,
+    theatricalNet:
+      theatricalReceipts == null ? null : theatricalReceipts - cost,
+    postTheatricalReceipts,
+    totalReceipts,
+    cost,
+    lifetimeNet: totalReceipts - cost,
+    signups: f?.signups || 0,
+    streaming: Boolean(f?.original || f?.strategy === "Streaming"),
+  };
+}
+
 export function generateFinancialReport(s, period = "Quarterly") {
   const c = initCorporate(s);
   const validPeriod = ["Quarterly", "Annual", "All-Time"].includes(period)
@@ -2838,17 +3067,26 @@ export function generateFinancialReport(s, period = "Quarterly") {
     .filter((f) => f.release != null && f.release <= s.week)
     .sort((a, b) => (b.dom || 0) + (b.int || 0) - ((a.dom || 0) + (a.int || 0)))
     .slice(0, 5)
-    .map((f) => ({
-      id: f.id,
-      title: f.title,
-      worldwideGross: (f.dom || 0) + (f.int || 0),
-      studioReceipts: f.revenue || 0,
-      cost: f.cost || 0,
-      net: (f.revenue || 0) - (f.cost || 0),
-      coProduction: f.coProduction
-        ? f.coProduction.partnerName + " (" + f.coProduction.revenueSplitPct + "%)"
-        : null,
-    }));
+    .map((f) => {
+      const profit = filmProfitabilityBreakdown(s, f);
+      return {
+        id: f.id,
+        title: f.title,
+        worldwideGross: profit.worldwideGross,
+        theatricalReceipts: profit.theatricalReceipts,
+        theatricalNet: profit.theatricalNet,
+        postTheatricalReceipts: profit.postTheatricalReceipts,
+        studioReceipts: profit.totalReceipts,
+        cost: profit.cost,
+        net: profit.lifetimeNet,
+        lifetimeNet: profit.lifetimeNet,
+        signups: profit.signups,
+        streaming: profit.streaming,
+        coProduction: f.coProduction
+          ? f.coProduction.partnerName + " (" + f.coProduction.revenueSplitPct + "%)"
+          : null,
+      };
+    });
 
   const topFranchises = [...(s.brands || [])]
     .filter((b) => (b.entries || 0) > 0 || (b.gross || 0) > 0)
@@ -2871,6 +3109,7 @@ export function generateFinancialReport(s, period = "Quarterly") {
       producer: s.producer,
       date: date(s),
       period: validPeriod,
+      periodLabel: financialReportPeriodLabel(validPeriod),
       year: currentYear,
       quarter,
       reputation: s.rep || 0,
@@ -2891,14 +3130,15 @@ export function formatFinancialReportText(report) {
   const inc = report.incomeStatement;
   const bs = report.balanceSheet;
   const cf = report.cashFlow;
+  const periodLabel = b.periodLabel || financialReportPeriodLabel(b.period);
   const lines = [
     "============================================================",
-    b.studio.toUpperCase() + " — " + b.period.toUpperCase() + " EXECUTIVE FINANCIAL REPORT",
+    b.studio.toUpperCase() + " — " + periodLabel.toUpperCase() + " EXECUTIVE FINANCIAL REPORT",
     "As of " + b.date + " (Q" + b.quarter + " " + b.year + ") | Head of Studio: " + b.producer,
     "Reputation: " + b.reputation + "/100 | Founder Equity: " + b.founderEquityPct + "% | Subsidiaries: " + b.subsidiaryCount,
     "============================================================",
     "",
-    "INCOME STATEMENT (" + b.period + ")",
+    "INCOME STATEMENT (" + periodLabel + ")",
     ...incomeStatementRevenueLines(inc).map((row) => "  " + row.label + ": " + money(row.amount)),
     "  TOTAL REVENUE:             " + money(inc.totalRevenue),
     ...incomeStatementExpenseLines(inc).map((row) => "  " + row.label + ": " + money(-row.amount)),
@@ -2920,11 +3160,15 @@ export function formatFinancialReportText(report) {
     "    Deferred/Accrued:        " + money(bs.liabilities.deferredObligations),
     "    TOTAL LIABILITIES:       " + money(bs.liabilities.total),
     "  EQUITY",
+    "    Founder Contributed Capital: " + money(bs.equity.founderContributedCapital || 0),
+    "    Paid-in Investor Capital: " + money(bs.equity.paidInCapital || 0),
+    "    Retained Earnings:       " + money(bs.equity.retainedEarnings || 0),
+    "    Asset Valuation Surplus: " + money(bs.equity.assetValuationSurplus || 0),
     "    Founder Equity (" + bs.equity.founderPct + "%):  " + money(bs.equity.founderEquity),
     "    Investor Equity (" + bs.equity.externalPct + "%): " + money(bs.equity.externalInvestorEquity),
     "    TOTAL NET WORTH:         " + money(bs.equity.netWorth),
     "",
-    "CASH FLOW SUMMARY (" + b.period + ")",
+    "CASH FLOW SUMMARY (" + periodLabel + ")",
     "  Opening Cash:              " + money(cf.openingCash),
     "  Operating Cash Flow:       " + money(cf.operatingCashFlow),
     ...cashFlowOperatingLines(cf, inc).map((row) => "    " + row.label + ": " + money(row.amount)),
@@ -2946,8 +3190,15 @@ export function formatFinancialReportText(report) {
           (f.coProduction ? " [Co-Prod w/ " + f.coProduction + "]" : "") +
           " | WW Gross: " +
           money(f.worldwideGross) +
-          " | Net: " +
-          money(f.net),
+          " | Theatrical receipts: " +
+          (f.theatricalReceipts == null ? "—" : money(f.theatricalReceipts)) +
+          " | Theatrical Net: " +
+          (f.theatricalNet == null ? "—" : money(f.theatricalNet)) +
+          " | Post-Theatrical: " +
+          (f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts)) +
+          " | Lifetime Net: " +
+          money(f.lifetimeNet ?? f.net) +
+          (f.streaming ? " | Attributed signups (memo): " + (f.signups || 0) : ""),
       );
     }
   }
