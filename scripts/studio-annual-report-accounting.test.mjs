@@ -456,7 +456,8 @@ test("streaming film losses count in Losses and profitability lines split theatr
   const report = s.empire.reports[0];
   const values = reconciledClosedYearValues(s, report);
   assert.ok(values.Losses >= 1, "streaming original losses must count in Losses");
-  assert.equal(values["Attributed Novux+ signups"] >= 180000, true);
+  assert.equal(values["Attributed streaming signups"], undefined);
+  assert.equal(values["Attributed Novux+ signups"], undefined);
 
   const gta = filmProfitabilityBreakdown(s, s.films.find((f) => f.title === "GTA Stream"));
   assert.equal(gta.lifetimeNet, 4200 - 6100);
@@ -471,8 +472,11 @@ test("streaming film losses count in Losses and profitability lines split theatr
 
   const exportText = formatClosedAnnualReportText(s, report.year, money);
   assert.match(exportText, /Losses:/);
-  assert.match(exportText, /Attributed Novux\+ signups/);
-  assert.match(exportText, /memo, not cash revenue/);
+  assert.doesNotMatch(exportText, /Attributed Novux\+ signups/);
+  assert.doesNotMatch(exportText, /Subscribers:/);
+  assert.doesNotMatch(exportText, /Streaming Subscriptions:/);
+  assert.doesNotMatch(exportText, /Streaming Platform Costs:/);
+  assert.match(exportText, /Third-Party Licensing:/);
   assert.match(exportText, /Harbor Rebound/);
   assert.match(exportText, /Post-Theatrical:/);
   assert.match(exportText, /Lifetime Net:/);

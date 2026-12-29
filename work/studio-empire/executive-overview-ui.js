@@ -9,9 +9,11 @@ import { DEPARTMENT_SPECS } from "./opex.js";
 import {
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
+  incomeStatementLineOptions,
   cashFlowOperatingLines,
   cashFlowInvestingLines,
   cashFlowFinancingLines,
+  resolveReportingWindow,
 } from "./corporate.js";
 import { date } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
@@ -166,6 +168,8 @@ export function executiveOverviewPanel(s, state, h) {
   const inc = data.financials.incomeStatement;
   const cf = data.financials.cashFlow;
   const bs = data.financials.balanceSheet;
+  const reportWindow = resolveReportingWindow(s, { period });
+  const lineOpts = incomeStatementLineOptions(s, reportWindow.afterWeek, reportWindow.endWeek, inc);
   const wf = data.workforce.summary;
 
   // 1. Executive Summary Header Banner + Period & Scope Selectors + Export Actions
@@ -279,12 +283,12 @@ export function executiveOverviewPanel(s, state, h) {
         ]) +
         '<div class="grid"><div><h4>Operating Revenue Segments</h4>' +
         table("Revenue Stream|Amount", [
-          ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
+          ...incomeStatementRevenueLines(inc, lineOpts).map((row) => [row.label, money(row.amount)]),
           ["<strong>Total Operating Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
         ]) +
         "<h4>Operating Expense Segments</h4>" +
         table("Expense|Amount", [
-          ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+          ...incomeStatementExpenseLines(inc, lineOpts).map((row) => [row.label, money(-row.amount)]),
           ["<strong>Total Operating Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
         ]) +
         "<h4>Cash Flow</h4>" +

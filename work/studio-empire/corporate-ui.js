@@ -13,6 +13,7 @@ import {
   financialReportPeriodLabel,
   incomeStatementRevenueLines,
   incomeStatementExpenseLines,
+  incomeStatementLineOptions,
   cashFlowOperatingLines,
   cashFlowInvestingLines,
   cashFlowFinancingLines,
@@ -1225,6 +1226,13 @@ export function financialReportModal(
   const cf = rep.cashFlow;
   const plainText = formatFinancialReportText(rep);
   const periodLabel = b.periodLabel || financialReportPeriodLabel(b.period);
+  const lineOpts = incomeStatementLineOptions(
+    s,
+    rep.window?.afterWeek,
+    rep.window?.endWeek,
+    inc,
+  );
+  const showStreaming = Boolean(rep.streaming?.inPeriod || inc.streamingSubscriptionsRevenue || inc.streamingPlatformCosts);
 
   return (
     '<div class="fin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Studio Financial Report">' +
@@ -1268,9 +1276,9 @@ export function financialReportModal(
     esc(periodLabel) +
     ")</h4>" +
     table("Line Item|Amount", [
-      ...incomeStatementRevenueLines(inc).map((row) => [row.label, money(row.amount)]),
+      ...incomeStatementRevenueLines(inc, lineOpts).map((row) => [row.label, money(row.amount)]),
       ["<strong>Total Revenue</strong>", "<strong>" + money(inc.totalRevenue) + "</strong>"],
-      ...incomeStatementExpenseLines(inc).map((row) => [row.label, money(-row.amount)]),
+      ...incomeStatementExpenseLines(inc, lineOpts).map((row) => [row.label, money(-row.amount)]),
       ["<strong>Total Expenses</strong>", "<strong>" + money(-inc.totalExpenses) + "</strong>"],
       ["<strong>Net Operating Income</strong>", "<strong>" + money(inc.netOperatingIncome) + "</strong>"],
     ]) +
@@ -1301,15 +1309,22 @@ export function financialReportModal(
     (rep.topFilms.length
       ? "<h4>Top Performing Films</h4>" +
         table(
-          "Title|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)",
-          rep.topFilms.map((f) => [
-            esc(f.title) + (f.coProduction ? ' <span class="badge-gold">Co-Prod</span>' : ""),
-            money(f.worldwideGross),
-            f.theatricalNet == null ? "—" : money(f.theatricalNet),
-            f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
-            money(f.lifetimeNet ?? f.net),
-            f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—",
-          ]),
+          showStreaming
+            ? "Title|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net|Signups (memo)"
+            : "Title|WW Gross|Theatrical Net|Post-Theatrical|Lifetime Net",
+          rep.topFilms.map((f) => {
+            const row = [
+              esc(f.title) + (f.coProduction ? ' <span class="badge-gold">Co-Prod</span>' : ""),
+              money(f.worldwideGross),
+              f.theatricalNet == null ? "—" : money(f.theatricalNet),
+              f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts),
+              money(f.lifetimeNet ?? f.net),
+            ];
+            if (showStreaming) {
+              row.push(f.streaming ? Number(f.signups || 0).toLocaleString("en-US") : "—");
+            }
+            return row;
+          }),
         )
       : "") +
     '<details class="fin-export-details"><summary>Plain-Text Export / Copy Source</summary>' +

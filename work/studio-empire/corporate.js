@@ -2926,18 +2926,130 @@ export function computeAuthoritativeFinancials(s, opts = {}) {
   };
 }
 
-export function incomeStatementRevenueLines(inc) {
-  const subscriptions = inc.streamingSubscriptionsRevenue;
-  const licensing = inc.thirdPartyLicensingRevenue;
-  const combined = inc.streamingLicensingRevenue || 0;
+export const STREAMING_SIGNUPS_KEY = "Attributed streaming signups";
+export const LEGACY_STREAMING_SIGNUPS_KEY = "Attributed Novux+ signups";
+
+const SERVICE_SNAPSHOT_KEYS = [
+  "Subscribers",
+  "MRR",
+  "ARR",
+  "Share %",
+  "Growth",
+  "Cancellations",
+  "Subscriptions",
+  "Original spending",
+  "Platform costs",
+  "Platform net",
+  "Top original",
+];
+
+const SERVICE_LEDGER_RE = /^(Subscriptions|Streaming advertising|Streaming operations|Platform launch)$/i;
+
+export function streamingServiceName(s) {
+  return String(s?.empire?.service?.name || "").trim();
+}
+
+export function attributedStreamingSignupsLabel(s) {
+  const serviceName = streamingServiceName(s);
+  return serviceName ? "Attributed " + serviceName + " signups" : "Attributed streaming signups";
+}
+
+export function isStreamingSignupMetric(key) {
+  return key === STREAMING_SIGNUPS_KEY || key === LEGACY_STREAMING_SIGNUPS_KEY;
+}
+
+export function readAttributedStreamingSignups(values) {
+  if (!values) return null;
+  if (values[STREAMING_SIGNUPS_KEY] != null) return values[STREAMING_SIGNUPS_KEY];
+  if (values[LEGACY_STREAMING_SIGNUPS_KEY] != null) return values[LEGACY_STREAMING_SIGNUPS_KEY];
+  return null;
+}
+
+function snapshotShowsStreamingService(values) {
+  if (!values) return false;
+  return SERVICE_SNAPSHOT_KEYS.some((key) => values[key] != null);
+}
+
+function streamingServiceStartWeek(s) {
+  let start = null;
+  const launch = Number(s?.empire?.service?.launch);
+  if (Number.isFinite(launch)) start = launch;
+  for (const row of s?.ledger || []) {
+    if (String(row?.[1] || "") !== "Platform launch") continue;
+    const week = Number(row[0]);
+    if (!Number.isFinite(week)) continue;
+    start = start == null ? week : Math.min(start, week);
+  }
+  return start;
+}
+
+export function streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues = null, inc = null) {
+  const start = Number.isFinite(afterWeek) ? afterWeek : -Infinity;
+  const end = Number.isFinite(endWeek) ? endWeek : s?.week || 0;
+  if (snapshotShowsStreamingService(snapshotValues)) return true;
+  if (inc && ((inc.streamingSubscriptionsRevenue || 0) !== 0 || (inc.streamingPlatformCosts || 0) !== 0)) {
+    return true;
+  }
+  for (const row of s?.ledger || []) {
+    const week = Number(row?.[0]);
+    if (!(week > start && week <= end)) continue;
+    if (SERVICE_LEDGER_RE.test(String(row?.[1] || ""))) return true;
+  }
+  // Closed-year snapshots decide from that year's recorded metrics and ledger.
+  // Today's service must not rewrite a year that closed before launch.
+  if (snapshotValues) return false;
+  const serviceStart = streamingServiceStartWeek(s);
+  if (s?.empire?.service && serviceStart != null && serviceStart <= end) return true;
+  if (s?.empire?.service && serviceStart == null) return true;
+  return false;
+}
+
+export function streamingReportContext(s, afterWeek, endWeek, snapshotValues = null, inc = null) {
+  return {
+    inPeriod: streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues, inc),
+    serviceName: streamingServiceName(s),
+    signupsLabel: attributedStreamingSignupsLabel(s),
+  };
+}
+
+function streamingSubscriptionsAmount(inc) {
+  const subscriptions = inc?.streamingSubscriptionsRevenue;
+  const licensing = inc?.thirdPartyLicensingRevenue;
+  const combined = inc?.streamingLicensingRevenue || 0;
   const splitReady = subscriptions != null || licensing != null;
-  return [
+  return splitReady ? subscriptions || 0 : combined;
+}
+
+function showStreamingSubscriptionsLine(inc, opts = {}) {
+  if (streamingSubscriptionsAmount(inc)) return true;
+  return Boolean(opts.streamingServiceInPeriod);
+}
+
+function showStreamingPlatformLine(inc, opts = {}) {
+  if (inc?.streamingPlatformCosts) return true;
+  return Boolean(opts.streamingServiceInPeriod);
+}
+
+export function incomeStatementLineOptions(s, afterWeek, endWeek, inc, snapshotValues = null) {
+  return {
+    streamingServiceInPeriod: streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues, inc),
+  };
+}
+
+export function incomeStatementRevenueLines(inc, opts = {}) {
+  const licensing = inc.thirdPartyLicensingRevenue;
+  const splitReady = inc.streamingSubscriptionsRevenue != null || licensing != null;
+  const rows = [
     { key: "theatricalRevenue", label: "Theatrical Rentals", amount: inc.theatricalRevenue || 0 },
-    {
+  ];
+  if (showStreamingSubscriptionsLine(inc, opts)) {
+    rows.push({
       key: "streamingSubscriptionsRevenue",
       label: "Streaming Subscriptions",
-      amount: splitReady ? subscriptions || 0 : combined,
-    },
+      amount: streamingSubscriptionsAmount(inc),
+    });
+  }
+  rows.push(
     {
       key: "thirdPartyLicensingRevenue",
       label: "Third-Party Licensing",
@@ -2946,13 +3058,22 @@ export function incomeStatementRevenueLines(inc) {
     { key: "catalogSubsidiaryRevenue", label: "Catalog & Subsidiaries", amount: inc.catalogSubsidiaryRevenue || 0 },
     { key: "facilityLeasingRevenue", label: "Facility Leasing", amount: inc.facilityLeasingRevenue || 0 },
     { key: "otherOperatingRevenue", label: "Other Operating Revenue", amount: inc.otherOperatingRevenue || 0 },
-  ];
+  );
+  return rows;
 }
 
-export function incomeStatementExpenseLines(inc) {
-  return [
+export function incomeStatementExpenseLines(inc, opts = {}) {
+  const rows = [
     { key: "productionCosts", label: "Production & Talent Costs", amount: inc.productionCosts || 0 },
-    { key: "streamingPlatformCosts", label: "Streaming Platform Costs", amount: inc.streamingPlatformCosts || 0 },
+  ];
+  if (showStreamingPlatformLine(inc, opts)) {
+    rows.push({
+      key: "streamingPlatformCosts",
+      label: "Streaming Platform Costs",
+      amount: inc.streamingPlatformCosts || 0,
+    });
+  }
+  rows.push(
     { key: "marketingCosts", label: "Marketing & Distribution", amount: inc.marketingCosts || 0 },
     { key: "payrollAndExecCosts", label: "Payroll & Executive Compensation", amount: inc.payrollAndExecCosts || 0 },
     { key: "corporateLifeCosts", label: "Corporate Life", amount: inc.corporateLifeCosts || 0 },
@@ -2960,7 +3081,8 @@ export function incomeStatementExpenseLines(inc) {
     { key: "rdCosts", label: "Research & Development", amount: inc.rdCosts || 0 },
     { key: "overheadInterestCosts", label: "Overhead & Interest", amount: inc.overheadInterestCosts || 0 },
     { key: "otherOperatingCosts", label: "Other Operating Costs", amount: inc.otherOperatingCosts || 0 },
-  ];
+  );
+  return rows;
 }
 
 export function cashFlowOperatingLines(cf, inc) {
@@ -3102,6 +3224,13 @@ export function generateFinancialReport(s, period = "Quarterly") {
 
   const currentYear = (s.year || 2026) + Math.floor((s.week || 0) / 52);
   const quarter = Math.floor(((s.week || 0) % 52) / 13) + 1;
+  const streaming = streamingReportContext(
+    s,
+    auth.window.afterWeek,
+    auth.window.endWeek,
+    null,
+    auth.incomeStatement,
+  );
 
   return {
     branding: {
@@ -3120,9 +3249,17 @@ export function generateFinancialReport(s, period = "Quarterly") {
     balanceSheet: auth.balanceSheet,
     cashFlow: auth.cashFlow,
     consolidated: auth.consolidated,
+    window: auth.window,
+    streaming,
     topFilms,
     topFranchises,
   };
+}
+
+function reportShowsStreamingRows(report) {
+  if (report?.streaming?.inPeriod) return true;
+  const inc = report?.incomeStatement || {};
+  return Boolean(inc.streamingSubscriptionsRevenue || inc.streamingPlatformCosts);
 }
 
 export function formatFinancialReportText(report) {
@@ -3139,9 +3276,9 @@ export function formatFinancialReportText(report) {
     "============================================================",
     "",
     "INCOME STATEMENT (" + periodLabel + ")",
-    ...incomeStatementRevenueLines(inc).map((row) => "  " + row.label + ": " + money(row.amount)),
+    ...incomeStatementRevenueLines(inc, { streamingServiceInPeriod: reportShowsStreamingRows(report) }).map((row) => "  " + row.label + ": " + money(row.amount)),
     "  TOTAL REVENUE:             " + money(inc.totalRevenue),
-    ...incomeStatementExpenseLines(inc).map((row) => "  " + row.label + ": " + money(-row.amount)),
+    ...incomeStatementExpenseLines(inc, { streamingServiceInPeriod: reportShowsStreamingRows(report) }).map((row) => "  " + row.label + ": " + money(-row.amount)),
     "  TOTAL EXPENSES:            " + money(-inc.totalExpenses),
     "  NET OPERATING INCOME:      " + money(inc.netOperatingIncome),
     "",
@@ -3198,7 +3335,7 @@ export function formatFinancialReportText(report) {
           (f.postTheatricalReceipts == null ? "—" : money(f.postTheatricalReceipts)) +
           " | Lifetime Net: " +
           money(f.lifetimeNet ?? f.net) +
-          (f.streaming ? " | Attributed signups (memo): " + (f.signups || 0) : ""),
+          (reportShowsStreamingRows(report) && f.streaming ? " | Attributed signups (memo): " + (f.signups || 0) : ""),
       );
     }
   }
