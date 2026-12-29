@@ -6910,7 +6910,7 @@ button.danger:hover:not(:disabled) {
   color: var(--muted);
   white-space: nowrap;
 }
-.ledger-sort-narrow {
+.ledger-toolbar .ledger-sort-narrow {
   display: none;
 }
 .ledger-toolbar input,
@@ -7094,7 +7094,7 @@ button.danger:hover:not(:disabled) {
     flex: 1 1 calc(50% - 8px);
     white-space: normal;
   }
-  .ledger-sort-narrow {
+  .ledger-toolbar .ledger-sort-narrow {
     display: flex;
   }
   .ledger-table td.ledger-amount {
