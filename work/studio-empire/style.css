@@ -2503,12 +2503,46 @@ tbody tr:last-child td {
     padding: 6px 8px;
     font-size: 12px;
   }
-  .tv-slate-table th,
+  .tv-slate-table .scroll,
+  .tv-earnings-table .scroll,
+  .tv-timeline-table .scroll {
+    overflow-x: visible;
+  }
+  .tv-slate-table table,
+  .tv-earnings-table table,
+  .tv-timeline-table table,
+  .tv-slate-table thead,
+  .tv-earnings-table thead,
+  .tv-timeline-table thead,
+  .tv-slate-table tbody,
+  .tv-earnings-table tbody,
+  .tv-timeline-table tbody,
+  .tv-slate-table tr,
+  .tv-earnings-table tr,
+  .tv-timeline-table tr,
   .tv-slate-table td,
-  .tv-earnings-table th,
-  .tv-earnings-table td {
-    font-size: 11px;
-    padding: 6px 5px;
+  .tv-earnings-table td,
+  .tv-timeline-table td {
+    display: block;
+    width: 100%;
+  }
+  .tv-slate-table thead,
+  .tv-earnings-table thead,
+  .tv-timeline-table thead {
+    display: none;
+  }
+  .tv-slate-table tr,
+  .tv-earnings-table tr,
+  .tv-timeline-table tr {
+    border-bottom: 1px solid var(--line);
+    padding: 8px 0;
+  }
+  .tv-slate-table td,
+  .tv-earnings-table td,
+  .tv-timeline-table td {
+    border: 0;
+    padding: 3px 0;
+    white-space: normal;
   }
 }
 tbody tr:hover {
