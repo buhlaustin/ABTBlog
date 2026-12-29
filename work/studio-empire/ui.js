@@ -4330,7 +4330,6 @@ async function handle(a, d) {
       case "openTvRenewal":
         p4bState.tvRenewal = d.id || d.seriesId || "";
         p4bState.tvSubTab = "shows";
-        if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
         break;
       case "closeTvRenewal":
         p4bState.tvRenewal = null;
