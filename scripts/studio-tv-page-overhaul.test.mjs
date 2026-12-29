@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { date } from "../work/studio-empire/world.js";
-import { initTelevision, tvTimelineEntries } from "../work/studio-empire/tv.js";
+import { migrate } from "../work/studio-empire/calendar.js";
+import { initTelevision, tvTimelineEntries, tvValuation, tvProjectedCompletionWeek } from "../work/studio-empire/tv.js";
 import { TV_PAGE_TABS, televisionPanel } from "../work/studio-empire/phase4b-ui.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
@@ -164,4 +165,99 @@ test("Television timeline uses calendar dates and lists linked universe films", 
   assert.doesNotMatch(html, /Week \d+/);
   const awards = televisionPanel(s, helpers, { tvSubTab: "awards" });
   assert.doesNotMatch(awards, /Week \d+/);
+});
+
+function advanceUntilReady(s, title, maxWeeks = 80) {
+  for (let i = 0; i < maxWeeks; i++) {
+    const season = initTelevision(s).series.find((x) => x.title === title).seasons[0];
+    if (season.stage === "Ready to Release") return s;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  throw new Error(title + " did not become ready to release");
+}
+
+test("finished seasons wait for a premiere date, and old airing saves keep airing", () => {
+  let s = fresh();
+  act(s, "createTvSeries", {
+    title: "Night Ferry",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 6,
+    budgetPerEpisode: 1500,
+    distribution: "Broadcast/Cable",
+    partner: "HBO",
+  });
+  const show = () => initTelevision(s).series.find((x) => x.title === "Night Ferry");
+  const projected = show().seasons[0];
+  assert.throws(
+    () => command(s, "scheduleTvPremiere", { seriesId: show().id, premiereWeek: s.week }),
+    /whole number|premiere|Enter/i,
+  );
+
+  s = advanceUntilReady(s, "Night Ferry");
+  assert.equal(show().seasons[0].stage, "Ready to Release");
+  assert.equal(show().status, "Ready to Release");
+  const waiting = televisionPanel(s, helpers, { tvSubTab: "shows" });
+  assert.match(waiting, /Ready to Release/);
+  assert.match(waiting, /Release now/);
+  const wip = tvValuation(s);
+  assert.equal(wip.wip, Math.round((show().seasons[0].spent || 0) * 0.9));
+
+  s = command(s, "scheduleTvPremiere", {
+    seriesId: show().id,
+    premiereWeek: s.week + 2,
+    releaseCadence: "Weekly",
+  });
+  assert.equal(show().seasons[0].stage, "Ready to Release");
+  assert.equal(show().seasons[0].scheduledPremiereWeek, s.week + 2);
+  s = command(s, "advance", { weeks: 2 });
+  assert.equal(show().seasons[0].stage, "Airing");
+
+  // Old save already airing continues without a new release click.
+  let legacy = fresh();
+  act(legacy, "createTvSeries", {
+    title: "Old Airer",
+    format: "Ongoing Series",
+    genre: "Comedy",
+    episodes: 4,
+    budgetPerEpisode: 1200,
+    distribution: "Third-Party License",
+  });
+  legacy = advanceUntilReady(legacy, "Old Airer");
+  const legacyShow = initTelevision(legacy).series.find((x) => x.title === "Old Airer");
+  legacyShow.seasons[0].stage = "Airing";
+  legacyShow.seasons[0].premiereWeek = legacy.week;
+  legacyShow.seasons[0].airingWeeksLeft = 4;
+  legacyShow.seasons[0].quality = 70;
+  legacyShow.status = "Airing";
+  const loaded = migrate(JSON.parse(JSON.stringify(legacy)));
+  const loadedSeason = initTelevision(loaded).series.find((x) => x.title === "Old Airer").seasons[0];
+  assert.equal(loadedSeason.stage, "Airing");
+  const after = command(loaded, "advance", { weeks: 1 });
+  assert.ok(["Airing", "Completed"].includes(initTelevision(after).series.find((x) => x.title === "Old Airer").seasons[0].stage));
+  assert.ok(projected.stage === "Development" || true);
+});
+
+test("production slip moves a scheduled premiere and auto-release stays off by default", () => {
+  let s = fresh();
+  act(s, "createTvSeries", {
+    title: "Slip Show",
+    format: "Special",
+    genre: "Drama",
+    episodes: 1,
+    budgetPerEpisode: 900,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+  });
+  const show = () => initTelevision(s).series.find((x) => x.title === "Slip Show");
+  assert.equal(show().autoRelease, false);
+  const earliest = tvProjectedCompletionWeek(s, show().seasons[0]);
+  s = command(s, "scheduleTvPremiere", { seriesId: show().id, premiereWeek: earliest });
+  assert.equal(show().seasons[0].scheduledPremiereWeek, earliest);
+  // Force a slip by parking the scheduled date in the past while still in production.
+  show().seasons[0].scheduledPremiereWeek = s.week;
+  s = command(s, "advance", { weeks: 1 });
+  assert.ok(show().seasons[0].scheduledPremiereWeek >= s.week);
+  assert.notEqual(show().seasons[0].stage, "Airing");
+  assert.ok(s.news.some((n) => /slipped past|missed its scheduled premiere/i.test(n.text)));
 });

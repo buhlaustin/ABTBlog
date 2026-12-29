@@ -132,7 +132,13 @@ test("Documentary TV docuseries can be created and aired", () => {
   });
   let show = initTelevision(s).series.find((x) => x.title === "The Untold Truth");
   assert.equal(show.genre, "Documentary");
-  for (let i = 0; i < 40; i++) s = command(s, "advance", { weeks: 1 });
+  for (let i = 0; i < 40; i++) {
+    const ready = initTelevision(s).series.find((x) => x.title === "The Untold Truth")?.seasons?.[0];
+    if (ready?.stage === "Ready to Release") {
+      s = command(s, "releaseTvSeason", { seriesId: initTelevision(s).series.find((x) => x.title === "The Untold Truth").id });
+    }
+    s = command(s, "advance", { weeks: 1 });
+  }
   show = initTelevision(s).series.find((x) => x.title === "The Untold Truth");
   const season = show.seasons[0];
   assert.equal(season.stage, "Completed");

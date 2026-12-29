@@ -4786,7 +4786,10 @@ async function handle(a, d) {
           if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
-          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries"].includes(a)) d = { ...d, seriesId: d.id };
+          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease"].includes(a)) {
+            d = { ...d, seriesId: d.seriesId || d.id };
+          }
+          if (a === "setTvAutoRelease") d = { ...d, enabled: d.enabled === true || d.enabled === "on" || d.enabled === "true" || d.enabled === "1" };
           if (a === "setAutoLicenseDefault") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (a === "setFilmAutoLicense" && typeof d.id === "string" && d.id.includes(":")) {
             const [fid, en] = d.id.split(":");

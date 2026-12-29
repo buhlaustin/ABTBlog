@@ -3,7 +3,20 @@ import assert from "node:assert/strict";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
-const step = (s, n = 1) => Object.assign(s, command(s, "advance", { weeks: n }));
+function releaseReady(s) {
+  for (const show of initTelevision(s).series) {
+    const season = (show.seasons || []).find((x) => x.stage === "Ready to Release");
+    if (season) act(s, "releaseTvSeason", { seriesId: show.id });
+  }
+  return s;
+}
+const step = (s, n = 1) => {
+  for (let i = 0; i < n; i++) {
+    releaseReady(s);
+    Object.assign(s, command(s, "advance", { weeks: 1 }));
+  }
+  return releaseReady(s);
+};
 import { migrate } from "../work/studio-empire/calendar.js";
 import { studioValuation } from "../work/studio-empire/production.js";
 import { computeBalanceSheet } from "../work/studio-empire/corporate.js";

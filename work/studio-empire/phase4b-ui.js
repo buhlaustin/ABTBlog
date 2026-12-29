@@ -19,6 +19,7 @@ import {
   tvPartnerOptions,
   initTelevision,
   tvTimelineEntries,
+  tvProjectedCompletionWeek,
   tvSeriesBrand,
   tvSeriesUniverse,
   tvShowCrossMediaStrength,
@@ -618,6 +619,70 @@ export function televisionPanel(s, h, uiState = {}) {
       "</div>"
     : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>";
 
+  const releaseCards = tv.series
+    .map((show) => {
+      const season = (show.seasons || []).find((x) => !["Completed", "Cancelled"].includes(x.stage));
+      if (!season || ["Airing"].includes(season.stage)) {
+        const auto =
+          '<form class="compact-form" data-action="setTvAutoRelease" data-id="' +
+          esc(show.id) +
+          '" data-tv-draft="auto:' +
+          esc(show.id) +
+          '">' +
+          '<input type="hidden" name="seriesId" value="' +
+          esc(show.id) +
+          '">' +
+          '<label><input type="checkbox" name="enabled"' +
+          (show.autoRelease ? " checked" : "") +
+          "> Auto-release when ready</label> " +
+          '<button type="submit">Save</button></form>';
+        return show.status === "Cancelled"
+          ? ""
+          : '<div class="tv-release-card"><strong>' + esc(show.title) + "</strong> " + auto + "</div>";
+      }
+      const earliest =
+        season.stage === "Ready to Release" ? s.week || 0 : tvProjectedCompletionWeek(s, season);
+      const chosen = season.scheduledPremiereWeek != null ? season.scheduledPremiereWeek : earliest;
+      const weekOpts = [];
+      for (let w = earliest; w <= earliest + 26; w++) weekOpts.push([String(w), date(s, w)]);
+      const draft = drafts["release:" + show.id] || {};
+      return (
+        '<div class="tv-release-card' +
+        (season.stage === "Ready to Release" ? " tv-ready-release" : "") +
+        '"><strong>' +
+        esc(show.title) +
+        " · Season " +
+        season.seasonNumber +
+        "</strong> · " +
+        esc(season.stage) +
+        (season.stage === "Ready to Release" ? " · waiting for a premiere date" : " · earliest " + esc(date(s, earliest))) +
+        '<form class="compact-form" data-action="scheduleTvPremiere" data-id="" data-tv-draft="release:' +
+        esc(show.id) +
+        '">' +
+        '<input type="hidden" name="seriesId" value="' +
+        esc(show.id) +
+        '">' +
+        tvSelect("Premiere", "premiereWeek", weekOpts, draft.premiereWeek || chosen, esc) +
+        tvSelect("Release Cadence", "releaseCadence", TV_CADENCES, draft.releaseCadence || season.releaseCadence, esc) +
+        '<button type="submit">Save premiere</button></form>' +
+        (season.stage === "Ready to Release"
+          ? btn("Release now", "releaseTvSeason", show.id, "gold")
+          : "") +
+        '<form class="compact-form" data-action="setTvAutoRelease" data-id="' +
+        esc(show.id) +
+        '">' +
+        '<input type="hidden" name="seriesId" value="' +
+        esc(show.id) +
+        '">' +
+        '<label><input type="checkbox" name="enabled"' +
+        (show.autoRelease ? " checked" : "") +
+        "> Auto-release when ready</label> " +
+        '<button type="submit">Save</button></form></div>'
+      );
+    })
+    .filter(Boolean)
+    .join("");
+
   const linkForms = tv.series.length
     ? tv.series
         .map((show) => {
@@ -677,7 +742,10 @@ export function televisionPanel(s, h, uiState = {}) {
   else if (activeSub === "timeline") body = panel("Episodic Timeline & Universe Roadmap", roadmapHtml);
   else if (activeSub === "links") body = panel("Link TV Series to Franchises & Shared Universes", linkForms);
   else if (activeSub === "awards") body = tvAwardsPanel(s, h);
-  else body = panel("Television Slate & Season Management", slateHtml);
+  else
+    body =
+      panel("Television Slate & Season Management", slateHtml) +
+      (releaseCards ? panel("Release Dates", releaseCards) : "");
 
   return (
     panel("Television & Episodic Entertainment (7 Formats)", summaryHtml) +

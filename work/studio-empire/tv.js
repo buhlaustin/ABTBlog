@@ -168,7 +168,18 @@ export function initTelevision(s) {
   if (!Array.isArray(tv.awards)) tv.awards = [];
   if (typeof tv.totalRevenue !== "number") tv.totalRevenue = 0;
   if (typeof tv.totalCost !== "number") tv.totalCost = 0;
-  for (const show of tv.series) normalizeTvLinks(s, show);
+  for (const show of tv.series) {
+    normalizeTvLinks(s, show);
+    if (show.autoRelease == null) show.autoRelease = false;
+    for (const season of show.seasons || []) {
+      if (season.scheduledPremiereWeek === undefined) season.scheduledPremiereWeek = null;
+      if (season.licensePaid == null) {
+        season.licensePaid =
+          (season.distribution === "Third-Party License" || season.distribution === "Broadcast/Cable") &&
+          (season.revenue || 0) > 0;
+      }
+    }
+  }
   return tv;
 }
 
@@ -329,6 +340,9 @@ function buildSeason(s, show, d, seasonNumber) {
     airingWeeksLeft: 0,
     awardsEntered: false,
     careerSettled: false,
+    scheduledPremiereWeek: null,
+    licensePaid: false,
+    licenseFee: 0,
   };
   return season;
 }
@@ -697,6 +711,8 @@ export function createTvSeries(s, d, pay, availableCash) {
     const upfrontLic = Math.round(s1.totalBudget * (s1.distribution === "Third-Party License" ? 0.55 : 0.45));
     pay(s, null, "TV License Upfront · " + rawTitle + " S1 (" + s1.partner + ")", upfrontLic);
     s1.revenue += upfrontLic;
+    s1.licenseFee = upfrontLic;
+    s1.licensePaid = true;
     show.totalRevenue += upfrontLic;
     tv.totalRevenue += upfrontLic;
   }
@@ -773,6 +789,8 @@ export function renewTvSeries(s, d, pay, availableCash) {
     const upfrontLic = Math.round(nextSeason.totalBudget * 0.58 * qualityMult * leverage);
     pay(s, null, "TV Renewal License · " + show.title + " S" + nextNum, upfrontLic);
     nextSeason.revenue += upfrontLic;
+    nextSeason.licenseFee = upfrontLic;
+    nextSeason.licensePaid = true;
     show.totalRevenue += upfrontLic;
     tv.totalRevenue += upfrontLic;
   }
@@ -791,6 +809,118 @@ export function renewTvSeries(s, d, pay, availableCash) {
       (orderCount > 1 ? " (" + orderCount + "-season order)" : ""),
   );
   return nextSeason;
+}
+
+function activeTvSeason(show) {
+  return (show?.seasons || []).find((x) => !["Completed", "Cancelled"].includes(x.stage)) || null;
+}
+
+function premiereTvSeason(s, show, season, pay) {
+  const week = s.week || 0;
+  season.stage = "Airing";
+  season.premiereWeek = week;
+  season.scheduledPremiereWeek = week;
+  season.airingWeeksLeft = season.releaseCadence === "Binge" ? 4 : season.episodes;
+  show.status = "Airing";
+  news(
+    s,
+    "'" +
+      show.title +
+      "' Season " +
+      season.seasonNumber +
+      " premieres on " +
+      season.partner +
+      " (" +
+      season.releaseCadence +
+      " release)",
+  );
+  stepSeasonAiring(s, show, season, pay);
+}
+
+function holdOrPremiereReadySeason(s, show, season, pay) {
+  const week = s.week || 0;
+  if (season.scheduledPremiereWeek != null && season.scheduledPremiereWeek < week) {
+    news(
+      s,
+      "'" +
+        show.title +
+        "' Season " +
+        season.seasonNumber +
+        " missed its scheduled premiere. The earliest date is now " +
+        date(s, week) +
+        ".",
+    );
+    season.scheduledPremiereWeek = week;
+  }
+  const due =
+    show.autoRelease ||
+    (season.scheduledPremiereWeek != null && season.scheduledPremiereWeek <= week);
+  if (due) {
+    premiereTvSeason(s, show, season, pay);
+    return;
+  }
+  season.stage = "Ready to Release";
+  show.status = "Ready to Release";
+  news(
+    s,
+    "'" +
+      show.title +
+      "' Season " +
+      season.seasonNumber +
+      " is ready to release" +
+      (season.scheduledPremiereWeek != null ? " on " + date(s, season.scheduledPremiereWeek) : "") +
+      ".",
+  );
+}
+
+export function scheduleTvPremiere(s, d, pay) {
+  const show = getTvSeries(s, d?.seriesId ?? d?.id);
+  check(show, "TV series not found");
+  const season = activeTvSeason(show);
+  check(season, "No season is waiting for a premiere date");
+  check(!["Airing", "Completed", "Cancelled"].includes(season.stage), "This season has already premiered");
+  if (d?.releaseCadence && TV_CADENCES.includes(d.releaseCadence) && season.stage !== "Airing") {
+    season.releaseCadence = d.releaseCadence;
+  }
+  const week = s.week || 0;
+  const earliest = season.stage === "Ready to Release" ? week : tvProjectedCompletionWeek(s, season);
+  const premiereWeek = num(d?.premiereWeek ?? d?.week ?? earliest, earliest, week + 156);
+  season.scheduledPremiereWeek = premiereWeek;
+  news(
+    s,
+    "'" +
+      show.title +
+      "' Season " +
+      season.seasonNumber +
+      " is scheduled to premiere on " +
+      date(s, premiereWeek) +
+      ".",
+  );
+  if (season.stage === "Ready to Release" && premiereWeek <= week && pay) {
+    premiereTvSeason(s, show, season, pay);
+  }
+  return season;
+}
+
+export function releaseTvSeason(s, d, pay) {
+  const show = getTvSeries(s, d?.seriesId ?? d?.id);
+  check(show, "TV series not found");
+  const season = activeTvSeason(show);
+  check(season, "No season is ready to release");
+  check(season.stage === "Ready to Release", "Finish production before releasing this season");
+  if (d?.releaseCadence && TV_CADENCES.includes(d.releaseCadence)) {
+    season.releaseCadence = d.releaseCadence;
+  }
+  premiereTvSeason(s, show, season, pay);
+  return season;
+}
+
+export function setTvAutoRelease(s, d) {
+  const show = getTvSeries(s, d?.seriesId ?? d?.id);
+  check(show, "TV series not found");
+  const enabled = d?.enabled === true || d?.enabled === "true" || d?.enabled === "on" || d?.enabled === 1 || d?.enabled === "1";
+  show.autoRelease = enabled;
+  return show;
 }
 
 export function cancelTvSeries(s, d) {
@@ -1204,9 +1334,67 @@ export function tvWeek(s, pay) {
         continue;
       }
 
+      if (season.stage === "Ready to Release") {
+        if (season.scheduledPremiereWeek != null && season.scheduledPremiereWeek < week) {
+          news(
+            s,
+            "'" +
+              show.title +
+              "' Season " +
+              season.seasonNumber +
+              " missed its scheduled premiere. The earliest date is now " +
+              date(s, week) +
+              ".",
+          );
+          season.scheduledPremiereWeek = week;
+        }
+        if (show.autoRelease || (season.scheduledPremiereWeek != null && season.scheduledPremiereWeek <= week)) {
+          premiereTvSeason(s, show, season, pay);
+        }
+        continue;
+      }
+
       // Strikes can pause Writers Room / Production on alternate weeks
       if (strikeDelay && (season.stage === "Writers Room" || season.stage === "Production")) {
+        if (season.scheduledPremiereWeek != null && week > season.scheduledPremiereWeek) {
+          const next = Math.max(week + 1, tvProjectedCompletionWeek(s, season));
+          news(
+            s,
+            "'" +
+              show.title +
+              "' Season " +
+              season.seasonNumber +
+              " production slipped past " +
+              date(s, season.scheduledPremiereWeek) +
+              ". Premiere moved to " +
+              date(s, next) +
+              ".",
+          );
+          season.scheduledPremiereWeek = next;
+        }
         continue;
+      }
+
+      if (
+        season.scheduledPremiereWeek != null &&
+        !["Airing", "Completed", "Cancelled", "Ready to Release"].includes(season.stage)
+      ) {
+        const earliest = tvProjectedCompletionWeek(s, season);
+        if (season.scheduledPremiereWeek < earliest) {
+          news(
+            s,
+            "'" +
+              show.title +
+              "' Season " +
+              season.seasonNumber +
+              " production slipped past " +
+              date(s, season.scheduledPremiereWeek) +
+              ". Premiere moved to " +
+              date(s, earliest) +
+              ".",
+          );
+          season.scheduledPremiereWeek = earliest;
+        }
       }
 
       // Spread remaining 85% of season budget across production weeks (zero double-counting)
@@ -1244,23 +1432,7 @@ export function tvWeek(s, pay) {
         season.stageWeeksLeft = season.schedule.postWeeks;
       } else if (season.stage === "Post-Production") {
         season.quality = seasonQualityEstimate(s, show, season);
-        season.stage = "Airing";
-        season.premiereWeek = week;
-        season.airingWeeksLeft = season.releaseCadence === "Binge" ? 4 : season.episodes;
-        show.status = "Airing";
-        news(
-          s,
-          "'" +
-            show.title +
-            "' Season " +
-            season.seasonNumber +
-            " premieres on " +
-            season.partner +
-            " (" +
-            season.releaseCadence +
-            " release)",
-        );
-        stepSeasonAiring(s, show, season, pay);
+        holdOrPremiereReadySeason(s, show, season, pay);
       }
     }
   }
@@ -1446,6 +1618,15 @@ export function tvAction(s, action, d, pay, availableCash) {
       return true;
     case "linkTvSeries":
       linkTvSeries(s, d);
+      return true;
+    case "scheduleTvPremiere":
+      scheduleTvPremiere(s, d, pay);
+      return true;
+    case "releaseTvSeason":
+      releaseTvSeason(s, d, pay);
+      return true;
+    case "setTvAutoRelease":
+      setTvAutoRelease(s, d);
       return true;
     default:
       return false;

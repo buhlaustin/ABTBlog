@@ -13,7 +13,20 @@ import {
 } from "../work/studio-empire/tv.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
-const step = (s, n = 1) => Object.assign(s, command(s, "advance", { weeks: n }));
+function releaseReady(s) {
+  for (const show of initTelevision(s).series) {
+    const season = (show.seasons || []).find((x) => x.stage === "Ready to Release");
+    if (season) act(s, "releaseTvSeason", { seriesId: show.id });
+  }
+  return s;
+}
+const step = (s, n = 1) => {
+  for (let i = 0; i < n; i++) {
+    releaseReady(s);
+    Object.assign(s, command(s, "advance", { weeks: 1 }));
+  }
+  return releaseReady(s);
+};
 
 function fresh(year = 2026, timeline) {
   return create({ studio: "Partner Pictures", producer: "Austin Buhl", level: "1", cash: "200000", seed: 77, year, timeline });
