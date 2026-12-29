@@ -537,6 +537,7 @@ function tvRenewalScreen(s, h, uiState) {
   }
   const terms = preview.terms;
   const partnerChoices = tvPartnerOptions(s, terms.distribution);
+  const partnerNow = partnerChoices.includes(terms.partner) ? terms.partner : partnerChoices[0] || terms.partner;
   const outside = terms.distribution === "Third-Party License" || terms.distribution === "Broadcast/Cable";
   const selectedCast = [0, 1, 2, 3].map((i) => draft["castSlot" + i] ?? terms.castIds?.[i] ?? "");
   const offerRows = [];
@@ -583,7 +584,7 @@ function tvRenewalScreen(s, h, uiState) {
     "></label>" +
     tvSelect("Release Cadence", "releaseCadence", TV_CADENCES, draft.releaseCadence || terms.releaseCadence, esc) +
     tvSelect("Distribution", "distribution", TV_DISTRIBUTIONS, draft.distribution || terms.distribution, esc) +
-    tvSelect("Network or platform", "partner", partnerChoices.map((n) => [n, n]), draft.partner || terms.partner, esc) +
+    tvSelect("Network or platform", "partner", partnerChoices.map((n) => [n, n]), partnerNow, esc) +
     tvSelect("Showrunner", "showrunnerId", tvShowrunnerOptions(s, draft.showrunnerId ?? terms.showrunnerId), draft.showrunnerId ?? terms.showrunnerId ?? "PLAYER", esc) +
     '<div class="tv-cast-grid">' +
     [0, 1, 2, 3]
@@ -628,26 +629,14 @@ function tvRenewalScreen(s, h, uiState) {
         '<input type="hidden" name="seriesId" value="' +
         esc(seriesId) +
         '">' +
-        '<input type="hidden" name="partner" value="' +
-        esc(terms.partner) +
-        '">' +
-        '<input type="hidden" name="episodes" value="' +
-        esc(draft.episodes ?? terms.episodes) +
-        '">' +
-        '<input type="hidden" name="budgetPerEpisode" value="' +
-        esc(draft.budgetPerEpisode ?? terms.budgetPerEpisode) +
-        '">' +
-        '<input type="hidden" name="distribution" value="' +
-        esc(draft.distribution ?? terms.distribution) +
-        '">' +
-        selectedCast
-          .map((id, i) => '<input type="hidden" name="castSlot' + i + '" value="' + esc(id) + '">')
-          .join("") +
-        '<label>Counteroffer<input name="counterFee" type="number" min="0" value="' +
+        '<label>Counteroffer ($K)<input name="counterFee" type="number" min="0" value="' +
         esc(draft.counterFee ?? "") +
         '"' +
         (counter?.used ? " readonly" : "") +
         "></label>" +
+        "<small>" +
+        (draft.counterFee ? money(draft.counterFee) : "") +
+        "</small>" +
         (counter?.used
           ? ""
           : '<button type="submit">Send Counteroffer</button>') +
@@ -819,7 +808,7 @@ export function televisionPanel(s, h, uiState = {}) {
         '<button type="button" data-action="setTvAutoRelease" data-id="' +
         esc(show.id) +
         '">' +
-        (show.autoRelease ? "Auto on" : "Auto off") +
+        (show.autoRelease ? "Auto-Release: On" : "Auto-Release: Off") +
         "</button></div>"
       );
     })
