@@ -2524,19 +2524,17 @@ tbody tr:last-child td {
 }
 .tv-release-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px 8px;
   align-items: center;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
-.tv-release-row strong,
-.tv-release-row span {
-  white-space: nowrap;
-}
+.tv-release-row strong { min-width: 0; overflow-wrap: anywhere; }
+.tv-release-row span { white-space: nowrap; }
 .tv-release-form {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
