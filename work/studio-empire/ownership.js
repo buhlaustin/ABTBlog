@@ -350,8 +350,8 @@ export const PUBLIC_EQUITY_BLOCK_REASON =
 export const FORWARD_SPLIT_RATIOS = [2, 3, 4, 5, 10];
 export const REVERSE_SPLIT_RATIOS = [2, 3, 4, 5, 10];
 export const SPLIT_COOLDOWN_WEEKS = 13;
-export const DEFAULT_IPO_TARGET_LOW = 18;
-export const DEFAULT_IPO_TARGET_HIGH = 28;
+export const SUGGESTED_IPO_TARGET_LOW = 18;
+export const SUGGESTED_IPO_TARGET_HIGH = 28;
 
 export function isPublicStudio(s) {
   return Boolean(s?.ownership?.publicCompany?.isPublic);
@@ -1058,8 +1058,18 @@ function simulateFloatIssue(totalShares, floatPct) {
   return { newShares, postTotal: totalShares + newShares };
 }
 
-function plannedPreIpoSplitRatio(totalShares, floatPct, postCap, targetInfo, naturalPrice) {
-  if (!(targetInfo.target > 0) || !(totalShares > 0) || !(postCap > 0)) return 1;
+function offerPriceAfterSplit(s, floatPct, postCap, ratio) {
+  const o = initOwnership(s);
+  const splitShareList = allocateSplitShares(o.shareholders, ratio, {
+    integer: Math.abs(ratio - 1) > 1e-12,
+  });
+  const sharesAfterSplit = sum(splitShareList, (n) => Math.max(0, n || 0));
+  const issued = simulateFloatIssue(sharesAfterSplit, floatPct);
+  return roundPrice((postCap * 1000) / Math.max(1, issued.postTotal));
+}
+
+function plannedPreIpoSplitRatio(s, floatPct, postCap, targetInfo, naturalPrice) {
+  if (!(targetInfo.target > 0) || !(postCap > 0)) return 1;
   if (
     targetInfo.low != null &&
     targetInfo.high != null &&
@@ -1068,12 +1078,36 @@ function plannedPreIpoSplitRatio(totalShares, floatPct, postCap, targetInfo, nat
   ) {
     return 1;
   }
-  const desiredPostTotal = (postCap * 1000) / targetInfo.target;
-  const desiredPreTotal = (desiredPostTotal * (100 - floatPct)) / 100;
-  const ratio = desiredPreTotal / totalShares;
-  if (!Number.isFinite(ratio) || ratio <= 0) return 1;
-  if (Math.abs(ratio - 1) < 0.002) return 1;
-  return ratio;
+
+  const candidates = [1];
+  for (let n = 2; n <= 1000; n++) {
+    candidates.push(n);
+    candidates.push(1 / n);
+  }
+
+  let best = 1;
+  let bestScore = Infinity;
+  let bestInRange = false;
+  for (const ratio of candidates) {
+    const price = offerPriceAfterSplit(s, floatPct, postCap, ratio);
+    if (!(price > 0)) continue;
+    const inRange =
+      targetInfo.low != null &&
+      targetInfo.high != null &&
+      price >= targetInfo.low &&
+      price <= targetInfo.high;
+    const dist = Math.abs(price - targetInfo.target);
+    const better =
+      (inRange && !bestInRange) ||
+      (inRange === bestInRange && dist < bestScore - 1e-9) ||
+      (inRange === bestInRange && Math.abs(dist - bestScore) < 1e-9 && Math.abs(ratio - 1) < Math.abs(best - 1));
+    if (better) {
+      best = ratio;
+      bestScore = dist;
+      bestInRange = inRange;
+    }
+  }
+  return best;
 }
 
 export function previewIPO(s, d = {}) {
@@ -1092,7 +1126,7 @@ export function previewIPO(s, d = {}) {
   const targetInfo = ipoTargetPrice(d);
   const naturalIssue = simulateFloatIssue(o.totalShares, floatPct);
   const naturalPrice = roundPrice((postCap * 1000) / Math.max(1, naturalIssue.postTotal));
-  const splitRatio = plannedPreIpoSplitRatio(o.totalShares, floatPct, postCap, targetInfo, naturalPrice);
+  const splitRatio = plannedPreIpoSplitRatio(s, floatPct, postCap, targetInfo, naturalPrice);
 
   const founderBefore = founderShareCount(o);
   const founderPctBefore = (founderBefore / Math.max(1, o.totalShares)) * 100;

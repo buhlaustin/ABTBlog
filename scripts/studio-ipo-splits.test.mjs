@@ -9,6 +9,8 @@ import {
   previewStockSplit,
   currentEquityValuation,
 } from "../work/studio-empire/ownership.js";
+import { capTableAndStartupPanel } from "../work/studio-empire/phase4c-ui.js";
+import { money } from "../work/studio-empire/currency.js";
 import {
   evaluateFinancingEligibility,
   evaluateFinancingOdds,
@@ -136,6 +138,24 @@ test("employee and executive equity stay consistent through a split", () => {
   }
 });
 
+test("blank IPO target lists at the current price with no split", () => {
+  let s = create(
+    { studio: "Blank Target Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58453,
+  );
+  s.cash = 6_400_000;
+  const blank = previewIPO(s, { ticker: "BLK", floatPct: 15 });
+  const cleared = previewIPO(s, { ticker: "BLK", floatPct: 15, targetPriceLow: "", targetPriceHigh: "" });
+  assert.equal(blank.splitRatio, 1);
+  assert.equal(cleared.splitRatio, 1);
+  assert.equal(blank.offerPrice, blank.naturalPrice);
+  assert.match(blank.splitLabel, /No split before listing/);
+  const launched = command(s, "launchIPO", { ticker: "BLK", floatPct: 15, targetPriceLow: "", targetPriceHigh: "" });
+  assert.equal(launched.ownership.publicCompany.sharePrice, blank.naturalPrice);
+  assert.equal(launched.ownership.totalShares, blank.totalSharesAfter);
+  assert.equal((launched.ownership.splits || []).filter((sp) => sp.kind === "pre-ipo").length, 0);
+});
+
 test("IPO preview matches launch results", () => {
   let s = create(
     { studio: "Preview Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
@@ -192,9 +212,47 @@ test("same IPO at several target prices keeps value, proceeds, and ownership", (
       assert.ok(Math.abs(other.pct - h.pct) < 1e-9);
     }
   }
+  assert.equal(results[3].preview.splitRatio, 1);
   assert.notEqual(results[0].launched.ownership.totalShares, results[3].launched.ownership.totalShares);
   assert.ok(results[0].preview.offerPrice < results[3].preview.naturalPrice);
   assert.match(results[0].preview.splitLabel, /split before listing/);
+  for (const row of results) {
+    const ratio = row.preview.splitRatio;
+    if (ratio === 1) continue;
+    if (ratio > 1) assert.equal(ratio, Math.round(ratio), "forward pre-IPO split must be a whole-number ratio");
+    else assert.equal(1 / ratio, Math.round(1 / ratio), "reverse pre-IPO split must be a whole-number ratio");
+    assert.doesNotMatch(row.preview.splitLabel, /\d+\.\d+:/);
+  }
+});
+
+test("pre-IPO split picks the whole-number ratio closest to the target range", () => {
+  const s = create(
+    { studio: "Whole Ratio Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58454,
+  );
+  s.cash = 6_400_000;
+  const preview = previewIPO(s, { ticker: "WHL", floatPct: 15, targetPriceLow: 18, targetPriceHigh: 28 });
+  assert.ok(preview.splitRatio > 1);
+  assert.equal(preview.splitRatio, Math.round(preview.splitRatio));
+  assert.ok(preview.offerPrice > 0);
+  const target = 23;
+  const chosenDist = Math.abs(preview.offerPrice - target);
+  for (const n of [preview.splitRatio - 1, preview.splitRatio + 1]) {
+    if (n < 1) continue;
+    const neighbor = previewIPO(s, {
+      ticker: "WHL",
+      floatPct: 15,
+      targetPriceLow: preview.naturalPrice / n,
+      targetPriceHigh: preview.naturalPrice / n,
+    });
+    // Force a neighboring whole-number split by asking for the price that ratio would naturally seek.
+    if (neighbor.splitRatio === n) {
+      const neighborInRange = neighbor.offerPrice >= 18 && neighbor.offerPrice <= 28;
+      const chosenInRange = preview.offerPrice >= 18 && preview.offerPrice <= 28;
+      if (chosenInRange) assert.ok(neighborInRange || chosenDist <= Math.abs(neighbor.offerPrice - target) + 0.02);
+      else assert.ok(chosenDist <= Math.abs(neighbor.offerPrice - target) + 0.02);
+    }
+  }
 });
 
 test("private equity is rejected once public while follow-on and debt still work", () => {
@@ -251,6 +309,29 @@ test("private studios keep Strategic Co-Financing pricing and access", () => {
   assert.equal(raised.ipo, 0);
 });
 
+test("IPO counts as one external round for new listings and backfilled saves", () => {
+  let s = create(
+    { studio: "Round Count Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58455,
+  );
+  s.cash = 6_400_000;
+  const before = computeLifecycleProfile(s).factors.priorFunding.roundsCount;
+  s = command(s, "launchIPO", { ticker: "RND", floatPct: 15 });
+  const after = computeLifecycleProfile(s).factors.priorFunding.roundsCount;
+  assert.equal(after, before + 1, "a new IPO must add exactly one external round");
+  assert.equal(s.startup.fundingHistory.filter((h) => h.pathId === "ipo").length, 1);
+
+  const legacy = structuredClone(s);
+  legacy.startup.fundingHistory = legacy.startup.fundingHistory.filter((h) => h.pathId !== "ipo");
+  const loaded = migrate(legacy);
+  assert.equal(loaded.startup.fundingHistory.filter((h) => h.pathId === "ipo").length, 1);
+  assert.equal(
+    computeLifecycleProfile(loaded).factors.priorFunding.roundsCount,
+    after,
+    "backfilled IPO history must still count as one round",
+  );
+});
+
 test("IPO proceeds appear in capital raised without changing maturity inputs", () => {
   let s = publicStudio(58449);
   const profile = computeLifecycleProfile(s);
@@ -294,6 +375,35 @@ test("split cooldown blocks spam", () => {
   assert.throws(() => command(s, "executeStockSplit", { kind: "forward", factor: 2 }), /13 weeks/);
   const preview = previewStockSplit(s, { kind: "forward", factor: 2 });
   assert.ok(preview.cooldownLeft > 0);
+});
+
+test("IPO planner leaves the target range blank by default", () => {
+  const s = create(
+    { studio: "Planner Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58456,
+  );
+  s.cash = 6_400_000;
+  const esc = (x) => String(x ?? "");
+  const html = capTableAndStartupPanel(
+    s,
+    {
+      panel: (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>",
+      stats: (items) => items.map(([a, b]) => a + ":" + b).join("|"),
+      table: () => "",
+      btn: () => "",
+      form: () => "",
+      field: (label, key, value = "") => `<label>${label}<input required name="${key}" value="${esc(value)}"></label>`,
+      select: () => "",
+      esc,
+      money,
+    },
+    { capTableTab: "ipo", ipoTargetLow: "", ipoTargetHigh: "" },
+  );
+  assert.match(html, /name="targetPriceLow" value=""/);
+  assert.match(html, /name="targetPriceHigh" value=""/);
+  assert.match(html, /Leave the target range blank to list at the current price with no split/);
+  assert.match(html, /No split before listing/);
+  assert.doesNotMatch(html, /name="targetPriceLow"[^>]*required/);
 });
 
 test("sandbox noPublicMarkets still blocks IPO and splits", () => {

@@ -218,7 +218,7 @@ let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: 18, ipoTargetHigh: 28, ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
   "Dashboard",
   "Productions",
@@ -4806,14 +4806,21 @@ async function handle(a, d) {
             if (form) {
               p4dState.ipoTicker = form.elements.ticker?.value || "";
               p4dState.ipoFloatPct = Number(form.elements.floatPct?.value) || 20;
-              p4dState.ipoTargetLow = form.elements.targetPriceLow?.value || 18;
-              p4dState.ipoTargetHigh = form.elements.targetPriceHigh?.value || 28;
+              p4dState.ipoTargetLow = form.elements.targetPriceLow?.value || "";
+              p4dState.ipoTargetHigh = form.elements.targetPriceHigh?.value || "";
             }
             p4dState.ipoConfirm = true;
             render();
             return;
           }
           if (a === "ipoCancelConfirm") {
+            p4dState.ipoConfirm = false;
+            render();
+            return;
+          }
+          if (a === "ipoSuggestRange") {
+            p4dState.ipoTargetLow = "18";
+            p4dState.ipoTargetHigh = "28";
             p4dState.ipoConfirm = false;
             render();
             return;
@@ -5493,8 +5500,8 @@ app.addEventListener("change", async (e) => {
     if (form) {
       p4dState.ipoTicker = form.elements.ticker?.value || "";
       p4dState.ipoFloatPct = Number(form.elements.floatPct?.value) || 20;
-      p4dState.ipoTargetLow = form.elements.targetPriceLow?.value || 18;
-      p4dState.ipoTargetHigh = form.elements.targetPriceHigh?.value || 28;
+      p4dState.ipoTargetLow = form.elements.targetPriceLow?.value || "";
+      p4dState.ipoTargetHigh = form.elements.targetPriceHigh?.value || "";
       p4dState.ipoConfirm = false;
       render();
       return;

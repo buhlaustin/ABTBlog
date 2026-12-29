@@ -18,10 +18,11 @@ import {
   formatSplitRatioLabel,
   FORWARD_SPLIT_RATIOS,
   REVERSE_SPLIT_RATIOS,
-  DEFAULT_IPO_TARGET_LOW,
-  DEFAULT_IPO_TARGET_HIGH,
+  SUGGESTED_IPO_TARGET_LOW,
+  SUGGESTED_IPO_TARGET_HIGH,
   PUBLIC_EQUITY_BLOCK_REASON,
 } from "./ownership.js";
+import { date } from "./world.js";
 import {
   initExecSuite,
   EXEC_ROLES,
@@ -106,15 +107,15 @@ function pctLabel(n) {
   return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
 }
 
-function sharePriceChart(history, esc) {
+function sharePriceChart(s, history, esc) {
   const pts = (history || []).filter((p) => p && Number(p.price) > 0);
   if (!pts.length) return '<p class="panel-empty">Share price history will appear after the first trading week.</p>';
-  const w = 640;
-  const h = 168;
-  const padL = 52;
-  const padR = 12;
-  const padT = 14;
-  const padB = 28;
+  const w = 960;
+  const h = 220;
+  const padL = 64;
+  const padR = 18;
+  const padT = 22;
+  const padB = 42;
   const prices = pts.map((p) => Number(p.price) || 0);
   const minP = Math.min(...prices);
   const maxP = Math.max(...prices);
@@ -124,40 +125,56 @@ function sharePriceChart(history, esc) {
   const xOf = (i) => (pts.length === 1 ? padL + innerW / 2 : padL + (i * innerW) / (pts.length - 1));
   const yOf = (v) => padT + innerH - ((v - minP) / range) * innerH;
   const line = pts.map((p, i) => xOf(i).toFixed(1) + "," + yOf(p.price).toFixed(1)).join(" ");
+  const labelIdx = pts.length === 1 ? [0] : pts.length === 2 ? [0, pts.length - 1] : [0, Math.floor((pts.length - 1) / 2), pts.length - 1];
+  const axis = labelIdx
+    .map((i, n) => {
+      const anchor = n === 0 ? "start" : n === labelIdx.length - 1 ? "end" : "middle";
+      return (
+        '<text x="' +
+        xOf(i).toFixed(1) +
+        '" y="' +
+        (h - 12) +
+        '" text-anchor="' +
+        anchor +
+        '" fill="#d1d5db" font-size="13">' +
+        esc(date(s, pts[i].week ?? 0)) +
+        "</text>"
+      );
+    })
+    .join("");
   return (
     '<svg class="ipo-price-chart" viewBox="0 0 ' +
     w +
     " " +
     h +
-    '" role="img" aria-label="Share price history">' +
-    '<text x="4" y="' +
-    (padT + 8) +
-    '" fill="#9ca3af" font-size="11">$' +
+    '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Share price history">' +
+    '<text x="6" y="' +
+    (padT + 4) +
+    '" fill="#d1d5db" font-size="14">$' +
     maxP.toFixed(2) +
     "</text>" +
-    '<text x="4" y="' +
+    '<text x="6" y="' +
     (padT + innerH) +
-    '" fill="#9ca3af" font-size="11">$' +
+    '" fill="#d1d5db" font-size="14">$' +
     minP.toFixed(2) +
     "</text>" +
-    '<polyline fill="none" stroke="#e8b84a" stroke-width="2.2" points="' +
+    '<polyline fill="none" stroke="#e8b84a" stroke-width="2.6" points="' +
     line +
     '" />' +
-    '<text x="' +
-    padL +
-    '" y="' +
-    (h - 6) +
-    '" fill="#9ca3af" font-size="10">W' +
-    esc(String(pts[0].week ?? 0)) +
-    "</text>" +
-    '<text x="' +
-    (w - padR) +
-    '" y="' +
-    (h - 6) +
-    '" text-anchor="end" fill="#9ca3af" font-size="10">W' +
-    esc(String(pts[pts.length - 1].week ?? 0)) +
-    "</text>" +
+    axis +
     "</svg>"
+  );
+}
+
+function optionalPriceField(label, name, value) {
+  return (
+    '<label>' +
+    label +
+    '<input name="' +
+    name +
+    '" value="' +
+    (value == null ? "" : String(value)) +
+    '" type="number" min="1" max="10000" step="0.01"></label>'
   );
 }
 
@@ -172,8 +189,8 @@ function ipoPlannerHtml(s, { field, esc, money, stats }, state) {
   }
   const ticker = state.ipoTicker || initOwnership(s).publicCompany.ticker;
   const floatPct = state.ipoFloatPct ?? 20;
-  const targetLow = state.ipoTargetLow ?? DEFAULT_IPO_TARGET_LOW;
-  const targetHigh = state.ipoTargetHigh ?? DEFAULT_IPO_TARGET_HIGH;
+  const targetLow = state.ipoTargetLow == null ? "" : String(state.ipoTargetLow);
+  const targetHigh = state.ipoTargetHigh == null ? "" : String(state.ipoTargetHigh);
   let preview;
   try {
     preview = previewIPO(s, {
@@ -191,9 +208,15 @@ function ipoPlannerHtml(s, { field, esc, money, stats }, state) {
     '<div class="ipo-planner-fields">' +
     field("Ticker", "ticker", ticker) +
     field("Float %", "floatPct", floatPct, 10, 45) +
-    field("Target Low ($)", "targetPriceLow", targetLow, 1, 10000, "0.01") +
-    field("Target High ($)", "targetPriceHigh", targetHigh, 1, 10000, "0.01") +
+    optionalPriceField("Target Low ($)", "targetPriceLow", targetLow) +
+    optionalPriceField("Target High ($)", "targetPriceHigh", targetHigh) +
     "</div>" +
+    '<p class="panel-hint">Leave the target range blank to list at the current price with no split.</p>' +
+    '<div class="form-actions"><button type="button" data-action="ipoSuggestRange">Use suggested $' +
+    SUGGESTED_IPO_TARGET_LOW +
+    "–$" +
+    SUGGESTED_IPO_TARGET_HIGH +
+    " range</button></div>" +
     stats([
       ["Offer Price", "$" + preview.offerPrice.toFixed(2)],
       ["Shares Sold", formatShareCount(preview.sharesSold)],
@@ -273,7 +296,7 @@ function publicCompanyHtml(s, helpers, state) {
       .slice()
       .reverse()
       .map((sp) => [
-        "W" + (sp.week || 0),
+        esc(date(s, sp.week || 0)),
         esc(sp.label || formatSplitRatioLabel(sp.ratio)),
         "$" + Number(sp.priceBefore || 0).toFixed(2),
         "$" + Number(sp.priceAfter || 0).toFixed(2),
@@ -394,7 +417,7 @@ function publicCompanyHtml(s, helpers, state) {
       ["Public Float", snap.floatPct.toFixed(2) + "%"],
       ["Founder Stake", money(snap.founderStake)],
     ]).replace('class="stats"', 'class="stats ipo-preview-stats"') +
-    sharePriceChart(snap.history, esc)
+    sharePriceChart(s, snap.history, esc)
   );
 }
 

@@ -924,7 +924,11 @@ export function computeLifecycleProfile(s) {
     sum(ownershipRounds, (r) => r.amount || 0) +
     activeBonds;
   const externalRoundsCount =
-    hubFundingHistory.filter((h) => h.dilutive || h.financingKind === "debt" || h.financingKind === "public_equity").length +
+    hubFundingHistory.filter(
+      (h) =>
+        h.pathId !== "ipo" &&
+        (h.dilutive || h.financingKind === "debt" || h.financingKind === "public_equity"),
+    ).length +
     ownershipRounds.length +
     (isPublic ? 1 : 0);
 
