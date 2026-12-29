@@ -4,6 +4,7 @@ import {
   capTable,
   issueNewShares,
   currentEquityValuation,
+  debtCapacityValuation,
   snapshotPricedRoundBook,
   activeBondPrincipal,
   ipoProceedsRaised,
@@ -1433,7 +1434,7 @@ export function eligibleCrowdfundingProjects(s) {
   );
 }
 
-function selectCommercialPartner(s, attemptIdx, fallbackPrefix = "Commercial Media Partner") {
+export function selectCommercialPartner(s, attemptIdx, fallbackPrefix = "Commercial Media Partner") {
   const rivals = (s.companies || []).filter((c) => !c.acquired && c.label);
   if (rivals.length) {
     return rivals[(attemptIdx + (s.week || 0)) % rivals.length].label;
@@ -1664,7 +1665,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
       }
     } else if (pathId === "micro_bridge_line") {
       if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const cap = Math.max(1500, val * 1.5);
+        const cap = Math.max(1500, debtCapacityValuation(s) * 1.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
           status = "locked";
@@ -1677,7 +1678,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
         status = "locked";
         lockReason = "Requires an active film in development/production or a released film.";
       } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const cap = Math.max(10000, val * 1.5);
+        const cap = Math.max(10000, debtCapacityValuation(s) * 1.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
           status = "locked";
@@ -1693,7 +1694,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
         status = "locked";
         lockReason = "Requires 2+ released Library films or $5M+ combined Library & IP value.";
       } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const effVal = debtCapacityValuation(s);
         const cap = Math.max(10000, effVal * 1.5 + libAndIp * 0.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
@@ -1707,7 +1708,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
         status = "locked";
         lockReason = "Requires 3+ released films or $20M+ studio valuation.";
       } else if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const effVal = debtCapacityValuation(s);
         const cap = Math.max(25000, effVal * 1.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
@@ -1729,7 +1730,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
       }
     } else if (pathId === "inst_revolving_credit" || pathId === "inst_corporate_bonds") {
       if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-        const effVal = Math.max(val, s.ownership?.publicCompany?.marketCap || 0);
+        const effVal = debtCapacityValuation(s);
         const cap = Math.max(10000, effVal * 1.5);
         if (activeBondPrincipal(s) >= cap) {
           eligible = false;
@@ -2043,7 +2044,7 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
 
   if (path.financingKind === "debt") {
     const o = initOwnership(s);
-    const val = Math.max(currentEquityValuation(s), s.ownership?.publicCompany?.marketCap || 0);
+    const val = debtCapacityValuation(s);
     const leverage = (activeBondPrincipal(s) + amount + (s.debt || 0)) / Math.max(10000, val);
     const termYears = path.termYears || 5;
     let couponRate;

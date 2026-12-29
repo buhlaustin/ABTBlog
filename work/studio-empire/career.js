@@ -905,7 +905,10 @@ export function computeCareerStats(s) {
   // Keep cent precision so small personal lifestyle costs ($187.50/wk) stay visible.
   const personalCash = Math.round((c.personalWealth || 0) * 100000) / 100000;
   const founderPct = s.ownership ? capTable(s).founderPct : 100;
-  const valuation = studioValuation(s).total;
+  const valuation =
+    s.ownership?.publicCompany?.isPublic && s.ownership.publicCompany.marketCap > 0
+      ? s.ownership.publicCompany.marketCap
+      : studioValuation(s).total;
   const unrealizedEquityValue = Math.round((valuation * founderPct) / 100);
   // Estimated net worth = personal cash + owned personal assets (resale value) + studio equity
   // + owner-loan receivables − personal debt.

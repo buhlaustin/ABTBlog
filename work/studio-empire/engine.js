@@ -193,6 +193,7 @@ import {
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek, tvBoostForFilm } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
+import { publicMarketsAction, publicMarketsWeek, reactToGreenlight, reactToCapitalEvent, setQuarterExpectation } from "./public-markets.js";
 import { settlePresidentFilmComp } from "./president-comp.js";
 import {
   applyStaffProducersFromForm,
@@ -1095,7 +1096,18 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (ownershipAction(s, action, d, pay, available(s))) {
+    if (action === "launchIPO") setQuarterExpectation(s, { fresh: true });
+    if (action === "payOwnershipDividend") reactToCapitalEvent(s, "dividend", Number(d.amount) || 0);
+    if (action === "buybackShares") reactToCapitalEvent(s, "buyback", Number(d.amount) || 0);
+    if (action === "executeFounderSale") {
+      const sale = s.ownership?.secondarySales?.at(-1);
+      reactToCapitalEvent(s, "founder-sale", sale?.proceeds || 0);
+    }
     syncLifecycleStage(s);
+    restore();
+    return s;
+  }
+  if (publicMarketsAction(s, action, d, pay)) {
     restore();
     return s;
   }
@@ -1104,6 +1116,9 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (startupFinanceAction(s, action, d, pay)) {
+    if (action === "applyForFinancing" && d.pathId === "inst_public_follow_on" && s.startup?.lastOutcome?.approved) {
+      reactToCapitalEvent(s, "issuance", s.startup.lastOutcome.amount || 0);
+    }
     restore();
     return s;
   }
@@ -1537,6 +1552,7 @@ function perform(state, action, d = {}) {
         "Commission or release the reserved writer first",
       );
       stage(s, f, "Casting");
+      reactToGreenlight(s, f);
       break;
     case "hold":
       check(f && ["Review", "Development", "Casting"].includes(f.stage));
@@ -2967,6 +2983,7 @@ function advance(s, n) {
     personalCreditWeek(s);
     corporateLifeWeek(s);
     ownershipWeek(s, pay);
+    publicMarketsWeek(s);
     startupFinanceWeek(s);
     creditFacilitiesWeek(s, pay);
     execSuiteWeek(s, pay);

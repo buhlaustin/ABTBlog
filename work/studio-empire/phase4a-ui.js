@@ -662,7 +662,7 @@ export function personalCareerPanel(s, uiState, h) {
   }
 
   if (activeSub === "wealth") {
-    const shareSales = (s.ownership?.history || []).filter((e) => /secondary|sale|buyback/i.test(e.type || ""));
+    const shareSales = (s.ownership?.secondarySales || s.ownership?.history || []).filter((e) => /secondary|sale|buyback/i.test(e.type || "secondary-sale"));
     const realizedShareProceeds = shareSales.reduce((n, e) => n + (e.founderProceeds || 0), 0);
     return (
       headerPanel +

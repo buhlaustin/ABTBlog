@@ -319,6 +319,8 @@ export function initOwnership(s) {
   if (!Array.isArray(o.bonds)) o.bonds = [];
   if (!Array.isArray(o.acquisitionFinancings)) o.acquisitionFinancings = [];
   if (!Array.isArray(o.splits)) o.splits = [];
+  if (!Array.isArray(o.secondarySales)) o.secondarySales = [];
+  if (!Array.isArray(o.placements)) o.placements = [];
   repairFundingRoundLabels(s, o);
   if (!o.publicCompany) {
     o.publicCompany = {
@@ -467,12 +469,21 @@ function applyShareRatio(s, ratio, { integer = false } = {}) {
   for (const b of o.buybacks || []) {
     if (b.sharesRetired > 0) b.sharesRetired = b.sharesRetired * actualRatio;
   }
+  for (const sale of o.secondarySales || []) {
+    if (sale.shares > 0) sale.shares = sale.shares * actualRatio;
+    if (sale.sharePrice > 0) sale.sharePrice = roundPrice(sale.sharePrice / actualRatio);
+  }
+  for (const deal of o.placements || []) {
+    if (deal.shares > 0) deal.shares = deal.shares * actualRatio;
+    if (deal.dealPrice > 0) deal.dealPrice = roundPrice(deal.dealPrice / actualRatio);
+  }
   ratio = actualRatio;
   const pub = o.publicCompany;
   if (pub.ipoPrice > 0) pub.ipoPrice = roundPrice(pub.ipoPrice / ratio);
   if (pub.sharePrice > 0) pub.sharePrice = roundPrice(pub.sharePrice / ratio);
-  if (Array.isArray(pub.priceHistory)) {
-    for (const pt of pub.priceHistory) {
+  for (const series of [pub.priceHistory, pub.quarterlyPriceHistory]) {
+    if (!Array.isArray(series)) continue;
+    for (const pt of series) {
       if (pt && pt.price > 0) pt.price = roundPrice(pt.price / ratio);
     }
   }
@@ -541,14 +552,23 @@ export function activeBondPrincipal(s) {
   );
 }
 
+export function fundamentalEquityValue(s) {
+  const o = s.ownership;
+  const base = studioValuation(s).total;
+  const bondDebt = o ? activeBondPrincipal(s) : 0;
+  return Math.max(500, Math.round(base - bondDebt * 0.5));
+}
+
 export function currentEquityValuation(s) {
   const o = s.ownership;
   if (o?.publicCompany?.isPublic && o.publicCompany.marketCap > 0) {
     return o.publicCompany.marketCap;
   }
-  const base = studioValuation(s).total;
-  const bondDebt = o ? activeBondPrincipal(s) : 0;
-  return Math.max(500, Math.round(base - bondDebt * 0.5));
+  return fundamentalEquityValue(s);
+}
+
+export function debtCapacityValuation(s) {
+  return fundamentalEquityValue(s);
 }
 
 // Issue newly created shares so the recipient holds targetPct% post-money, diluting all existing holders proportionally.
@@ -901,7 +921,7 @@ export function payOwnershipDividend(s, amountInput, pay, availableCash) {
 export function issueCorporateBond(s, d, pay) {
   const o = initOwnership(s);
   const principal = num(d.principal ?? d.amount, 500, CORPORATE_BOND_PRINCIPAL_MAX);
-  const val = currentEquityValuation(s);
+  const val = debtCapacityValuation(s);
   const currentBonds = activeBondPrincipal(s);
   if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
     check(
@@ -1230,6 +1250,13 @@ export function launchIPO(s, d, pay) {
     lastRevenueSnapshot: sum(s.ledger.slice(-13), (x) => (x[2] > 0 ? x[2] : 0)),
     lastSplitWeek: o.publicCompany.lastSplitWeek ?? null,
     ipoNetProceeds: plan.netProceeds,
+    earningsHistory: [],
+    reactions: [],
+    reactedEvents: [],
+    sentiment: 1,
+    lastPlacementWeek: null,
+    expectationSetWeek: null,
+    lastEarningsWeek: null,
   };
 
   if (s.startup) {
@@ -1339,10 +1366,32 @@ export function executeStockSplit(s, d = {}) {
   return entry;
 }
 
+export function combinedPriceHistory(pub) {
+  const older = Array.isArray(pub?.quarterlyPriceHistory) ? pub.quarterlyPriceHistory : [];
+  const recent = Array.isArray(pub?.priceHistory) ? pub.priceHistory : [];
+  return older.concat(recent);
+}
+
+export function recordPublicPrice(pub, point) {
+  if (!Array.isArray(pub.priceHistory)) pub.priceHistory = [];
+  if (!Array.isArray(pub.quarterlyPriceHistory)) pub.quarterlyPriceHistory = [];
+  pub.priceHistory.push(point);
+  while (pub.priceHistory.length > 104) {
+    const dropped = pub.priceHistory.shift();
+    if (!dropped) break;
+    const lastQ = pub.quarterlyPriceHistory[pub.quarterlyPriceHistory.length - 1];
+    if (!lastQ || (dropped.week || 0) - (lastQ.week || 0) >= 13) {
+      pub.quarterlyPriceHistory.push(dropped);
+    } else {
+      pub.quarterlyPriceHistory[pub.quarterlyPriceHistory.length - 1] = dropped;
+    }
+  }
+}
+
 export function publicCompanySnapshot(s) {
   const o = initOwnership(s);
   const pub = o.publicCompany;
-  const history = Array.isArray(pub.priceHistory) ? pub.priceHistory : [];
+  const history = combinedPriceHistory(pub);
   const prices = history.map((p) => Number(p.price) || 0).filter((p) => p > 0);
   const last = prices.length ? prices[prices.length - 1] : pub.sharePrice || 0;
   const prev = prices.length > 1 ? prices[prices.length - 2] : pub.ipoPrice || last;
@@ -1399,63 +1448,121 @@ export function ownershipWeek(s, pay) {
     }
   }
 
-  // 2. Public company weekly share price simulation
-  const pub = o.publicCompany;
-  if (pub.isPublic && !s.rules?.noPublicMarkets) {
-    const val = studioValuation(s);
-    const totalDebt = (s.debt || 0) + activeBondPrincipal(s);
-    const debtRatio = totalDebt / Math.max(10000, val.total + totalDebt);
+  // Weekly market pricing lives in public-markets.js so market cap can stay
+  // apart from fundamental studio value.
+}
 
-    // Recent financial performance (last 13 weeks net receipts vs prior)
-    const recentRev = sum(
-      (s.ledger || []).filter((x) => x[0] > (s.week || 0) - 13 && x[2] > 0),
-      (x) => x[2],
-    );
-    const recentExp = sum(
-      (s.ledger || []).filter((x) => x[0] > (s.week || 0) - 13 && x[2] < 0),
-      (x) => -x[2],
-    );
-    const profitMargin = recentRev > 0 ? (recentRev - recentExp) / Math.max(1000, recentRev) : -0.05;
-    const growthDelta =
-      pub.lastRevenueSnapshot > 0
-        ? clampNum((recentRev - pub.lastRevenueSnapshot) / Math.max(2000, pub.lastRevenueSnapshot), -0.3, 0.4)
-        : 0;
+function founderHolders(o) {
+  return (o.shareholders || []).filter((h) => h.category === "Founder" && h.shares > 0);
+}
 
-    // Major recent releases & acquisitions catalysts
-    const recentHits = (s.films || []).filter(
-      (f) => f.release && (s.week || 0) - f.release >= 0 && (s.week || 0) - f.release <= 6 && (f.dom || 0) + (f.int || 0) > (f.budget || 0) * 1.5,
-    ).length;
-    const recentAcq = (s.corporate?.subsidiaries || []).filter(
-      (sub) => (s.week || 0) - (sub.acquiredWeek || 0) <= 8,
-    ).length;
-
-    // Deterministic weekly sentiment noise (-1.5% to +1.5%)
-    const hash = Math.sin(((s.seed || 1) + (s.week || 1) * 7919) * 0.017) * 0.015;
-
-    const targetCap = Math.max(
-      10000,
-      Math.round(
-        val.total *
-          (1 +
-            clampNum(profitMargin * 0.18, -0.15, 0.25) +
-            growthDelta * 0.15 +
-            recentHits * 0.04 +
-            recentAcq * 0.03 -
-            debtRatio * 0.22 +
-            hash),
-      ),
-    );
-    // Smooth convergence toward fundamental targetCap
-    const nextCap = Math.max(
-      5000,
-      Math.round((pub.marketCap || targetCap) * 0.8 + targetCap * 0.2),
-    );
-    pub.marketCap = nextCap;
-    pub.sharePrice = Math.round(((nextCap * 1000) / Math.max(1, o.totalShares)) * 100) / 100;
-    pub.lastRevenueSnapshot = recentRev;
-    pub.priceHistory.push({ week: s.week || 0, price: pub.sharePrice, marketCap: nextCap });
-    if (pub.priceHistory.length > 260) pub.priceHistory.shift();
+function resolveSaleShares(s, d, founderShares) {
+  if (d.shares != null && d.shares !== "") {
+    const shares = Number(d.shares);
+    check(Number.isFinite(shares) && shares > 0, "Enter a share count above zero");
+    return shares;
   }
+  const pct = Number(d.pct ?? d.percent ?? d.founderPct);
+  check(Number.isFinite(pct) && pct > 0, "Enter a percentage of the founder holding");
+  check(pct <= 100, "Cannot sell more than the founder owns");
+  return (founderShares * pct) / 100;
+}
+
+export function previewFounderSale(s, d = {}) {
+  const o = initOwnership(s);
+  check(o.publicCompany.isPublic, "Founder share sales are available after the studio is public");
+  check(!s.rules?.noPublicMarkets, "Public markets disabled in Sandbox");
+  const founderShares = founderShareCount(o);
+  check(founderShares > 0, "The founder has no shares to sell");
+  const shares = resolveSaleShares(s, d, founderShares);
+  check(shares <= founderShares + 1e-9, "Cannot sell more than the founder owns");
+  const price = o.publicCompany.sharePrice || 0;
+  check(price > 0, "Share price is not available");
+  const proceeds = Math.round(((shares * price) / 1000) * 100) / 100;
+  const total = o.totalShares || 1;
+  const founderAfter = founderShares - shares;
+  const founderPctBefore = (founderShares / total) * 100;
+  const founderPctAfter = (founderAfter / total) * 100;
+  if (!s.rules?.noInvestorPressure) {
+    check(founderPctAfter >= 10 - 1e-9, "Founder must retain at least 10% ownership");
+  }
+  const floatBefore = capTable(s).byCategory.PublicFloat || 0;
+  const soldPct = (shares / total) * 100;
+  return {
+    shares,
+    sharePrice: price,
+    proceeds,
+    founderSharesBefore: founderShares,
+    founderSharesAfter: founderAfter,
+    founderPctBefore,
+    founderPctAfter,
+    founderStakeBefore: Math.round((o.publicCompany.marketCap || 0) * (founderShares / total)),
+    founderStakeAfter: Math.round((o.publicCompany.marketCap || 0) * (founderAfter / total)),
+    floatBefore,
+    floatAfter: floatBefore + soldPct,
+    totalShares: total,
+    marketCap: o.publicCompany.marketCap || 0,
+  };
+}
+
+export function executeFounderSale(s, d = {}) {
+  const preview = previewFounderSale(s, d);
+  const o = initOwnership(s);
+  let remaining = preview.shares;
+  for (const h of founderHolders(o)) {
+    if (remaining <= 0) break;
+    const take = Math.min(h.shares, remaining);
+    h.shares -= take;
+    remaining -= take;
+  }
+  let floatHolder = o.shareholders.find((h) => h.category === "PublicFloat");
+  if (!floatHolder) {
+    floatHolder = {
+      id: ++o.seq,
+      name: "Public Float (" + (o.publicCompany.ticker || "PUB") + ")",
+      category: "PublicFloat",
+      shares: 0,
+      investedAmount: 0,
+      round: "Secondary Sale",
+      week: s.week || 0,
+      dividendsPaid: 0,
+    };
+    o.shareholders.push(floatHolder);
+  }
+  floatHolder.shares += preview.shares;
+  o.totalShares = sum(o.shareholders, (h) => Math.max(0, h.shares || 0));
+  o.publicCompany.floatPct = capTable(s).byCategory.PublicFloat || preview.floatAfter;
+  syncCorporateEquity(s);
+  recordPersonalEarning(s, {
+    amount: preview.proceeds,
+    role: "Producer",
+    source: "Founder secondary share sale",
+  });
+  const entry = {
+    week: s.week || 0,
+    shares: preview.shares,
+    sharePrice: preview.sharePrice,
+    proceeds: preview.proceeds,
+    founderProceeds: preview.proceeds,
+    type: "secondary-sale",
+    founderPctBefore: preview.founderPctBefore,
+    founderPctAfter: preview.founderPctAfter,
+  };
+  o.secondarySales.push(entry);
+  if (!Array.isArray(o.history)) o.history = [];
+  o.history.push(entry);
+  news(
+    s,
+    (s.producer || "The founder") +
+      " sold " +
+      formatShareCount(preview.shares) +
+      " shares of $" +
+      (o.publicCompany.ticker || "PUB") +
+      " to the public for " +
+      money(preview.proceeds) +
+      ".",
+  );
+  return entry;
 }
 
 export function ownershipAction(s, a, d, pay, availableCash) {
@@ -1483,6 +1590,12 @@ export function ownershipAction(s, a, d, pay, availableCash) {
       return true;
     case "executeStockSplit":
       executeStockSplit(s, d);
+      return true;
+    case "previewFounderSale":
+      previewFounderSale(s, d);
+      return true;
+    case "executeFounderSale":
+      executeFounderSale(s, d);
       return true;
     default:
       return false;

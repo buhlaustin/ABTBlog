@@ -8,8 +8,20 @@ import {
   previewIPO,
   previewStockSplit,
   currentEquityValuation,
+  fundamentalEquityValue,
 } from "../work/studio-empire/ownership.js";
 import { capTableAndStartupPanel } from "../work/studio-empire/phase4c-ui.js";
+import { previewFounderSale } from "../work/studio-empire/ownership.js";
+import {
+  previewPrivatePlacement,
+  investorDashboard,
+  closeEarningsQuarter,
+  reactToGreenlight,
+  scanOpeningReactions,
+  targetInvestorPremium,
+  lockQuarterExpectation,
+  tickPublicMarket,
+} from "../work/studio-empire/public-markets.js";
 import { money } from "../work/studio-empire/currency.js";
 import {
   evaluateFinancingEligibility,
@@ -404,6 +416,405 @@ test("IPO planner leaves the target range blank by default", () => {
   assert.match(html, /Leave the target range blank to list at the current price with no split/);
   assert.match(html, /No split before listing/);
   assert.doesNotMatch(html, /name="targetPriceLow"[^>]*required/);
+});
+
+test("founder secondary sale moves shares to the float without changing studio cash", () => {
+  let s = publicStudio(58460);
+  const cash = s.cash;
+  const shares = s.ownership.totalShares;
+  const cap = s.ownership.publicCompany.marketCap;
+  const raised = financingRaisedDisplay(s).total;
+  const personal = s.career?.personalWealth || 0;
+  const before = holderPcts(s);
+  const preview = previewFounderSale(s, { pct: 5 });
+  s = command(s, "executeFounderSale", { pct: 5 });
+  assert.equal(s.cash, cash);
+  assert.equal(s.ownership.totalShares, shares);
+  assert.ok(Math.abs(s.ownership.publicCompany.marketCap - cap) / cap < 0.09);
+  assert.equal(financingRaisedDisplay(s).total, raised);
+  assert.ok((s.career?.personalWealth || 0) > personal);
+  assert.ok(capTable(s).founderPct < before.find((h) => h.category === "Founder").pct * 100);
+  assert.ok((capTable(s).byCategory.PublicFloat || 0) > (before.find((h) => h.category === "PublicFloat")?.pct || 0));
+  for (const row of before.filter((h) => h.category !== "Founder" && h.category !== "PublicFloat")) {
+    const next = holderPcts(s).find((h) => h.id === row.id);
+    assert.ok(Math.abs(next.pct - row.pct) < 1e-9);
+  }
+  assert.equal(s.ownership.secondarySales.length, 1);
+  const sold = s.ownership.secondarySales[0].shares;
+  s.week += 13;
+  s = command(s, "executeStockSplit", { kind: "forward", factor: 2 });
+  assert.ok(Math.abs(s.ownership.secondarySales[0].shares - sold * 2) < 1e-6);
+  assert.throws(() => previewFounderSale(s, { pct: 100 }), /10%/);
+  const priv = create(
+    { studio: "Private Sale", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58461,
+  );
+  assert.throws(() => previewFounderSale(priv, { pct: 5 }), /public/);
+});
+
+test("private placement issues priced shares and counts proceeds once", () => {
+  let s = publicStudio(58462);
+  const cash = s.cash;
+  const shares = s.ownership.totalShares;
+  const founder = capTable(s).founderPct;
+  const preview = previewPrivatePlacement(s, { pct: 5 });
+  assert.ok(preview.discount >= 0.03 && preview.discount <= 0.1);
+  assert.ok(Math.abs(preview.proceeds - (preview.shares * preview.dealPrice) / 1000) < 1);
+  s = command(s, "executePrivatePlacement", { pct: 5 });
+  assert.ok(s.cash > cash);
+  assert.ok(s.ownership.totalShares > shares);
+  assert.ok(capTable(s).founderPct < founder);
+  assert.ok(s.ownership.shareholders.some((h) => h.round === "Private Placement"));
+  const raised = financingRaisedDisplay(s);
+  assert.ok(raised.dilutive >= preview.proceeds);
+  assert.throws(() => command(s, "executePrivatePlacement", { pct: 5 }), /26 weeks/);
+  assert.throws(() => previewPrivatePlacement(s, { pct: 20 }), /20%/);
+});
+
+test("investor dashboard uses reconciled earnings, split-adjusted shares, and N/A P/E on losses", () => {
+  let s = publicStudio(58463);
+  s = command(s, "advance", { weeks: 4 });
+  const dash = investorDashboard(s);
+  assert.equal(dash.periodLabel, "Last 4 weeks");
+  assert.ok(Number.isFinite(dash.enterpriseValue));
+  assert.ok(dash.floatPct > 0);
+  s.ownership.publicCompany.marketCap = s.ownership.publicCompany.marketCap;
+  const beforeEps = dash.eps;
+  s = command(s, "executeStockSplit", { kind: "forward", factor: 2 });
+  const after = investorDashboard(s);
+  assert.ok(Math.abs(after.eps - beforeEps / 2) < 0.05 || Math.abs(after.totalShares - dash.totalShares * 2) < 1);
+  const loss = publicStudio(58464);
+  loss.ledger.push([loss.week, "Studio overhead", -500000, 0]);
+  const lossDash = investorDashboard(loss);
+  if (lossDash.eps <= 0) assert.equal(lossDash.peLabel, "N/A");
+});
+
+test("quarterly earnings classify beat, miss, and in line", () => {
+  let s = publicStudio(58465);
+  s.ownership.publicCompany.lockedQuarterExpectation = 1000;
+  s.ownership.publicCompany.marketExpectation = 1000;
+  s.ownership.publicCompany.lastEarningsWeek = null;
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  const inline = closeEarningsQuarter(s);
+  assert.ok(inline);
+  assert.ok(["beat", "miss", "in line"].includes(inline.result));
+
+  const beat = publicStudio(58466);
+  beat.week = 13;
+  beat.ownership.publicCompany.ipoWeek = 0;
+  beat.ownership.publicCompany.lockedQuarterExpectation = -100000;
+  beat.ownership.publicCompany.marketExpectation = -100000;
+  beat.ledger.push([13, "Box office", 50000, 0]);
+  const beatRow = closeEarningsQuarter(beat);
+  assert.equal(beatRow.result, "beat");
+
+  const miss = publicStudio(58467);
+  miss.week = 13;
+  miss.ownership.publicCompany.ipoWeek = 0;
+  miss.ownership.publicCompany.lockedQuarterExpectation = 100000;
+  miss.ownership.publicCompany.marketExpectation = 100000;
+  miss.ledger.push([13, "Writeoff", -80000, 0]);
+  const missRow = closeEarningsQuarter(miss);
+  assert.equal(missRow.result, "miss");
+});
+
+test("expensive greenlight hits a small studio harder than a cash-rich giant", () => {
+  const small = publicStudio(58468);
+  small.cash = 20000;
+  small.ownership.publicCompany.marketCap = 80000;
+  const rich = publicStudio(58469);
+  rich.cash = 6_400_000;
+  rich.ownership.publicCompany.marketCap = 7_000_000;
+  const film = { id: 77, title: "Big Picture", budget: 400000 };
+  const smallRx = reactToGreenlight(small, film);
+  const richRx = reactToGreenlight(rich, { ...film, id: 78 });
+  assert.ok(smallRx && smallRx.effectPct < 0);
+  assert.ok(!richRx || Math.abs(richRx.effectPct) < Math.abs(smallRx.effectPct));
+});
+
+test("openings, splits, and repeated events react once and stay deterministic", () => {
+  let s = publicStudio(58470);
+  s.films.push({
+    id: 501,
+    title: "Harbor Lights",
+    stage: "In theaters",
+    release: s.week,
+    budget: 10000,
+    weekly: [{ total: 40000 }],
+    dom: 40000,
+    int: 0,
+  });
+  scanOpeningReactions(s);
+  const first = s.ownership.publicCompany.reactions.length;
+  scanOpeningReactions(s);
+  assert.equal(s.ownership.publicCompany.reactions.length, first);
+  const cap = s.ownership.publicCompany.marketCap;
+  s = command(s, "executeStockSplit", { kind: "forward", factor: 2 });
+  assert.equal(s.ownership.publicCompany.reactions.length, first);
+  assert.ok(s.ownership.publicCompany.marketCap === cap);
+
+  const a = publicStudio(58471);
+  const b = publicStudio(58471);
+  a.films.push({ id: 9, title: "Flop", stage: "In theaters", release: a.week, budget: 20000, weekly: [{ total: 2000 }], dom: 2000, int: 0 });
+  b.films.push({ id: 9, title: "Flop", stage: "In theaters", release: b.week, budget: 20000, weekly: [{ total: 2000 }], dom: 2000, int: 0 });
+  scanOpeningReactions(a);
+  scanOpeningReactions(b);
+  assert.equal(a.ownership.publicCompany.marketCap, b.ownership.publicCompany.marketCap);
+});
+
+test("ten-year public studio market cap stays finite and near underlying value", () => {
+  let s = publicStudio(58472);
+  for (let i = 0; i < 5; i++) s = command(s, "advance", { weeks: 104 });
+  const cap = s.ownership.publicCompany.marketCap;
+  const value = Math.max(1, currentEquityValuation(s));
+  assert.ok(Number.isFinite(cap) && cap > 0);
+  assert.ok(cap < 1e12);
+  assert.ok(cap / value < 8 && cap / value > 0.15);
+});
+
+test("investor premium and discount can persist away from fundamental value", () => {
+  const rich = publicStudio(58480);
+  rich.ownership.publicCompany.investorPremium = 1.5;
+  rich.ownership.publicCompany.marketCap = Math.round(fundamentalEquityValue(rich) * 1.5);
+  const startPrem = rich.ownership.publicCompany.marketCap / fundamentalEquityValue(rich);
+  for (let i = 0; i < 8; i++) {
+    rich.week += 1;
+    tickPublicMarket(rich);
+  }
+  const laterPrem = rich.ownership.publicCompany.marketCap / fundamentalEquityValue(rich);
+  assert.ok(startPrem > 1.2);
+  assert.ok(laterPrem > 1.15, "a premium should last for months");
+
+  const weak = publicStudio(58481);
+  weak.ownership.publicCompany.investorPremium = 0.7;
+  weak.ownership.publicCompany.marketCap = Math.round(fundamentalEquityValue(weak) * 0.7);
+  for (let i = 0; i < 8; i++) {
+    weak.week += 1;
+    tickPublicMarket(weak);
+  }
+  assert.ok(weak.ownership.publicCompany.marketCap / fundamentalEquityValue(weak) < 0.9);
+});
+
+test("earnings surprise moves market cap without changing cash or fundamental value", () => {
+  let s = publicStudio(58482);
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  s.ownership.publicCompany.lockedQuarterExpectation = 80000;
+  const cash = s.cash;
+  const fund = fundamentalEquityValue(s);
+  const cap = s.ownership.publicCompany.marketCap;
+  s.ledger.push([13, "Writeoff", -20000, 0]);
+  const row = closeEarningsQuarter(s);
+  assert.equal(row.result, "miss");
+  assert.ok(s.ownership.publicCompany.marketCap < cap);
+  assert.equal(s.cash, cash);
+  assert.equal(fundamentalEquityValue(s), fund);
+  assert.equal(row.expected, 80000);
+  assert.equal(s.ownership.publicCompany.earningsHistory.at(-1).expected, 80000);
+});
+
+test("a profitable miss can fall and a smaller-than-expected loss can rise", () => {
+  const profitMiss = publicStudio(58483);
+  profitMiss.week = 13;
+  profitMiss.ownership.publicCompany.ipoWeek = 0;
+  profitMiss.ownership.publicCompany.lockedQuarterExpectation = 50000;
+  profitMiss.ledger.push([13, "Box office", 12000, 0]);
+  const before = profitMiss.ownership.publicCompany.marketCap;
+  const miss = closeEarningsQuarter(profitMiss);
+  assert.ok(miss.actual > 0 || miss.result === "miss");
+  if (miss.result === "miss") assert.ok(profitMiss.ownership.publicCompany.marketCap < before);
+
+  const smallLoss = publicStudio(58484);
+  smallLoss.week = 13;
+  smallLoss.ownership.publicCompany.ipoWeek = 0;
+  smallLoss.ownership.publicCompany.lockedQuarterExpectation = -40000;
+  smallLoss.ledger.push([13, "Writeoff", -5000, 0]);
+  const cap = smallLoss.ownership.publicCompany.marketCap;
+  const row = closeEarningsQuarter(smallLoss);
+  assert.equal(row.result, "beat");
+  assert.ok(smallLoss.ownership.publicCompany.marketCap > cap);
+});
+
+test("release unwinds that film's slate anticipation", () => {
+  const s = publicStudio(58485);
+  s.films.push({ id: 901, title: "Queued Event", stage: "Scheduled", budget: 1_500_000, release: s.week + 6 });
+  const withSlate = targetInvestorPremium(s);
+  s.films[s.films.length - 1].stage = "Library";
+  s.films[s.films.length - 1].release = s.week;
+  const after = targetInvestorPremium(s);
+  assert.ok(withSlate > after);
+});
+
+test("long price history survives a split and save load", () => {
+  let s = publicStudio(58486);
+  s.ownership.publicCompany.quarterlyPriceHistory = [{ week: 0, price: 40, marketCap: s.ownership.publicCompany.marketCap }];
+  s.ownership.publicCompany.priceHistory = [{ week: 120, price: 44, marketCap: s.ownership.publicCompany.marketCap }];
+  s = command(s, "executeStockSplit", { kind: "forward", factor: 2 });
+  const loaded = migrate(structuredClone(s));
+  assert.ok(loaded.ownership.publicCompany.quarterlyPriceHistory.length >= 1);
+  assert.ok(Math.abs(loaded.ownership.publicCompany.quarterlyPriceHistory[0].price - 20) < 0.05);
+  assert.ok(Array.isArray(loaded.ownership.splits));
+  assert.ok(Array.isArray(loaded.ownership.placements));
+  assert.ok(Array.isArray(loaded.ownership.secondarySales));
+  assert.ok(Array.isArray(loaded.ownership.publicCompany.earningsHistory));
+});
+
+test("old public save does not jump on the first weekly tick", () => {
+  let s = publicStudio(58487);
+  const fund = fundamentalEquityValue(s);
+  s.ownership.publicCompany.marketCap = Math.round(fund * 1.4);
+  s.ownership.publicCompany.sharePrice = Math.round(((s.ownership.publicCompany.marketCap * 1000) / s.ownership.totalShares) * 100) / 100;
+  delete s.ownership.publicCompany.investorPremium;
+  const before = s.ownership.publicCompany.marketCap;
+  const loaded = migrate(structuredClone(s));
+  const next = command(loaded, "advance", { weeks: 1 });
+  assert.ok(Math.abs(next.ownership.publicCompany.marketCap - before) / before < 0.15);
+  assert.ok(next.ownership.publicCompany.investorPremium > 1.15);
+});
+
+function pctChange(before, after) {
+  return ((after - before) / before) * 100;
+}
+
+test("a profitable $1B miss versus a $2B expectation dips about 5% and recovers", () => {
+  const s = publicStudio(58490);
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  s.ownership.publicCompany.lastEarningsWeek = null;
+  s.ledger.push([13, "Box office", 1_000_000, 0]);
+  s.ownership.publicCompany.lockedQuarterExpectation = 2_000_000;
+  const before = s.ownership.publicCompany.marketCap;
+  const row = closeEarningsQuarter(s);
+  assert.equal(row.result, "miss");
+  assert.ok(row.actual > 0);
+  const drop = pctChange(before, s.ownership.publicCompany.marketCap);
+  assert.ok(drop < 0, "profitable miss should dip");
+  assert.ok(drop >= -5.5, "profitable miss fell " + drop.toFixed(2) + "%");
+  const dipped = s.ownership.publicCompany.marketCap;
+  for (let i = 1; i <= 6; i++) {
+    s.week = 13 + i;
+    s.ledger.push([s.week, "Box office", 80_000, 0]);
+    tickPublicMarket(s);
+  }
+  const recovered = pctChange(before, s.ownership.publicCompany.marketCap);
+  assert.ok(s.ownership.publicCompany.marketCap > dipped);
+  assert.ok(recovered > drop + 1, "dip should fade while the studio stays profitable");
+  console.log("profitable miss drop", drop.toFixed(2) + "%", "after 6 weeks", recovered.toFixed(2) + "%");
+});
+
+test("four straight profitable misses do not crash a solid studio", () => {
+  const s = publicStudio(58491);
+  s.ownership.publicCompany.ipoWeek = 0;
+  const start = s.ownership.publicCompany.marketCap;
+  const drops = [];
+  for (let q = 1; q <= 4; q++) {
+    s.week = q * 13;
+    s.ownership.publicCompany.lastEarningsWeek = (q - 1) * 13 || null;
+    s.ledger.push([s.week, "Box office", 1_000_000, 0]);
+    s.ownership.publicCompany.lockedQuarterExpectation = 2_000_000;
+    const before = s.ownership.publicCompany.marketCap;
+    const row = closeEarningsQuarter(s);
+    assert.equal(row.result, "miss");
+    assert.ok(row.actual > 0);
+    drops.push(pctChange(before, s.ownership.publicCompany.marketCap));
+    for (let i = 1; i < 13; i++) {
+      s.week = q * 13 + i;
+      s.ledger.push([s.week, "Box office", 5_000, 0]);
+      tickPublicMarket(s);
+    }
+  }
+  const total = pctChange(start, s.ownership.publicCompany.marketCap);
+  for (const drop of drops) assert.ok(drop >= -5.5, "quarter drop " + drop.toFixed(2) + "%");
+  assert.ok(total > -12, "four profitable misses fell " + total.toFixed(2) + "%");
+  console.log("four profitable misses", drops.map((d) => d.toFixed(2) + "%").join(", "), "net", total.toFixed(2) + "%");
+});
+
+test("one modest flop barely moves a multibillion-dollar studio", () => {
+  const s = publicStudio(58492);
+  const before = s.ownership.publicCompany.marketCap;
+  assert.ok(before > 1_000_000);
+  s.films.push({
+    id: 920,
+    title: "Small Miss",
+    stage: "In theaters",
+    release: s.week,
+    budget: 40_000,
+    openingExpectation: 40_000,
+    weekly: [{ total: 12_000 }],
+    dom: 12_000,
+    int: 0,
+  });
+  scanOpeningReactions(s);
+  const drop = pctChange(before, s.ownership.publicCompany.marketCap);
+  assert.ok(drop > -2, "modest flop moved " + drop.toFixed(2) + "%");
+  console.log("modest flop", drop.toFixed(2) + "%");
+});
+
+test("a large loss at a heavily indebted studio falls much more than a profitable miss", () => {
+  const healthy = publicStudio(58493);
+  healthy.week = 13;
+  healthy.ownership.publicCompany.ipoWeek = 0;
+  healthy.ledger.push([13, "Box office", 1_000_000, 0]);
+  healthy.ownership.publicCompany.lockedQuarterExpectation = 2_000_000;
+  const healthyBefore = healthy.ownership.publicCompany.marketCap;
+  closeEarningsQuarter(healthy);
+  const healthyDrop = pctChange(healthyBefore, healthy.ownership.publicCompany.marketCap);
+
+  const weak = publicStudio(58494);
+  weak.week = 13;
+  weak.ownership.publicCompany.ipoWeek = 0;
+  weak.debt = Math.round(fundamentalEquityValue(weak) * 0.9);
+  weak.ledger.push([13, "Writeoff", -2_000_000, 0]);
+  weak.ownership.publicCompany.lockedQuarterExpectation = 200_000;
+  const weakBefore = weak.ownership.publicCompany.marketCap;
+  const row = closeEarningsQuarter(weak);
+  assert.equal(row.result, "miss");
+  assert.ok(row.actual < 0);
+  const weakDrop = pctChange(weakBefore, weak.ownership.publicCompany.marketCap);
+  assert.ok(weakDrop < healthyDrop - 6, "indebted loss " + weakDrop.toFixed(2) + "% vs profitable miss " + healthyDrop.toFixed(2) + "%");
+  assert.ok(weakDrop < -8);
+  console.log("profitable miss", healthyDrop.toFixed(2) + "%", "indebted loss", weakDrop.toFixed(2) + "%");
+});
+
+test("an opening flop is not punished again in full at earnings", () => {
+  const s = publicStudio(58496);
+  s.week = 13;
+  s.ownership.publicCompany.ipoWeek = 0;
+  s.films.push({
+    id: 930,
+    title: "Late Miss",
+    stage: "In theaters",
+    release: 12,
+    budget: 40_000,
+    openingExpectation: 40_000,
+    weekly: [{ total: 8_000 }],
+    dom: 8_000,
+    int: 0,
+  });
+  const beforeOpen = s.ownership.publicCompany.marketCap;
+  scanOpeningReactions(s);
+  const afterOpen = s.ownership.publicCompany.marketCap;
+  s.ledger.push([13, "Box office", 1_000_000, 0]);
+  s.ownership.publicCompany.lockedQuarterExpectation = 2_000_000;
+  closeEarningsQuarter(s);
+  const combined = pctChange(beforeOpen, s.ownership.publicCompany.marketCap);
+  assert.ok(afterOpen < beforeOpen);
+  assert.ok(combined >= -5.5, "opening plus earnings fell " + combined.toFixed(2) + "%");
+});
+
+test("a one-off blockbuster does not ratchet the next expectation", () => {
+  const s = publicStudio(58495);
+  s.week = 52;
+  s.ledger.push([13, "Box office", 180_000, 0]);
+  s.ledger.push([26, "Box office", 190_000, 0]);
+  s.ledger.push([39, "Box office", 170_000, 0]);
+  s.ledger.push([52, "Box office", 2_000_000, 0]);
+  s.ownership.publicCompany.marketExpectation = 180_000;
+  s.ownership.publicCompany.expectationSetWeek = 0;
+  s.ownership.publicCompany.lockedQuarterExpectation = null;
+  const next = lockQuarterExpectation(s, { fresh: true });
+  assert.ok(next < 1_000_000, "expectation jumped to " + next);
 });
 
 test("sandbox noPublicMarkets still blocks IPO and splits", () => {

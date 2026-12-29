@@ -4796,7 +4796,7 @@ async function handle(a, d) {
             return;
           }
           if (a === "ipoSubTab") {
-            p4dState.ipoSubTab = ["overview", "split", "actions"].includes(d.id) ? d.id : "overview";
+            p4dState.ipoSubTab = ["overview", "investors", "earnings", "reactions", "split", "actions"].includes(d.id) ? d.id : "overview";
             p4dState.splitConfirm = false;
             render();
             return;
@@ -4832,6 +4832,32 @@ async function handle(a, d) {
           }
           if (a === "splitCancelConfirm") {
             p4dState.splitConfirm = false;
+            render();
+            return;
+          }
+          if (a === "saleReview") {
+            const card = app.querySelector(".founder-sale-card");
+            if (card) {
+              p4dState.saleMode = card.querySelector('[name="saleMode"]')?.value === "shares" ? "shares" : "pct";
+              p4dState.salePct = card.querySelector('[name="salePct"]')?.value || 5;
+              p4dState.saleShares = card.querySelector('[name="saleShares"]')?.value || "";
+            }
+            p4dState.saleConfirm = true;
+            render();
+            return;
+          }
+          if (a === "saleCancelConfirm") {
+            p4dState.saleConfirm = false;
+            render();
+            return;
+          }
+          if (a === "placementReview") {
+            p4dState.placementConfirm = true;
+            render();
+            return;
+          }
+          if (a === "placementCancelConfirm") {
+            p4dState.placementConfirm = false;
             render();
             return;
           }

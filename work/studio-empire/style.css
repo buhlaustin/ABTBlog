@@ -2129,6 +2129,27 @@ form > .form-actions {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+.cap-startup-body[data-cap-tab="ipo"] .founder-sale-card,
+.cap-startup-body[data-cap-tab="ipo"] .placement-card {
+  grid-column: span 2;
+}
+.cap-startup-body[data-cap-tab="ipo"] .founder-sale-card .ipo-planner-fields,
+.cap-startup-body[data-cap-tab="ipo"] .founder-sale-card .stats.ipo-preview-stats,
+.cap-startup-body[data-cap-tab="ipo"] .placement-card .stats.ipo-preview-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cap-startup-body[data-cap-tab="ipo"] .founder-sale-card .stats.ipo-preview-stats b,
+.cap-startup-body[data-cap-tab="ipo"] .placement-card .stats.ipo-preview-stats b {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+@media (max-width: 860px) {
+  .cap-startup-body[data-cap-tab="ipo"] .founder-sale-card,
+  .cap-startup-body[data-cap-tab="ipo"] .placement-card {
+    grid-column: auto;
+  }
+}
 .cap-startup-body[data-cap-tab="ipo"] .action-card {
   padding: 10px 12px;
 }

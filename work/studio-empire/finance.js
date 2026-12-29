@@ -128,7 +128,7 @@ export function creditTierForValuation(valK) {
 export function initCreditFacilities(s) {
   if (!s.creditProfile || typeof s.creditProfile !== "object") {
     const val = studioValuation(s);
-    const effVal = Math.max(val.total, s.ownership?.publicCompany?.marketCap || 0);
+    const effVal = val.total;
     s.creditProfile = {
       cardBalance: 0,
       cardBoostMult: 1,
@@ -198,10 +198,7 @@ export function computeCreditProfile(s) {
   const cp = initCreditFacilities(s);
   const val = studioValuation(s);
   const subValue = subsidiaryCollateralValue(s);
-  const marketCap = s.ownership?.publicCompany?.isPublic
-    ? s.ownership.publicCompany.marketCap || 0
-    : 0;
-  const effectiveValuation = Math.max(0, val.total, marketCap);
+  const effectiveValuation = Math.max(0, val.total);
   const tier = creditTierForValuation(effectiveValuation);
 
   const operatingCashFlow = trailingOperatingNet(s, 52);
