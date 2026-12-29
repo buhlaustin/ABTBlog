@@ -4,7 +4,15 @@ import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { date } from "../work/studio-empire/world.js";
 import { migrate } from "../work/studio-empire/calendar.js";
-import { initTelevision, tvTimelineEntries, tvValuation, tvProjectedCompletionWeek } from "../work/studio-empire/tv.js";
+import {
+  initTelevision,
+  tvTimelineEntries,
+  tvValuation,
+  tvProjectedCompletionWeek,
+  tvRenewalPreview,
+  tvPartnerRenewalOffer,
+  tvCounterofferResult,
+} from "../work/studio-empire/tv.js";
 import { TV_PAGE_TABS, televisionPanel } from "../work/studio-empire/phase4b-ui.js";
 
 const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
@@ -260,4 +268,100 @@ test("production slip moves a scheduled premiere and auto-release stays off by d
   assert.ok(show().seasons[0].scheduledPremiereWeek >= s.week);
   assert.notEqual(show().seasons[0].stage, "Airing");
   assert.ok(s.news.some((n) => /slipped past|missed its scheduled premiere/i.test(n.text)));
+});
+
+test("renewal preview is deterministic, shows costs, and locks later seasons of a multi-season order", () => {
+  let s = fresh();
+  act(s, "createTvSeries", {
+    title: "Copper Hour",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 6,
+    budgetPerEpisode: 2000,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+    castIds: [],
+  });
+  const show = () => initTelevision(s).series.find((x) => x.title === "Copper Hour");
+  for (let i = 0; i < 80; i++) {
+    const season = show().seasons[0];
+    if (season.stage === "Ready to Release") s = command(s, "releaseTvSeason", { seriesId: show().id });
+    if (season.stage === "Completed") break;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  assert.equal(show().seasons[0].stage, "Completed");
+
+  const first = tvRenewalPreview(s, { seriesId: show().id, seasonsOrdered: 2 });
+  const second = tvRenewalPreview(s, { seriesId: show().id, seasonsOrdered: 2 });
+  assert.equal(first.licenseFee, second.licenseFee);
+  assert.equal(first.deposit, second.deposit);
+  assert.ok(first.totalCost > first.deposit);
+  assert.equal(first.remainingCost, first.totalCost - first.deposit);
+  assert.equal(first.licenseWhenPaid, "When this season starts");
+  assert.ok(first.currentOffer.licenseFee > 0);
+  assert.ok(first.shop.length >= 1);
+
+  const html = televisionPanel(s, helpers, { tvSubTab: "shows", tvRenewal: show().id });
+  assert.match(html, /Deposit due now/);
+  assert.match(html, /Current partner offer/);
+  assert.match(html, /Counteroffer license fee/);
+  assert.match(html, /Other partner offers/);
+
+  const offer = tvPartnerRenewalOffer(s, show(), "NBC", first.terms);
+  const low = tvCounterofferResult(s, show(), "NBC", offer.licenseFee, offer.licenseFee);
+  assert.equal(low.accepted, true);
+  const highAsk = offer.licenseFee * 3;
+  const refused = tvCounterofferResult(s, show(), "NBC", highAsk, offer.licenseFee);
+  const refusedAgain = tvCounterofferResult(s, show(), "NBC", highAsk, offer.licenseFee);
+  assert.equal(refused.refused, refusedAgain.refused);
+  assert.equal(refused.accepted, false);
+
+  const cashBefore = s.cash;
+  s = command(s, "renewTvSeries", {
+    seriesId: show().id,
+    episodes: first.terms.episodes,
+    budgetPerEpisode: first.terms.budgetPerEpisode,
+    seasonsOrdered: 2,
+  });
+  assert.equal(show().seasons.length, 2);
+  assert.ok(s.cash !== cashBefore);
+  assert.equal(show().renewalLock.seasonsLeft, 1);
+  const paidLicense = show().seasons[1].licenseFee;
+  const spent = show().seasons[1].spent;
+
+  // Finish S2, then start locked S3. S3 is not charged until it starts.
+  for (let i = 0; i < 90; i++) {
+    const season = show().seasons[1];
+    if (season.stage === "Ready to Release") s = command(s, "releaseTvSeason", { seriesId: show().id });
+    if (season.stage === "Completed") break;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  const cashBeforeS3 = s.cash;
+  const ledgerBefore = s.ledger.length;
+  assert.equal(show().seasons.length, 2);
+  s = command(s, "renewTvSeries", { seriesId: show().id, episodes: 99, budgetPerEpisode: 300 });
+  assert.equal(show().seasons.length, 3);
+  assert.equal(show().seasons[2].episodes, first.terms.episodes, "locked order keeps agreed episode count");
+  assert.equal(show().seasons[2].licenseFee, paidLicense);
+  assert.ok(s.ledger.length > ledgerBefore);
+  assert.ok(s.cash !== cashBeforeS3);
+  assert.equal(show().renewalLock, null);
+  assert.ok(spent > 0);
+
+  // In-development renewed season from an old save keeps its paid license.
+  const legacy = JSON.parse(JSON.stringify(s));
+  const legacyShow = legacy.television.series.find((x) => x.title === "Copper Hour");
+  const developing = legacyShow.seasons[2];
+  developing.stage = "Writers Room";
+  developing.licensePaid = true;
+  const revenue = developing.revenue;
+  const loaded = migrate(legacy);
+  const loadedSeason = loaded.television.series.find((x) => x.title === "Copper Hour").seasons[2];
+  assert.equal(loadedSeason.licensePaid, true);
+  assert.equal(loadedSeason.revenue, revenue);
+  const cash = loaded.cash;
+  const after = command(loaded, "advance", { weeks: 1 });
+  const afterSeason = after.television.series.find((x) => x.title === "Copper Hour").seasons[2];
+  assert.equal(afterSeason.revenue, revenue, "license is not paid again");
+  assert.ok(after.cash <= cash);
 });

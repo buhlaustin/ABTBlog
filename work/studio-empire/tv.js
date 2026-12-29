@@ -740,6 +740,131 @@ export function createTvSeries(s, d, pay, availableCash) {
   return show;
 }
 
+function tvHash(s, ...parts) {
+  const str = [s.seed ?? 0, s.week ?? 0, ...parts].join("|");
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function tvCastStrength(s, season) {
+  const ids = season?.castIds || [];
+  if (!ids.length) return 65;
+  const people = s.people || [];
+  return Math.round(sum(ids, (id) => people[id]?.skill || people[id]?.craft || 66) / ids.length);
+}
+
+function renewalBaseLicense(s, show, season) {
+  if (season.distribution !== "Third-Party License" && season.distribution !== "Broadcast/Cable") return 0;
+  const qualityMult = clamp((show.avgQuality || season.quality || 70) / 68, 0.75, 1.45);
+  const leverage = 1 + filmBoostForTv(s, show).boost * 0.8;
+  const viewers = season.viewership || show.seasons?.[show.seasons.length - 1]?.viewership || 2;
+  const cast = tvCastStrength(s, season);
+  const ratingMult = clamp(0.82 + viewers / 18 + (cast - 60) / 180, 0.75, 1.35);
+  return Math.round(season.totalBudget * 0.58 * qualityMult * leverage * ratingMult);
+}
+
+export function tvPartnerRenewalOffer(s, show, partner, terms = {}) {
+  const prev = show.seasons[show.seasons.length - 1] || {};
+  const draft = {
+    ...prev,
+    ...terms,
+    partner: partner || terms.partner || prev.partner,
+    distribution: terms.distribution || prev.distribution,
+  };
+  const season = buildSeason(s, show, draft, (show.seasons.length || 0) + 1);
+  season.viewership = prev.viewership || 0;
+  season.quality = prev.quality;
+  const base = renewalBaseLicense(s, show, season);
+  const wobble = 0.94 + (tvHash(s, show.id, partner, "offer") % 13) / 100;
+  const fee = Math.round(base * wobble);
+  return {
+    partner,
+    licenseFee: fee,
+    whenPaid: "When this season starts",
+    quality: show.avgQuality || prev.quality || null,
+    viewership: prev.viewership || 0,
+    castStrength: tvCastStrength(s, { castIds: terms.castIds ?? prev.castIds }),
+  };
+}
+
+export function tvCounterofferResult(s, show, partner, ask, offerFee) {
+  const asked = Math.round(Number(ask) || 0);
+  if (asked <= offerFee) return { accepted: true, licenseFee: asked || offerFee, refused: false };
+  const stretch = asked / Math.max(1, offerFee);
+  const roll = tvHash(s, show.id, partner, "counter", asked) % 100;
+  const chance = stretch <= 1.08 ? 68 : stretch <= 1.18 ? 34 : stretch <= 1.28 ? 12 : 0;
+  const accepted = roll < chance;
+  return { accepted, licenseFee: accepted ? asked : offerFee, refused: !accepted, chance };
+}
+
+export function tvRenewalPreview(s, d = {}) {
+  const show = getTvSeries(s, d.seriesId ?? d.id);
+  check(show, "TV series not found");
+  const prev = show.seasons[show.seasons.length - 1];
+  const lock = show.renewalLock && show.renewalLock.seasonsLeft > 0 ? show.renewalLock : null;
+  const terms = lock
+    ? { ...lock.terms }
+    : {
+        episodes: d.episodes ?? prev?.episodes,
+        budgetPerEpisode: d.budgetPerEpisode ?? prev?.budgetPerEpisode,
+        releaseCadence: d.releaseCadence ?? prev?.releaseCadence,
+        distribution: d.distribution ?? prev?.distribution,
+        partner: d.partner ?? prev?.partner,
+        showrunnerId: d.showrunnerId ?? prev?.showrunnerId,
+        castIds: d.castIds ?? prev?.castIds,
+        writersRoomIds: d.writersRoomIds ?? prev?.writersRoomIds,
+        founderRoles: d.founderRoles ?? prev?.founderRoles,
+      };
+  const nextSeason = buildSeason(s, show, terms, show.seasons.length + 1);
+  const deposit = Math.max(100, Math.round(nextSeason.totalBudget * 0.15));
+  const outside = nextSeason.distribution === "Third-Party License" || nextSeason.distribution === "Broadcast/Cable";
+  const currentOffer = outside ? tvPartnerRenewalOffer(s, show, nextSeason.partner, terms) : null;
+  const shop = outside
+    ? tvPartnerOptions(s, nextSeason.distribution)
+        .filter((name) => name !== nextSeason.partner)
+        .slice(0, 8)
+        .map((name) => tvPartnerRenewalOffer(s, show, name, { ...terms, partner: name }))
+    : [];
+  let licenseFee = lock ? lock.licenseFee : currentOffer?.licenseFee || 0;
+  let counter = null;
+  if (!lock && outside && d.counterFee != null && d.counterFee !== "") {
+    counter = tvCounterofferResult(s, show, nextSeason.partner, d.counterFee, currentOffer.licenseFee);
+    if (counter.accepted) licenseFee = counter.licenseFee;
+  }
+  if (!lock && outside && d.offerMode === "shop" && d.partner) {
+    const shopOffer = tvPartnerRenewalOffer(s, show, d.partner, { ...terms, partner: d.partner });
+    licenseFee = shopOffer.licenseFee;
+  }
+  return {
+    show,
+    prev,
+    locked: Boolean(lock),
+    terms: {
+      episodes: nextSeason.episodes,
+      budgetPerEpisode: nextSeason.budgetPerEpisode,
+      releaseCadence: nextSeason.releaseCadence,
+      distribution: nextSeason.distribution,
+      partner: nextSeason.partner,
+      showrunnerId: nextSeason.showrunnerId,
+      castIds: nextSeason.castIds,
+      seasonsOrdered: lock ? 1 : num(d.seasonsOrdered ?? 1, 1, 3),
+    },
+    totalCost: nextSeason.totalBudget,
+    deposit,
+    remainingCost: Math.max(0, nextSeason.totalBudget - deposit),
+    licenseFee,
+    licenseWhenPaid: licenseFee ? "When this season starts" : "No license fee",
+    currentOffer,
+    shop,
+    counter,
+    nextSeasonNumber: show.seasons.length + 1,
+  };
+}
+
 export function renewTvSeries(s, d, pay, availableCash) {
   const tv = initTelevision(s);
   const show = getTvSeries(s, d?.seriesId);
@@ -751,28 +876,15 @@ export function renewTvSeries(s, d, pay, availableCash) {
   const activeSeason = show.seasons.find((x) => !["Completed", "Cancelled"].includes(x.stage));
   check(!activeSeason, "Wait until the current season completes before starting renewal production");
 
-  const prev = show.seasons[show.seasons.length - 1];
-  const orderCount = num(d?.seasonsOrdered ?? 1, 1, 3);
-  const nextNum = show.seasons.length + 1;
-  const nextSeason = buildSeason(
-    s,
-    show,
-    {
-      episodes: d?.episodes ?? prev?.episodes,
-      budgetPerEpisode: d?.budgetPerEpisode ?? prev?.budgetPerEpisode,
-      releaseCadence: d?.releaseCadence ?? prev?.releaseCadence,
-      distribution: d?.distribution ?? prev?.distribution,
-      partner: d?.partner ?? prev?.partner,
-      showrunnerId: d?.showrunnerId ?? prev?.showrunnerId,
-      founderRoles: d?.founderRoles ?? prev?.founderRoles,
-      writersRoomIds: d?.writersRoomIds ?? prev?.writersRoomIds,
-      castIds: d?.castIds ?? prev?.castIds,
-      guestIds: d?.guestIds ?? [],
-    },
-    nextNum,
-  );
+  const preview = tvRenewalPreview(s, d || {});
+  if (preview.counter?.refused) {
+    check(false, (preview.terms.partner || "The partner") + " declined the counteroffer");
+  }
+  const orderCount = preview.locked ? 1 : preview.terms.seasonsOrdered;
+  const nextNum = preview.nextSeasonNumber;
+  const nextSeason = buildSeason(s, show, preview.terms, nextNum);
 
-  const deposit = Math.max(100, Math.round(nextSeason.totalBudget * 0.15));
+  const deposit = preview.deposit;
   check(
     s.rules?.unlimited || (availableCash ?? s.cash) >= deposit,
     "Insufficient cash for Season " + nextNum + " greenlight deposit (" + money(deposit) + ")",
@@ -784,15 +896,26 @@ export function renewTvSeries(s, d, pay, availableCash) {
   tv.totalCost += deposit;
 
   if (nextSeason.distribution === "Third-Party License" || nextSeason.distribution === "Broadcast/Cable") {
-    const qualityMult = clamp((show.avgQuality || 70) / 68, 0.75, 1.45);
-    const leverage = 1 + filmBoostForTv(s, show).boost * 0.8;
-    const upfrontLic = Math.round(nextSeason.totalBudget * 0.58 * qualityMult * leverage);
-    pay(s, null, "TV Renewal License · " + show.title + " S" + nextNum, upfrontLic);
-    nextSeason.revenue += upfrontLic;
-    nextSeason.licenseFee = upfrontLic;
-    nextSeason.licensePaid = true;
-    show.totalRevenue += upfrontLic;
-    tv.totalRevenue += upfrontLic;
+    const upfrontLic = preview.licenseFee;
+    if (upfrontLic > 0) {
+      pay(s, null, "TV Renewal License · " + show.title + " S" + nextNum, upfrontLic);
+      nextSeason.revenue += upfrontLic;
+      nextSeason.licenseFee = upfrontLic;
+      nextSeason.licensePaid = true;
+      show.totalRevenue += upfrontLic;
+      tv.totalRevenue += upfrontLic;
+    }
+  }
+
+  if (preview.locked) {
+    show.renewalLock.seasonsLeft -= 1;
+    if (show.renewalLock.seasonsLeft <= 0) show.renewalLock = null;
+  } else if (orderCount > 1) {
+    show.renewalLock = {
+      seasonsLeft: orderCount - 1,
+      licenseFee: nextSeason.licenseFee || 0,
+      terms: { ...preview.terms, seasonsOrdered: 1 },
+    };
   }
 
   show.multiSeasonOrder = Math.max(show.multiSeasonOrder || 1, show.seasons.length + orderCount);

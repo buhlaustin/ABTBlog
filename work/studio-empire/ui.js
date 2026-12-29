@@ -4323,6 +4323,22 @@ async function handle(a, d) {
           ? d.id
           : "shows";
         break;
+      case "openTvRenewal":
+        p4bState.tvRenewal = d.id || d.seriesId || "";
+        p4bState.tvSubTab = "shows";
+        if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
+        break;
+      case "closeTvRenewal":
+        p4bState.tvRenewal = null;
+        break;
+      case "shopTvRenewal": {
+        const raw = String(d.id || "");
+        const [seriesId, partner] = raw.split("|");
+        p4bState.tvRenewal = seriesId;
+        p4bState.tvDrafts = p4bState.tvDrafts || {};
+        p4bState.tvDrafts.renewal = { ...(p4bState.tvDrafts.renewal || {}), seriesId, partner, offerMode: "shop" };
+        break;
+      }
       case "licenseIpPrefill":
         p4bState.ipSubTab = "license";
         p4bState.ipLicenseIpId = d.id || "";
@@ -4960,6 +4976,10 @@ async function handle(a, d) {
           if (a === "createTvSeries") {
             if (p4bState.tvDrafts) delete p4bState.tvDrafts.greenlight;
             p4bState.tvSubTab = "shows";
+          }
+          if (a === "renewTvSeries") {
+            p4bState.tvRenewal = null;
+            if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
           }
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
           if (a === "acquire") {
