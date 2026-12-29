@@ -531,7 +531,7 @@ function tvRenewalScreen(s, h, uiState) {
   const draft = (uiState.tvDrafts && uiState.tvDrafts.renewal) || {};
   let preview;
   try {
-    preview = tvRenewalPreview(s, { seriesId, ...draft });
+    preview = tvRenewalPreview(s, { ...draft, seriesId });
   } catch (err) {
     return panel("Renew Series", "<p>" + esc(err.message) + "</p>" + btn("Back", "closeTvRenewal"));
   }
@@ -559,6 +559,7 @@ function tvRenewalScreen(s, h, uiState) {
     '<div class="tv-renewal-screen">' +
     '<div class="tv-renewal-top">' +
     btn("Back", "closeTvRenewal") +
+    '<button class="gold" type="submit" form="tv-renewal-form">Confirm Renewal</button>' +
     "<p>Season " +
     preview.nextSeasonNumber +
     (preview.locked ? " · terms locked from the multi-season order" : "") +
@@ -566,7 +567,7 @@ function tvRenewalScreen(s, h, uiState) {
     esc(terms.partner || "—") +
     "</strong></p></div>" +
     '<div class="tv-renewal-layout">' +
-    '<form class="tv-renewal-terms" data-action="renewTvSeries" data-id="" data-tv-draft="renewal" data-tv-renewal-live>' +
+    '<form id="tv-renewal-form" class="tv-renewal-terms" data-action="renewTvSeries" data-id="" data-tv-draft="renewal" data-tv-renewal-live>' +
     '<input type="hidden" name="seriesId" value="' +
     esc(seriesId) +
     '">' +
@@ -584,15 +585,17 @@ function tvRenewalScreen(s, h, uiState) {
     tvSelect("Distribution", "distribution", TV_DISTRIBUTIONS, draft.distribution || terms.distribution, esc) +
     tvSelect("Network or platform", "partner", partnerChoices.map((n) => [n, n]), draft.partner || terms.partner, esc) +
     tvSelect("Showrunner", "showrunnerId", tvShowrunnerOptions(s, draft.showrunnerId ?? terms.showrunnerId), draft.showrunnerId ?? terms.showrunnerId ?? "PLAYER", esc) +
+    '<div class="tv-cast-grid">' +
     [0, 1, 2, 3]
       .map((i) => tvSelect("Cast " + (i + 1), "castSlot" + i, tvCastOptions(s, terms.castIds), selectedCast[i], esc))
       .join("") +
+    "</div>" +
     '<label>Seasons ordered<input name="seasonsOrdered" type="number" min="1" max="3" value="' +
     esc(draft.seasonsOrdered ?? terms.seasonsOrdered) +
     '"' +
     (preview.locked ? " readonly" : "") +
     "></label>" +
-    '<button class="gold" type="submit">Confirm Renewal</button></form>' +
+    "</form>" +
     '<div class="tv-renewal-side">' +
     '<div class="stats tv-renewal-stats">' +
     [
@@ -604,7 +607,7 @@ function tvRenewalScreen(s, h, uiState) {
       .map(([a, b]) => "<div><small>" + a + "</small><b>" + b + "</b></div>")
       .join("") +
     "</div>" +
-    "<p>License fee is paid when this season starts.</p>" +
+    "<p>" + counterNote + "</p>" +
     (offerRows.length
       ? table(
           "Partner|Offer|% of cost|",
@@ -650,9 +653,7 @@ function tvRenewalScreen(s, h, uiState) {
           : '<button type="submit">Send Counteroffer</button>') +
         "</form>"
       : "") +
-    "<p>" +
-    counterNote +
-    "</p></div></div></div>";
+    "</div></div></div>";
   return panel("Renew " + preview.show.title, html);
 }
 
@@ -807,14 +808,18 @@ export function televisionPanel(s, h, uiState = {}) {
         '<input type="hidden" name="seriesId" value="' +
         esc(show.id) +
         '">' +
-        tvSelect("Premiere", "premiereWeek", weekOpts, draft.premiereWeek || chosen, esc) +
-        tvSelect("Cadence", "releaseCadence", TV_CADENCES, draft.releaseCadence || season.releaseCadence, esc) +
+        '<select name="premiereWeek" aria-label="Premiere">' +
+        weekOpts.map(([v, label]) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.premiereWeek || chosen) ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
+        "</select>" +
+        '<select name="releaseCadence" aria-label="Cadence">' +
+        TV_CADENCES.map((v) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.releaseCadence || season.releaseCadence) ? " selected" : "") + ">" + esc(v) + "</option>").join("") +
+        "</select>" +
         '<button type="submit">Save</button></form>' +
         (season.stage === "Ready to Release" ? btn("Release Now", "releaseTvSeason", show.id, "gold") : "") +
         '<button type="button" data-action="setTvAutoRelease" data-id="' +
         esc(show.id) +
         '">' +
-        (show.autoRelease ? "Auto-release on" : "Auto-release off") +
+        (show.autoRelease ? "Auto on" : "Auto off") +
         "</button></div>"
       );
     })
@@ -959,7 +964,7 @@ export function televisionPanel(s, h, uiState = {}) {
   }
 
   return (
-    panel("Television & Episodic Entertainment (7 Formats)", summaryHtml) +
+    (uiState.tvRenewal ? "" : panel("Television & Episodic Entertainment (7 Formats)", summaryHtml)) +
     tabBar +
     body
   );

@@ -4330,6 +4330,8 @@ async function handle(a, d) {
       case "openTvRenewal":
         p4bState.tvRenewal = d.id || d.seriesId || "";
         p4bState.tvSubTab = "shows";
+        p4bState.tvDrafts = p4bState.tvDrafts || {};
+        p4bState.tvDrafts.renewal = { seriesId: p4bState.tvRenewal };
         s = command(s, "beginTvRenewal", { seriesId: p4bState.tvRenewal });
         break;
       case "closeTvRenewal":

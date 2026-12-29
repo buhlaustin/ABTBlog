@@ -2468,35 +2468,73 @@ tbody tr:last-child td {
 }
 .tv-renewal-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+  gap: 12px;
   align-items: start;
 }
 .tv-renewal-terms {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px 12px;
+  gap: 6px 10px;
+}
+.tv-renewal-terms label,
+.tv-renewal-side label {
+  margin: 0;
+  font-size: 12px;
+}
+.tv-renewal-side .scroll {
+  max-height: 132px;
+  overflow: auto;
+}
+.tv-renewal-side table {
+  font-size: 12px;
+}
+.tv-renewal-side td,
+.tv-renewal-side th {
+  padding: 4px 6px;
+}
+.tv-cast-grid {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
 }
 .tv-renewal-terms button {
   grid-column: 1 / -1;
   justify-self: start;
 }
 .tv-renewal-stats {
-  margin-bottom: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 10px;
+}
+.tv-renewal-side > p {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.tv-release-form select {
+  width: auto;
+  min-width: 9rem;
 }
 .tv-release-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  align-items: end;
-  padding: 8px 0;
+  flex-wrap: nowrap;
+  gap: 8px 10px;
+  align-items: center;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
+}
+.tv-release-row strong,
+.tv-release-row span {
+  white-space: nowrap;
 }
 .tv-release-form {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
-  align-items: end;
+  align-items: center;
 }
 .tv-release-focus {
   outline: 1px solid var(--gold);
@@ -2507,8 +2545,12 @@ tbody tr:last-child td {
 }
 @media (max-width: 900px) {
   .tv-renewal-layout,
-  .tv-renewal-terms {
+  .tv-renewal-terms,
+  .tv-cast-grid {
     grid-template-columns: 1fr;
+  }
+  .tv-release-row {
+    flex-wrap: wrap;
   }
 }
 .tv-renewal-offers {
