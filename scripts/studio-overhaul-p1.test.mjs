@@ -541,7 +541,7 @@ test("2.6 Creative teams support optional co-writers and producers with craft & 
 
   const dir = pickFree(s, "Director", 1)[0];
   const [a1, a2] = pickFree(s, "Actor", 2);
-  const prod = s.producers[0];
+  const prod = s.producers.find((p) => p.id === 12) || s.producers[0];
   const withoutProd = quote(s, {
     id: filmId,
     director: dir.id,
@@ -580,10 +580,10 @@ test("2.6 Creative teams support optional co-writers and producers with craft & 
     s = command(s, "advance", { weeks: 1 });
   }
   assert.ok(
-    s.producers[0].credits.includes("Team Effort"),
+    s.producers.find((p) => p.id === prod.id).credits.includes("Team Effort"),
     "Producer should receive credit and be freed on wrap",
   );
-  assert.equal(s.producers[0].job, null);
+  assert.equal(s.producers.find((p) => p.id === prod.id).job, null);
 });
 
 test("Save compatibility: pre-overhaul save migrates idempotently without altering completed films or RNG", () => {

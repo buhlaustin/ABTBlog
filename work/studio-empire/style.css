@@ -235,6 +235,16 @@ section,
   overflow: auto;
   margin-top: 10px;
 }
+.producer-board .scroll {
+  max-height: min(62vh, 560px);
+  overflow: auto;
+}
+.producer-board table {
+  min-width: 720px;
+}
+select[name="producer"] {
+  max-width: 100%;
+}
 .owned-ip-table .scroll {
   overflow-x: hidden;
   overflow-y: visible;

@@ -2543,6 +2543,8 @@ function controls(f) {
       ).join("");
       const producers = initProducers(s)
         .filter((pr) => !pr.job)
+        .slice()
+        .sort((a, b) => String(a.name).localeCompare(String(b.name)))
         .map((pr) => [
           pr.id,
           pr.name +
