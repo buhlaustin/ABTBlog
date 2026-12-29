@@ -75,7 +75,7 @@ test("Documentary appears in script, film, TV, IP and talent genre dropdowns", (
   assert.match(ui, /select\("Genre", "genre", genres\)/);
   assert.match(ui, /select\("Secondary", "secondary", \["", \.\.\.genres\]\)/);
   assert.match(ui, /"talentGenre",\s*\["All", \.\.\.genres\]/);
-  assert.match(src("phase4b-ui.js"), /"createTvSeries"[\s\S]*?select\("Genre", "genre", genres\)/);
+  assert.match(src("phase4b-ui.js"), /"createTvSeries"[\s\S]*?(?:tvSelect|select)\("Genre", "genre", genres/);
   const ip = src("ip-market-ui.js");
   assert.match(ip, /data-ipm-genre/);
   assert.match(ip, /\.\.\.gameGenres/);

@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { create } from "../work/studio-empire/world.js";
+import { command } from "../work/studio-empire/engine.js";
+import { initTelevision } from "../work/studio-empire/tv.js";
+import { TV_PAGE_TABS, televisionPanel } from "../work/studio-empire/phase4b-ui.js";
+
+const act = (s, a, d = {}) => Object.assign(s, command(s, a, d));
+const esc = (x) =>
+  String(x ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
+const helpers = {
+  panel: (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>",
+  stats: (items) =>
+    '<div class="stats">' +
+    items.map(([a, b]) => "<div><small>" + a + "</small><b>" + b + "</b></div>").join("") +
+    "</div>",
+  table: (cols, rows) =>
+    rows.length
+      ? '<div class="scroll"><table><thead><tr>' +
+        cols.split("|").map((c) => "<th>" + c + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows.map((row) => "<tr>" + row.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div>"
+      : "<p>No entries yet.</p>",
+  btn: (label, action, id = "", cls = "") =>
+    '<button type="button" class="' + cls + '" data-action="' + action + '" data-id="' + id + '">' + label + "</button>",
+  form: (action, html, label, id = "") =>
+    '<form data-action="' + action + '" data-id="' + id + '">' + html + '<button class="gold">' + label + "</button></form>",
+  field: (label, key, value = "", min) =>
+    "<label>" +
+    label +
+    '<input required name="' +
+    key +
+    '" value="' +
+    esc(value) +
+    '" ' +
+    (min == null ? 'maxlength="150"' : 'type="number" min="' + min + '"') +
+    "></label>",
+  select: (label, key, opts) =>
+    "<label>" +
+    label +
+    '<select name="' +
+    key +
+    '">' +
+    opts.map((o) => '<option value="' + esc(o) + '">' + esc(o) + "</option>").join("") +
+    "</select></label>",
+  esc,
+  money,
+};
+
+function fresh() {
+  return create(
+    {
+      studio: "Tab House",
+      producer: "Austin Buhl",
+      level: "1",
+      cash: "400000",
+      seed: 19,
+      year: 2026,
+    },
+    19,
+  );
+}
+
+test("Television page keeps summary stats and splits the old stacked sections into sub-tabs", () => {
+  assert.deepEqual(
+    TV_PAGE_TABS.map(([id]) => id),
+    ["shows", "greenlight", "earnings", "timeline", "links", "awards"],
+  );
+  const s = fresh();
+  act(s, "createTvSeries", {
+    title: "Harbor Lanterns",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 6,
+    budgetPerEpisode: 1800,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+  });
+
+  const shows = televisionPanel(s, helpers, { tvSubTab: "shows" });
+  assert.match(shows, /Active Series/);
+  assert.match(shows, /TV Revenue/);
+  assert.match(shows, /data-action="tvSubTab" data-id="shows"/);
+  assert.match(shows, /data-action="tvSubTab" data-id="greenlight"/);
+  assert.match(shows, /data-action="tvSubTab" data-id="earnings"/);
+  assert.match(shows, /data-action="tvSubTab" data-id="timeline"/);
+  assert.match(shows, /data-action="tvSubTab" data-id="links"/);
+  assert.match(shows, /data-action="tvSubTab" data-id="awards"/);
+  assert.match(shows, /Harbor Lanterns/);
+  assert.match(shows, /Television Slate/);
+  assert.doesNotMatch(shows, /Greenlight TV Series/);
+  assert.doesNotMatch(shows, /Episodic Timeline/);
+
+  const green = televisionPanel(s, helpers, {
+    tvSubTab: "greenlight",
+    tvDrafts: { greenlight: { title: "Half Written", episodes: "11", genre: "Comedy" } },
+  });
+  assert.match(green, /Greenlight TV Series/);
+  assert.match(green, /name="title"[^>]*value="Half Written"/);
+  assert.match(green, /name="episodes"[^>]*value="11"/);
+  assert.match(green, /<option value="Comedy" selected>/);
+  assert.doesNotMatch(green, /Television Slate/);
+
+  const earnings = televisionPanel(s, helpers, { tvSubTab: "earnings" });
+  assert.match(earnings, /Television Earnings/);
+  assert.match(earnings, /Harbor Lanterns/);
+
+  const timeline = televisionPanel(s, helpers, { tvSubTab: "timeline" });
+  assert.match(timeline, /Episodic Timeline/);
+  assert.match(timeline, /Harbor Lanterns/);
+
+  const links = televisionPanel(s, helpers, { tvSubTab: "links" });
+  assert.match(links, /linkTvSeries/);
+  assert.match(links, /Harbor Lanterns/);
+
+  const awards = televisionPanel(s, helpers, { tvSubTab: "awards" });
+  assert.match(awards, /Television Academy Awards/);
+  assert.equal(initTelevision(s).series[0].title, "Harbor Lanterns");
+});

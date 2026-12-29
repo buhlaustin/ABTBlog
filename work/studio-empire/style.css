@@ -2449,8 +2449,25 @@ tbody td {
 tbody tr:last-child td {
   border-bottom: none;
 }
-.tv-slate-table .scroll {
-  overflow-x: hidden;
+.tv-sub-tabs {
+  margin-top: 4px;
+}
+.tv-slate-table .scroll,
+.tv-earnings-table .scroll,
+.tv-timeline-table .scroll {
+  overflow-x: auto;
+}
+.tv-renewal-screen,
+.tv-release-card {
+  display: grid;
+  gap: 10px;
+}
+.tv-renewal-offers {
+  display: grid;
+  gap: 8px;
+}
+.tv-page .scroll {
+  max-width: 100%;
 }
 .tv-slate-table table {
   width: 100%;

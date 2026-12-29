@@ -80,7 +80,7 @@ test("TV formats keep defaults and a minimum of 1 episode with no artificial max
 
   const tvSrc = src("tv.js");
   assert.doesNotMatch(tvSrc, /maxEpisodes/);
-  assert.match(src("phase4b-ui.js"), /field\("Episodes", "episodes", 8, 1\)/);
+  assert.match(src("phase4b-ui.js"), /field\("Episodes", "episodes",[\s\S]*?,\s*1\)/);
   assert.doesNotMatch(src("phase4b-ui.js"), /field\("Episodes", "episodes", 8, 1, 26\)/);
   assert.match(src("ui.js"), /field\("Episodes", "episodes", 8, 1\)/);
   assert.doesNotMatch(src("ui.js"), /field\("Episodes", "episodes", 8, 2, 24\)/);
