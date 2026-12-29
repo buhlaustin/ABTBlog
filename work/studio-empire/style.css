@@ -2544,6 +2544,12 @@ tbody tr:last-child td {
     padding: 3px 0;
     white-space: normal;
   }
+  .tv-earnings-table td:nth-child(3)::before { content: "License & upfront "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(4)::before { content: "Airing "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(5)::before { content: "Reruns & syndication "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(6)::before { content: "Production cost "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(7)::before { content: "Profit "; color: var(--muted); }
+  .tv-earnings-table td:nth-child(8)::before { content: "Margin "; color: var(--muted); }
 }
 tbody tr:hover {
   background: rgba(255, 255, 255, 0.028);
