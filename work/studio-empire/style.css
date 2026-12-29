@@ -5045,8 +5045,62 @@ input:disabled {
   min-width: 0;
 }
 .film-credit-cast,
-.film-credit-president {
+.film-credit-president,
+.film-credit-staff {
   grid-column: 1 / -1;
+}
+.film-staff-prod-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.film-staff-prod-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #14202a;
+  min-width: 0;
+}
+.staff-prod-picker {
+  grid-column: 1 / -1;
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.staff-prod-picker summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.staff-prod-note,
+.staff-prod-empty {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.staff-prod-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 200px);
+  gap: 8px;
+  align-items: end;
+  margin: 6px 0;
+}
+.staff-prod-check,
+.staff-prod-credit {
+  min-width: 0;
+}
+.staff-prod-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .film-credit-person {
   color: #f6f2e8;

@@ -146,14 +146,28 @@ export function payPresidentExecBonus(s) {
   return bonus;
 }
 
+function coProducerCount(f) {
+  const staff = Array.isArray(f?.staffProducers) ? f.staffProducers.length : 0;
+  return (f?.producer != null ? 1 : 0) + staff;
+}
+
 function payCreative(s, f, roles, { projectId, projectTitle, projectKind, profit }) {
   const k = initPresidentComp(s);
   let fees = 0;
   for (const role of roles) {
-    const fee = Math.round(k.creativeFees[role] || 0);
+    let fee = Math.round(k.creativeFees[role] || 0);
     if (fee <= 0) continue;
+    let source = projectTitle + " · " + role + " fee";
+    if ((role === "Producer" || role === "Executive Producer") && f) {
+      const others = coProducerCount(f);
+      if (others > 0) {
+        const split = 1 + others;
+        fee = Math.max(1, Math.round(fee / split));
+        source = projectTitle + " · " + role + " fee (1/" + split + " split)";
+      }
+    }
     chargeStudio(s, f, "President creative fee · " + role + " · " + projectTitle, fee);
-    record(s, { bucket: ROLE_BUCKET[role] || "producing", role, source: projectTitle + " · " + role + " fee", amount: fee, projectId, projectTitle, projectKind });
+    record(s, { bucket: ROLE_BUCKET[role] || "producing", role, source, amount: fee, projectId, projectTitle, projectKind });
     fees += fee;
   }
   let backend = 0;

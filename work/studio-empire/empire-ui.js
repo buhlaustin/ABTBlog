@@ -494,6 +494,9 @@ export function office(
       x.specialty ? "Specialty: " + esc(x.specialty) : null,
       x.formerStudio ? "Former studio: " + esc(x.formerStudio) : null,
       "Career: " + esc(careerLine(x)),
+      Array.isArray(x.filmCredits) && x.filmCredits.length
+        ? "Film credits: " + x.filmCredits.map((c) => esc((c.credit || "Co-Producer") + " · " + (c.title || ""))).join("; ")
+        : null,
       x.effectiveness != null ? "Effectiveness " + Math.round(x.effectiveness) + "/100" : null,
       sat != null ? "Satisfaction " + sat + "/100" : null,
       "Base salary " + salary,
@@ -697,6 +700,7 @@ export function office(
             careerHistory: holder.careerHistory || mapped?.careerHistory,
             tier: holder.tier || mapped?.tier,
             equityPct: holder.equityPct ?? mapped?.equityPct ?? 0,
+            filmCredits: mapped?.filmCredits || holder.filmCredits,
             satisfaction,
             rep: satisfaction ?? holder.rep,
             effectiveness: holder.effectiveness ?? mapped?.effectiveness,
