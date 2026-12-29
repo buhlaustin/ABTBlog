@@ -74,17 +74,24 @@ export function targetInvestorPremium(s) {
   const released = (s.films || []).filter((f) => f.stage === "Library" || f.stage === "In theaters");
   const hits = released.filter((f) => (f.dom || 0) + (f.int || 0) > (f.budget || f.cost || 1)).length;
   const track = released.length ? hits / released.length : 0.45;
-  const recent = periodEarnings(s, (s.week || 0) - 13, s.week || 0);
-  const prior = periodEarnings(s, (s.week || 0) - 26, (s.week || 0) - 13);
-  const growth = prior.revenue > 0 ? (recent.revenue - prior.revenue) / prior.revenue : 0;
-  const profit = recent.earnings / fund;
+  const trackWeight = released.length / (released.length + 8);
+  const week = s.week || 0;
+  const trailing = periodEarnings(s, week - 52, week);
+  const priorYear = periodEarnings(s, week - 104, week - 52);
+  let growthTerm = 0;
+  if (week >= 104 && priorYear.revenue > 0) {
+    const growth = (trailing.revenue - priorYear.revenue) / priorYear.revenue;
+    const material = clampNum(trailing.revenue / fund, 0, 1);
+    growthTerm = clampNum(growth, -0.2, 0.25) * material;
+  }
+  const profit = trailing.earnings / fund;
   const debt = ((s.debt || 0) + activeBondPrincipal(s)) / fund;
   const premium =
     1 +
     clampNum(slate / fund, 0, 0.85) +
     clampNum(franchise / 400, 0, 0.12) +
-    (track - 0.45) * 0.25 +
-    clampNum(growth, -0.2, 0.25) +
+    (track - 0.45) * 0.25 * trackWeight +
+    growthTerm +
     clampNum(profit * 1.4, -0.2, 0.25) -
     clampNum(debt * 0.35, 0, 0.3);
   return clampNum(premium, PREMIUM_MIN, PREMIUM_MAX);
@@ -260,6 +267,17 @@ function classifyEarnings(actual, expected, s) {
   const delta = actual - expected;
   if (Math.abs(delta) <= earningsMateriality(s, expected)) return "in line";
   return delta > 0 ? "beat" : "miss";
+}
+
+function applyCashToMarketCap(s, delta) {
+  const o = initOwnership(s);
+  const pub = o.publicCompany;
+  if (!pub?.isPublic || !delta) return;
+  const next = Math.max(5000, Math.round((pub.marketCap || 0) + delta));
+  pub.marketCap = next;
+  pub.sharePrice = roundPrice((next * 1000) / Math.max(1, o.totalShares));
+  const fund = Math.max(1, fundamentalEquityValue(s));
+  pub.investorPremium = clampNum(next / fund, PREMIUM_MIN, PREMIUM_MAX);
 }
 
 function applyMarketCapMove(s, pct) {
@@ -445,17 +463,22 @@ export function reactToCapitalEvent(s, kind, amount) {
   const cap = Math.max(1, s.ownership.publicCompany.marketCap || 1);
   const size = Math.max(0, amount || 0) / cap;
   if (kind === "dividend") {
+    applyCashToMarketCap(s, -Math.max(0, amount || 0));
+    const afterCash = Math.max(1, s.ownership.publicCompany.marketCap || 1);
     return recordReaction(s, {
       id: "dividend-" + (s.week || 0) + "-" + Math.round(amount || 0),
       cause: "Dividend of " + money(amount),
-      effect: clampNum(0.005 + size * 0.4, 0.005, 0.03),
+      effect: clampNum(0.005 + (Math.max(0, amount || 0) / afterCash) * 0.4, 0.005, 0.03),
     });
   }
   if (kind === "buyback") {
+    const paid = s.ownership?.buybacks?.at(-1)?.cost || Math.max(0, amount || 0);
+    applyCashToMarketCap(s, -paid);
+    const afterCash = Math.max(1, s.ownership.publicCompany.marketCap || 1);
     return recordReaction(s, {
-      id: "buyback-" + (s.week || 0) + "-" + Math.round(amount || 0),
-      cause: "Share buyback of " + money(amount),
-      effect: clampNum(0.004 + size * 0.35, 0.004, 0.025),
+      id: "buyback-" + (s.week || 0) + "-" + Math.round(paid),
+      cause: "Share buyback of " + money(paid),
+      effect: clampNum(0.004 + (paid / afterCash) * 0.35, 0.004, 0.025),
     });
   }
   if (kind === "issuance") {
