@@ -54,6 +54,7 @@ import {
   franchiseTvSeries,
   universeTvSeries,
 } from "./universes.js";
+import { syncIpPortfolio } from "./ip.js";
 import {
   tvSeriesBrand,
   filmBoostForTv,
@@ -1834,7 +1835,7 @@ function crossMediaCanonTable(films, shows) {
       });
     }
   }
-  if (!rows.length) return '<p class="panel-hint">No films or TV series linked yet.</p>';
+  if (!rows.length) return '<p class="panel-hint">No linked TV series yet.</p>';
   rows.sort((a, b) => a.sort - b.sort);
   return table("Medium|Title|Stage|Release|Reception|Revenue|Cross-Media Boost", rows.map((r) => r.cells));
 }
@@ -1963,13 +1964,11 @@ function franchiseCard(b) {
               ["Licensing", money(fst.licensingRevenue)],
             ]) +
             list(fst.films) +
-            "<p><strong>Canon timeline · Films &amp; TV Series (" +
-            fst.films.length +
-            " films, " +
+            "<p><strong>Linked TV Series (" +
             franchiseTvSeries(s, b.id).length +
-            " TV series)</strong></p>" +
+            "):</strong></p>" +
             tvStatsRow(fst) +
-            crossMediaCanonTable(fst.films, franchiseTvSeries(s, b.id)) +
+            crossMediaCanonTable([], franchiseTvSeries(s, b.id)) +
             (b.archived ? "" : tvLinkActions("brand", b.id, "Spin-Off")) +
             (fst.crossoverAppearances.length
               ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
@@ -1994,6 +1993,7 @@ function archivedFranchisesSection() {
   );
 }
 function brands() {
+  syncIpPortfolio(s);
   const universes = s.universes || [];
   const uniOptions = [
     ["", "Standalone (no universe)"],
@@ -2191,7 +2191,7 @@ function brands() {
           universeTvSeries(s, u.id).length +
           "):</strong></p>" +
           tvStatsRow(st) +
-          crossMediaCanonTable(st.films, universeTvSeries(s, u.id)) +
+          crossMediaCanonTable([], universeTvSeries(s, u.id)) +
           tvLinkActions("universe", u.id, "Spin-Off") +
           "</div>" +
           (sagaBlocks || directPhases

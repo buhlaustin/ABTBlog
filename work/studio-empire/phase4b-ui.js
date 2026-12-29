@@ -9,6 +9,8 @@ import {
   ipEntryValuation,
   ipDemandModifier,
   quoteIpLicense,
+  topLevelIpEntries,
+  resolveTopLevelIp,
 } from "./ip.js";
 import {
   TV_FORMAT_LIST,
@@ -146,8 +148,7 @@ function formatDealPreview(quote, money) {
 }
 
 export function ipLicenseDealPreviewText(s, d, money) {
-  const p = initIpPortfolio(s);
-  const ip = p.entries.find((e) => String(e.id) === String(d?.ipId)) || p.entries[0];
+  const ip = resolveTopLevelIp(s, d?.ipId) || topLevelIpEntries(s)[0];
   if (!ip) return "Commission an original IP or release a film/series to unlock licensing deals.";
   const exclusive = !(d?.exclusive === false || d?.exclusive === "false" || d?.exclusive === "0");
   const creativeApproval = !(d?.creativeApproval === false || d?.creativeApproval === "false" || d?.creativeApproval === "0");
@@ -161,6 +162,7 @@ export function ipLicenseDealPreviewText(s, d, money) {
 export function ipPortfolioPanel(s, h, uiState = {}) {
   const { panel, table, form, field, select, esc, money, btn } = h;
   const p = syncIpPortfolio(s);
+  const visible = topLevelIpEntries(s);
   const week = s.week || 0;
   const activeCount = p.entries.reduce(
     (acc, ip) => acc + activeLicensesFor(ip, week).length,
@@ -173,7 +175,7 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
   const summaryHtml =
     '<div class="stats ip-kpis" role="group" aria-label="IP licensing summary">' +
     [
-      ["Owned IPs", String(p.entries.length)],
+      ["Owned IPs", String(visible.length)],
       ["Active Licenses", String(activeCount)],
       ["Lifetime Licensing Income", money(p.totalLicensingRevenue || 0)],
       ["Incremental IP Valuation", money(val)],
@@ -204,7 +206,7 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
   );
 
   if (activeSub === "portfolio") {
-    const registryRows = p.entries.map((ip) => {
+    const registryRows = visible.map((ip) => {
       const demand = ipDemandModifier(s, { ipId: ip.id });
       return [
         "<strong>" +
@@ -238,13 +240,12 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
   }
 
   if (activeSub === "license") {
-    const ipSelectOpts = p.entries.map((ip) => [
+    const ipSelectOpts = visible.map((ip) => [
       ip.id,
-      ip.title + " (Rec " + ip.recognition + "/100)",
+      ip.title + " · " + ip.origin + " (Rec " + ip.recognition + "/100)",
     ]);
     const catSelectOpts = IP_CATEGORY_LIST.map((c) => [c.id, c.label]);
-    const selectedIp =
-      p.entries.find((ip) => String(ip.id) === prefillIpId) || p.entries[0] || null;
+    const selectedIp = resolveTopLevelIp(s, prefillIpId) || visible[0] || null;
     const selectedIpId = selectedIp ? selectedIp.id : "";
     const defaultCat = IP_CATEGORY_LIST[0]?.id || "video_game";
     const previewText = ipLicenseDealPreviewText(
@@ -261,7 +262,7 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
     );
 
     const sel = (v, cur) => (String(v) === String(cur ?? "") ? " selected" : "");
-    const licenseForm = p.entries.length
+    const licenseForm = visible.length
       ? '<form class="ip-license-form" data-action="licenseIpDeal" data-id="">' +
         '<label>Intellectual Property<select name="ipId">' +
         ipSelectOpts
@@ -444,7 +445,7 @@ export function tvAwardsPanel(s, h) {
 export function televisionPanel(s, h) {
   const { panel, stats, table, btn, form, field, select, esc, money } = h;
   const tv = initTelevision(s);
-  const ipPortfolio = initIpPortfolio(s);
+  const ipPortfolio = { entries: topLevelIpEntries(s) };
 
   const activeShows = tv.series.filter((x) => x.status !== "Cancelled");
   const totalSeasons = tv.series.reduce((a, sh) => a + sh.seasons.length, 0);

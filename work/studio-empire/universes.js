@@ -7,6 +7,7 @@ import {
   restoreBrand,
 } from "./franchises.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { rolledUniverseRecognition, syncIpPortfolio } from "./ip.js";
 const optText = (v) => String(v ?? "").trim().slice(0, 240);
 
 export const UNIVERSE_STATUSES = ["Active", "Concluded", "Retired"];
@@ -419,7 +420,7 @@ export function universeStats(s, universeId) {
   }
   return {
     ...agg,
-    recognition: u?.recognition ?? 0,
+    recognition: rolledUniverseRecognition(s, universeId),
     momentum: u?.momentum ?? 0,
     fatigue: u?.fatigue ?? 0,
     continuity: u?.continuity ?? 100,

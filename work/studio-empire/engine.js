@@ -34,6 +34,7 @@ import {
   participatingBrandsOf,
   syncFilmBrands,
   universePowerModifier,
+  filmUniverse,
   updateUniverseOnRelease,
   universeRecoveryTick,
   applyPostCredits,
@@ -718,7 +719,7 @@ function releasePower(s, f) {
     ),
   );
   const evFx = eventModifiers(s, { subject: "player", genre: f.genre });
-  const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: f.brand, universeId: f.universeId, filmId: f.id });
+  const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: primaryBrandOf(f), universeId: filmUniverse(s, f), filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
   const deptFx = departmentOperationalEffects(s);
   const reFx = projectFacilityModifiers(s, { genre: f.genre, phase: "release" });
