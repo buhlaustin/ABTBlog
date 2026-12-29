@@ -224,6 +224,7 @@ import {
   VIRTUAL_STAGES,
   initFacilities,
   initProducers,
+  findProducer,
   virtualStageInfo,
   filmingCapacity,
   postCapacity,
@@ -2762,9 +2763,10 @@ function tick(s, f) {
         const { skillScore, fitScore } = castActingScore(s, f, genreFit);
         const prod =
           f.producer != null
-            ? initProducers(s).find((x) => x.id === f.producer)
+            ? findProducer(s, f.producer)
             : null;
         if (prod) {
+          prod.credits ??= [];
           if (prod.job === f.id) prod.job = null;
           if (!prod.credits.includes(f.title)) prod.credits.push(f.title);
         }

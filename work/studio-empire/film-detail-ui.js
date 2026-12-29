@@ -4,7 +4,7 @@ import { date } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
 import { hasCompletedDraft, filmFounderRoles } from "./career.js";
 import { castEntries } from "./casting.js";
-import { initProducers, VIRTUAL_STAGES } from "./production.js";
+import { findProducer, VIRTUAL_STAGES } from "./production.js";
 import { profit, gross, forecast } from "./engine.js";
 import { filmAudience } from "./audience.js";
 import {
@@ -190,7 +190,7 @@ export function filmCreditsHtml(s, f, h) {
   const directorId = f.cast?.[0];
   const producerName =
     f.producer != null
-      ? initProducers(s).find((pr) => pr.id === f.producer)?.name || "Producer"
+      ? findProducer(s, f.producer)?.name || "Producer"
       : "";
   const cast = castEntries(f);
   const castHtml = cast.length

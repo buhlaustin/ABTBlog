@@ -1,4 +1,4 @@
-import { initProducers } from "./production.js";
+import { initProducers, findProducer } from "./production.js";
 import { recordFounderAward, filmFounderRoles, presidentTalents, presidentActingCategory } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
 import { FYC_FOCUSES } from "./universes.js";
@@ -329,7 +329,7 @@ export function eligibleFilmProducers(s, f) {
   };
   if (f.company == null) {
     if (f.producer != null) {
-      const pr = initProducers(s).find((x) => x.id === f.producer);
+      const pr = findProducer(s, f.producer);
       if (pr) add({ id: pr.id, name: pr.name, studio: s.studio, role: "Producer" });
     }
     const founderRoles = filmFounderRoles(f);

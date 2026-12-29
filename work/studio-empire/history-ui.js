@@ -724,9 +724,10 @@ export function producersLeaderboardPanel(s, h, state = {}) {
   return (
     detailHtml +
     panel(
-      "All-Time Producers Leaderboard",
+      "All-Time Producers Leaderboard (" + board.length + ")",
       "<p>Credited film producers ranked by box office and awards (Best Picture &amp; Producer of the Year). Studio executives are tracked separately unless holding dual producer credits.</p>" +
         select("Sort producers by", "producerSort", PRODUCER_SORTS, sortBy) +
+        '<div class="producer-board">' +
         table(
           "Rank|Producer|Affiliation|Credits|Lifetime WW Gross|Avg Gross|Best Picture|Nods",
           board.map((p, idx) => [
@@ -740,7 +741,8 @@ export function producersLeaderboardPanel(s, h, state = {}) {
             p.bestPictureWins + "W / " + p.bestPictureNods + "N",
             p.totalNods + p.totalWins,
           ]),
-        ),
+        ) +
+        "</div>",
     )
   );
 }

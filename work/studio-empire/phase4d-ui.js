@@ -26,6 +26,7 @@ import { executiveOverviewPanel } from "./executive-overview-ui.js";
 import { sections } from "./editor.js";
 import { slateArchiveSection } from "./slate-presentation-ui.js";
 import { initCorporateLife, isCorporateLifeEnabled } from "./corporate-life.js";
+import { genres } from "./world.js";
 
 export function studioArchivesPanel(s, state, h) {
   const { panel, stats, table, select, btn, form, field, esc, money } = h;
@@ -177,6 +178,9 @@ export function managementHubPanel(s, state, h) {
 export function sandboxExpansionPanel(s, h) {
   initSandboxExpansion(s);
   const { panel, table, form, field, select, esc } = h;
+  const optField = h.optField || ((label, key, value = "") =>
+    "<label>" + label + '<input name="' + key + '" value="' + esc(value) + '" maxlength="150"></label>');
+  const genreOptions = genres.map((g) => [g, g]);
   const classicOn = Boolean(s.sandboxConfig.classicFilmMode);
 
   const classicBanner =
@@ -246,6 +250,20 @@ export function sandboxExpansionPanel(s, h) {
       select("Placement", "mode", [["pool", "Add to Recruiting Pool"], ["appoint", "Appoint Directly to Seat"]], "appoint"),
       "Create Executive",
     ) + '</div>' +
+    '<div class="action-card"><h4>Create Custom Producer</h4>' +
+    form(
+      "sbCreateCustomProducer",
+      field("Producer Name", "producerName", "") +
+      select("Primary Genre", "genre", genreOptions, "Drama") +
+      select("Secondary Genre", "secondary", genreOptions, "Thriller") +
+      field("Skill (1–99)", "skill", 88, 1, 99) +
+      field("Budget Control (1–99)", "budgetControl", 85, 1, 99) +
+      field("Fee ($K)", "fee", 1200, 0, 10000) +
+      field("Reputation (1–99)", "rep", 85, 1, 99) +
+      optField("Studio Affiliation (optional)", "studioAffiliation", "Independent") +
+      optField("Bio (optional)", "bio", ""),
+      "Create Custom Producer",
+    ) + '</div>' +
     '<div class="action-card"><h4>Establish Subsidiary Link</h4>' +
     form(
       "sbLinkSubsidiary",
@@ -276,17 +294,18 @@ export function sandboxExpansionPanel(s, h) {
     '</div>';
 
   const customSummary =
-    (s.sandboxWorld.customCompanies.length || s.sandboxWorld.customHistory.length
+    (s.sandboxWorld.customCompanies.length || s.sandboxWorld.customHistory.length || s.sandboxWorld.customProducers.length
       ? table(
           "Custom World Type|Name / Title|Detail",
           [
             ...s.sandboxWorld.customCompanies.map((c) => ["Company", esc(c.name), esc(c.specialty) + " · Founded " + c.foundingYear + (c.parentCompany ? " · Parent: " + esc(c.parentCompany) : "")]),
             ...s.sandboxWorld.customExecutives.map((e) => ["Executive", esc(e.execName), esc(e.role) + " at " + esc(e.studioName)]),
+            ...s.sandboxWorld.customProducers.map((p) => ["Producer", esc(p.name), esc(p.genre) + " / " + esc(p.secondary) + " · " + esc(p.studioAffiliation || "Independent")]),
             ...s.sandboxWorld.subsidiaryLinks.map((l) => ["Subsidiary Link", esc(l.childName), l.ownershipPct + "% owned by " + esc(l.parentName)]),
             ...s.sandboxWorld.customHistory.map((h) => ["History (" + h.year + ")", esc(h.title), esc(h.category) + " · " + esc(h.studio)]),
           ],
         )
-      : "<p>No custom companies, executives, links, or fictional history entries added yet.</p>");
+      : "<p>No custom companies, executives, producers, links, or fictional history entries added yet.</p>");
 
   return (
     panel("Classic Film-Focused Mode & 10 Independent Sandbox Controls", classicBanner + controlsTable) +

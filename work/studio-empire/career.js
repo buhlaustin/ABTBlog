@@ -1143,9 +1143,31 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
         if (p) {
           if (notYetDebuted(p)) continue;
           const row = personRow(p, pr.name);
-          if (!row) continue;
-          seen.add(pr.name);
-          legends.push(row);
+          if (row) {
+            seen.add(pr.name);
+            legends.push(row);
+            continue;
+          }
+          // Roster producers can also exist as directors/writers; keep them on the Producer board.
+          if (role === "Producer") {
+            const pc = computePersonCareer(s, p);
+            seen.add(pr.name);
+            legends.push({
+              name: pr.name,
+              isPlayer: false,
+              personId: p.id,
+              roles: [...new Set([...(pc.roles || []), "Producer"])],
+              credits: pc.totalCredits,
+              totalGross: pc.totalGross,
+              avgQuality: pc.avgQuality,
+              wins: pc.wins,
+              nominations: pc.nominations,
+              reputation: p.rep ?? pr.rep ?? 80,
+              hallOfFame: pc.hallOfFame,
+              lifetimeAchievement: pc.lifetimeAchievement,
+              estimated: pc.estimated,
+            });
+          }
           continue;
         }
         const scaledGross = Math.round((pr.historicalGross || 0) * eraScale);

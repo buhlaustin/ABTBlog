@@ -21,6 +21,7 @@ import {
   initProducers,
   producerCareerStats,
   producerLeaderboard,
+  PRODUCER_ROSTER,
 } from "../work/studio-empire/production.js";
 import {
   categories,
@@ -211,7 +212,7 @@ test("5. Historically accurate studio leadership by start year, executive succes
 test("6. Producer career profiles, sortable All-Time Producers Leaderboard, Best Picture & Producer of the Year awards", () => {
   const s = makeWorld({ year: 2026 });
   const producers = initProducers(s);
-  assert.ok(producers.length >= 24);
+  assert.ok(producers.length >= 50);
 
   const byGross = producerLeaderboard(s, "lifetimeGross");
   const byAvg = producerLeaderboard(s, "averageGross");
@@ -290,7 +291,11 @@ test("7. Expanded genres (19), expanded talent roster (1,650 preserving 0..1499)
   legacySave.demand = legacySave.demand.slice(0, 6);
   legacySave.people = legacySave.people.slice(0, 1500);
   legacySave.rosterVersion = 2;
-  legacySave.producers = legacySave.producers.slice(0, 12);
+  legacySave.producers = [
+    { id: 0, name: "Elena Vance", genre: "Action", secondary: "Fantasy", skill: 92, budgetControl: 90, fee: 1400, rep: 91, bio: "Veteran tentpole line producer known for keeping $200M shoots on schedule.", until: 0, job: null, credits: [], awards: [], milestones: [] },
+    { id: 1, name: "Marcus Sterling", genre: "Drama", secondary: "Thriller", skill: 88, budgetControl: 84, fee: 950, rep: 89, until: 0, job: null, credits: [], awards: [], milestones: [] },
+    ...legacySave.producers.filter((p) => p.id >= 12 && p.id <= 23),
+  ];
   delete legacySave.historyInitVersion;
   delete legacySave.studioExecutives;
   legacySave.companies = legacySave.companies.slice(0, 5);
@@ -307,7 +312,7 @@ test("7. Expanded genres (19), expanded talent roster (1,650 preserving 0..1499)
   assert.equal(legacySave.people.length, EXPECTED_TALENT, "New talent appended cleanly");
   assert.equal(legacySave.people[0].name, id0Name, "Legacy ID 0 preserved");
   assert.equal(legacySave.people[1499].name, id1499Name, "Legacy ID 1499 preserved");
-  assert.equal(legacySave.producers.length, 24, "Expanded producers appended cleanly");
+  assert.equal(legacySave.producers.length, PRODUCER_ROSTER.length, "Expanded producers appended cleanly");
   assert.equal(legacySave.companies[0].label, "Walt Disney Pictures");
   assert.equal(legacySave.seed, seedBefore, "Migration must not advance RNG");
   assert.equal(legacySave.cash, cashBefore, "Migration must not credit historical box office to cash");
