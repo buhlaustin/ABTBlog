@@ -128,7 +128,7 @@ test("Television page keeps summary stats and splits the old stacked sections in
   assert.match(earnings, /Harbor Lanterns/);
 
   const timeline = televisionPanel(s, helpers, { tvSubTab: "timeline" });
-  assert.match(timeline, /Episodic Timeline/);
+  assert.match(timeline, /Release Timeline/);
   assert.match(timeline, /Harbor Lanterns/);
   assert.match(timeline, /Projected/);
   assert.doesNotMatch(timeline, /Week \d+/);
@@ -172,7 +172,7 @@ test("Television timeline uses calendar dates and lists linked universe films", 
   for (const row of rows) {
     assert.equal(row.dateLabel, date(s, row.week));
     assert.match(row.dateLabel, / · W\d{2}$/);
-    assert.ok(["Premiered", "Airing", "Scheduled", "Projected"].includes(row.status));
+    assert.ok(["Premiered", "Airing", "Scheduled", "Projected", "Ready to Release", "In Theaters"].includes(row.status));
   }
   const html = televisionPanel(s, helpers, { tvSubTab: "timeline" });
   assert.match(html, /Lantern Watch: Pilot Film/);
@@ -213,7 +213,8 @@ test("finished seasons wait for a premiere date, and old airing saves keep airin
   assert.equal(show().status, "Ready to Release");
   const waiting = televisionPanel(s, helpers, { tvSubTab: "shows" });
   assert.match(waiting, /Ready to Release/);
-  assert.match(waiting, /Release now/);
+  assert.match(waiting, /Release Now/);
+  assert.match(waiting, /Set Premiere/);
   const wip = tvValuation(s);
   assert.equal(wip.wip, Math.round((show().seasons[0].spent || 0) * 0.9));
 
@@ -308,19 +309,17 @@ test("renewal preview is deterministic, shows costs, and locks later seasons of 
   assert.ok(first.shop.length >= 1);
 
   const html = televisionPanel(s, helpers, { tvSubTab: "shows", tvRenewal: show().id });
-  assert.match(html, /Deposit due now/);
-  assert.match(html, /Current partner offer/);
-  assert.match(html, /Counteroffer license fee/);
-  assert.match(html, /Other partner offers/);
+  assert.match(html, /Due Now/);
+  assert.match(html, /current/);
+  assert.match(html, /Send Counteroffer/);
+  assert.match(html, /Confirm Renewal/);
+  assert.match(html, /Back/);
+  assert.doesNotMatch(html, /Television Slate/);
+  assert.match(html, /One counteroffer per partner/);
 
   const offer = tvPartnerRenewalOffer(s, show(), "NBC", first.terms);
   const low = tvCounterofferResult(s, show(), "NBC", offer.licenseFee, offer.licenseFee);
   assert.equal(low.accepted, true);
-  const highAsk = offer.licenseFee * 3;
-  const refused = tvCounterofferResult(s, show(), "NBC", highAsk, offer.licenseFee);
-  const refusedAgain = tvCounterofferResult(s, show(), "NBC", highAsk, offer.licenseFee);
-  assert.equal(refused.refused, refusedAgain.refused);
-  assert.equal(refused.accepted, false);
 
   const cashBefore = s.cash;
   s = command(s, "renewTvSeries", {
@@ -438,4 +437,138 @@ test("TV earnings reconcile to the ledger across renamed shows and a season that
   );
   const licensingLine = lines.find((r) => r.label === "Third-Party Licensing");
   assert.equal(licensingLine.amount, fin.incomeStatement.thirdPartyLicensingRevenue);
+});
+
+function finishSeason(s, title) {
+  for (let i = 0; i < 90; i++) {
+    const show = initTelevision(s).series.find((x) => x.title === title);
+    const season = show.seasons[show.seasons.length - 1];
+    if (season.stage === "Ready to Release") s = command(s, "releaseTvSeason", { seriesId: show.id });
+    if (show.seasons[show.seasons.length - 1].stage === "Completed") return s;
+    s = command(s, "advance", { weeks: 1 });
+  }
+  throw new Error(title + " did not finish");
+}
+
+test("renewal counters cannot be fished by amount or week, and a refusal has a cost", () => {
+  let s = fresh();
+  act(s, "createTvSeries", {
+    title: "Counter House",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 4,
+    budgetPerEpisode: 1600,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+  });
+  s = finishSeason(s, "Counter House");
+  const show = () => initTelevision(s).series.find((x) => x.title === "Counter House");
+  s = command(s, "beginTvRenewal", { seriesId: show().id });
+  const offer = tvPartnerRenewalOffer(s, show(), "NBC", {});
+  const limit = show().renewalTalk.partners.NBC.limit;
+  const refuseAsk = limit + 1000;
+  s = command(s, "counterTvRenewal", { seriesId: show().id, partner: "NBC", counterFee: refuseAsk });
+  const afterRefuse = tvPartnerRenewalOffer(s, show(), "NBC", {});
+  assert.equal(show().renewalTalk.partners.NBC.counterUsed, true);
+  assert.ok(afterRefuse.walked || afterRefuse.licenseFee < offer.licenseFee);
+  const refusedFee = afterRefuse.licenseFee;
+  assert.throws(
+    () => command(s, "counterTvRenewal", { seriesId: show().id, partner: "NBC", counterFee: refuseAsk + 1000 }),
+    /One counteroffer/,
+  );
+  s = command(s, "advance", { weeks: 1 });
+  const later = tvPartnerRenewalOffer(s, show(), "NBC", {});
+  assert.equal(later.licenseFee, refusedFee);
+  const loaded = migrate(JSON.parse(JSON.stringify(s)));
+  const loadedShow = initTelevision(loaded).series.find((x) => x.title === "Counter House");
+  assert.equal(loadedShow.renewalTalk.partners.NBC.counterUsed, true);
+  assert.equal(tvPartnerRenewalOffer(loaded, loadedShow, "NBC", {}).licenseFee, refusedFee);
+
+  let t = fresh();
+  act(t, "createTvSeries", {
+    title: "Accept House",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 4,
+    budgetPerEpisode: 1600,
+    distribution: "Broadcast/Cable",
+    partner: "CBS",
+  });
+  t = finishSeason(t, "Accept House");
+  const acceptShow = () => initTelevision(t).series.find((x) => x.title === "Accept House");
+  t = command(t, "beginTvRenewal", { seriesId: acceptShow().id });
+  const acceptOffer = tvPartnerRenewalOffer(t, acceptShow(), "CBS", {});
+  const mid = acceptOffer.licenseFee;
+  t = command(t, "counterTvRenewal", { seriesId: acceptShow().id, partner: "CBS", counterFee: mid });
+  assert.equal(acceptShow().renewalTalk.partners.CBS.acceptedFee, mid);
+  t = command(t, "advance", { weeks: 2 });
+  assert.equal(tvPartnerRenewalOffer(t, acceptShow(), "CBS", {}).licenseFee, mid);
+  assert.throws(
+    () => command(t, "counterTvRenewal", { seriesId: acceptShow().id, partner: "CBS", counterFee: acceptOffer.licenseFee }),
+    /One counteroffer/,
+  );
+});
+
+test("renewal license fees stay capped and do not scale with a much larger budget", () => {
+  let s = fresh();
+  act(s, "createTvSeries", {
+    title: "Fee Cap",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 8,
+    budgetPerEpisode: 2000,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+  });
+  s = finishSeason(s, "Fee Cap");
+  const show = initTelevision(s).series.find((x) => x.title === "Fee Cap");
+  show.avgQuality = 82;
+  show.seasons[0].quality = 82;
+  show.seasons[0].viewership = 8;
+  s = command(s, "beginTvRenewal", { seriesId: show.id });
+  const fmtMin = 600;
+  const fmtMax = 22000;
+  let prevFee = null;
+  for (const budget of [fmtMin, 2000, 8000, fmtMax]) {
+    const preview = tvRenewalPreview(s, { seriesId: show.id, episodes: 8, budgetPerEpisode: budget, partner: "NBC" });
+    assert.ok(preview.licenseFee <= Math.round(preview.totalCost * 0.95), "fee cap at budget " + budget);
+    if (budget === 2000) {
+      const ratio = preview.licenseFee / preview.totalCost;
+      assert.ok(ratio >= 0.45 && ratio <= 0.85, "normal renewal fee ratio " + ratio);
+    }
+    if (prevFee != null && budget >= 8000) {
+      assert.ok(preview.licenseFee < prevFee * 1.35, "raising budget must not raise the fee in proportion");
+    }
+    prevFee = preview.licenseFee;
+  }
+  show.avgQuality = 95;
+  show.seasons[0].quality = 95;
+  show.seasons[0].viewership = 20;
+  show.renewalTalk = null;
+  s = command(s, "beginTvRenewal", { seriesId: show.id });
+  const hit = tvRenewalPreview(s, { seriesId: show.id, episodes: 8, budgetPerEpisode: 2000, partner: "NBC" });
+  const hitRatio = hit.licenseFee / hit.totalCost;
+  assert.ok(hitRatio >= 0.7 && hitRatio <= 0.95, "hit fee ratio " + hitRatio);
+});
+
+test("renewal screen keeps the current showrunner even outside the first twenty names", () => {
+  let s = fresh();
+  const writers = (s.people || []).filter((p) => p && ["Writer", "Director", "Producer"].includes(p.role));
+  assert.ok(writers.length > 20, "need more than 20 showrunner candidates");
+  const late = writers[writers.length - 1];
+  act(s, "createTvSeries", {
+    title: "Late Showrunner",
+    format: "Ongoing Series",
+    genre: "Drama",
+    episodes: 4,
+    budgetPerEpisode: 1400,
+    distribution: "Broadcast/Cable",
+    partner: "NBC",
+    showrunnerId: late.id,
+  });
+  s = finishSeason(s, "Late Showrunner");
+  const show = initTelevision(s).series.find((x) => x.title === "Late Showrunner");
+  const html = televisionPanel(s, helpers, { tvSubTab: "shows", tvRenewal: show.id });
+  assert.match(html, new RegExp(late.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(html, new RegExp('value="' + late.id + '" selected'));
 });
