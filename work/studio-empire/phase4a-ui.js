@@ -15,6 +15,11 @@ import { personalLifeJournalPanel } from "./personal-life-ui.js";
 import { personalCreditPanel } from "./personal-credit-ui.js";
 import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
+import {
+  careerInnerTabBar,
+  resolveCareerInnerTab,
+  splitTopLevelSections,
+} from "./personal-career-tabs.js";
 import { date, genres } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import {
@@ -416,7 +421,7 @@ export function personalCareerPanel(s, uiState, h) {
     : "overview";
 
   const tabBar =
-    '<div class="sub-tabs" role="tablist" aria-label="Personal Career views">' +
+    '<div class="sub-tabs career-top-tabs" role="tablist" aria-label="Personal Career views">' +
     PERSONAL_CAREER_TABS.map(
       ([id, label]) =>
         '<button type="button" role="tab" aria-selected="' +
@@ -478,32 +483,32 @@ export function personalCareerPanel(s, uiState, h) {
         )
       : "<p>Complete milestones across founding, financing, releases, and awards to build your chronological career timeline.</p>";
 
-    return (
-      headerPanel +
-      h.panel(
-        "Executive &amp; Career Overview",
-        "<p>" +
-          h.esc(stats.careerStage.detail) +
-          "</p>" +
-          h.stats([
-            ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
-            ["Est. Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
-            ["Age", stats.age != null ? String(stats.age) : "Not set"],
-            ["Industry Reputation", stats.reputation + "/100"],
-            ["Public Popularity", stats.popularity + "/100"],
-            ["Career Box Office", h.money(stats.totalGross)],
-            ["Released Productions", stats.totalCredits],
-            ["Awards (Wins / Nods)", stats.totalWins + " / " + stats.totalNominations],
-            ["Studio Ownership", stats.founderPct + "%"],
-          ]) +
-          founderBirthEditor(s, h) +
-          '<p class="panel-hint">Active Creative Disciplines: ' +
-          (stats.distinctRoles.length ? h.esc(stats.distinctRoles.join(", ")) : "None credited yet — debut release pending") +
-          "</p>",
-      ) +
-      h.panel("Active Project Commitments (" + stats.activeCommitments.length + ")", activeRows) +
-      h.panel("Dynamic Career Timeline (" + stats.timeline.length + " events)", timelineRows)
+    const inner = resolveCareerInnerTab("overview", uiState);
+    const snapshotPanel = h.panel(
+      "Executive &amp; Career Overview",
+      "<p>" +
+        h.esc(stats.careerStage.detail) +
+        "</p>" +
+        h.stats([
+          ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
+          ["Est. Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
+          ["Age", stats.age != null ? String(stats.age) : "Not set"],
+          ["Industry Reputation", stats.reputation + "/100"],
+          ["Public Popularity", stats.popularity + "/100"],
+          ["Career Box Office", h.money(stats.totalGross)],
+          ["Released Productions", stats.totalCredits],
+          ["Awards (Wins / Nods)", stats.totalWins + " / " + stats.totalNominations],
+          ["Studio Ownership", stats.founderPct + "%"],
+        ]) +
+        founderBirthEditor(s, h) +
+        '<p class="panel-hint">Active Creative Disciplines: ' +
+        (stats.distinctRoles.length ? h.esc(stats.distinctRoles.join(", ")) : "None credited yet — debut release pending") +
+        "</p>",
     );
+    const commitmentsPanel = h.panel("Active Project Commitments (" + stats.activeCommitments.length + ")", activeRows);
+    const timelinePanel = h.panel("Dynamic Career Timeline (" + stats.timeline.length + " events)", timelineRows);
+    const body = inner === "commitments" ? commitmentsPanel : inner === "timeline" ? timelinePanel : snapshotPanel;
+    return headerPanel + careerInnerTabBar("overview", inner) + body;
   }
 
   if (activeSub === "creative") {
@@ -626,7 +631,8 @@ export function personalCareerPanel(s, uiState, h) {
           "</div>" +
           toolbar +
           (pageItems.length
-            ? h.table(
+            ? '<div class="career-filmography-table">' +
+              h.table(
                 "Title|Type|Year|Status|Roles|Festival|WW Gross|Critics / Audience|Awards|Personal Comp",
                 pageItems.map((x) => [
                   (typeof x.id === "number" && x.soldTo && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : typeof x.id === "number" && x.status === "Released" ? h.btn(h.esc(x.title), "openFilmDb", "sim:" + x.id, "link") : typeof x.id === "number" && h.filmLink ? h.filmLink(s.films.find((f) => f.id === x.id) || x) : h.esc(x.title)) +
@@ -655,7 +661,8 @@ export function personalCareerPanel(s, uiState, h) {
                   x.wins || x.nominations ? x.wins + "W / " + x.nominations + "N" : "—",
                   h.money(x.earnings),
                 ]),
-              )
+              ) +
+              "</div>"
             : "<p>No credited productions match your current filters.</p>"),
       )
     );
@@ -686,15 +693,24 @@ export function personalCareerPanel(s, uiState, h) {
   }
 
   if (activeSub === "lifestyle") {
-    return headerPanel + personalLifestylePanel(s, h, uiState);
+    const inner = resolveCareerInnerTab("lifestyle", uiState);
+    const sections = splitTopLevelSections(personalLifestylePanel(s, h, uiState));
+    const byTab = {
+      snapshot: sections[0] || "",
+      lifestyle: sections[1] || "",
+      spending: sections[2] || "",
+      owned: sections[3] || "",
+      history: sections[4] || "",
+    };
+    return headerPanel + careerInnerTabBar("lifestyle", inner) + (byTab[inner] || sections.join(""));
   }
 
   if (activeSub === "personal-life") {
-    return headerPanel + personalLifeJournalPanel(s, h);
+    return headerPanel + personalLifeJournalPanel(s, h, uiState);
   }
 
   if (activeSub === "retrospective") {
-    return headerPanel + retrospectivePanel(s, uiState, h);
+    return headerPanel + retrospectivePanel(s, { ...uiState, careerInnerTabs: uiState.careerInnerTabs || {} }, h);
   }
 
   if (activeSub === "awards") {
@@ -724,39 +740,38 @@ export function personalCareerPanel(s, uiState, h) {
           stats.totalCredits +
           "/16 credits; requires 3+ wins, $2.5B+ gross, or 85+ reputation).</p>");
 
-    return (
-      headerPanel +
-      h.panel(
-        "Honors &amp; Personal Career Records",
-        honorsHtml +
-          h.stats([
-            ["Career Award Wins", stats.totalWins],
-            ["Career Nominations", stats.totalNominations],
-            ["Highest-Grossing Film", topGross ? h.esc(topGross.title) + " (" + h.money(topGross.totalGross) + ")" : "None yet"],
-            ["Highest-Rated Film", topRated ? h.esc(topRated.title) + " (" + topRated.quality + "/100)" : "None yet"],
-            ["Most-Awarded Film", topAwarded && (topAwarded.wins || topAwarded.nominations) ? h.esc(topAwarded.title) + " (" + topAwarded.wins + "W/" + topAwarded.nominations + "N)" : "None yet"],
-            ["Most Prolific Role", topDiscipline && topDiscipline.credits ? h.esc(topDiscipline.role) + " (" + topDiscipline.credits + ")" : "None yet"],
-          ]),
-      ) +
-      h.panel(
-        "Individual Awards &amp; Nominations (" + c.awards.length + ")",
-        c.awards.length
-          ? h.table(
-              "Year|Production|Ceremony|Category|Role|Outcome",
-              [...c.awards]
-                .reverse()
-                .map((a) => [
-                  a.year,
-                  h.esc(a.filmTitle),
-                  h.esc(a.show),
-                  h.esc(a.category),
-                  h.esc(a.role),
-                  a.won ? '<span class="badge-gold">Winner</span>' : '<span class="badge-muted">Nominee</span>',
-                ]),
-            )
-          : "<p>No individual award wins or nominations yet. Release acclaimed productions with personal creative credits to compete in awards season.</p>",
-      )
+    const honorsPanel = h.panel(
+      "Honors &amp; Personal Career Records",
+      honorsHtml +
+        h.stats([
+          ["Career Award Wins", stats.totalWins],
+          ["Career Nominations", stats.totalNominations],
+          ["Highest-Grossing Film", topGross ? h.esc(topGross.title) + " (" + h.money(topGross.totalGross) + ")" : "None yet"],
+          ["Highest-Rated Film", topRated ? h.esc(topRated.title) + " (" + topRated.quality + "/100)" : "None yet"],
+          ["Most-Awarded Film", topAwarded && (topAwarded.wins || topAwarded.nominations) ? h.esc(topAwarded.title) + " (" + topAwarded.wins + "W/" + topAwarded.nominations + "N)" : "None yet"],
+          ["Most Prolific Role", topDiscipline && topDiscipline.credits ? h.esc(topDiscipline.role) + " (" + topDiscipline.credits + ")" : "None yet"],
+        ]),
     );
+    const awardsPanel = h.panel(
+      "Individual Awards &amp; Nominations (" + c.awards.length + ")",
+      c.awards.length
+        ? h.table(
+            "Year|Production|Ceremony|Category|Role|Outcome",
+            [...c.awards]
+              .reverse()
+              .map((a) => [
+                a.year,
+                h.esc(a.filmTitle),
+                h.esc(a.show),
+                h.esc(a.category),
+                h.esc(a.role),
+                a.won ? '<span class="badge-gold">Winner</span>' : '<span class="badge-muted">Nominee</span>',
+              ]),
+          )
+        : "<p>No individual award wins or nominations yet. Release acclaimed productions with personal creative credits to compete in awards season.</p>",
+    );
+    const inner = resolveCareerInnerTab("awards", uiState);
+    return headerPanel + careerInnerTabBar("awards", inner) + (inner === "awards" ? awardsPanel : honorsPanel);
   }
 
   // activeSub === "rankings"
@@ -834,7 +849,8 @@ export function personalCareerPanel(s, uiState, h) {
         "</div>" +
         pager +
         (pageItems.length
-          ? h.table(
+          ? '<div class="career-rankings-table">' +
+            h.table(
               "Rank|Name|Roles|Credits|WW Gross|Avg Reception|Wins / Nods|Reputation|Honors",
               pageItems.map((r) => [
                 r.rank,
@@ -851,7 +867,8 @@ export function personalCareerPanel(s, uiState, h) {
                 r.reputation + "/100",
                 ((r.hallOfFame ? "★ HoF " : "") + (r.lifetimeAchievement ? "🏆 LA" : "")).trim() || "—",
               ]),
-            )
+            ) +
+            "</div>"
           : "<p>No talent matches that name.</p>") +
         (pageCount > 1 ? pager : ""),
     )
