@@ -7461,6 +7461,14 @@ button.danger:hover:not(:disabled) {
   overflow-wrap: normal;
   word-break: normal;
 }
+.talent-roster-table td:first-child {
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+.talent-roster-table td:first-child button {
+  max-width: 100%;
+}
 .talent-roster-table td:nth-child(2) {
   white-space: normal;
   overflow-wrap: normal;
@@ -7570,5 +7578,13 @@ button.danger:hover:not(:disabled) {
   }
   .talent-page-size {
     margin-left: 0;
+  }
+  .talent-roster-table th:first-child,
+  .talent-roster-table td:first-child,
+  .talent-roster-table td:first-child .link,
+  .talent-roster-table td:first-child button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
