@@ -79,8 +79,9 @@ test("newly founded operating divisions stay at the $250K floor until their mech
   s = found(s, "License Co", "IP, Licensing & Consumer Products Arm");
   s = found(s, "Venue Co", "Entertainment & Venues Division");
   s = found(s, "Play Co", "Interactive & Gaming Division");
+  s = found(s, "House Co", "Post-Production & VFX House");
   s = found(s, "Release Co", "Distribution Arm");
-  for (const name of ["Lot Co", "Lab Co", "License Co", "Venue Co", "Play Co", "Release Co"]) {
+  for (const name of ["Lot Co", "Lab Co", "License Co", "Venue Co", "Play Co", "House Co", "Release Co"]) {
     const sum = summaryFor(s, name);
     assert.equal(sum.valuation, 250, name + " keeps the original carrying valuation");
     assert.equal(sum.displayValuation, 250, name + " starts at the founding floor");
@@ -89,6 +90,8 @@ test("newly founded operating divisions stay at the $250K floor until their mech
   assert.equal(summaryFor(s, "Release Co").canBeFilmLabel, true, "Distribution Arm remains a film label");
   assert.equal(summaryFor(s, "Lot Co").canBeFilmLabel, false);
   assert.equal(summaryFor(s, "Lot Co").canBeTvLabel, false);
+  assert.equal(summaryFor(s, "House Co").canBeFilmLabel, false);
+  assert.equal(summaryFor(s, "House Co").canBeTvLabel, false);
 });
 
 test("Studio Facilities & Lots Division valuation tracks owned lots, upgrades, and lease income", () => {

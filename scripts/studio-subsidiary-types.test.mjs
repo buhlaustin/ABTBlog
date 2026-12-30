@@ -33,6 +33,7 @@ const NEW_KINDS = [
   "Technology & R&D Division",
   "Studio Facilities & Lots Division",
   "Interactive & Gaming Division",
+  "Post-Production & VFX House",
 ];
 
 const helpers = {

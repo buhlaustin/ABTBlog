@@ -13,6 +13,7 @@ import { studioIpAssetValue } from "./ip.js";
 import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { operatingDivisionBenefits } from "./operating-division-benefits.js";
 
 export const MAX_FACILITY = 10;
 
@@ -1409,9 +1410,10 @@ export function facilityCountLabel(s, kind) {
 
 export function postCapacity(s) {
   const totalPost = totalPhysicalPostSlots(s);
+  const houseBonus = operatingDivisionBenefits(s).postCapacityBonus || 0;
   // Outside post-house baseline keeps a zero-facility studio able to finish its first film.
-  if (totalPost <= 0) return 1;
-  return Math.max(0, totalPost - reservedRivalPostSlots(s));
+  if (totalPost <= 0) return 1 + houseBonus;
+  return Math.max(0, totalPost - reservedRivalPostSlots(s)) + houseBonus;
 }
 
 export function activeFilming(s) {

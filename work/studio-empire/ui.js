@@ -86,6 +86,7 @@ import {
   generateFinancialReport,
   formatFinancialReportText,
 } from "./corporate.js";
+import { operatingDivisionBenefits } from "./operating-division-benefits.js";
 import {
   acquisitionsPanel,
   equityAndCompPanel,
@@ -2643,37 +2644,50 @@ function controls(f) {
         ),
       );
     }
-    case "Post":
+    case "Post": {
+      const postBenefits = operatingDivisionBenefits(s);
+      const postDiscountPct = Math.round((postBenefits.postSpendDiscount || 0) * 100);
+      const postDiscountNote = postDiscountPct
+        ? "<p>In-house post house: editing, visual effects, and sound cost " +
+          postDiscountPct +
+          "% less. Enter the full spend; the cut still gets that quality.</p>"
+        : "";
       return panel(
         "Post-production · Suites " + activePost(s) + " / " + postCapacity(s),
-        submit(
-          "post",
-          ["editing", "effects", "sound", "testing", "reshoots"]
-            .map((k, i) =>
+        postDiscountNote +
+          submit(
+            "post",
+            ["editing", "effects", "sound", "testing", "reshoots"]
+              .map((k, i) =>
+                field(
+                  [
+                    "Editing",
+                    "Visual effects",
+                    "Sound & score",
+                    "Test screenings",
+                    "Reshoots",
+                  ][i] +
+                    " ($K, thousands)" +
+                    (postDiscountPct && ["editing", "effects", "sound"].includes(k)
+                      ? " · " + postDiscountPct + "% off"
+                      : ""),
+                  k,
+                  [120, 100, 80, 40, 0][i],
+                  0,
+                ),
+              )
+              .join("") +
               field(
-                [
-                  "Editing",
-                  "Visual effects",
-                  "Sound & score",
-                  "Test screenings",
-                  "Reshoots",
-                ][i] + " ($K, thousands)",
-                k,
-                [120, 100, 80, 40, 0][i],
-                0,
+                "Runtime (minutes)",
+                "runtime",
+                defaultRuntimeForGenre(f.genre),
+                RUNTIME_MIN,
+                RUNTIME_MAX,
               ),
-            )
-            .join("") +
-            field(
-              "Runtime (minutes)",
-              "runtime",
-              defaultRuntimeForGenre(f.genre),
-              RUNTIME_MIN,
-              RUNTIME_MAX,
-            ),
-          "Finish cut",
-        ),
+            "Finish cut",
+          ),
       );
+    }
     case "Marketing":
       return panel(
         "Test screenings & reshoots",
