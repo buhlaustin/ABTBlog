@@ -222,7 +222,7 @@ export function marketplaceTitles(s) {
   const libraryFilms = uniqueByTitleYear(LIBRARY_FILMS, (row) => normTitle(row[0]) + "::" + row[1]);
   for (const [title, year, studio, genre, quality, gross] of libraryFilms) {
     if (year >= yearNow) continue;
-    const mappedGenre = genre === "Family" ? "Animation" : genre === "Romance" ? "Comedy" : genre;
+    const mappedGenre = genre === "Family" ? "Animation" : genre;
     pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, {
       key: titleKey("lib", normTitle(title).replace(/\s+/g, "-") + ":" + year),
       media: "film",

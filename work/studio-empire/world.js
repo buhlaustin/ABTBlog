@@ -28,20 +28,22 @@ export const genres = [
   "Disaster",
   "Satire",
   "Documentary",
+  "Romance",
 ];
 const GENRE_BUDGET_TIER = {
   Drama: 0, Horror: 1, Comedy: 1, Satire: 1, Mystery: 2, Biopic: 2, Sports: 2,
   Thriller: 3, Crime: 3, Western: 3, Musical: 3, Animation: 4, War: 4,
   Action: 4, "Historical Epic": 5, Disaster: 5, "Sci-Fi": 5, Fantasy: 5, Superhero: 5,
-  Documentary: 0,
+  Documentary: 0, Romance: 1,
 };
 // Documentary economics: low-cost production, niche theatrical openings, strong critics/festival
 // prestige, strong streaming value and longer awards/streaming legs.
 export const DOCUMENTARY = "Documentary";
-// Procedural generation (script market, rivals, retirements, events, IP) keeps drawing from the
-// original 19 genres so adding Documentary does not reshuffle existing seeded simulations.
-// Players can still choose Documentary anywhere; it is selectable, just not auto-generated.
+// Procedural generation (script market, rivals, retirements, events, IP) skips Documentary
+// so that later specialty genre does not reshuffle seeded simulations. Romance is a
+// mainstream genre and is included in generation.
 export const generatedGenres = genres.filter((g) => g !== DOCUMENTARY);
+export const ROMANCE = "Romance";
 export const documentaryProfile = {
   theatricalOpening: 0.5,
   streamingValue: 1.35,
@@ -57,6 +59,18 @@ const DOCUMENTARY_LEGACY_SECONDARY = {
   "Edward Norton": "Thriller", "Whoopi Goldberg": "Drama", "Jeremy Irons": "Action",
   "Liev Schreiber": "Comedy", "Werner Herzog": "Fantasy", "Martin Sheen": "Crime",
   "James Earl Jones": "Drama",
+};
+// Existing saves keep stored specialties; give Romance-affinity talent their Romance
+// secondary unless the player changed that specialty in Sandbox.
+const ROMANCE_LEGACY_SECONDARY = {
+  "Julia Roberts": "Comedy", "Meg Ryan": "Comedy", "Rachel McAdams": "Comedy",
+  "Ryan Gosling": "Comedy", "Emma Stone": "Comedy", "Reese Witherspoon": "Drama",
+  "Sandra Bullock": "Drama", "Jennifer Aniston": "Drama", "Kate Hudson": "Drama",
+  "Colin Firth": "Comedy", "Renee Zellweger": "Comedy", "Lily Collins": "Comedy",
+  "Lana Condor": "Drama", "Noah Centineo": "Drama", "Henry Golding": "Drama",
+  "Richard Gere": "Musical", "Diane Keaton": "Crime", "Audrey Hepburn": "Drama",
+  "Katharine Hepburn": "Comedy", "Cary Grant": "Mystery", "Richard Curtis": "Drama",
+  "Nancy Meyers": "Drama", "Joe Wright": "Fantasy", "Glen Powell": "Comedy",
 };
 export const isDocumentary = (f) => !!f && f.genre === DOCUMENTARY;
 import { studios as rivals } from "./studios.js";
@@ -247,6 +261,11 @@ export function populate(s, sandbox = false) {
   for (const p of s.people) {
     const legacy = DOCUMENTARY_LEGACY_SECONDARY[p.name];
     if (legacy && p.secondary === legacy && p.genre !== DOCUMENTARY) p.secondary = DOCUMENTARY;
+  }
+  for (const p of s.people) {
+    const legacy = ROMANCE_LEGACY_SECONDARY[p.name];
+    if (legacy && p.secondary === legacy && p.genre !== ROMANCE && p.genre !== DOCUMENTARY)
+      p.secondary = ROMANCE;
   }
   if (s.rosterVersion === 1) {
     s.rosterVersion = 3;

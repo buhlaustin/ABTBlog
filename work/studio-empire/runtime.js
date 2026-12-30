@@ -9,6 +9,7 @@ const GENRE_RUNTIME = {
   Horror: 96,
   Animation: 98,
   Comedy: 102,
+  Romance: 108,
   Satire: 102,
   Thriller: 108,
   Mystery: 108,

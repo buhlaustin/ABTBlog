@@ -48,11 +48,11 @@ export const STUDIO_GENRE_AFFINITY = {
   },
   "Searchlight Pictures": {
     primary: ["Drama", "Biopic", "Comedy", "Satire"],
-    secondary: ["Thriller", "Mystery", "Historical Epic", "Horror"],
+    secondary: ["Thriller", "Mystery", "Historical Epic", "Horror", "Romance"],
   },
   "Universal Pictures": {
     primary: ["Action", "Sci-Fi", "Thriller", "Comedy", "Horror"],
-    secondary: ["Drama", "Fantasy", "Biopic", "Disaster", "Musical"],
+    secondary: ["Drama", "Fantasy", "Biopic", "Disaster", "Musical", "Romance"],
   },
   "Illumination": {
     primary: ["Animation", "Comedy", "Fantasy"],
@@ -64,7 +64,7 @@ export const STUDIO_GENRE_AFFINITY = {
   },
   "Focus Features": {
     primary: ["Drama", "Biopic", "Historical Epic", "Mystery"],
-    secondary: ["Thriller", "Comedy", "Satire", "Crime"],
+    secondary: ["Thriller", "Comedy", "Satire", "Crime", "Romance"],
   },
   "Warner Bros. Pictures": {
     primary: ["Action", "Superhero", "Sci-Fi", "Fantasy", "Drama"],
@@ -76,7 +76,7 @@ export const STUDIO_GENRE_AFFINITY = {
   },
   "Columbia Pictures": {
     primary: ["Action", "Superhero", "Comedy", "Sci-Fi"],
-    secondary: ["Thriller", "Drama", "Horror", "Crime"],
+    secondary: ["Thriller", "Drama", "Horror", "Crime", "Romance"],
   },
   "Sony Pictures Animation": {
     primary: ["Animation", "Comedy", "Fantasy", "Superhero"],
@@ -92,7 +92,7 @@ export const STUDIO_GENRE_AFFINITY = {
   },
   "A24": {
     primary: ["Drama", "Horror", "Thriller", "Satire", "Comedy"],
-    secondary: ["Sci-Fi", "Mystery", "Biopic", "Crime"],
+    secondary: ["Sci-Fi", "Mystery", "Biopic", "Crime", "Romance"],
   },
   "Metro-Goldwyn-Mayer": {
     primary: ["Action", "Drama", "Thriller", "Sports"],
@@ -104,17 +104,17 @@ export const STUDIO_GENRE_AFFINITY = {
   },
   "Neon": {
     primary: ["Drama", "Thriller", "Horror", "Satire", "Mystery"],
-    secondary: ["Crime", "Biopic", "Comedy"],
+    secondary: ["Crime", "Biopic", "Comedy", "Romance"],
   },
 };
 
 const FOCUS_GENRE_FALLBACK = {
   Blockbusters: ["Action", "Sci-Fi", "Fantasy", "Superhero", "Thriller"],
   Franchises: ["Action", "Sci-Fi", "Fantasy", "Animation", "Superhero"],
-  Prestige: ["Drama", "Biopic", "Historical Epic", "Thriller", "Satire"],
+  Prestige: ["Drama", "Biopic", "Historical Epic", "Thriller", "Satire", "Romance"],
   Horror: ["Horror", "Thriller", "Mystery"],
   Action: ["Action", "Thriller", "Crime", "Sci-Fi"],
-  Variety: ["Drama", "Comedy", "Action", "Thriller", "Sci-Fi"],
+  Variety: ["Drama", "Comedy", "Action", "Thriller", "Sci-Fi", "Romance"],
 };
 
 function makeLocalRoll(seedInit) {
@@ -292,6 +292,12 @@ const GENRE_POOLS = {
     noun: ["Truth", "Story", "Witness", "Record", "Archive", "Testimony", "Investigation", "Portrait", "Chronicle", "Confession", "Voyage", "Experiment"],
     place: ["Main Street", "the Rust Belt", "the Arctic", "Death Valley", "the Newsroom", "Appalachia", "the Open Ocean", "Silicon Valley"],
   },
+  Romance: {
+    adj: ["Quiet", "Unexpected", "Second", "Summer", "Midnight", "Borrowed", "Almost", "Written", "Parisian", "Last"],
+    noun: ["Letter", "Kiss", "Promise", "Wedding", "Valentine", "Postcard", "Serenade", "Proposal", "Reunion", "Affair"],
+    place: ["Paris", "Notting Hill", "Verona", "Brooklyn", "the Riviera", "Savannah", "Rome", "the Lake House"],
+    single: ["Ever After", "Two Tickets", "The Long Way Home", "Meet Me at Noon", "Yours", "Always, Almost", "Hold the Light", "Second First Kiss"],
+  },
   Disaster: {
     adj: ["Tectonic", "Supercell", "Category Five", "Subzero", "Volcanic", "Solar", "Seismic", "Abyssal", "Shattered", "Critical"],
     noun: ["Faultline", "Impact", "Blackout", "Meltdown", "Tsunami", "Quake", "Inferno", "Vortex", "Avalanche", "Landfall", "Tremor", "Storm"],
@@ -439,6 +445,13 @@ function buildCandidateTitle(s, genre, rollFn) {
       if (pattern === 3) return pick(p.adj) + " " + pick(p.place);
       if (pattern === 4) return "Notes on the " + pick(p.noun);
       return "Inside " + pick(p.place);
+    case "Romance":
+      if (pattern === 0) return "The " + pick(p.adj) + " " + pick(p.noun);
+      if (pattern === 1) return pick(p.noun) + " from " + pick(p.place);
+      if (pattern === 2) return "Meet Me in " + pick(p.place);
+      if (pattern === 3) return pick(p.adj) + " " + pick(p.noun);
+      if (pattern === 4) return "Letters from " + pick(p.place);
+      return pick(p.single);
     default: // Drama
       if (pattern === 0) return "The " + pick(p.role) + "’s " + pick(p.obj);
       if (pattern === 1) return pick(p.season) + " in " + pick(p.place);
@@ -749,6 +762,7 @@ function estimateReleaseWeekOfYear(title, year, reported, thEntry, genre) {
     Action: [15, 20, 21, 25, 28, 30, 40, 49],
     Drama: [38, 41, 45, 47, 48, 49, 50, 12],
     Biopic: [41, 44, 46, 48, 49, 50, 29],
+    Romance: [5, 6, 7, 24, 25, 46, 50, 51],
   };
   const slots = slotsByGenre[genre] || [6, 11, 16, 21, 25, 29, 36, 41, 46, 50];
   return slots[h % slots.length];
