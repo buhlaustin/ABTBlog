@@ -93,7 +93,7 @@ import {
   coProductionPanel,
   subsidiaryBadge,
   subsidiaryPickerField,
-  filmSubsidiaryPanel,
+  filmLabelControlsHtml,
   visualReleaseCalendarPanel,
   autoLicensingPanel,
   financialReportModal,
@@ -2996,7 +2996,6 @@ function report(f) {
           ? panel("Current production work", stageControls || "<p>No production actions right now.</p>")
           : stageControls) +
       suite.project(f) +
-      filmSubsidiaryPanel(s, f, { panel, form, select, esc }) +
       coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
       shelveCompletedFilmPanel(f) +
       panel(
@@ -3030,6 +3029,7 @@ function report(f) {
   return (
     '<div class="film-detail">' +
     filmDetailHeaderHtml(s, f, helpers) +
+    filmLabelControlsHtml(s, f, { form, select, esc, btn }, { claimOpen: claimReleaseFilmId === f.id }) +
     filmFinanceKpisHtml(f, { money }) +
     (f.event ? controls(f) : "") +
     filmDetailTabsHtml(tab, helpers) +
@@ -3044,6 +3044,7 @@ let finReportPeriod = null;
 let finReportCopied = false;
 let calSelectedYear = null;
 let filmDetailTab = "overview";
+let claimReleaseFilmId = null;
 let calFilters = { studio: "all", subsidiary: "all", genre: "all", franchise: "all", partner: "all", status: "all" };
 let slateBuilder = null;
 let slateModal = null;
@@ -4594,7 +4595,16 @@ async function handle(a, d) {
         else window.scrollTo(0, 0);
         focus = id;
         filmDetailTab = "overview";
+        claimReleaseFilmId = null;
         break;
+      case "openClaimRelease":
+        claimReleaseFilmId = id;
+        render();
+        return;
+      case "cancelClaimRelease":
+        claimReleaseFilmId = null;
+        render();
+        return;
       case "original":
         navigate(1);
         original = true;
@@ -5144,6 +5154,7 @@ async function handle(a, d) {
           if (a === "present") filters.conHistory = 0;
           if (a === "saveConvention") notify("Convention draft updated");
           if (a === "renameStudio") notify("Studio renamed to " + s.studio);
+          if (a === "claimFilmRelease" || a === "assignFilmSubsidiary") claimReleaseFilmId = null;
           if (a === "renegotiateExecutive") notify("Compensation package updated");
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {

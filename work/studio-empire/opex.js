@@ -9,6 +9,8 @@ import {
   classifyLedgerEntry,
   subsidiaryCanBeFilmLabel,
   subsidiaryCanBeTvLabel,
+  filmHasReleased,
+  stampFilmReleaseLabel,
 } from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
@@ -682,7 +684,10 @@ export function divestSubsidiary(s, { subsidiaryId }, pay) {
   sub.divestedWeek = s.week || 0;
   // Films and TV series tagged to a divested subsidiary return to the Main Studio label.
   for (const film of s.films || []) {
-    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === String(sub.id)) delete film.subsidiaryId;
+    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === String(sub.id)) {
+      if (filmHasReleased(s, film)) stampFilmReleaseLabel(s, film);
+      delete film.subsidiaryId;
+    }
   }
   for (const show of s.television?.series || []) {
     if (show && show.subsidiaryId != null && String(show.subsidiaryId) === String(sub.id)) show.subsidiaryId = null;

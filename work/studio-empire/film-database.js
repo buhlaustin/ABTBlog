@@ -10,6 +10,7 @@ import { all as allSimFilms, studio as simStudioName } from "./season.js";
 import { HISTORICAL_CAREER_RECORDS } from "./talent-history.js";
 import { castEntries } from "./casting.js";
 import { displayRuntimeMinutes } from "./runtime.js";
+import { filmDisplayLabel } from "./corporate.js";
 const bound = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 // ── Deterministic PRNG (FNV-1a 32-bit + Mulberry32) ──────────────────────────
@@ -550,7 +551,7 @@ function normalizeSimFilm(s, f) {
   const year = (s.year || 2016) + Math.floor((f.release || 0) / 52);
   const grossK = (f.dom || 0) + (f.int || 0);
   const budgetK = f.cost || f.budget || 0;
-  const studioLabel = f.indieSale?.buyer || (isPlayer ? s.studio : simStudioName(s, f));
+  const studioLabel = f.indieSale?.buyer || (isPlayer ? filmDisplayLabel(s, f) : simStudioName(s, f));
   const personById = (id) => s.people?.[id];
 
   // Collect talent credits with role labels + clickable personIds

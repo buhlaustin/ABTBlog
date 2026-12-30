@@ -1275,13 +1275,19 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
 function rollSubsidiaryTitlesToParent(s, sub) {
   const id = String(sub.id);
   for (const film of s.films || []) {
-    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === id) delete film.subsidiaryId;
+    if (film && film.subsidiaryId != null && String(film.subsidiaryId) === id) {
+      if (filmHasReleased(s, film)) stampFilmReleaseLabel(s, film);
+      delete film.subsidiaryId;
+    }
   }
   for (const show of s.television?.series || []) {
     if (show && show.subsidiaryId != null && String(show.subsidiaryId) === id) show.subsidiaryId = null;
   }
   for (const rec of s.corporate?.acquiredLibrary || []) {
-    if (rec && rec.subsidiaryId != null && String(rec.subsidiaryId) === id) rec.subsidiaryId = null;
+    if (rec && rec.subsidiaryId != null && String(rec.subsidiaryId) === id) {
+      if (!rec.releaseLabel) rec.releaseLabel = rec.acquiredFrom || sub.name;
+      rec.subsidiaryId = null;
+    }
   }
   for (const film of s.competition || []) {
     if (film && film.subsidiaryId != null && String(film.subsidiaryId) === id) film.subsidiaryId = null;
@@ -1334,11 +1340,124 @@ function resolveSubsidiaryTarget(s, raw, { filmLabel = false, tvLabel = false } 
   return sub.id;
 }
 
+const RELEASED_FILM_STAGES = new Set(["In theaters", "Streaming", "Library"]);
+
+export function filmHasReleased(s, f) {
+  if (!f) return false;
+  if (RELEASED_FILM_STAGES.has(f.stage)) return true;
+  const week = s?.week ?? 0;
+  if (f.actualRelease != null && Number(f.actualRelease) <= week) return true;
+  if (f.release != null && Array.isArray(f.weekly) && f.weekly.length) return true;
+  if ((f.stage === "Sold" || f.indieSale) && f.release != null && f.release <= week) return true;
+  return false;
+}
+
+function recordedOriginalStudio(f) {
+  for (const name of [f?.acquiredFrom, f?.originalStudio, f?.studio]) {
+    if (typeof name === "string" && name.trim()) return name.trim();
+  }
+  return "";
+}
+
+function isAcquiredOrLibraryFilm(f) {
+  return Boolean(
+    f?.acquiredCatalog ||
+      f?.festivalAcquisition ||
+      f?.distributionOnly ||
+      f?.manual ||
+      recordedOriginalStudio(f),
+  );
+}
+
+export function liveFilmLabelName(s, f) {
+  if (f?.subsidiaryId != null && f.subsidiaryId !== "") {
+    const sub = subsidiaryFor(s, f.subsidiaryId);
+    if (sub?.name) return sub.name;
+  }
+  return s?.studio || "";
+}
+
+export function filmDisplayLabel(s, f) {
+  if (!f) return s?.studio || "";
+  if (!filmHasReleased(s, f)) return liveFilmLabelName(s, f);
+  if (typeof f.releaseLabel === "string" && f.releaseLabel.trim()) return f.releaseLabel.trim();
+  const original = recordedOriginalStudio(f);
+  if (original && isAcquiredOrLibraryFilm(f)) return original;
+  if (f.subsidiaryId != null && f.subsidiaryId !== "") {
+    const sub = subsidiaryFor(s, f.subsidiaryId);
+    if (sub?.name) return sub.name;
+  }
+  return studioNameAt(s, f.actualRelease ?? f.release ?? 0);
+}
+
+export function stampFilmReleaseLabel(s, f) {
+  if (!f || f.company != null || !filmHasReleased(s, f)) return f;
+  if (typeof f.releaseLabel === "string" && f.releaseLabel.trim()) return f;
+  f.releaseLabel = liveFilmLabelName(s, f) || filmDisplayLabel(s, f);
+  return f;
+}
+
+export function backfillFilmReleaseLabels(s) {
+  if (!s) return s;
+  ensureStudioIdentity(s);
+  const stampOne = (f) => {
+    if (!f || !filmHasReleased(s, f)) return;
+    if (typeof f.releaseLabel === "string" && f.releaseLabel.trim()) return;
+    const original = recordedOriginalStudio(f);
+    if (original && isAcquiredOrLibraryFilm(f)) {
+      f.releaseLabel = original;
+      return;
+    }
+    if (f.subsidiaryId != null && f.subsidiaryId !== "") {
+      const sub = subsidiaryFor(s, f.subsidiaryId);
+      if (sub?.name) {
+        f.releaseLabel = sub.name;
+        return;
+      }
+    }
+    f.releaseLabel = studioNameAt(s, f.actualRelease ?? f.release ?? 0);
+  };
+  for (const f of s.films || []) {
+    if (f?.company != null) continue;
+    stampOne(f);
+  }
+  for (const f of s.corporate?.acquiredLibrary || []) stampOne(f);
+  return s;
+}
+
+export function canEditFilmReleaseLabel(s, f) {
+  if (!f || filmHasReleased(s, f)) return false;
+  if (f.stage === "Cancelled" || f.stage === "Sold" || f.indieSale) return false;
+  return true;
+}
+
+export function canClaimFilmRelease(s, f) {
+  if (!f || !filmHasReleased(s, f)) return false;
+  const label = filmDisplayLabel(s, f);
+  return Boolean(label && label !== s.studio && isPlayerStudioName(s, label));
+}
+
+export function eligibleFilmLabelSubsidiaries(s) {
+  return subsidiaryChoices(s).filter((sub) => subsidiaryCanBeFilmLabel(sub));
+}
+
 export function assignFilmSubsidiary(s, f, subsidiaryId) {
   check(f, "Select a film");
+  check(canEditFilmReleaseLabel(s, f), "The release label locks when the film is released");
   const id = resolveSubsidiaryTarget(s, subsidiaryId, { filmLabel: true });
   if (id == null) delete f.subsidiaryId;
   else f.subsidiaryId = id;
+  return f;
+}
+
+export function claimFilmRelease(s, f, subsidiaryId) {
+  check(f, "Select a film");
+  check(filmHasReleased(s, f), "Only released films can claim a release");
+  check(canClaimFilmRelease(s, f), "This film already uses the current studio name");
+  const id = resolveSubsidiaryTarget(s, subsidiaryId, { filmLabel: true });
+  if (id == null) delete f.subsidiaryId;
+  else f.subsidiaryId = id;
+  f.releaseLabel = liveFilmLabelName(s, f);
   return f;
 }
 
@@ -1382,7 +1501,11 @@ export function sanitizeSubsidiaryTags(s) {
   for (const sub of s.corporate?.subsidiaries || []) stampSubsidiaryLabelFlags(sub);
   const ids = new Set((s.corporate?.subsidiaries || []).filter(Boolean).map((x) => String(x.id)));
   for (const f of s.films || []) {
-    if (f && f.subsidiaryId != null && !ids.has(String(f.subsidiaryId))) delete f.subsidiaryId;
+    if (!f || f.subsidiaryId == null) continue;
+    if (!ids.has(String(f.subsidiaryId))) {
+      if (filmHasReleased(s, f)) stampFilmReleaseLabel(s, f);
+      delete f.subsidiaryId;
+    }
   }
   for (const sh of s.television?.series || []) {
     if (!sh) continue;
@@ -3444,6 +3567,9 @@ export function corporateAction(s, f, a, d, pay) {
       return true;
     case "assignFilmSubsidiary":
       assignFilmSubsidiary(s, f, d.subsidiaryId);
+      return true;
+    case "claimFilmRelease":
+      claimFilmRelease(s, f, d.subsidiaryId);
       return true;
     case "assignTvSubsidiary":
       assignTvSubsidiary(s, d.seriesId ?? d.id, d.subsidiaryId);

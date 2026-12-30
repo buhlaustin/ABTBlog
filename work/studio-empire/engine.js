@@ -150,6 +150,8 @@ import {
 import {
   corporateAction,
   assignFilmSubsidiary,
+  stampFilmReleaseLabel,
+  filmHasReleased,
   corporateWeek,
   playerBudgetFraction,
   playerMarketingFraction,
@@ -286,6 +288,7 @@ function stage(s, f, x, weeks = 0) {
     weeks && x !== "Scheduled"
       ? Math.max(1, Math.round(weeks * scale(s, "duration")))
       : weeks;
+  if (filmHasReleased(s, f)) stampFilmReleaseLabel(s, f);
   log(s, f, x);
 }
 function pay(s, f, type, n, forced = false) {
@@ -2625,6 +2628,7 @@ function run(s, f) {
   stage(s, f, "Library");
 }
 function tick(s, f) {
+  if (f && filmHasReleased(s, f)) stampFilmReleaseLabel(s, f);
   if (f.hold || f.event || !active(f)) return false;
   const p = s.people[f.writer];
   switch (f.stage) {

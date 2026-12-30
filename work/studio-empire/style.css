@@ -5363,8 +5363,42 @@ input:disabled {
 }
 .film-pill-rating,
 .film-pill-audience,
-.film-pill-runtime {
+.film-pill-runtime,
+.film-pill-label {
   background: #1f2d38;
+}
+.film-label-edit,
+.film-label-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin: 12px 0 0;
+  max-width: 100%;
+}
+.film-label-edit form,
+.film-label-claim form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin: 0;
+  max-width: 100%;
+}
+.film-label-edit label,
+.film-label-claim label {
+  margin: 0;
+  min-width: 0;
+}
+.film-label-edit select,
+.film-label-claim select {
+  min-width: min(100%, 22rem);
+  max-width: 100%;
+  width: auto;
+}
+.film-label-edit button,
+.film-label-claim button {
+  margin: 0;
 }
 .film-detail-logline {
   margin: 12px 0 0;

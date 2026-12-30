@@ -19,6 +19,7 @@ import {
 } from "./indie-auction.js";
 import { filmRuntimeLabel } from "./runtime.js";
 import { staffProducerCreditsHtml } from "./staff-producers.js";
+import { filmDisplayLabel } from "./corporate.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -70,6 +71,7 @@ export function filmDetailHeaderHtml(s, f, h) {
     pill(esc(filmRuntimeLabel(f)), "film-pill-runtime"),
     pill(esc(filmAudience(f)), "film-pill-audience"),
     f.kind ? pill(esc(f.kind)) : "",
+    pill(esc(filmDisplayLabel(s, f)), "film-pill-label"),
     f.original ? pill("Platform original") : "",
     f.indieSale?.buyer ? pill("Sold to " + esc(f.indieSale.buyer), "film-pill-franchise") : "",
     ...brands.map((title) => pill(esc(title), "film-pill-franchise")),

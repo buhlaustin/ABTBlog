@@ -9,7 +9,7 @@ import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
-import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity } from "./corporate.js";
+import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity, backfillFilmReleaseLabels } from "./corporate.js";
 import { migrateAcquiredFranchises } from "./franchise-names.js";
 import { initCareer, reconcileFounderAwardWins } from "./career.js";
 import { initPersonalCredit } from "./personal-credit.js";
@@ -147,6 +147,7 @@ export function migrate(s) {
   if (s?.people) ensureAllPersonRoles(s);
   if (s) s.mode ??= "Career";
   if (s) ensureStudioIdentity(s);
+  if (s) backfillFilmReleaseLabels(s);
   if (!s) return s;
   const defaults = [
     "Juniper",
