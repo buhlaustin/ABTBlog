@@ -28,6 +28,13 @@ import { syncAcquiredLibrary } from "./acquired-library.js";
 import { assetBookValue } from "./realestate.js";
 import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
 import { studioIpAssetValue } from "./ip.js";
+import {
+  POST_HOUSE_KIND,
+  POST_HOUSE_LEDGER_LABEL,
+  ensurePostHouseState,
+  postHouseWeeklyQuote,
+  tickOperatingDivisionBenefits,
+} from "./operating-division-benefits.js";
 
 const floatNum = (x, lo, hi) => {
   const n = Number(x);
@@ -775,6 +782,7 @@ export function initCorporate(s) {
   c.autoLicenseLog ??= [];
   c.autoLicenseDefault = autoLicenseFlag(c.autoLicenseDefault);
   c.seq ??= c.subsidiaries.length + c.investors.length;
+  ensurePostHouseState(s);
   if (typeof c.founderEquityPct !== "number") {
     const ext = sum(c.investors, (inv) => inv.equityPct || 0);
     c.founderEquityPct = Math.max(10, 100 - ext);
@@ -1191,6 +1199,7 @@ export const OPERATING_DIVISION_SUBSIDIARY_KINDS = [
   "Technology & R&D Division",
   "Studio Facilities & Lots Division",
   "Interactive & Gaming Division",
+  POST_HOUSE_KIND,
 ];
 export const FOUNDED_SUBSIDIARY_KINDS = [
   ...FILM_LABEL_SUBSIDIARY_KINDS,
@@ -1844,6 +1853,31 @@ function distributionDivisionPool(s) {
   return { attributed, driver, agreements: active.length, screens, throughput: bookings + theatricalFilms };
 }
 
+function postHouseDivisionPool(s) {
+  initCorporate(s);
+  const quote = postHouseWeeklyQuote(s);
+  const house = s.corporate?.postHouse || {};
+  const runRateValue = Math.round(quote.net * 52 * 3.5);
+  const inHouseWork =
+    quote.films * 90 + Math.round(Math.max(0, house.totalInHouseDiscount || 0) * 0.4);
+  const attributed = runRateValue + inHouseWork;
+  const driver =
+    "Outside client work " +
+    money(quote.net) +
+    "/wk · " +
+    quote.films +
+    (quote.films === 1 ? " film finished in-house" : " films finished in-house");
+  return {
+    attributed,
+    driver,
+    weeklyNet: quote.net,
+    filmsFinished: quote.films,
+    facilities: quote.facilities,
+    runRateValue,
+    inHouseWork,
+  };
+}
+
 export function operatingDivisionMechanics(s, kind) {
   if (kind === "Studio Facilities & Lots Division") return facilitiesDivisionPool(s);
   if (kind === "Technology & R&D Division") return technologyDivisionPool(s);
@@ -1851,6 +1885,7 @@ export function operatingDivisionMechanics(s, kind) {
   if (kind === "Entertainment & Venues Division") return venuesDivisionPool(s);
   if (kind === "Interactive & Gaming Division") return gamingDivisionPool(s);
   if (kind === "Distribution Arm") return distributionDivisionPool(s);
+  if (kind === POST_HOUSE_KIND) return postHouseDivisionPool(s);
   return { attributed: 0, driver: "" };
 }
 
@@ -2138,6 +2173,7 @@ export function corporateWeek(s, pay) {
       sub.totalRevenue = (sub.totalRevenue || 0) + quarterly;
     }
   }
+  tickOperatingDivisionBenefits(s, pay);
 }
 
 
@@ -2669,6 +2705,9 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/^Real estate · Rival lease|Excess capacity|Facility rental/i.test(t)) {
       return { section: "operatingRevenue", bucket: "facilityLeasing", amount: n };
     }
+    if (t === POST_HOUSE_LEDGER_LABEL || /^Post-production house/i.test(t)) {
+      return { section: "operatingRevenue", bucket: "postHouseClients", amount: n };
+    }
     if (/^Subscriptions$|^Streaming advertising$/i.test(t)) {
       return { section: "operatingRevenue", bucket: "streamingSubscriptions", amount: n };
     }
@@ -2810,6 +2849,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     streamingAndLicensing: 0,
     subsidiaryCatalog: 0,
     facilityLeasing: 0,
+    postHouseClients: 0,
     grantsAndOther: 0,
   };
   const exp = {
@@ -2896,6 +2936,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     rev.television +
     rev.subsidiaryCatalog +
     rev.facilityLeasing +
+    rev.postHouseClients +
     rev.grantsAndOther;
   const totalExpenses =
     exp.production +
@@ -2961,6 +3002,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
       streamingLicensingRevenue: rev.streamingAndLicensing,
       catalogSubsidiaryRevenue: rev.subsidiaryCatalog,
       facilityLeasingRevenue: rev.facilityLeasing,
+      postHouseClientsRevenue: rev.postHouseClients,
       otherOperatingRevenue: rev.grantsAndOther,
       totalRevenue,
       productionCosts: exp.production,
@@ -3242,8 +3284,19 @@ export function incomeStatementRevenueLines(inc, opts = {}) {
   rows.push(
     { key: "catalogSubsidiaryRevenue", label: "Catalog & Subsidiaries", amount: inc.catalogSubsidiaryRevenue || 0 },
     { key: "facilityLeasingRevenue", label: "Facility Leasing", amount: inc.facilityLeasingRevenue || 0 },
-    { key: "otherOperatingRevenue", label: "Other Operating Revenue", amount: inc.otherOperatingRevenue || 0 },
   );
+  if (inc?.postHouseClientsRevenue) {
+    rows.push({
+      key: "postHouseClientsRevenue",
+      label: "Post-Production House",
+      amount: inc.postHouseClientsRevenue || 0,
+    });
+  }
+  rows.push({
+    key: "otherOperatingRevenue",
+    label: "Other Operating Revenue",
+    amount: inc.otherOperatingRevenue || 0,
+  });
   return rows;
 }
 

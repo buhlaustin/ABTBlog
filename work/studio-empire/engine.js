@@ -157,6 +157,12 @@ import {
   playerMarketingFraction,
   playerRevenueFraction,
 } from "./corporate.js";
+import {
+  discountedPostSpend,
+  operatingDivisionBenefits,
+  POST_HOUSE_DISCOUNT_KEYS,
+  recordPostHouseFilmFinished,
+} from "./operating-division-benefits.js";
 import { qolAction } from "./qol.js";
 import {
   initCareer,
@@ -1944,7 +1950,10 @@ function perform(state, action, d = {}) {
             "). Expand post-production facilities or wait for a film to finish.",
         );
       let total = 0,
-        boost = 0;
+        boost = 0,
+        discountSaved = 0;
+      const postBenefits = operatingDivisionBenefits(s);
+      const postDiscount = postBenefits.postSpendDiscount || 0;
       for (const key of [
         "editing",
         "effects",
@@ -1953,9 +1962,14 @@ function perform(state, action, d = {}) {
         "testing",
       ]) {
         const n = num(d[key]);
-        pay(s, f, key, -n);
+        const charged =
+          postDiscount && POST_HOUSE_DISCOUNT_KEYS.includes(key)
+            ? discountedPostSpend(n, postDiscount)
+            : n;
+        pay(s, f, key, -charged);
         f[key] = n;
         total += n;
+        discountSaved += Math.max(0, n - charged);
         if (key !== "testing")
           boost +=
             Math.min(6, Math.sqrt(n / f.budget) * 17) *
@@ -1967,7 +1981,8 @@ function perform(state, action, d = {}) {
       const craftBonus = Math.round((novuxPost.qualityBonus || 0) * 0.4 + (rePost.qualityBonus || 0) * 0.4 + ownedFacilityCraftBonus(s) + (prodFx.productionCraftBonus || 0));
       const rentalPost = cultureAdjustedProductionCost(s, postRentalFee(s));
       if (rentalPost > 0) pay(s, f, "Outside post-production house rental", -rentalPost);
-      f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10);
+      f.quality = f.override?.quality ?? clamp(f.cut + boost + craftBonus - 10 + (postBenefits.postQualityBonus || 0));
+      recordPostHouseFilmFinished(s, discountSaved);
       if (runtimeSubmitted(d.runtime)) applyChosenRuntime(s, f, d.runtime);
       const basePostWeeks = 2 + Math.ceil(total / 2000) + (f.reshoots ? 2 : 0);
       const postReduction = Math.min(
