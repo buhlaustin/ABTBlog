@@ -21,6 +21,8 @@ import {
   activeEnterpriseContracts,
   enterpriseAnnualRunRate,
   setNovuxAutoLicensing,
+  setNovuxStudioAutoLicensing,
+  studioAutoLicensingEnabled,
   isFilmLicenseTech,
   isEnterpriseLicenseTech,
 } from "../work/studio-empire/novux.js";
@@ -145,7 +147,9 @@ test("novuxWeek auto-licenses film/format deals and multi-year enterprise contra
   unlockTech(s, "novux_render");
   unlockTech(s, "novux_sync");
   const n = initNovux(s);
-  assert.equal(n.autoLicensing, true);
+  assert.equal(n.autoLicensing, false);
+  setNovuxAutoLicensing(s, true);
+  assert.equal(s.novux.autoLicensing, true);
 
   const marvelIdx = s.companies.findIndex((c) => /Marvel/i.test(c.label));
   s.competition.push({
@@ -230,7 +234,8 @@ test("existing saves migrate cleanly without losing licenses or lifetime licensi
   assert.equal(n.nextLicenseId, 8);
   assert.deepEqual(n.enterpriseContracts, []);
   assert.deepEqual(n.exhibitorContracts, []);
-  assert.equal(n.autoLicensing, true);
+  assert.equal(n.autoLicensing, false);
+  assert.equal(n.autoLicensingDefaultOffMigrated, true);
   assert.equal(typeof n.autoLicensingByStudio, "object");
 
   const migrated = migrate({
@@ -245,7 +250,8 @@ test("existing saves migrate cleanly without losing licenses or lifetime licensi
   assert.equal(migrated.novux.licenses.length, 1);
   assert.equal(migrated.novux.totalLicensingRevenue, 12200);
   assert.ok(Array.isArray(migrated.novux.enterpriseContracts));
-  assert.equal(migrated.novux.autoLicensing, true);
+  assert.equal(migrated.novux.autoLicensing, false);
+  assert.equal(migrated.novux.autoLicensingDefaultOffMigrated, true);
 });
 
 test("custom deal UI no longer hardcodes a default partner film title", () => {
@@ -254,6 +260,11 @@ test("custom deal UI no longer hardcodes a default partner film title", () => {
   assert.match(ui, /Make Custom Licensing Deal/);
   assert.match(ui, /R&D Portfolio/);
   assert.match(ui, /Enterprise & Format Licensing/);
+  assert.match(ui, /Enable Auto-Licensing/);
+  assert.match(ui, /AUTO-LICENSING IS OFF/);
+  assert.match(ui, /deals need manual signing/);
+  assert.match(ui, /Pause Auto-Licensing/);
+  assert.equal(ui.includes("Resume Auto-Licensing"), false);
   assert.match(ui, /Licensing History/);
   assert.match(ui, /Active Enterprise Contracts/);
   assert.match(ui, /Annual Enterprise Run-Rate/);
@@ -297,7 +308,87 @@ test("command path signs custom enterprise and film deals from the licensing act
   });
   assert.ok(s.novux.enterpriseContracts.some((c) => c.techId === "novux_render" && c.termYears === 2));
   assert.ok(s.cash > cashBefore);
+  assert.equal(s.novux.autoLicensing, false);
+  s = command(s, "setNovuxAutoLicensing", { enabled: true });
+  assert.equal(s.novux.autoLicensing, true);
   s = command(s, "setNovuxAutoLicensing", { enabled: false });
   assert.equal(s.novux.autoLicensing, false);
   assert.equal(canLicenseTechToRivals(s, "novux_sphere"), true);
+});
+
+test("Novux R&D auto-licensing is off by default, migrates old saves once, and keeps the player's later choice", () => {
+  const fresh = freshStudio();
+  const n = initNovux(fresh);
+  assert.equal(n.autoLicensing, false);
+  assert.equal(n.autoLicensingDefaultOffMigrated, true);
+  assert.equal(studioAutoLicensingEnabled(fresh, 0), false);
+
+  const missing = freshStudio();
+  missing.novux = { techs: {}, licenses: [], totalLicensingRevenue: 0, nextLicenseId: 1 };
+  assert.equal(initNovux(missing).autoLicensing, false);
+  assert.equal(missing.novux.autoLicensingDefaultOffMigrated, true);
+
+  const nonBoolean = freshStudio();
+  nonBoolean.novux = {
+    techs: {},
+    licenses: [],
+    autoLicensing: "yes",
+    autoLicensingDefaultOffMigrated: true,
+  };
+  assert.equal(initNovux(nonBoolean).autoLicensing, false);
+
+  const legacyOn = freshStudio();
+  legacyOn.novux = {
+    techs: {},
+    licenses: [],
+    autoLicensing: true,
+    autoLicensingByStudio: { 0: true },
+  };
+  const migrated = initNovux(legacyOn);
+  assert.equal(migrated.autoLicensing, false, "old default-on saves should flip off once");
+  assert.equal(migrated.autoLicensingDefaultOffMigrated, true);
+  assert.equal(migrated.autoLicensingByStudio[0], true, "per-studio partner flags stay as saved");
+
+  setNovuxAutoLicensing(legacyOn, true);
+  assert.equal(initNovux(legacyOn).autoLicensing, true, "after the one-time migration, the player's choice persists");
+  const remigrated = migrate(legacyOn);
+  assert.equal(remigrated.novux.autoLicensing, true);
+  assert.equal(remigrated.novux.autoLicensingDefaultOffMigrated, true);
+
+  const gated = freshStudio();
+  gated.novux = { techs: {}, licenses: [], autoLicensing: true };
+  assert.equal(studioAutoLicensingEnabled(gated, 0), false, "gates require autoLicensing === true after default-off migration");
+});
+
+test("paused Novux auto-licensing does not sign new deals, while partner toggles still apply when auto-licensing is on", () => {
+  const s = freshStudio();
+  proveSphere(s);
+  unlockTech(s, "novux_vision");
+  unlockTech(s, "novux_render");
+  const marvelIdx = s.companies.findIndex((c) => /Marvel/i.test(c.label));
+  s.competition.push({
+    id: -9300,
+    company: marvelIdx,
+    title: "Eastline",
+    release: s.week,
+    power: 14000,
+    dom: 210000,
+    int: 250000,
+  });
+  const licensesBefore = s.novux.licenses.length;
+  const enterpriseBefore = (s.novux.enterpriseContracts || []).length;
+  for (let i = 0; i < 24; i++) {
+    s.week += 1;
+    novuxWeek(s, pay);
+  }
+  assert.equal(s.novux.licenses.length, licensesBefore, "default-off auto-licensing must not sign film deals");
+  assert.equal(s.novux.enterpriseContracts.length, enterpriseBefore, "default-off auto-licensing must not sign enterprise contracts");
+
+  setNovuxAutoLicensing(s, true);
+  setNovuxStudioAutoLicensing(s, marvelIdx, false);
+  assert.equal(studioAutoLicensingEnabled(s, marvelIdx), false);
+  const otherIdx = s.companies.findIndex((_, i) => i !== marvelIdx);
+  assert.equal(studioAutoLicensingEnabled(s, otherIdx), true);
+  setNovuxStudioAutoLicensing(s, marvelIdx, true);
+  assert.equal(studioAutoLicensingEnabled(s, marvelIdx), true);
 });

@@ -456,7 +456,8 @@ export function initNovux(s) {
       nextLicenseId: 1,
       nextEnterpriseId: 1,
       nextExhibitorId: 1,
-      autoLicensing: true,
+      autoLicensing: false,
+      autoLicensingDefaultOffMigrated: true,
       autoLicensingByStudio: {},
       exhibitorCooldownUntil: {},
     };
@@ -487,7 +488,13 @@ export function initNovux(s) {
   if (typeof n.nextLicenseId !== "number") n.nextLicenseId = 1;
   if (typeof n.nextEnterpriseId !== "number") n.nextEnterpriseId = 1;
   if (typeof n.nextExhibitorId !== "number") n.nextExhibitorId = 1;
-  if (typeof n.autoLicensing !== "boolean") n.autoLicensing = true;
+  // Existing saves stored autoLicensing:true only because that used to be the default.
+  // Flip those once, then keep whatever the player chooses afterward.
+  if (!n.autoLicensingDefaultOffMigrated) {
+    n.autoLicensing = false;
+    n.autoLicensingDefaultOffMigrated = true;
+  }
+  if (typeof n.autoLicensing !== "boolean") n.autoLicensing = false;
   if (!n.autoLicensingByStudio || typeof n.autoLicensingByStudio !== "object") n.autoLicensingByStudio = {};
   if (!n.exhibitorCooldownUntil || typeof n.exhibitorCooldownUntil !== "object") n.exhibitorCooldownUntil = {};
   return n;
@@ -1017,7 +1024,7 @@ export function signExhibitorContract(s, { techId, exhibitorId = null, termYears
 
 export function studioAutoLicensingEnabled(s, companyIndex) {
   const n = initNovux(s);
-  if (n.autoLicensing === false) return false;
+  if (n.autoLicensing !== true) return false;
   if (companyIndex == null || companyIndex === "") return true;
   return n.autoLicensingByStudio?.[companyIndex] !== false && n.autoLicensingByStudio?.[String(companyIndex)] !== false;
 }
@@ -1274,7 +1281,7 @@ function renewOrExpireExhibitor(s, n, pay) {
     const chainLive = availableExhibitors(s).some((c) => c.id === contract.exhibitorId);
     const canRenew =
       contract.autoRenew !== false &&
-      n.autoLicensing !== false &&
+      n.autoLicensing === true &&
       chainLive &&
       canLicenseTechToExhibitors(s, contract.techId);
     if (!canRenew) {
@@ -1454,8 +1461,8 @@ export function novuxWeek(s, pay) {
   collectExhibitorRevenue(s, n, pay);
   renewOrExpireExhibitor(s, n, pay);
 
-  // 3. Auto-managed film/format, enterprise, and cinema-chain licensing (paused when the player turns auto-licensing off)
-  if (n.autoLicensing === false) return;
+  // 3. Auto-managed film/format, enterprise, and cinema-chain licensing (only when the player turns auto-licensing on)
+  if (n.autoLicensing !== true) return;
   autoLicenseFilmFormats(s, n, pay);
   autoLicenseEnterprise(s, n, pay);
   autoLicenseExhibitors(s, n, pay);

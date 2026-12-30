@@ -1756,7 +1756,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
 
   return (
     '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
-    "<p><small>Use this only when you want a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays automatic.</small></p>" +
+    "<p><small>Use this to sign a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays manual unless auto-licensing is on.</small></p>" +
     h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal") +
     "</details>"
   );
@@ -1907,7 +1907,7 @@ export function novuxPanel(s, h, ui = {}) {
         "Licensing History",
         historyRows.length
           ? novuxTable(h, "When|Type|Technology|Partner|Project / Term|Collected", historyRows, "novux-history-table")
-          : "<p>No licensing deals yet. Auto-licensing will sign film, studio, and cinema-chain contracts as partners appear.</p>",
+          : "<p>No licensing deals yet. Sign film, studio, and cinema-chain contracts from Enterprise & Format Licensing, or turn on auto-licensing.</p>",
       )
     );
   }
@@ -1954,21 +1954,25 @@ export function novuxPanel(s, h, ui = {}) {
     tabBar +
     h.panel(
       "Enterprise & Format Licensing",
-      "<p>Rival studios license film formats and studio tools. Cinema chains license theater installations such as Novux Immersion, NovuxVision, Novux Audio, and Novux VR. Day-to-day licensing stays automatic unless you pause it.</p>" +
+      "<p>Rival studios license film formats and studio tools. Cinema chains license theater installations such as Novux Immersion, NovuxVision, Novux Audio, and Novux VR. Day-to-day licensing stays manual unless you turn auto-licensing on.</p>" +
+        '<div class="novux-auto-banner' +
+        (n.autoLicensing === true ? " is-on" : " is-off") +
+        '">' +
+        "<strong>" +
+        (n.autoLicensing === true ? "AUTO-LICENSING IS ON" : "AUTO-LICENSING IS OFF") +
+        "</strong> " +
+        (n.autoLicensing === true
+          ? "Rival film deals, studio contracts, and cinema-chain theater licenses sign automatically."
+          : "Film, studio, and cinema-chain deals need manual signing. Recurring fees still collect on active contracts.") +
+        "</div>" +
         '<div class="novux-auto-row">' +
         h.btn(
-          n.autoLicensing ? "Pause Auto-Licensing" : "Resume Auto-Licensing",
+          n.autoLicensing === true ? "Pause Auto-Licensing" : "Enable Auto-Licensing",
           "setNovuxAutoLicensing",
-          n.autoLicensing ? "0" : "1",
-          n.autoLicensing ? "" : "gold",
+          n.autoLicensing === true ? "0" : "1",
+          n.autoLicensing === true ? "" : "gold",
         ) +
-        " <small>Auto-licensing is <strong>" +
-        (n.autoLicensing ? "on" : "paused") +
-        "</strong>. " +
-        (n.autoLicensing
-          ? "Rival film deals, studio contracts, and cinema-chain theater licenses sign automatically."
-          : "Recurring studio and theater fees still collect on active contracts.") +
-        "</small></div>" +
+        "</div>" +
         '<details class="novux-partner-auto"><summary>Partner auto-licensing</summary>' +
         (studioToggleRows.length
           ? novuxTable(h, "Partner Studio|Auto-Licensing|Action", studioToggleRows, "novux-partner-table")
@@ -1977,7 +1981,7 @@ export function novuxPanel(s, h, ui = {}) {
         "<h4>Active Studio-Wide Enterprise Contracts</h4>" +
         (enterpriseRows.length
           ? novuxTable(h, "Partner Studio|Technology|Term Remaining|Recurring Fee|Annual Fee|Renewal", enterpriseRows, "novux-enterprise-table")
-          : "<p>No active studio-wide contracts yet. Unlocked production tools will sign automatically with rival studios.</p>") +
+          : "<p>No active studio-wide contracts yet. Sign unlocked production tools with rival studios, or turn on auto-licensing.</p>") +
         "<h4>Active Cinema Chain / Exhibitor Contracts</h4>" +
         (exhibitorRows.length
           ? novuxTable(h, "Partner Type|Cinema Chain|Technology|Annual Fee|Term|Installed Screens", exhibitorRows, "novux-exhibitor-table")
@@ -1985,7 +1989,7 @@ export function novuxPanel(s, h, ui = {}) {
         "<h4>Recent Film / Format Licensing Deals</h4>" +
         (recentFilmRows.length
           ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
-          : "<p>No film or format deals yet. Premium formats license automatically when rival tentpoles approach release.</p>") +
+          : "<p>No film or format deals yet. Sign premium formats when rival tentpoles approach release, or turn on auto-licensing.</p>") +
         novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs),
     )
   );
