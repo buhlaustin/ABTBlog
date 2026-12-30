@@ -83,6 +83,7 @@ import {
   quoteFilmLicense,
   quoteEnterpriseLicense,
   quoteExhibitorLicense,
+  exhibitorScreenLimits,
   activeEnterpriseContracts,
   enterpriseAnnualRunRate,
   activeExhibitorContracts,
@@ -1595,6 +1596,48 @@ function novuxTermRemaining(s, contract) {
   return weeks + "w";
 }
 
+export function exhibitorLicenseQuoteHtml(s, h, { techId, exhibitorId, termYears, licensedScreens } = {}) {
+  try {
+    const limits = exhibitorScreenLimits(s, exhibitorId, techId);
+    const raw = licensedScreens == null || licensedScreens === "" ? String(limits.prefillScreens) : String(licensedScreens).trim();
+    const screens = Number(raw);
+    if (!Number.isInteger(screens) || screens < limits.minScreens || screens > limits.maxScreens) {
+      return (
+        '<div class="novux-quote"><strong>Quote preview</strong><p>Enter a whole number of screens from ' +
+        limits.minScreens.toLocaleString("en-US") +
+        " to " +
+        limits.maxScreens.toLocaleString("en-US") +
+        ".</p></div>"
+      );
+    }
+    const quote = quoteExhibitorLicense(s, {
+      techId,
+      exhibitorId,
+      termYears,
+      licensedScreens: screens,
+    });
+    return (
+      '<div class="novux-quote"><strong>Quote preview</strong><p>' +
+      h.esc(quote.partnerName) +
+      " · Cinema Chain · " +
+      quote.termYears +
+      "-year theater license</p><p>Annual fee " +
+      h.money(quote.annualFee) +
+      " · " +
+      h.money(quote.annualFeePerScreen) +
+      " per screen · Upfront " +
+      h.money(quote.upfrontFee) +
+      " · Installed screens " +
+      quote.licensedScreens.toLocaleString("en-US") +
+      " of " +
+      quote.chainScreens.toLocaleString("en-US") +
+      "</p></div>"
+    );
+  } catch {
+    return '<div class="novux-quote"><small>Choose a partner and technology to preview fees.</small></div>';
+  }
+}
+
 function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
   if (!licensableTechs.length && !exhibitorTechs.length) {
     return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before partners will sign licensing deals.</p>";
@@ -1640,25 +1683,16 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
   let fields = partnerTypeField;
   try {
     if (partnerType === "exhibitor") {
-      const quote = quoteExhibitorLicense(s, {
+      const limits = exhibitorScreenLimits(s, defaultChain, exhibitorTech);
+      const storedScreens = ui.novuxDealScreens;
+      const screenValue =
+        storedScreens != null && storedScreens !== "" ? String(storedScreens) : String(limits.prefillScreens);
+      quoteHtml = exhibitorLicenseQuoteHtml(s, h, {
         techId: exhibitorTech,
         exhibitorId: defaultChain,
         termYears: defaultYears,
+        licensedScreens: screenValue,
       });
-      quoteHtml =
-        '<div class="novux-quote"><strong>Quote preview</strong><p>' +
-        h.esc(quote.partnerName) +
-        " · Cinema Chain · " +
-        quote.termYears +
-        "-year theater license</p><p>Annual fee " +
-        h.money(quote.annualFee) +
-        " · Upfront " +
-        h.money(quote.upfrontFee) +
-        " · Installed screens " +
-        quote.licensedScreens.toLocaleString("en-US") +
-        " of " +
-        quote.chainScreens.toLocaleString("en-US") +
-        "</p></div>";
       fields +=
         h.select(
           "Technology",
@@ -1672,7 +1706,14 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
           "termYears",
           ENTERPRISE_TERM_YEARS.map((y) => [String(y), y + (y === 1 ? " year" : " years")]),
           defaultYears,
-        );
+        ) +
+        "<div class=\"novux-screens-field\">" +
+        h.field("Screens", "licensedScreens", screenValue, limits.minScreens, limits.maxScreens, 1) +
+        "<small class=\"novux-screen-range\">Allowed range: " +
+        limits.minScreens.toLocaleString("en-US") +
+        "–" +
+        limits.maxScreens.toLocaleString("en-US") +
+        " screens</small></div>";
     } else if (filmTech) {
       const quote = quoteFilmLicense(s, {
         techId: studioTech,

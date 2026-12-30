@@ -887,6 +887,72 @@ function exhibitorScale(chain, licensedScreens) {
   return Math.round(screenFactor * reach * 1000) / 1000;
 }
 
+// Custom counts above the default follow fee = defaultFee * (screens/default)^0.65.
+export const EXHIBITOR_VOLUME_EXPONENT = 0.65;
+
+export function lastExhibitorContractFor(s, exhibitorId, techId) {
+  const list = (initNovux(s).exhibitorContracts || []).filter(
+    (c) => c.exhibitorId === exhibitorId && c.techId === techId,
+  );
+  if (!list.length) return null;
+  return list.reduce((best, c) => ((c.id || 0) >= (best.id || 0) ? c : best));
+}
+
+export function exhibitorScreenLimits(s, exhibitorId, techId) {
+  const chain = typeof exhibitorId === "object" && exhibitorId ? exhibitorId : resolveExhibitor(s, exhibitorId);
+  const defaultScreens = exhibitorLicensedScreens(chain, techId);
+  const chainScreens = Math.max(1, Math.round(Number(chain?.screens) || 0) || defaultScreens);
+  const last = lastExhibitorContractFor(s, chain.id, techId);
+  const lastScreens = Math.max(0, Math.round(Number(last?.licensedScreens) || 0));
+  const sandbox = s?.mode === "Sandbox";
+  const careerFloor = Math.min(chainScreens, Math.max(defaultScreens, defaultScreens * 3));
+  const progressed = lastScreens > 0 ? lastScreens * 3 : careerFloor;
+  const maxScreens = sandbox ? chainScreens : Math.min(chainScreens, Math.max(careerFloor, progressed));
+  const prefillScreens = Math.min(maxScreens, Math.max(1, lastScreens > 0 ? lastScreens : defaultScreens));
+  return {
+    exhibitorId: chain.id,
+    techId,
+    defaultScreens,
+    chainScreens,
+    lastScreens: lastScreens || null,
+    minScreens: 1,
+    maxScreens,
+    prefillScreens,
+    sandbox,
+  };
+}
+
+function parseLicensedScreens(raw) {
+  if (raw == null || raw === "") return null;
+  const n = typeof raw === "number" ? raw : Number(String(raw).trim());
+  check(Number.isFinite(n) && Number.isInteger(n), "Enter a whole number of screens");
+  return n;
+}
+
+function exhibitorFeeMultiplier(screens, defaultScreens) {
+  if (screens === defaultScreens) return 1;
+  if (screens < defaultScreens) return screens / defaultScreens;
+  return Math.pow(screens / defaultScreens, EXHIBITOR_VOLUME_EXPONENT);
+}
+
+function exhibitorCustomFees(defaultQuote, screens, defaultScreens) {
+  if (screens === defaultScreens) {
+    return {
+      upfrontFee: defaultQuote.upfrontFee,
+      annualFee: defaultQuote.annualFee,
+      quarterlyFee: defaultQuote.quarterlyFee,
+    };
+  }
+  const mult = exhibitorFeeMultiplier(screens, defaultScreens);
+  const upfrontFee = Math.max(1, Math.round(defaultQuote.upfrontFee * mult));
+  const annualFee = Math.max(1, Math.round(defaultQuote.annualFee * mult));
+  return {
+    upfrontFee,
+    annualFee,
+    quarterlyFee: Math.max(1, Math.round(annualFee / 4)),
+  };
+}
+
 function resolveExhibitor(s, exhibitorId) {
   const live = availableExhibitors(s);
   if (exhibitorId != null && exhibitorId !== "") {
@@ -901,18 +967,38 @@ function resolveExhibitor(s, exhibitorId) {
   return live[0] || CINEMA_CHAINS[0];
 }
 
-export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears = 3 } = {}) {
+export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears = 3, licensedScreens = null } = {}) {
   const spec = NOVUX_TECH_MAP[techId];
   check(spec && spec.exhibitorLicensable, "Select a theater technology cinema chains can license");
   const years = EXHIBITOR_TERM_YEARS.includes(+termYears) ? +termYears : 3;
   const chain = resolveExhibitor(s, exhibitorId);
-  const licensedScreens = exhibitorLicensedScreens(chain, techId);
+  const defaultScreens = exhibitorLicensedScreens(chain, techId);
+  const requested = parseLicensedScreens(licensedScreens);
+  const limits = exhibitorScreenLimits(s, chain, techId);
+  const screens = requested == null ? defaultScreens : requested;
+  if (requested != null) {
+    check(screens >= limits.minScreens, "License at least 1 screen");
+    check(
+      screens <= limits.maxScreens,
+      "This deal can cover at most " + limits.maxScreens.toLocaleString("en-US") + " screens",
+    );
+    check(screens <= limits.chainScreens, chain.name + " only has " + limits.chainScreens.toLocaleString("en-US") + " screens");
+  }
   const { techLicBoost } = licenseFeeBoosts(s, techId);
-  const scale = exhibitorScale(chain, licensedScreens);
+  const scale = exhibitorScale(chain, defaultScreens);
   const feeBase = spec.baseLicenseFee * (1 + techLicBoost) * scale * techTierBoost(spec);
-  const upfrontFee = Math.max(40, Math.round(feeBase * (0.9 + years * 0.22)));
-  const annualFee = Math.max(40, Math.round(feeBase * 0.72));
-  const quarterlyFee = Math.max(1, Math.round(annualFee / 4));
+  const defaultUpfront = Math.max(40, Math.round(feeBase * (0.9 + years * 0.22)));
+  const defaultAnnual = Math.max(40, Math.round(feeBase * 0.72));
+  const defaultQuarterly = Math.max(1, Math.round(defaultAnnual / 4));
+  const fees =
+    screens === defaultScreens
+      ? { upfrontFee: defaultUpfront, annualFee: defaultAnnual, quarterlyFee: defaultQuarterly }
+      : exhibitorCustomFees(
+          { upfrontFee: defaultUpfront, annualFee: defaultAnnual, quarterlyFee: defaultQuarterly },
+          screens,
+          defaultScreens,
+        );
+  const { upfrontFee, annualFee, quarterlyFee } = fees;
   return {
     scope: "exhibitor",
     partnerType: "exhibitor",
@@ -921,13 +1007,17 @@ export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears
     exhibitorId: chain.id,
     partnerName: chain.name,
     chainScreens: chain.screens,
-    licensedScreens,
+    licensedScreens: screens,
+    defaultScreens,
+    minScreens: limits.minScreens,
+    maxScreens: limits.maxScreens,
     termYears: years,
     termWeeks: years * 52,
     exhibitorScale: scale,
     upfrontFee,
     annualFee,
     quarterlyFee,
+    annualFeePerScreen: screens > 0 ? annualFee / screens : annualFee,
     contractValue: upfrontFee + annualFee * years,
     royaltyFee: 0,
     totalFee: upfrontFee,
@@ -958,7 +1048,11 @@ function creditExhibitorRevenue(s, n, pay, amount, label) {
   creditLicensingRevenue(s, n, pay, amount, label);
 }
 
-export function signExhibitorContract(s, { techId, exhibitorId = null, termYears = 3, autoRenew = true } = {}, pay) {
+export function signExhibitorContract(
+  s,
+  { techId, exhibitorId = null, termYears = 3, autoRenew = true, licensedScreens = null } = {},
+  pay,
+) {
   const n = initNovux(s);
   const spec = NOVUX_TECH_MAP[techId];
   check(spec && spec.exhibitorLicensable, "Cinema chains only license theater and exhibition technologies");
@@ -966,7 +1060,7 @@ export function signExhibitorContract(s, { techId, exhibitorId = null, termYears
     canLicenseTechToExhibitors(s, techId),
     "Unlock " + spec.name + " before licensing it to cinema chains",
   );
-  const quote = quoteExhibitorLicense(s, { techId, exhibitorId, termYears });
+  const quote = quoteExhibitorLicense(s, { techId, exhibitorId, termYears, licensedScreens });
   check(
     !activeExhibitorFor(n, techId, quote.exhibitorId, s.week || 0),
     quote.partnerName + " already holds an active " + spec.name + " theater license",
@@ -1293,6 +1387,7 @@ function renewOrExpireExhibitor(s, n, pay) {
       techId: contract.techId,
       exhibitorId: contract.exhibitorId,
       termYears: contract.termYears,
+      licensedScreens: contract.licensedScreens || null,
     });
     const renewalFee = Math.round(quote.upfrontFee * 0.45);
     contract.startWeek = s.week || 0;
@@ -1767,6 +1862,7 @@ export function novuxAction(s, f, a, d, pay, availableCash) {
             techId: d.techId || d.exhibitorTechId,
             exhibitorId: d.exhibitorId || null,
             termYears: d.termYears != null && d.termYears !== "" ? +d.termYears : 3,
+            licensedScreens: d.licensedScreens != null && d.licensedScreens !== "" ? d.licensedScreens : null,
           },
           pay,
         );
@@ -1804,6 +1900,7 @@ export function novuxAction(s, f, a, d, pay, availableCash) {
           techId: d.techId || d.exhibitorTechId,
           exhibitorId: d.exhibitorId || null,
           termYears: d.termYears != null && d.termYears !== "" ? +d.termYears : 3,
+          licensedScreens: d.licensedScreens != null && d.licensedScreens !== "" ? d.licensedScreens : null,
         },
         pay,
       );
