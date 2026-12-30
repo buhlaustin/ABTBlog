@@ -173,12 +173,18 @@ test("single-panel Personal Career tabs stay unsplit", () => {
   assert.match(rankings, /name="careerLbQuery"/);
 });
 
-test("direct Personal Life and Retrospective renders keep full content for existing callers", () => {
+test("Personal Life always renders inner tabs, including callers that omit UI state", () => {
   const s = studio();
   const life = personalLifeJournalPanel(s, helpers);
-  assert.match(life, /data-personal-life-item="college-tuition"/);
-  assert.match(life, /Personal Life Timeline/);
-  assert.doesNotMatch(life, /data-career-inner-tabs=/);
+  assert.match(life, /data-career-inner-tabs="personal-life"/);
+  assert.match(life, /Spent on Personal Life/);
+  assert.doesNotMatch(life, /Personal Life Activities/);
+  assert.doesNotMatch(life, /data-personal-life-item="college-tuition"/);
+
+  const education = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
+  assert.match(education, /data-career-inner-tabs="personal-life"/);
+  assert.match(education, /data-personal-life-item="college-tuition"/);
+  assert.doesNotMatch(education, /Personal Life Timeline/);
 
   const retro = retrospectivePanel(s, {}, helpers);
   assert.match(retro, /Career in Numbers/);

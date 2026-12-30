@@ -762,7 +762,7 @@ export function personalCareerPanel(s, uiState, h) {
   }
 
   if (activeSub === "personal-life") {
-    return headerPanel + personalLifeJournalPanel(s, h, uiState);
+    return headerPanel + personalLifeJournalPanel(s, h, uiState || {});
   }
 
   if (activeSub === "retrospective") {

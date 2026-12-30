@@ -76,7 +76,7 @@ test("enrolling in Maryville College charges year-1 tuition and does not award a
   assert.equal(p.college.annualTuition, 40);
   assert.equal(p.college.yearsBilled, 1);
   assert.equal(personalLifeActivityStatus(s, "college-graduate").available, true);
-  const html = personalLifeJournalPanel(s, helpers);
+  const html = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
   assert.match(html, /Currently Enrolled: Bachelor&#39;s Degree — Maryville College/);
   assert.match(html, /Degrees Earned \(0\)/);
   assert.doesNotMatch(html, /College Graduate/);
@@ -122,7 +122,7 @@ test("manual graduation stops tuition, records enrollment and graduation years, 
   const cashAfterGrad = s.career.personalWealth;
   s = command(s, "advance", { weeks: 52 });
   near(s.career.personalWealth, cashAfterGrad, "no tuition after graduation");
-  const html = personalLifeJournalPanel(s, helpers);
+  const html = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
   assert.match(html, /Degrees Earned \(1\)/);
   assert.match(html, /2016–2020/);
   assert.match(html, /Debt-free/);

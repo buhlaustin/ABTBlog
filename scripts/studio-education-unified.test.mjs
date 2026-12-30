@@ -86,10 +86,11 @@ test("sequential bachelor's then executive MBA keeps both degrees and compact cr
   assert.equal(p.credentialSummary, "B.A. · Maryville College");
   const htmlOne = personalLifeJournalPanel(s, helpers);
   assert.match(htmlOne, /Education Credentials<\/small><b><span[^>]*>B\.A\. · Maryville College<\/span>/);
-  assert.doesNotMatch(htmlOne, /Earn an Additional Degree/);
-  assert.doesNotMatch(htmlOne, /data-personal-life-item="film-school-mfa"/);
-  assert.doesNotMatch(htmlOne, /data-personal-life-item="executive-mba"/);
-  assert.doesNotMatch(htmlOne, /data-personal-life-item="additional-degree"/);
+  const htmlOneEdu = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
+  assert.doesNotMatch(htmlOneEdu, /Earn an Additional Degree/);
+  assert.doesNotMatch(htmlOneEdu, /data-personal-life-item="film-school-mfa"/);
+  assert.doesNotMatch(htmlOneEdu, /data-personal-life-item="executive-mba"/);
+  assert.doesNotMatch(htmlOneEdu, /data-personal-life-item="additional-degree"/);
 
   s.career.personalWealth = 2000;
   s = act(s, "college-tuition", { institution: "Maryville College", major: "Business Administration", degree: "Executive MBA" });
@@ -106,12 +107,13 @@ test("sequential bachelor's then executive MBA keeps both degrees and compact cr
   assert.equal(p.earnedDegrees[1].degree, "Executive MBA");
   assert.equal(p.earnedDegrees[1].institution, "Maryville College");
   assert.equal(p.credentialSummary, "2 Degrees · B.A., EMBA");
-  const html = personalLifeJournalPanel(s, helpers);
+  const html = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
   assert.match(html, /Degrees Earned \(2\)/);
   assert.match(html, /Bachelor&#39;s Degree — Maryville College — Marketing/);
   assert.match(html, /Executive MBA — Maryville College — Business Administration/);
   assert.match(html, /Debt-free/);
-  assert.match(html, /2 Degrees · B\.A\., EMBA/);
+  const snapshot = personalLifeJournalPanel(s, helpers);
+  assert.match(snapshot, /2 Degrees · B\.A\., EMBA/);
 });
 
 test("max-year auto-graduation works for certificate, associate, MBA, and PhD", () => {
@@ -246,6 +248,7 @@ test("education UI shows one enroll card, compact none-yet credentials, and enro
   let s = fresh(500);
   let html = personalLifeJournalPanel(s, helpers);
   assert.match(html, /Education Credentials<\/small><b><span[^>]*>None yet<\/span>/);
+  html = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
   assert.match(html, /data-personal-life-item="college-tuition"/);
   assert.doesNotMatch(html, /data-personal-life-item="college-graduate"/);
   assert.doesNotMatch(html, /data-personal-life-item="film-school-mfa"/);
@@ -255,6 +258,7 @@ test("education UI shows one enroll card, compact none-yet credentials, and enro
   s = act(s, "college-tuition", { institution: "Maryville College", major: "Marketing", degree: "Bachelor's Degree" });
   html = personalLifeJournalPanel(s, helpers);
   assert.match(html, /Enrolled · B\.A\./);
+  html = personalLifeJournalPanel(s, helpers, { careerInnerTabs: { "personal-life": "education" } });
   assert.match(html, /data-personal-life-item="college-graduate"/);
   assert.doesNotMatch(html, /data-personal-life-item="college-tuition"/);
   assert.match(html, /Currently Enrolled: Bachelor&#39;s Degree — Maryville College — Marketing/);
