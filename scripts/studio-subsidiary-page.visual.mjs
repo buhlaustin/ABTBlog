@@ -172,6 +172,10 @@ try {
   await openAcquisitions();
   await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).click();
   await page.getByRole("button", { name: "Northlight Television", exact: true }).click();
+  await page.getByRole("heading", { name: "Northlight Television" }).waitFor();
+  await page.getByText("Harbor Lights").first().waitFor();
+  await layoutCheck("tv overview");
+  await page.screenshot({ path: outDir + "/subsidiary_tv_overview_1280.png", fullPage: false });
   await page.getByRole("tab", { name: "TV" }).click();
   await page.getByRole("button", { name: "Harbor Lights", exact: true }).waitFor();
   await layoutCheck("tv tab");

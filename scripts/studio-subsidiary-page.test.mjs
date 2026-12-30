@@ -124,7 +124,7 @@ test("subsidiary detail replaces the list and shows header facts from game data"
   assert.match(html, /Leadership vacant/);
   assert.doesNotMatch(html, /Led by Vacant/);
   assert.match(html, /Valuation/);
-  assert.match(html, /Revenue/);
+  assert.match(html, /Revenue earned/);
   assert.match(html, /No films, series, or catalog titles yet/);
   assert.doesNotMatch(html, /Catalog films:0|Studio films:0/);
   assert.doesNotMatch(html, /Launch New Subsidiary Imprint/);
@@ -228,6 +228,7 @@ test("fold confirmation lives on the detail page and uses recorded valuation fig
   assert.match(financials, /Founding cost/);
   assert.doesNotMatch(financials, /Carrying valuation/);
   assert.doesNotMatch(financials, /Purchase \/ founding cost/);
+  assert.doesNotMatch(financials, /Recorded costs/);
 });
 
 test("long film lists paginate and reading a subsidiary page does not mutate studio state", () => {
@@ -269,8 +270,10 @@ test("header revenue combines catalog, film, and TV receipts without dropping fi
   const data = subsidiaryPageData(s, s.corporate.subsidiaries[0]);
   assert.equal(subsidiaryRevenueTotal(data), 1650);
   const html = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
-  assert.match(html, /Revenue:\$1\.65M|Revenue:\$1650K|Revenue:/);
+  assert.match(html, /Revenue earned/);
   assert.match(html, new RegExp(money(1650).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(html, /Films:1/);
+  assert.match(html, /TV series:1/);
   const financials = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "financials" });
   assert.match(financials, /Studio film revenue/);
   assert.match(financials, /Catalog revenue earned/);
@@ -296,6 +299,10 @@ test("acquired studio catalog links resolve and catalog gross matches the Films 
   }
   const filmsHtml = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "films" });
   assert.match(filmsHtml, /data-action="openFilmDb"/);
+  assert.match(filmsHtml, /Animation|Fantasy|Adventure|Action|Sci-Fi/);
+  assert.doesNotMatch(filmsHtml, />Source</);
+  const frozen = data.catalog.find((f) => /^Frozen/i.test(f.title));
+  if (frozen) assert.equal(frozen.genre, "Animation");
   const catalogGross = data.catalog.reduce((n, f) => n + (f.gross || 0), 0);
   const financials = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "financials" });
   if (catalogGross) {
@@ -304,8 +311,36 @@ test("acquired studio catalog links resolve and catalog gross matches the Films 
   }
   assert.match(financials, /Purchase price/);
   const overview = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
-  assert.match(overview, /Top releases|Open Films to browse the library/);
+  assert.match(overview, /Top releases|Series|Franchises/);
+  assert.doesNotMatch(overview, /Open Films to browse the library/);
   if (data.leader.seat?.retained) assert.match(overview, /Retained/);
+  const ipHtml = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "ip" });
+  if (data.brands.length) {
+    assert.match(ipHtml, /New films/);
+    assert.doesNotMatch(ipHtml, /<th[^>]*>Films<\/th>/);
+  }
+});
+
+test("TV-only overview lists series instead of pointing at a hidden Films tab", () => {
+  let s = fresh();
+  s = found(s, "Northlight Television", TV_STUDIO_KIND);
+  const sub = s.corporate.subsidiaries[0];
+  s = makeShow(s, "Harbor Lights", sub.id);
+  const html = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
+  assert.match(html, /Harbor Lights/);
+  assert.match(html, /TV series/);
+  assert.doesNotMatch(html, /Open Films to browse the library/);
+  assert.doesNotMatch(html, /catalog titles/);
+});
+
+test("division overview uses a table instead of repeating bare paragraphs", () => {
+  let s = fresh();
+  s = found(s, "Lot Co", FACILITIES_KIND);
+  const sub = s.corporate.subsidiaries[0];
+  const html = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
+  assert.match(html, /<table/);
+  assert.match(html, /Benefit/);
+  assert.match(html, /Upkeep 15% lower/);
 });
 
 test("show detail returns to the same subsidiary and uses recorded series fields", () => {

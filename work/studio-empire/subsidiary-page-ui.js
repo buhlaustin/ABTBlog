@@ -2,8 +2,10 @@
 // Replaces the Owned IP & Subsidiaries list, following the Talent profile pattern.
 import { date } from "./world.js";
 import { eligibleHistoricalFilms } from "./history.js";
-import { filmDbIdForSim, filmDbIdForHistorical } from "./film-database.js";
+import { filmDbIdForSim, filmDbIdForHistorical, inferHistoricalGenre, detectHistoricalFranchise } from "./film-database.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { franchiseListedFilms } from "./universes.js";
+import { franchiseKey, normalizeFranchiseName } from "./franchise-names.js";
 import {
   subsidiarySummary,
   subsidiaryFor,
@@ -105,6 +107,42 @@ function historicalDbId(s, title, year) {
   return filmDbIdForHistorical(title, year);
 }
 
+function historicalFilmVisible(s, year) {
+  return s?.timeline !== "fictional" && (year == null || year < (s.year || 0));
+}
+
+export function catalogFilmGenre(s, film) {
+  if (!film) return "";
+  const historical = film.source === "historical" || film.historical;
+  if (historical && historicalFilmVisible(s, film.year)) return inferHistoricalGenre(film.title);
+  return film.genre || "";
+}
+
+function franchiseTitleKey(title) {
+  return franchiseKey(normalizeFranchiseName(title || ""));
+}
+
+export function franchiseDisplayGenre(s, brand, catalog) {
+  const key = franchiseTitleKey(brand?.title);
+  if (!key) return "";
+  for (const film of catalog || []) {
+    const detected = detectHistoricalFranchise(film.title);
+    const filmKey = franchiseTitleKey(film.title);
+    const related =
+      (detected && franchiseTitleKey(detected) === key) ||
+      filmKey === key ||
+      filmKey.startsWith(key + " ");
+    if (!related) continue;
+    const genre = catalogFilmGenre(s, film);
+    if (genre) return genre;
+  }
+  return "";
+}
+
+export function franchiseNewFilmCount(s, brand) {
+  return franchiseListedFilms(s, brand?.id).length;
+}
+
 export function subsidiaryCatalogFilms(s, sub) {
   const rows = [];
   const seen = new Set();
@@ -122,10 +160,17 @@ export function subsidiaryCatalogFilms(s, sub) {
     push({
       title: rec.title,
       year,
-      genre: rec.genre || "",
+      genre: catalogFilmGenre(s, {
+        title: rec.title,
+        year,
+        genre: historical ? "" : rec.genre || "",
+        source: historical ? "historical" : rec.source,
+        historical,
+      }),
       stage: rec.stage || "Library",
       gross: (rec.dom || 0) + (rec.int || 0) || rec.historicalGross || 0,
       source: rec.source || "acquired",
+      historical,
       dbId: historical
         ? historicalDbId(s, rec.title, rec.historicalYear || year)
         : rec.competitionId != null
@@ -148,6 +193,7 @@ export function subsidiaryCatalogFilms(s, sub) {
       stage: released ? "Library" : x.stage || "Upcoming",
       gross: (x.dom || 0) + (x.int || 0),
       source: "competition",
+      historical: false,
       dbId: released && x.id != null ? filmDbIdForSim(x.id) : "",
     });
   }
@@ -160,10 +206,11 @@ export function subsidiaryCatalogFilms(s, sub) {
       push({
         title: h.title,
         year: h.year,
-        genre: h.genre || "",
+        genre: catalogFilmGenre(s, { title: h.title, year: h.year, source: "historical", historical: true }),
         stage: "Library",
         gross: h.gross || 0,
         source: "historical",
+        historical: true,
         dbId: historicalDbId(s, h.title, h.year),
       });
     }
@@ -238,9 +285,9 @@ export function subsidiaryPageData(s, sub) {
     leader: subsidiaryLeader(s, sub),
     dateLine: subsidiaryDateLine(s, sub),
     isLabel: isFilmOrTvLabel(sum),
-    revenueTotal: 0,
     catalogGross: subsidiaryCatalogGross(catalog),
     filmRevenue: subsidiaryFilmRevenue(films),
+    filmCount: films.length + catalog.length,
   };
 }
 
@@ -356,6 +403,16 @@ function filmsTabHtml(s, data, state, h) {
   const size = SUBSIDIARY_FILM_PAGE_SIZE;
   const offset = Math.min(state.subsidiaryFilmOffset || 0, Math.max(0, Math.floor((rows.length - 1) / size) * size));
   const pageRows = rows.slice(offset, offset + size);
+  const showGenre = rows.some((row) => row.genre);
+  const showSource = rows.some((row) => row.source === "Studio") && rows.some((row) => row.source === "Catalog");
+  const columns = [
+    { label: "Title", cls: "sub-col-title" },
+    { label: "Year", cls: "sub-col-year sub-hide-sm" },
+    ...(showGenre ? [{ label: "Genre", cls: "sub-col-genre sub-hide-sm" }] : []),
+    { label: "Stage", cls: "sub-col-stage" },
+    { label: "Worldwide", cls: "sub-col-gross" },
+    ...(showSource ? [{ label: "Source", cls: "sub-col-source sub-hide-sm" }] : []),
+  ];
   return (
     filmPager(offset, rows.length, h) +
     (rows.length > size
@@ -368,22 +425,14 @@ function filmsTabHtml(s, data, state, h) {
         "</p>"
       : "") +
     pageTable(
-      [
-        { label: "Title", cls: "sub-col-title" },
-        { label: "Year", cls: "sub-col-year sub-hide-sm" },
-        { label: "Genre", cls: "sub-col-genre sub-hide-sm" },
-        { label: "Stage", cls: "sub-col-stage" },
-        { label: "Worldwide", cls: "sub-col-gross" },
-        { label: "Source", cls: "sub-col-source sub-hide-sm" },
-      ],
-      pageRows.map((row) => [
-        filmTitleBtn(row, h),
-        row.year || "—",
-        h.esc(row.genre || "—"),
-        h.esc(row.stage || "—"),
-        row.gross ? h.money(row.gross) : "—",
-        h.esc(row.source),
-      ]),
+      columns,
+      pageRows.map((row) => {
+        const cells = [filmTitleBtn(row, h), row.year || "—"];
+        if (showGenre) cells.push(h.esc(row.genre || ""));
+        cells.push(h.esc(row.stage || "—"), row.gross ? h.money(row.gross) : "—");
+        if (showSource) cells.push(h.esc(row.source));
+        return cells;
+      }),
     ) +
     filmPager(offset, rows.length, h)
   );
@@ -411,7 +460,7 @@ function tvTabHtml(data, h) {
   );
 }
 
-function ipTabHtml(data, h) {
+function ipTabHtml(s, data, h) {
   const ipTable = data.ips.length
     ? "<h4>Owned IP</h4>" +
       pageTable(
@@ -429,21 +478,30 @@ function ipTabHtml(data, h) {
         ]),
       )
     : "";
+  const brandRows = data.brands.map((brand) => ({
+    brand,
+    genre: franchiseDisplayGenre(s, brand, data.catalog),
+    newFilms: franchiseNewFilmCount(s, brand),
+  }));
+  const showBrandGenre = brandRows.some((row) => row.genre);
   const brandTable = data.brands.length
     ? "<h4>Franchises</h4>" +
       pageTable(
         [
           { label: "Franchise", cls: "sub-col-title" },
-          { label: "Genre", cls: "sub-col-genre sub-hide-sm" },
+          ...(showBrandGenre ? [{ label: "Genre", cls: "sub-col-genre sub-hide-sm" }] : []),
           { label: "Recognition", cls: "sub-col-stage" },
-          { label: "Films", cls: "sub-col-gross" },
+          { label: "New films", cls: "sub-col-gross" },
         ],
-        data.brands.map((brand) => [
-          h.esc(brand.title),
-          h.esc(brand.genre || "—"),
-          brand.recognition != null ? String(brand.recognition) : "—",
-          brand.entries != null ? String(brand.entries) : "—",
-        ]),
+        brandRows.map((row) => {
+          const cells = [h.esc(row.brand.title)];
+          if (showBrandGenre) cells.push(h.esc(row.genre || ""));
+          cells.push(
+            row.brand.recognition != null ? String(row.brand.recognition) : "—",
+            String(row.newFilms),
+          );
+          return cells;
+        }),
       )
     : "";
   return ipTable + brandTable;
@@ -490,7 +548,7 @@ function financialsTabHtml(data, h) {
   if (data.catalogGross) rows.push(["Catalog worldwide gross", h.money(data.catalogGross)]);
   if (sum.tvRevenue) rows.push(["TV revenue", h.money(sum.tvRevenue)]);
   if (data.filmRevenue) rows.push(["Studio film revenue", h.money(data.filmRevenue)]);
-  if (sub.totalCosts) rows.push(["Recorded costs", h.money(sub.totalCosts)]);
+  if (sub.totalCosts && sub.totalCosts !== sub.purchasePrice) rows.push(["Recorded costs", h.money(sub.totalCosts)]);
   return pageTable(
     [
       { label: "Item", cls: "sub-col-title" },
@@ -526,10 +584,18 @@ function recentReleaseRows(s, data) {
 
 function overviewTabHtml(s, data, h) {
   if (!data.isLabel) {
-    const bits = [];
-    if (data.benefit) bits.push("<p>" + h.esc(data.benefit) + "</p>");
-    if (data.sum.valuationDriver) bits.push("<p>" + h.esc(data.sum.valuationDriver) + "</p>");
-    return bits.join("") || "<p>This division is open. Operations lists its current benefit and valuation driver.</p>";
+    const rows = [];
+    if (data.benefit) rows.push(["Benefit", h.esc(data.benefit)]);
+    if (data.sum.valuationDriver) rows.push(["Valuation driver", h.esc(data.sum.valuationDriver)]);
+    else if (data.mechanics?.driver) rows.push(["Valuation driver", h.esc(data.mechanics.driver)]);
+    if (!rows.length) return "<p>This division is open.</p>";
+    return pageTable(
+      [
+        { label: "Item", cls: "sub-col-title" },
+        { label: "Value", cls: "sub-col-value" },
+      ],
+      rows,
+    );
   }
 
   const slate = subsidiaryActiveSlate(data.films);
@@ -556,7 +622,7 @@ function overviewTabHtml(s, data, h) {
         slate.slice(0, 8).map((f) => [
           h.btn(h.esc(f.title), "film", f.id, "link"),
           h.esc(f.stage || "—"),
-          h.esc(f.genre || "—"),
+          h.esc(f.genre || ""),
         ]),
       )
     : "";
@@ -571,14 +637,26 @@ function overviewTabHtml(s, data, h) {
         recent.map((row) => [filmTitleBtn(row, h), row.year || "—", row.gross ? h.money(row.gross) : "—"]),
       )
     : "";
-  return slateHtml + recentHtml || "<p>This label has catalog titles. Open Films to browse the library.</p>";
+  const seriesHtml =
+    !slate.length && !recent.length && data.shows.length
+      ? "<h4>Series</h4>" + tvTabHtml(data, h)
+      : "";
+  const ipHtml =
+    !slate.length && !recent.length && (data.ips.length || data.brands.length)
+      ? ipTabHtml(s, data, h)
+      : "";
+  return slateHtml + recentHtml + seriesHtml + ipHtml;
 }
 
 function headerHtml(data, h) {
   const sum = data.sum;
   const kpis = [["Valuation", h.money(sum.displayValuation ?? sum.valuation)]];
-  if (data.isLabel) kpis.push(["Revenue", h.money(subsidiaryRevenueTotal(data))]);
+  if (data.isLabel) kpis.push(["Revenue earned", h.money(subsidiaryRevenueTotal(data))]);
   else if (data.overhead) kpis.push(["Overhead", h.money(data.overhead) + "/wk"]);
+  if (data.filmCount) kpis.push(["Films", String(data.filmCount)]);
+  if (data.shows.length) kpis.push(["TV series", String(data.shows.length)]);
+  const ipCount = data.ips.length + data.brands.length;
+  if (ipCount) kpis.push(["IP & franchises", String(ipCount)]);
   return (
     '<div class="subsidiary-page-header">' +
     "<h3>" +
@@ -670,7 +748,6 @@ export function subsidiaryPageHtml(s, state, h) {
   const sub = subsidiaryFor(s, id);
   if (!sub || sub.active === false) return "";
   const data = subsidiaryPageData(s, sub);
-  data.revenueTotal = subsidiaryRevenueTotal(data);
   if (state.subsidiaryShowId != null && state.subsidiaryShowId !== "") {
     const show = data.shows.find((sh) => sameId(sh.id, state.subsidiaryShowId));
     if (show) return showDetailHtml(s, data, show, h);
@@ -680,7 +757,7 @@ export function subsidiaryPageHtml(s, state, h) {
   let body = "";
   if (tab === "films") body = filmsTabHtml(s, data, state, h);
   else if (tab === "tv") body = tvTabHtml(data, h);
-  else if (tab === "ip") body = ipTabHtml(data, h);
+  else if (tab === "ip") body = ipTabHtml(s, data, h);
   else if (tab === "operations") body = operationsTabHtml(s, data, h);
   else if (tab === "financials") body = financialsTabHtml(data, h);
   else body = overviewTabHtml(s, data, h);
