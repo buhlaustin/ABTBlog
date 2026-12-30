@@ -6,7 +6,7 @@ import { buildBiographyPdf } from "./retrospective-pdf.js";
 import { filmFounderRoles, hasCompletedDraft, presidentTalents, PRESIDENT_TALENTS, careerLeaderboard } from "./career.js";
 import { BIRTH_MONTHS, defaultBirthYear, formatFounderAge } from "./founder-age.js";
 import { initPresidentComp, CREATIVE_FEE_ROLES, presidentSalary } from "./president-comp.js";
-import { studioDirectoryPanel, producersLeaderboardPanel } from "./history-ui.js";
+import { studioDirectoryPanel } from "./history-ui.js";
 import {
   personalCareerPanel,
   founderRolesFilmPanel,
@@ -34,8 +34,13 @@ import { industryArchivesHubPanel } from "./film-database-ui.js";
 import { filmDbIdForSim, filmDbIdForHistorical } from "./film-database.js";
 import { START_PRESET_LIST } from "./startup-finance.js";
 import { normalizeName } from "./roster.js";
-import { renderTalentProfile } from "./talent-profile-ui.js";
-import { hasRole, personRoles, roleSkill } from "./talent.js";
+import {
+  newTalentDirectory,
+  nextTalentSort,
+  talentPageHtml,
+  talentResultsHtml,
+} from "./talent-page-ui.js";
+import { hasRole, roleSkill } from "./talent.js";
 import { MAX_CAST, CAST_ROLES, castEntries, castPersonName, presidentActsIn, presidentCastRole } from "./casting.js";
 import {
   UNIVERSE_STATUSES,
@@ -215,7 +220,7 @@ import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-produc
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
+let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
@@ -1643,136 +1648,49 @@ function longSlate() {
   );
 }
 
-const newDirectory = () => ({
-  talentQuery: "",
-  talentRole: "All",
-  talentGenre: "All",
-  talentStatus: "All",
-  talentOrder: "Roster",
-  offset: 0,
-});
+const newDirectory = () => newTalentDirectory();
 let directory = newDirectory();
+let talentListScrollY = 0;
+let talentProfileReturn = "roster";
+let pendingTalentScrollRestore = null;
+function talentHelpers() {
+  return {
+    esc,
+    btn,
+    form,
+    select,
+    table,
+    stats,
+    panel,
+    money,
+    person,
+    dealLabel,
+  };
+}
 function talentResults() {
-  const { talentQuery, talentRole, talentStatus, talentOrder } = directory;
-  const query = normalizeName(talentQuery),
-    size = 50;
-  const matches = s.people.filter(
-    (p) =>
-      (talentRole === "All" || hasRole(p, talentRole, s)) &&
-      (directory.talentGenre === "All" ||
-        [p.genre, p.secondary].includes(directory.talentGenre)) &&
-      normalizeName(p.name).includes(query) &&
-      (talentStatus === "All" ||
-        talentStatus ===
-          (p.retired ? "Retired" : free(s, p) ? "Available" : "Booked")),
-  );
-  const compare = {
-    Name: (a, b) => a.name.localeCompare(b.name),
-    Skill: (a, b) => b.skill - a.skill,
-    Popularity: (a, b) => b.pop - a.pop,
-    Reputation: (a, b) => b.rep - a.rep,
-    "Lowest fee": (a, b) => fee(a) - fee(b),
-  }[talentOrder];
-  if (compare) matches.sort(compare);
-  if (!matches.length)
-    return "<p>No matches. Try a different name or profession.</p>";
-  directory.offset = Math.min(
-    directory.offset,
-    Math.floor((matches.length - 1) / size) * size,
-  );
-  const { offset } = directory;
-  return (
-    '<p aria-live="polite">' +
-    (offset + 1) +
-    "–" +
-    Math.min(matches.length, offset + size) +
-    " of " +
-    matches.length.toLocaleString("en-US") +
-    "</p>" +
-    (offset ? btn("Previous 50", "talentOffset", offset - size) : "") +
-    (offset + size < matches.length
-      ? btn("Next 50", "talentOffset", offset + size)
-      : "") +
-    table(
-      "Name|Role|Primary / secondary|Skill|Popularity|Reputation|Reliability|Fee|Available",
-      matches
-        .slice(directory.offset, directory.offset + size)
-        .map((p) => [
-          btn(esc(p.name), "openPerson", p.id, "link"),
-          esc(personRoles(p, s).join(" · ")),
-          esc(p.genre + " / " + p.secondary),
-          p.skill,
-          p.pop,
-          p.rep,
-          p.reliable,
-          money(fee(p)),
-          p.retired && !s.rules?.available
-            ? "Retired"
-            : p.debutWeek > s.week && !s.rules?.available
-              ? "Debuts " + date(s, p.debutWeek)
-              : free(s, p)
-                ? "Now"
-                : p.rivalDeal?.left
-                  ? "Rival agreement · " + p.rivalDeal.left + " left"
-                  : p.job
-                    ? "On set"
-                    : date(s, p.until),
-        ]),
-    )
-  );
+  return talentResultsHtml(s, directory, talentHelpers());
+}
+function rememberTalentListView() {
+  talentListScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+  talentProfileReturn =
+    p3bState.selectedProducer != null && p3bState.selectedProducer !== ""
+      ? "leaderboard"
+      : p4aState.talentPageTab === "leaderboard"
+        ? "leaderboard"
+        : "roster";
 }
 function talent() {
-  const p = s.people[detail];
-  return (
-    (p
-      ? renderTalentProfile(s, p, p4aState, {
-          esc,
-          btn,
-          form,
-          select,
-          table,
-          stats,
-          panel,
-          money,
-          person,
-          dealLabel,
-        })
-      : "") +
-    panel(
-      "Agency roster",
-      "<p>Starting ratings are estimates based on film credits. Careers, ages and fees are simulated. Both specialties contribute to production quality.</p>" +
-        '<label>Search talent<input type="search" name="talentQuery" value="' +
-        esc(directory.talentQuery) +
-        '" placeholder="Name"></label>' +
-        select(
-          "Profession",
-          "talentRole",
-          ["All", "Actor", "Director", "Writer", "Producer", "Showrunner"],
-          directory.talentRole,
-        ) +
-        select(
-          "Specialty",
-          "talentGenre",
-          ["All", ...genres],
-          directory.talentGenre,
-        ) +
-        select(
-          "Availability",
-          "talentStatus",
-          ["All", "Available", "Booked", "Retired"],
-          directory.talentStatus,
-        ) +
-        select(
-          "Order by",
-          "talentOrder",
-          ["Roster", "Name", "Skill", "Popularity", "Reputation", "Lowest fee"],
-          directory.talentOrder,
-        ) +
-        '<div id="talentResults">' +
-        talentResults() +
-        "</div>",
-    ) +
-    producersLeaderboardPanel(s, { panel, table, stats, select, btn, esc, money }, p3bState)
+  return talentPageHtml(
+    s,
+    {
+      detail,
+      directory,
+      talentPageTab: p4aState.talentPageTab,
+      talentProfileReturn,
+      p4aState,
+      p3bState,
+    },
+    talentHelpers(),
   );
 }
 function tvCanonWeek(show, season) {
@@ -3198,6 +3116,10 @@ function render() {
   if (typeof window !== "undefined" && savedScrollY > 0) {
     window.scrollTo(0, savedScrollY);
   }
+  if (typeof window !== "undefined" && pendingTalentScrollRestore != null) {
+    window.scrollTo(0, pendingTalentScrollRestore);
+    pendingTalentScrollRestore = null;
+  }
   if (lbSearchActive) {
     const box = app.querySelector('input[name="careerLbQuery"]');
     if (box) {
@@ -4303,6 +4225,18 @@ async function handle(a, d) {
         p3bState.studioFilmPage = Math.max(1, +d.id || 1);
         break;
       case "inspectProducer":
+        if (d.id) {
+          if (page !== 3) navigate(3);
+          if (detail == null && (p3bState.selectedProducer == null || p3bState.selectedProducer === "")) {
+            rememberTalentListView();
+          }
+          talentProfileReturn = "leaderboard";
+          p4aState.talentPageTab = "leaderboard";
+          detail = undefined;
+          window.scrollTo(0, 0);
+        } else {
+          pendingTalentScrollRestore = talentListScrollY;
+        }
         p3bState.selectedProducer = d.id || null;
         break;
       case "roadmapView":
@@ -4316,6 +4250,8 @@ async function handle(a, d) {
         break;
       case "journalTalent":
         navigate(3);
+        rememberTalentListView();
+        talentProfileReturn = "roster";
         detail = id;
         p4aState.talentTab = "overview";
         break;
@@ -4356,19 +4292,38 @@ async function handle(a, d) {
         detail = id;
         break;
       case "talentOffset":
-        directory.offset = id;
+        directory.offset = Math.max(0, id);
         detail = undefined;
         window.scrollTo(0, 0);
         break;
+      case "talentPageTab":
+        p4aState.talentPageTab = d.id === "leaderboard" ? "leaderboard" : "roster";
+        p3bState.selectedProducer = null;
+        detail = undefined;
+        break;
+      case "talentSort": {
+        const next = nextTalentSort(directory, d.id);
+        directory.talentOrder = next.talentOrder;
+        directory.talentDir = next.talentDir;
+        directory.offset = 0;
+        break;
+      }
       case "person":
       case "openPerson":
         if (page !== 3) navigate(3);
+        if (detail == null && (p3bState.selectedProducer == null || p3bState.selectedProducer === "")) {
+          rememberTalentListView();
+        }
+        p3bState.selectedProducer = null;
         detail = id;
         p4aState.talentTab = "overview";
         window.scrollTo(0, 0);
         break;
       case "closePerson":
         detail = undefined;
+        p3bState.selectedProducer = null;
+        if (talentProfileReturn === "leaderboard") p4aState.talentPageTab = "leaderboard";
+        pendingTalentScrollRestore = talentListScrollY;
         break;
       case "talentProfileTab":
         p4aState.talentTab = d.id || "overview";
@@ -6181,9 +6136,10 @@ app.oninput = (e) => {
     return;
   }
   if (name?.startsWith("talent") && Object.hasOwn(directory, name)) {
-    directory[name] = value;
+    directory[name] = name === "talentPageSize" ? Number(value) || 50 : value;
     directory.offset = 0;
-    app.querySelector("#talentResults").innerHTML = talentResults();
+    const results = app.querySelector("#talentResults");
+    if (results) results.innerHTML = talentResults();
     return;
   }
   if (

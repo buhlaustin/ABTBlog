@@ -36,7 +36,8 @@ try {
   await click("Talent");
   const results = p.locator("#talentResults");
   assert.match(await results.innerText(), /2,555/);
-  await click("Next 50");
+  await click("Next");
+  await p.getByText(/Page 2 of /).first().waitFor();
   await p.getByText(/51–100 of 2,555/).waitFor();
   for (const [role, count] of [
     ["Actor", 1610],
@@ -44,7 +45,7 @@ try {
     ["Writer", 416],
   ]) {
     await p.locator("[name=talentRole]").selectOption(role);
-    const m = (await results.innerText()).match(/of ([\d,]+)/);
+    const m = (await results.innerText()).match(/[\d,]+–[\d,]+ of ([\d,]+)/);
     assert.ok(m && Number(m[1].replaceAll(",", "")) >= count, role + " count should be >= " + count);
   }
   await p.locator("[name=talentRole]").selectOption("Actor");

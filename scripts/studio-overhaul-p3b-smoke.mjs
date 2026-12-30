@@ -81,6 +81,7 @@ try {
   for (const g of ["Superhero", "Sci-Fi", "Musical", "Biopic", "Mystery", "Crime", "War", "Satire"]) {
     assert.ok(genreOpts.includes(g), "Expanded genre missing from Talent filter: " + g);
   }
+  await p.locator('button[data-action="talentPageTab"][data-id="leaderboard"]').click();
   body = await p.locator("main.desk").innerText();
   assert.match(body, /All-Time Producers Leaderboard/i);
   assert.match(body, /Kevin Feige/i);
