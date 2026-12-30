@@ -672,7 +672,7 @@ export function producersLeaderboardPanel(s, h, state = {}) {
   const board = producerLeaderboard(s, sortBy);
 
   let detailHtml = "";
-  if (selectedId !== null && selectedId !== "") {
+  if (selectedId !== null && selectedId !== "" && !state.omitDetail) {
     const p = board.find((x) => String(x.id) === String(selectedId));
     if (p) {
       detailHtml = panel(
@@ -720,6 +720,8 @@ export function producersLeaderboardPanel(s, h, state = {}) {
       );
     }
   }
+
+  if (state.profileOnly) return detailHtml;
 
   return (
     detailHtml +

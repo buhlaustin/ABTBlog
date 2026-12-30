@@ -7415,3 +7415,116 @@ button.danger:hover:not(:disabled) {
     flex-wrap: wrap;
   }
 }
+
+/* Talent page: sub-tabs, compact roster filters, exclusive profile */
+.talent-page {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.talent-page .scroll {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+.talent-page table {
+  width: 100%;
+  max-width: 100%;
+  table-layout: fixed;
+}
+.talent-page th,
+.talent-page td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  padding: 7px 5px;
+  font-size: 12px;
+  vertical-align: top;
+}
+.talent-roster-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: flex-end;
+  margin: 8px 0 10px;
+  min-width: 0;
+}
+.talent-roster-filters label {
+  flex: 1 1 9.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.talent-roster-filters input,
+.talent-roster-filters select {
+  width: 100%;
+  max-width: 100%;
+}
+.talent-roster-table th button.talent-sort {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+}
+.talent-roster-table th button.talent-sort:hover,
+.talent-roster-table th button.talent-sort.selected {
+  background: none;
+  color: var(--gold);
+}
+.talent-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  min-width: 0;
+}
+.talent-pager .talent-page-btn,
+.talent-pager button {
+  margin: 0;
+}
+.talent-page-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.talent-page-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.talent-page-size select {
+  width: auto;
+  min-width: 4.5rem;
+  margin-top: 0;
+}
+.talent-range {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.talent-profile-back {
+  margin: 0 0 10px;
+}
+.talent-profile-back .talent-back {
+  margin: 0;
+}
+.talent-page .producer-board table {
+  min-width: 0;
+}
+.talent-page .producer-board .scroll {
+  overflow-x: hidden;
+}
+@media (max-width: 720px) {
+  .talent-roster-filters label {
+    flex: 1 1 100%;
+  }
+  .talent-page-size {
+    margin-left: 0;
+  }
+}
