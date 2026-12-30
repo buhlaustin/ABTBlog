@@ -50,7 +50,7 @@ export function careerInnerTabBar(topTab, activeId) {
   const tabs = careerInnerTabsFor(topTab);
   if (!tabs) return "";
   return (
-    '<div class="sub-tabs career-inner-tabs" role="tablist" aria-label="' +
+    '<div class="sub-tabs finance-overview-tabs career-inner-tabs" role="tablist" aria-label="' +
     topTab.replace(/-/g, " ") +
     ' views" data-career-inner-tabs="' +
     topTab +

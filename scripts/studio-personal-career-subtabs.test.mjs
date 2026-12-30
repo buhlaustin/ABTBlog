@@ -85,7 +85,7 @@ test("stacked Personal Career tabs expose nested sub-tabs and keep one panel vis
   for (const [top, tabs] of Object.entries(CAREER_INNER_TABS)) {
     const first = personalCareerPanel(s, { careerSubTab: top, careerInnerTabs: {} }, helpers);
     assert.match(first, new RegExp('data-career-inner-tabs="' + top + '"'));
-    assert.match(first, /class="sub-tabs career-inner-tabs"/);
+    assert.match(first, /class="sub-tabs finance-overview-tabs career-inner-tabs"/);
     for (const [id, label] of tabs) {
       assert.match(first, new RegExp('data-action="careerInnerTab" data-id="' + top + ":" + id + '"'));
       assert.match(first, new RegExp(">" + label + "<"));

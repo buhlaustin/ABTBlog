@@ -7193,40 +7193,12 @@ button.danger:hover:not(:disabled) {
   }
 }
 
-/* Personal Career nested views — distinct from the top career tab row */
+/* Personal Career nested views reuse the Finances overview segmented bar. */
 .career-top-tabs {
   margin-bottom: 0;
 }
-.career-inner-tabs {
+.career-inner-tabs.finance-overview-tabs {
   margin: 12px 0 14px;
-  padding: 4px 2px 0;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid rgba(243, 196, 119, 0.22);
-  border-radius: 0;
-  gap: 2px;
-}
-.career-inner-tabs button {
-  padding: 6px 11px 8px;
-  font-size: 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-}
-.career-inner-tabs button:hover {
-  background: transparent;
-  color: #fff;
-  border-color: transparent;
-  border-bottom-color: rgba(243, 196, 119, 0.35);
-}
-.career-inner-tabs button.selected {
-  background: transparent;
-  border-color: transparent;
-  border-bottom-color: var(--gold);
-  color: var(--gold);
-  font-weight: 600;
 }
 .career-filmography-table .scroll,
 .career-rankings-table .scroll,

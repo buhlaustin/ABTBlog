@@ -60,18 +60,21 @@ for (const [top, tabs] of Object.entries(CAREER_INNER_TABS)) {
     const metrics = await page.evaluate(() => {
       const inner = document.querySelector("[data-career-inner-tabs]");
       const topRow = document.querySelector(".career-top-tabs");
+      const innerBtn = inner?.querySelector("button");
+      const topBtn = topRow?.querySelector("button");
       return {
         scrollWidth: document.documentElement.scrollWidth,
         clientWidth: document.documentElement.clientWidth,
         overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-        innerTop: inner ? getComputedStyle(inner).borderBottomWidth : "",
-        topBg: topRow ? getComputedStyle(topRow).backgroundColor : "",
-        innerBg: inner ? getComputedStyle(inner).backgroundColor : "",
+        innerClass: inner?.className || "",
+        innerFlex: innerBtn ? getComputedStyle(innerBtn).flexGrow : "",
+        topFlex: topBtn ? getComputedStyle(topBtn).flexGrow : "",
         selected: document.querySelector(".career-inner-tabs button.selected")?.textContent || "",
       };
     });
     assert.equal(metrics.overflowX, false, top + "/" + id + " has horizontal page scroll");
-    assert.notEqual(metrics.topBg, metrics.innerBg, top + " inner tabs should look distinct from the top row");
+    assert.match(metrics.innerClass, /finance-overview-tabs/);
+    assert.equal(metrics.innerFlex, "1", top + " inner tabs should use the full-width segmented bar");
     const shot = `${outDir}/career-${top}-${id}.png`;
     await page.screenshot({ path: shot, fullPage: false });
     report.push({ top, id, shot, ...metrics });
