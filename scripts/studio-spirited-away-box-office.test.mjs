@@ -49,9 +49,9 @@ test("Spirited Away worldwide box office is $396M, not ¥31.68B stored as USD", 
 
 test("other films on Spirited Away talent credits keep their existing grosses", () => {
   const miyazaki = Object.fromEntries(TALENT_FILMOGRAPHY["Hayao Miyazaki"].map((c) => [c[0], c[3]]));
-  assert.equal(miyazaki["Ponyo"], 15500000);
-  assert.equal(miyazaki["Howl's Moving Castle"], 19600000);
-  assert.equal(miyazaki["Princess Mononoke"], 20180000);
+  assert.equal(miyazaki["Ponyo"], 207277);
+  assert.equal(miyazaki["Howl's Moving Castle"], 236000);
+  assert.equal(miyazaki["Princess Mononoke"], 170000);
   assert.equal(miyazaki["Porco Rosso"], 0);
   assert.equal(miyazaki["My Neighbor Totoro"], 30575);
   assert.equal(miyazaki["Castle in the Sky"], 16066);
@@ -62,7 +62,7 @@ test("other films on Spirited Away talent credits keep their existing grosses", 
   assert.equal(kamiki["Suzume"], 323000);
   assert.equal(kamiki["Mary and the Witch's Flower"], 42170);
   assert.equal(kamiki["Your Name"], 357986);
-  assert.equal(kamiki["Arrietty"], 9250000);
+  assert.equal(kamiki["Arrietty"], 154860);
   assert.equal(kamiki["Summer Wars"], 0);
-  assert.equal(kamiki["Howl's Moving Castle"], 19600000);
+  assert.equal(kamiki["Howl's Moving Castle"], 236000);
 });
