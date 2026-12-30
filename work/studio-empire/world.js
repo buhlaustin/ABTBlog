@@ -113,9 +113,9 @@ export function num(x, min = 0, max = 100000) {
   );
   return x;
 }
-export function name(x) {
+export function name(x, max = 300) {
   check(
-    typeof x === "string" && x.trim() && x.length <= 300,
+    typeof x === "string" && x.trim() && x.length <= max,
     "Please complete the text fields",
   );
   return x.trim();

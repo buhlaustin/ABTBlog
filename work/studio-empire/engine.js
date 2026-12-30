@@ -1429,7 +1429,7 @@ function perform(state, action, d = {}) {
           rating: d.rating || item.rating || "PG-13",
         }),
         rating: d.rating || item.rating || "PG-13",
-        premise: name(item.premise),
+        premise: name(item.premise, 1000),
         budget: num(item.budget, 200, s.rules ? 100000000 : 750000),
         target: +item.budget,
         brands: orderedBrands,
