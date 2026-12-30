@@ -1,4 +1,13 @@
-import test from "node:test";
+/**
+ * Manual Playwright check: ledger toolbar fields at 1280 show full values and placeholders.
+ * Not part of `npm run test:studio-empire` — CI does not install Playwright.
+ *
+ * Usage:
+ *   npm install --no-save playwright
+ *   node scripts/studio-ledger-toolbar-layout.visual.mjs
+ *
+ * Optional: CHROMIUM_PATH=/path/to/chrome
+ */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -96,74 +105,70 @@ function measureToolbar(page) {
   });
 }
 
-test("ledger toolbar fields at 1280 show full values and placeholders", async () => {
-  const { server, baseUrl } = await startStaticServer();
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH || "/usr/local/bin/google-chrome",
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    page.setDefaultTimeout(20000);
-    await page.goto(baseUrl);
-    await page.getByRole("button", { name: "Sandbox Mode", exact: true }).click();
-    await page.locator('form[data-action="new"] input[name="year"]').fill("2020");
-    await page.getByRole("button", { name: "Start Sandbox", exact: true }).click();
-    await page.locator("header span").first().waitFor();
-    await page.evaluate(async () => {
-      const { load, save } = await import("/saves.js");
-      const s = await load(4);
-      s.week = 20;
-      s.realEstate = {
-        nextId: 2,
-        assets: [{ id: 1, name: "Abbey Scoring Stage", type: "recording_studio", ownership: "Owned", status: "Operational", tier: 4 }],
-      };
-      s.ledger = [
-        [0, "Capital", s.cash || 400000, 0],
-        [2, "Real estate · Purchase Abbey Scoring Stage", -80, 0],
-        [8, "Real estate · Upgrade Abbey Scoring Stage (Tier 4)", -40, 0],
-      ];
-      await save(4, s);
-    });
-    await page.reload();
-    const header = page.locator("header span").first();
-    const loadBtn = page.getByRole("button", { name: "Load", exact: true }).first();
-    await header.or(loadBtn).waitFor();
-    if (await loadBtn.isVisible()) await loadBtn.click();
-    await header.waitFor();
-    await openNav(page, "Finances");
-    await page.locator('button[data-action="financeOverviewTab"][data-id="ledger"]').click();
-    await page.locator("[data-ledger-toolbar]").waitFor();
-    await page.locator('select[name="ledgerProject"]').selectOption("Abbey Scoring Stage");
-    await page.locator(".ledger-table").waitFor();
-
-    const metrics = await measureToolbar(page);
-    assert.equal(metrics.visualRows, 2, "toolbar should stay on two rows at 1280");
-    assert.ok(metrics.fields.length >= 6, "toolbar should expose search and selects");
-    for (const field of metrics.fields) {
-      assert.ok(
-        field.scrollWidth <= field.clientWidth + 1,
-        field.name + " scrollWidth " + field.scrollWidth + " > clientWidth " + field.clientWidth,
-      );
-      assert.ok(
-        field.textWidth <= field.available + 1,
-        field.name + " displayed '" + field.displayed + "' is clipped",
-      );
-      if (field.name === "ledgerCategory") {
-        assert.ok(
-          field.longestOption <= field.available + 1,
-          "Category longest option is clipped",
-        );
-      }
-    }
-    const project = metrics.fields.find((field) => field.name === "ledgerProject");
-    assert.equal(project.displayed, "Abbey Scoring Stage");
-    const category = metrics.fields.find((field) => field.name === "ledgerCategory");
-    assert.equal(category.displayed, "All categories");
-    const search = metrics.fields.find((field) => field.name === "ledgerQuery");
-    assert.equal(search.displayed, "Search");
-  } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
-  }
+const { server, baseUrl } = await startStaticServer();
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/usr/local/bin/google-chrome",
+  args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(20000);
+  await page.goto(baseUrl);
+  await page.getByRole("button", { name: "Sandbox Mode", exact: true }).click();
+  await page.locator('form[data-action="new"] input[name="year"]').fill("2020");
+  await page.getByRole("button", { name: "Start Sandbox", exact: true }).click();
+  await page.locator("header span").first().waitFor();
+  await page.evaluate(async () => {
+    const { load, save } = await import("/saves.js");
+    const s = await load(4);
+    s.week = 20;
+    s.realEstate = {
+      nextId: 2,
+      assets: [{ id: 1, name: "Abbey Scoring Stage", type: "recording_studio", ownership: "Owned", status: "Operational", tier: 4 }],
+    };
+    s.ledger = [
+      [0, "Capital", s.cash || 400000, 0],
+      [2, "Real estate · Purchase Abbey Scoring Stage", -80, 0],
+      [8, "Real estate · Upgrade Abbey Scoring Stage (Tier 4)", -40, 0],
+    ];
+    await save(4, s);
+  });
+  await page.reload();
+  const header = page.locator("header span").first();
+  const loadBtn = page.getByRole("button", { name: "Load", exact: true }).first();
+  await header.or(loadBtn).waitFor();
+  if (await loadBtn.isVisible()) await loadBtn.click();
+  await header.waitFor();
+  await openNav(page, "Finances");
+  await page.locator('button[data-action="financeOverviewTab"][data-id="ledger"]').click();
+  await page.locator("[data-ledger-toolbar]").waitFor();
+  await page.locator('select[name="ledgerProject"]').selectOption("Abbey Scoring Stage");
+  await page.locator(".ledger-table").waitFor();
+
+  const metrics = await measureToolbar(page);
+  assert.equal(metrics.visualRows, 2, "toolbar should stay on two rows at 1280");
+  assert.ok(metrics.fields.length >= 6, "toolbar should expose search and selects");
+  for (const field of metrics.fields) {
+    assert.ok(
+      field.scrollWidth <= field.clientWidth + 1,
+      field.name + " scrollWidth " + field.scrollWidth + " > clientWidth " + field.clientWidth,
+    );
+    assert.ok(
+      field.textWidth <= field.available + 1,
+      field.name + " displayed '" + field.displayed + "' is clipped",
+    );
+    if (field.name === "ledgerCategory") {
+      assert.ok(field.longestOption <= field.available + 1, "Category longest option is clipped");
+    }
+  }
+  const project = metrics.fields.find((field) => field.name === "ledgerProject");
+  assert.equal(project.displayed, "Abbey Scoring Stage");
+  const category = metrics.fields.find((field) => field.name === "ledgerCategory");
+  assert.equal(category.displayed, "All categories");
+  const search = metrics.fields.find((field) => field.name === "ledgerQuery");
+  assert.equal(search.displayed, "Search");
+  console.log("ledger toolbar layout check passed at 1280");
+} finally {
+  await browser.close();
+  await new Promise((resolve) => server.close(resolve));
+}
