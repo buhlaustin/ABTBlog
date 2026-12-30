@@ -18,6 +18,222 @@ import {
 import { date } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { subsidiaryLeadershipPanel } from "./phase4c-ui.js";
+import { studioIdentityPanel } from "./corporate-ui.js";
+
+export const MARKET_PERIODS = ["annual", "rolling", "lifetime"];
+export const MARKET_SORT_KEYS = ["rank", "studio", "annualGross", "rolling52WeekGross", "share", "lifetimeBoxOffice"];
+
+const MARKET_PERIOD_SORT = {
+  annual: "annualGross",
+  rolling: "rolling52WeekGross",
+  lifetime: "lifetimeBoxOffice",
+};
+
+export function defaultMarketView() {
+  return {
+    query: "",
+    hideZero: false,
+    period: "annual",
+    sort: "annualGross",
+    dir: "desc",
+  };
+}
+
+export function normalizeMarketView(raw = {}) {
+  const base = defaultMarketView();
+  const view = { ...base, ...raw };
+  view.query = String(view.query || "");
+  view.hideZero = Boolean(view.hideZero);
+  view.period = MARKET_PERIODS.includes(view.period) ? view.period : "annual";
+  view.sort = MARKET_SORT_KEYS.includes(view.sort) ? view.sort : MARKET_PERIOD_SORT[view.period];
+  view.dir = view.dir === "asc" ? "asc" : "desc";
+  return view;
+}
+
+export function applyMarketPeriod(rawView, period) {
+  const view = normalizeMarketView(rawView);
+  view.period = MARKET_PERIODS.includes(period) ? period : "annual";
+  view.sort = MARKET_PERIOD_SORT[view.period];
+  view.dir = "desc";
+  return view;
+}
+
+export function marketPeriodGross(row, period) {
+  if (period === "rolling") return Number(row?.rolling52WeekGross) || 0;
+  if (period === "lifetime") return Number(row?.lifetimeBoxOffice) || 0;
+  return Number(row?.annualGross) || 0;
+}
+
+export function marketShareLabel(period) {
+  if (period === "rolling") return "Rolling 52W Share";
+  if (period === "lifetime") return "Lifetime Share";
+  return "Annual Share";
+}
+
+function lifetimeShareOf(row, lifetimeDen) {
+  if (!(lifetimeDen > 0)) return 0;
+  return Number(((100 * (Number(row?.lifetimeBoxOffice) || 0)) / lifetimeDen).toFixed(2));
+}
+
+export function marketPeriodShare(row, period, lifetimeDen = 0) {
+  if (period === "rolling") return Number(row?.rollingShare) || 0;
+  if (period === "lifetime") return lifetimeShareOf(row, lifetimeDen);
+  return Number(row?.annualMarketShare) || 0;
+}
+
+function assignPeriodRanks(rows, period) {
+  const ranked = [...rows].sort((a, b) => {
+    const gross = marketPeriodGross(b, period) - marketPeriodGross(a, period);
+    if (gross) return gross;
+    const lifetime = (Number(b.lifetimeBoxOffice) || 0) - (Number(a.lifetimeBoxOffice) || 0);
+    if (lifetime) return lifetime;
+    return String(a.studio || "").localeCompare(String(b.studio || ""));
+  });
+  ranked.forEach((row, idx) => {
+    row.rank = idx + 1;
+  });
+  return rows;
+}
+
+export function queryMarketCompetitors(competitors, rawView = {}) {
+  const view = normalizeMarketView(rawView);
+  const source = Array.isArray(competitors) ? competitors : [];
+  const lifetimeDen = source.reduce((n, row) => n + (Number(row.lifetimeBoxOffice) || 0), 0);
+  const q = view.query.trim().toLowerCase();
+  const decorated = source.map((row) => ({
+    ...row,
+    share: marketPeriodShare(row, view.period, lifetimeDen),
+    periodGross: marketPeriodGross(row, view.period),
+  }));
+  assignPeriodRanks(decorated, view.period);
+  const matched = decorated.filter((row) => {
+    if (q && !String(row.studio || "").toLowerCase().includes(q)) return false;
+    if (view.hideZero && !(row.periodGross > 0)) return false;
+    return true;
+  });
+  const dir = view.dir === "asc" ? 1 : -1;
+  matched.sort((a, b) => {
+    let cmp = 0;
+    if (view.sort === "studio") cmp = String(a.studio || "").localeCompare(String(b.studio || ""));
+    else if (view.sort === "rank") cmp = (Number(a.rank) || 0) - (Number(b.rank) || 0);
+    else cmp = (Number(a[view.sort]) || 0) - (Number(b[view.sort]) || 0);
+    if (cmp === 0) cmp = (Number(a.rank) || 0) - (Number(b.rank) || 0);
+    if (cmp === 0) cmp = String(a.studio || "").localeCompare(String(b.studio || ""));
+    return cmp * dir;
+  });
+  return {
+    view,
+    rows: matched,
+    shown: matched.length,
+    total: source.length,
+    playerVisible: matched.some((row) => row.isPlayer),
+  };
+}
+
+function renderDepartmentHeadcountTable(rows, esc) {
+  const body = (rows || [])
+    .map((d) => {
+      const staff = d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : "");
+      return (
+        "<tr>" +
+        "<td>" + esc(d.name) + "</td>" +
+        '<td class="dept-lead">' + esc(d.headTitle) + "</td>" +
+        "<td>" + esc(d.reportsTo) + "</td>" +
+        "<td>" + staff + "</td>" +
+        "<td>" + esc(d.mode) + "</td>" +
+        "<td>" + esc(d.workArrangement) + "</td>" +
+        "</tr>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="dept-headcount-wrap"><table class="dept-headcount-table">' +
+    "<thead><tr>" +
+    "<th>Department</th><th>Leadership</th><th>Reports To</th><th>Staff (In / Contr.)</th><th>Model</th><th>Arrangement</th>" +
+    "</tr></thead><tbody>" +
+    body +
+    "</tbody></table></div>"
+  );
+}
+
+function marketSortButton(label, key, view, btn) {
+  const active = view.sort === key;
+  const arrow = active ? (view.dir === "asc" ? " ↑" : " ↓") : "";
+  return btn(label + arrow, "marketSort", key, active ? "selected" : "");
+}
+
+function renderMarketComparisonTable(mkt, state, h) {
+  const { btn, esc, money } = h;
+  const result = queryMarketCompetitors(mkt.competitors, {
+    query: state.marketQuery,
+    hideZero: state.marketHideZero,
+    period: state.marketPeriod,
+    sort: state.marketSort,
+    dir: state.marketDir,
+  });
+  const view = result.view;
+  const shareLabel = marketShareLabel(view.period);
+  const periodOpts =
+    '<option value="annual"' + (view.period === "annual" ? " selected" : "") + ">Annual</option>" +
+    '<option value="rolling"' + (view.period === "rolling" ? " selected" : "") + ">Rolling 52W</option>" +
+    '<option value="lifetime"' + (view.period === "lifetime" ? " selected" : "") + ">Lifetime</option>";
+  const toolbar =
+    '<div class="market-toolbar" data-market-toolbar>' +
+    '<label>Search<input type="search" name="marketQuery" value="' +
+    esc(view.query) +
+    '" placeholder="Studio name" autocomplete="off"></label>' +
+    '<label class="market-hide-zero"><input type="checkbox" name="marketHideZero"' +
+    (view.hideZero ? " checked" : "") +
+    "> Hide $0</label>" +
+    '<label>Period<select name="marketPeriod">' +
+    periodOpts +
+    "</select></label>" +
+    '<span class="market-match-count">' +
+    result.shown +
+    " of " +
+    result.total +
+    " studios</span></div>";
+
+  if (!result.total) {
+    return toolbar + '<p class="panel-hint">No studios to compare yet.</p>';
+  }
+  if (!result.shown) {
+    return toolbar + '<p class="panel-hint">No studios match these filters.</p>';
+  }
+
+  const head =
+    "<thead><tr>" +
+    "<th>" + marketSortButton("Rank", "rank", view, btn) + "</th>" +
+    "<th>" + marketSortButton("Studio", "studio", view, btn) + "</th>" +
+    "<th>" + marketSortButton("Annual WW Gross", "annualGross", view, btn) + "</th>" +
+    "<th>" + marketSortButton("Rolling 52W Gross", "rolling52WeekGross", view, btn) + "</th>" +
+    "<th>" + marketSortButton(shareLabel, "share", view, btn) + "</th>" +
+    "<th>" + marketSortButton("Lifetime WW Gross", "lifetimeBoxOffice", view, btn) + "</th>" +
+    "</tr></thead>";
+  const body = result.rows
+    .map((c) => {
+      const studio = c.isPlayer ? "<strong>" + esc(c.studio) + " (You)</strong>" : esc(c.studio);
+      return (
+        '<tr class="' + (c.isPlayer ? "market-player-row" : "") + '"' + (c.isPlayer ? ' data-market-player="1"' : "") + ">" +
+        "<td>#" + c.rank + "</td>" +
+        '<td class="market-studio">' + studio + "</td>" +
+        "<td>" + money(c.annualGross) + "</td>" +
+        "<td>" + money(c.rolling52WeekGross) + "</td>" +
+        "<td>" + c.share + "%</td>" +
+        "<td>" + money(c.lifetimeBoxOffice) + "</td>" +
+        "</tr>"
+      );
+    })
+    .join("");
+  return (
+    toolbar +
+    '<div class="scroll market-table-wrap"><table class="market-table">' +
+    head +
+    "<tbody>" +
+    body +
+    "</tbody></table></div>"
+  );
+}
 
 function fmtDelta(val, money, pct = null) {
   if (val == null) return "";
@@ -265,7 +481,8 @@ export function executiveOverviewPanel(s, state, h) {
         ]),
       ) +
       panel("Strategic Briefing & Prioritized Alerts (" + data.alerts.length + ")", alertsHtml) +
-      panel("Corporate Structure & Entity Scope", structureHtml);
+      panel("Corporate Structure & Entity Scope", structureHtml) +
+      studioIdentityPanel(s, h);
   } else if (subView === "financials") {
     bodyHtml =
       panel(
@@ -373,17 +590,7 @@ export function executiveOverviewPanel(s, state, h) {
           ]),
         ) +
         "<h4>Department Leadership &amp; Headcount (" + wf.departmentHeads + " Active Auto VPs)</h4>" +
-        table(
-          "Department|Leadership|Reports To|Staff (In-House / Contractors)|Model|Arrangement",
-          org.departmentHeads.map((d) => [
-            esc(d.name),
-            esc(d.headTitle),
-            esc(d.reportsTo),
-            d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : ""),
-            esc(d.mode),
-            esc(d.workArrangement),
-          ]),
-        ) +
+        renderDepartmentHeadcountTable(org.departmentHeads, esc) +
         '<div class="report-toolbar">' +
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="hybrid">Set All Departments Hybrid</button>' +
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="inhouse">Set All Departments In-House</button>' +
@@ -472,23 +679,13 @@ export function executiveOverviewPanel(s, state, h) {
       "Market Position & Era-Accurate Competitor Comparison",
       '<p class="panel-hint">Studio names reflect the current simulation era. Worldwide Box Office Gross and Studio Operating Revenue are strictly separated.</p>' +
       stats([
-        ["Studio Industry Rank", "#" + mkt.playerRank + " of " + mkt.totalStudios],
+        ["Studio Industry Rank (Annual)", "#" + mkt.playerRank + " of " + mkt.totalStudios],
         ["Annual Box Office Share", mkt.annualMarketShare + "%"],
         ["Rolling 52W Share", mkt.rollingShare + "%"],
         ["Your Worldwide Gross", money(mkt.playerWwGross)],
         ["Your Operating Revenue (" + esc(hdr.periodLabel) + ")", money(mkt.playerStudioRevenue)],
       ]) +
-      table(
-        "Rank|Studio|Annual WW Gross|Rolling 52W Gross|Annual Share|Lifetime WW Gross",
-        mkt.competitors.map((c) => [
-          "#" + c.rank,
-          c.isPlayer ? "<strong>" + esc(c.studio) + " (You)</strong>" : esc(c.studio),
-          money(c.annualGross),
-          money(c.rolling52WeekGross),
-          c.annualMarketShare + "%",
-          money(c.lifetimeBoxOffice),
-        ]),
-      ),
+      renderMarketComparisonTable(mkt, state, h),
     );
   } else if (subView === "assets") {
     const a = data.assets;
