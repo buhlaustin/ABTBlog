@@ -746,7 +746,7 @@ export function ledgerPanel(s, rawView, h) {
     '<div class="ledger-toolbar-row">' +
     '<label>Search<input type="search" name="ledgerQuery" value="' +
     esc(view.query) +
-    '" placeholder="Account or project" autocomplete="off"></label>' +
+    '" placeholder="Search" autocomplete="off"></label>' +
     '<label>Category<select name="ledgerCategory">' +
     categoryOpts +
     "</select></label>" +

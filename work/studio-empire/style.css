@@ -6947,12 +6947,34 @@ button.danger:hover:not(:disabled) {
 .ledger-toolbar label:has(select[name="ledgerQuarter"]) {
   flex: 0 1 9.5rem;
 }
+.ledger-toolbar label:has(input[name="ledgerQuery"]) {
+  flex: 0 1 8.25rem;
+  min-width: 7.75rem;
+}
+.ledger-toolbar label:has(select[name="ledgerCategory"]) {
+  flex: 0 0 auto;
+  min-width: 12.25rem;
+}
+.ledger-toolbar select[name="ledgerCategory"] {
+  min-width: 8.9rem;
+}
 .ledger-toolbar label:has(select[name="ledgerProject"]) {
-  flex: 1.6 1 14rem;
-  min-width: 13rem;
+  flex: 1 1 12rem;
+  min-width: 12rem;
 }
 .ledger-toolbar select[name="ledgerProject"] {
-  min-width: 11.5rem;
+  min-width: 10.5rem;
+}
+.ledger-toolbar label:has(select[name="ledgerFlow"]) {
+  flex: 0 1 8.1rem;
+  min-width: 7.6rem;
+}
+.ledger-toolbar label:has(select[name="ledgerGroup"]) {
+  flex: 0 0 auto;
+  min-width: 9.6rem;
+}
+.ledger-toolbar select[name="ledgerGroup"] {
+  min-width: 7.4rem;
 }
 .ledger-match-count {
   font-size: 12px;
@@ -7053,9 +7075,25 @@ button.danger:hover:not(:disabled) {
   .ledger-toolbar label {
     flex: 1 1 7.5rem;
   }
+  .ledger-toolbar label:has(input[name="ledgerQuery"]) {
+    flex: 0 1 8.25rem;
+    min-width: 7.75rem;
+  }
+  .ledger-toolbar label:has(select[name="ledgerCategory"]) {
+    flex: 0 0 auto;
+    min-width: 12.25rem;
+  }
   .ledger-toolbar label:has(select[name="ledgerProject"]) {
-    flex: 1.6 1 14rem;
-    min-width: 13rem;
+    flex: 1 1 12rem;
+    min-width: 12rem;
+  }
+  .ledger-toolbar label:has(select[name="ledgerFlow"]) {
+    flex: 0 1 8.1rem;
+    min-width: 7.6rem;
+  }
+  .ledger-toolbar label:has(select[name="ledgerGroup"]) {
+    flex: 0 0 auto;
+    min-width: 9.6rem;
   }
 }
 @media (max-width: 720px) {
