@@ -315,7 +315,7 @@ export function sandboxUI(s, h) {
           "sbFilm",
           field("Title", "title", f.title) +
             select("Genre", "genre", genres, f.genre) +
-            field("Premise", "premise", f.premise) +
+            field("Premise", "premise", f.premise, undefined, undefined, undefined, 1000) +
             pct("Anticipation", "anticipation", f.anticipation) +
             select("Affiliation", "brand", [
               ["keep", "Keep current"],

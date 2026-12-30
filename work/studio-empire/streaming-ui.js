@@ -575,7 +575,7 @@ export function renderStreamingHub(s, h) {
           form(
             "create",
             field("Title", "title", "Untitled Original") +
-              field("Premise", "premise", "A streaming original.") +
+              field("Premise", "premise", "A streaming original.", undefined, undefined, undefined, 1000) +
               select("Genre", "genre", genres, "Drama") +
               select("Audience", "audience", ["Adults", "Teens", "Families"], "Adults") +
               select("Rating", "rating", ["G", "PG", "PG-13", "R"], "PG-13") +
