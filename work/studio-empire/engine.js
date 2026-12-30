@@ -369,7 +369,7 @@ export function scheduleRivals(s) {
   }
 
   for (const [i, c] of s.companies.entries()) {
-    if (c.acquired) continue;
+    if (c.acquired || c.acquisitionOnly) continue;
     if (s.week < (i >= 5 ? Math.min(10, i - 4) : 0)) continue;
     if (s.competition.some((x) => x.company === i && x.release > s.week))
       continue;

@@ -238,11 +238,13 @@ function festival(s, [label, , prestige, genre, max], pay) {
   const created = openFestivalMarket(s, [label, , prestige, genre, max]);
   const x = rivalBuyFestivalFilm(s, created, label);
   if (!x) return stop;
-  const buyer = s.companies[0];
+  const buyerIndex = Number.isInteger(x.soldCompany) ? x.soldCompany : s.companies.findIndex((c) => c.label === x.sold);
+  const buyer = s.companies[buyerIndex];
+  if (!buyer) return stop;
   s.competition.push({
     id: -1 - s.competition.length,
     title: x.title,
-    company: 0,
+    company: buyerIndex,
     crew: [x.writer, ...x.cast],
     release: s.week + 5,
     weekly: [],
