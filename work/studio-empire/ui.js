@@ -1655,6 +1655,42 @@ let directory = newDirectory();
 let talentListScrollY = 0;
 let talentProfileReturn = "roster";
 let pendingTalentScrollRestore = null;
+let subsidiaryListScrollY = 0;
+let pendingSubsidiaryScrollRestore = null;
+function rememberSubsidiaryListView() {
+  subsidiaryListScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+}
+function clearSubsidiaryDetail() {
+  p4dState.subsidiaryDetailId = null;
+  p4dState.subsidiaryDetailTab = "overview";
+  p4dState.subsidiaryFilmOffset = 0;
+  p4dState.subsidiaryFoldConfirm = false;
+  p4dState.subsidiaryShowId = null;
+}
+function rememberSubsidiaryReturn() {
+  if (p4dState.subsidiaryDetailId == null || p4dState.subsidiaryDetailId === "") return;
+  p4dState.subsidiaryReturn = {
+    page: 35,
+    subsidiaryDetailId: p4dState.subsidiaryDetailId,
+    subsidiaryDetailTab: p4dState.subsidiaryDetailTab || "overview",
+    subsidiaryFilmOffset: p4dState.subsidiaryFilmOffset || 0,
+    subsidiaryShowId: p4dState.subsidiaryShowId || null,
+    scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+  };
+}
+function restoreSubsidiaryReturn(ret) {
+  if (!ret) return false;
+  page = 35;
+  p4dState.acquisitionsSubTab = "owned";
+  p4dState.subsidiaryDetailId = ret.subsidiaryDetailId;
+  p4dState.subsidiaryDetailTab = ret.subsidiaryDetailTab || "overview";
+  p4dState.subsidiaryFilmOffset = ret.subsidiaryFilmOffset || 0;
+  p4dState.subsidiaryShowId = ret.subsidiaryShowId || null;
+  p4dState.subsidiaryFoldConfirm = false;
+  pendingSubsidiaryScrollRestore = ret.scrollY || 0;
+  p4dState.subsidiaryReturn = null;
+  return true;
+}
 function talentHelpers() {
   return {
     esc,
@@ -3136,6 +3172,10 @@ function render() {
     window.scrollTo(0, pendingTalentScrollRestore);
     pendingTalentScrollRestore = null;
   }
+  if (typeof window !== "undefined" && pendingSubsidiaryScrollRestore != null) {
+    window.scrollTo(0, pendingSubsidiaryScrollRestore);
+    pendingSubsidiaryScrollRestore = null;
+  }
   if (lbSearchActive) {
     const box = app.querySelector('input[name="careerLbQuery"]');
     if (box) {
@@ -3443,7 +3483,7 @@ function renderInner() {
      btn("⚠ " + esc(x.title) + " · Decision needed", "film", x.id, "gold"),
    )
    .join("")}
- ${f ? (page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}${slatePresentationModal(slateModal, { btn, esc })}`;
+ ${f ? (p4dState.subsidiaryReturn ? btn("← Back to subsidiary", "closeSubsidiaryFilm") : page === 7 ? btn("← Film Library", "libraryBack") : go(1, "← Production slate")) + report(f) : views[page]() + (page === 17 ? autoLicensingPanel(s, { panel, table, btn, esc, money }) : "") + (page === 12 ? tvAwardsPanel(s, { panel, table, esc }) : "")}</main>${financialReportModal(s, finReportPeriod, { stats, table, btn, esc, money }, finReportCopied)}${slatePresentationModal(slateModal, { btn, esc })}`;
   app.querySelectorAll("form").forEach(preview);
   decorateInputs(app);
   applyIpMarketFilters();
@@ -3871,6 +3911,12 @@ function navigate(i) {
   focus = detail = undefined;
   p4dState.selectedFilmId = null;
   if (i !== 35) p4dState.maDiligenceTarget = null;
+  if (i !== 35) {
+    clearSubsidiaryDetail();
+    p4dState.subsidiaryReturn = null;
+  } else {
+    clearSubsidiaryDetail();
+  }
   if (i !== 21) p4dState.festAcqDetailId = null;
   if (i === 24) resetAnnualReportView();
   original = false;
@@ -4360,6 +4406,12 @@ async function handle(a, d) {
           detail,
           focus,
           industryHubTab: p4dState.industryHubTab,
+          subsidiaryDetailId: p4dState.subsidiaryDetailId,
+          subsidiaryDetailTab: p4dState.subsidiaryDetailTab,
+          subsidiaryFilmOffset: p4dState.subsidiaryFilmOffset,
+          subsidiaryShowId: p4dState.subsidiaryShowId,
+          acquisitionsSubTab: p4dState.acquisitionsSubTab,
+          scrollY: typeof window !== "undefined" ? window.scrollY : 0,
         };
         p4dState.selectedFilmId = d.id;
         page = 32;
@@ -4376,6 +4428,14 @@ async function handle(a, d) {
           detail = ret.detail;
           focus = ret.focus;
           if (ret.industryHubTab) p4dState.industryHubTab = ret.industryHubTab;
+          if (ret.subsidiaryDetailId != null && ret.subsidiaryDetailId !== "") {
+            p4dState.acquisitionsSubTab = ret.acquisitionsSubTab || "owned";
+            p4dState.subsidiaryDetailId = ret.subsidiaryDetailId;
+            p4dState.subsidiaryDetailTab = ret.subsidiaryDetailTab || "overview";
+            p4dState.subsidiaryFilmOffset = ret.subsidiaryFilmOffset || 0;
+            p4dState.subsidiaryShowId = ret.subsidiaryShowId || null;
+            pendingSubsidiaryScrollRestore = ret.scrollY || 0;
+          }
         }
         window.scrollTo(0, 0);
         break;
@@ -4605,13 +4665,27 @@ async function handle(a, d) {
         navigate(17);
         licenses.query = s.films.find((f) => f.id === id).title;
         break;
-      case "film":
+      case "film": {
+        const fromSubsidiary = p4dState.subsidiaryDetailId != null && p4dState.subsidiaryDetailId !== "";
+        if (fromSubsidiary) rememberSubsidiaryReturn();
+        const savedReturn = p4dState.subsidiaryReturn;
         if (page !== 7) navigate(1);
         else window.scrollTo(0, 0);
+        if (savedReturn) p4dState.subsidiaryReturn = savedReturn;
         focus = id;
         filmDetailTab = "overview";
         claimReleaseFilmId = null;
         break;
+      }
+      case "closeSubsidiaryFilm": {
+        const ret = p4dState.subsidiaryReturn;
+        focus = undefined;
+        if (!restoreSubsidiaryReturn(ret)) {
+          page = 35;
+          p4dState.acquisitionsSubTab = "owned";
+        }
+        break;
+      }
       case "openClaimRelease":
         claimReleaseFilmId = id;
         render();
@@ -4862,8 +4936,68 @@ async function handle(a, d) {
           if (a === "acquisitionsTab") {
             p4dState.acquisitionsSubTab = d.id || "publishers";
             p4dState.maDiligenceTarget = null;
+            clearSubsidiaryDetail();
             render();
             return;
+          }
+          if (a === "openSubsidiary") {
+            rememberSubsidiaryListView();
+            initExecSuite(s);
+            p4dState.acquisitionsSubTab = "owned";
+            p4dState.subsidiaryDetailId = d.id;
+            p4dState.subsidiaryDetailTab = "overview";
+            p4dState.subsidiaryFilmOffset = 0;
+            p4dState.subsidiaryFoldConfirm = false;
+            p4dState.subsidiaryShowId = null;
+            window.scrollTo(0, 0);
+            render();
+            return;
+          }
+          if (a === "closeSubsidiary") {
+            clearSubsidiaryDetail();
+            p4dState.acquisitionsSubTab = "owned";
+            pendingSubsidiaryScrollRestore = subsidiaryListScrollY;
+            render();
+            return;
+          }
+          if (a === "subsidiaryPageTab") {
+            p4dState.subsidiaryDetailTab = d.id || "overview";
+            p4dState.subsidiaryFilmOffset = 0;
+            p4dState.subsidiaryShowId = null;
+            p4dState.subsidiaryFoldConfirm = false;
+            render();
+            return;
+          }
+          if (a === "subsidiaryFilmPage") {
+            p4dState.subsidiaryFilmOffset = Math.max(0, Number(d.id) || 0);
+            render();
+            return;
+          }
+          if (a === "requestFoldSubsidiary") {
+            p4dState.subsidiaryFoldConfirm = true;
+            render();
+            return;
+          }
+          if (a === "cancelFoldSubsidiary") {
+            p4dState.subsidiaryFoldConfirm = false;
+            render();
+            return;
+          }
+          if (a === "openSubsidiaryShow") {
+            p4dState.subsidiaryShowId = d.id;
+            window.scrollTo(0, 0);
+            render();
+            return;
+          }
+          if (a === "closeSubsidiaryShow") {
+            p4dState.subsidiaryShowId = null;
+            p4dState.subsidiaryDetailTab = "tv";
+            render();
+            return;
+          }
+          if (a === "confirmFoldSubsidiary") {
+            d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id };
+            a = "foldSubsidiary";
           }
           if (a === "streamingTab") {
             setStreamingTab(d.id || "overview");
@@ -5170,6 +5304,11 @@ async function handle(a, d) {
           if (a === "saveConvention") notify("Convention draft updated");
           if (a === "renameStudio") notify("Studio renamed to " + s.studio);
           if (a === "claimFilmRelease" || a === "assignFilmSubsidiary") claimReleaseFilmId = null;
+          if (a === "foldSubsidiary") {
+            clearSubsidiaryDetail();
+            p4dState.acquisitionsSubTab = "owned";
+            pendingSubsidiaryScrollRestore = subsidiaryListScrollY;
+          }
           if (a === "renegotiateExecutive") notify("Compensation package updated");
           if (a.startsWith("sb")) notify("Sandbox updated");
           if (["buy", "create", "acquire", "renew"].includes(a)) {

@@ -641,8 +641,9 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   const divisionTable = (html.split("Operating Divisions")[1] || "").split("Launch New Subsidiary")[0];
   assert.match(labelBlock, />Catalog</);
   assert.match(labelBlock, />TV</);
-  assert.match(labelBlock, /title="Fold Subsidiary"/);
-  assert.match(labelBlock, />Fold</);
+  assert.match(labelBlock, /data-action="openSubsidiary"/);
+  assert.doesNotMatch(labelBlock, /title="Fold Subsidiary"/);
+  assert.doesNotMatch(labelBlock, />Fold</);
   assert.match(labelBlock, /Distribution Arm/);
   assert.match(labelBlock, /Television Studio/);
   assert.match(labelBlock, /—/);
@@ -651,7 +652,8 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   assert.doesNotMatch(divisionTable, />TV</);
   assert.doesNotMatch(divisionTable, />Slate</);
   assert.doesNotMatch(divisionTable, /Catalog Rev/);
-  assert.match(divisionTable, /title="Fold Subsidiary"/);
+  assert.match(divisionTable, /data-action="openSubsidiary"/);
+  assert.doesNotMatch(divisionTable, /title="Fold Subsidiary"/);
   assert.match(divisionTable, /Studio Facilities/);
   assert.doesNotMatch(divisionTable, /Distribution Arm/);
 

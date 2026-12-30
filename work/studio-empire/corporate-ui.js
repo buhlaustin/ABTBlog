@@ -32,6 +32,7 @@ import {
   operatingDivisionWeeklyOverhead,
   OPERATING_DIVISION_BENEFIT_SPECS,
 } from "./operating-division-benefits.js";
+import { subsidiaryPageHtml, findActiveSubsidiary } from "./subsidiary-page-ui.js";
 import {
   MARKETING_TIERS,
   PRIORITIES,
@@ -307,6 +308,10 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     return renderAcquisitionDueDiligence(s, state.maDiligenceTarget, h);
   }
 
+  if (state.subsidiaryDetailId != null && state.subsidiaryDetailId !== "" && findActiveSubsidiary(s, state.subsidiaryDetailId)) {
+    return subsidiaryPageHtml(s, state, h);
+  }
+
   const c = initCorporate(s);
   const cons = consolidatedParentSummary(s);
   const rivalQuotes = (s.companies || []).map((_, i) => quoteRivalStudio(s, i));
@@ -418,8 +423,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const labels = cons.subsidiaries.filter((sub) => sub.canBeFilmLabel || sub.canBeTvLabel);
     const divisions = cons.subsidiaries.filter((sub) => !sub.canBeFilmLabel && !sub.canBeTvLabel);
     const filmStat = (sub, value) => (sub.canBeFilmLabel ? value : "—");
-    const foldBtn = (id) =>
-      String(btn("Fold", "foldSubsidiary", id)).replace("<button ", '<button title="Fold Subsidiary" ');
+    const nameBtn = (sub) => btn(esc(sub.name), "openSubsidiary", sub.id, "link");
     const divisionMeta = (kind) => {
       const benefit = operatingDivisionBenefitSummary(kind);
       const overhead = operatingDivisionWeeklyOverhead(kind);
@@ -434,9 +438,9 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const labelTable = labels.length
       ? '<div class="owned-ip-table owned-ip-labels"><h4>Film &amp; TV Labels</h4>' +
         table(
-          "Label|Type|Catalog|Films|TV|Slate|Catalog Rev|Valuation|Action",
+          "Label|Type|Catalog|Films|TV|Slate|Catalog Rev|Valuation",
           labels.map((sub) => [
-            "<strong>" + esc(sub.name) + "</strong>" + (divisionMeta(sub.kind) ? "<br>" + divisionMeta(sub.kind) : ""),
+            nameBtn(sub) + (divisionMeta(sub.kind) ? "<br>" + divisionMeta(sub.kind) : ""),
             esc(sub.kind),
             filmStat(sub, sub.catalogFilmCount),
             filmStat(sub, sub.newFilmCount),
@@ -444,7 +448,6 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             filmStat(sub, sub.activeSlateCount),
             money(sub.catalogRevenueEarned),
             money(sub.displayValuation ?? sub.valuation),
-            foldBtn(sub.id),
           ]),
         ) +
         "</div>"
@@ -452,9 +455,9 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const divisionTable = divisions.length
       ? '<div class="owned-ip-table owned-ip-divisions"><h4>Operating Divisions</h4>' +
         table(
-          "Division|Type|Benefit|Overhead|Valuation|Action",
+          "Division|Type|Benefit|Overhead|Valuation",
           divisions.map((sub) => [
-            "<strong>" + esc(sub.name) + "</strong>",
+            nameBtn(sub),
             esc(sub.kind),
             esc(operatingDivisionBenefitSummary(sub.kind) || "—"),
             operatingDivisionWeeklyOverhead(sub.kind) ? money(operatingDivisionWeeklyOverhead(sub.kind)) + "/wk" : "—",
@@ -462,7 +465,6 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
               (sub.valuationDriver
                 ? '<br><small class="division-driver">' + esc(sub.valuationDriver) + "</small>"
                 : ""),
-            foldBtn(sub.id),
           ]),
         ) +
         "</div>"
@@ -473,7 +475,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
         ? labelTable + divisionTable
         : '<p class="panel-lead">No acquired publishers, rival studios, or subsidiary labels yet. Explore External IP &amp; Publishers or Rival Studio Acquisitions, or launch a new imprint below.</p>') +
         (cons.subsidiaries.length
-          ? '<p class="panel-hint">Folding a subsidiary closes that label and returns its films, series, and catalog titles to the main studio.</p>'
+          ? '<p class="panel-hint">Open a subsidiary to review its slate, finances, and leadership. Folding is available on that page.</p>'
           : "") +
         "<details open><summary>Launch New Subsidiary Imprint ($250K)</summary>" +
         form(
