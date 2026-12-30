@@ -171,15 +171,15 @@ test("OpEx / P&L / balance sheet / valuation math are unchanged by Consolidated 
   const before = structuredClone(snapshot());
 
   // Figures recorded from the implementation before the sub-tab redesign.
-  assert.equal(before.cash, 4999340);
+  assert.equal(before.cash, 4999288);
   assert.equal(before.opex, 40);
-  assert.deepEqual(before.stmt.parent, { revenue: 200, operatingExpenses: 160, debtService: 0, netOperatingIncome: 40 });
+  assert.deepEqual(before.stmt.parent, { revenue: 200, operatingExpenses: 212, debtService: 0, netOperatingIncome: -12 });
   assert.equal(before.stmt.intercompanyEliminations, 200);
   assert.equal(before.stmt.consolidated.revenue, 2000);
-  assert.equal(before.stmt.consolidated.operatingExpenses, 160);
-  assert.equal(before.stmt.consolidated.netOperatingIncome, 1840);
-  assert.equal(before.val.total, 4999340);
-  assert.equal(before.bs.studioValuationTotal, 4999340);
+  assert.equal(before.stmt.consolidated.operatingExpenses, 212);
+  assert.equal(before.stmt.consolidated.netOperatingIncome, 1788);
+  assert.equal(before.val.total, 4999288);
+  assert.equal(before.bs.studioValuationTotal, 4999288);
 
   for (const [tab] of OPEX_SUB_TABS) opexAndRestructuringPanel(s, helpers, { opexSubTab: tab });
   assert.deepEqual(snapshot(), before);

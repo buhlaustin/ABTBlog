@@ -49,6 +49,14 @@ import {
   earlyTerminationFee,
   realEstateBookValue,
   realEstateWeeklyUpkeep,
+} from "./realestate.js";
+import {
+  boostedExhibitorLicenseIncome,
+  boostedTechLicenseIncome,
+  discountedFacilityUpkeep,
+  researchSpeedMultiplier,
+} from "./operating-division-benefits.js";
+import {
   realEstateBonuses,
   computeExcessCapacity,
   reservedRivalFilmingSlots,
@@ -1255,10 +1263,10 @@ function portfolioBookCell(a, h) {
   );
 }
 
-function portfolioAssetRow(a, h, pendingSellId, renameId) {
+function portfolioAssetRow(s, a, h, pendingSellId, renameId) {
   const fSlots = assetFilmingSlots(a);
   const pSlots = assetPostSlots(a);
-  const upk = assetWeeklyUpkeep(a);
+  const upk = discountedFacilityUpkeep(s, assetWeeklyUpkeep(a));
   return [
     portfolioNameCell(a, h, renameId),
     a.status === "Constructing" ? "Building (" + a.buildLeft + " wks)" : "Ready",
@@ -1406,7 +1414,7 @@ export function realEstatePanel(s, uiState = {}, h) {
     } else if (portfolioFilters.view === "group") {
       tableHtml = organized.groups
         .map((group) => {
-          const rows = group.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+          const rows = group.assets.map((a) => portfolioAssetRow(s, a, h, pendingSellId, renameId));
           return (
             '<div class="re-group">' +
             '<div class="re-group-head"><strong>' +
@@ -1422,7 +1430,7 @@ export function realEstatePanel(s, uiState = {}, h) {
             "p · " +
             h.money(group.bookValue) +
             " book · " +
-            h.money(group.weeklyUpkeep) +
+            h.money(discountedFacilityUpkeep(s, group.weeklyUpkeep)) +
             "/wk</span></div>" +
             '<div class="re-portfolio-table">' +
             h.table(cols, rows) +
@@ -1431,7 +1439,7 @@ export function realEstatePanel(s, uiState = {}, h) {
         })
         .join("");
     } else {
-      const ownedRows = organized.assets.map((a) => portfolioAssetRow(a, h, pendingSellId, renameId));
+      const ownedRows = organized.assets.map((a) => portfolioAssetRow(s, a, h, pendingSellId, renameId));
       tableHtml =
         '<div class="re-portfolio-table">' + h.table(cols, ownedRows) + "</div>";
     }
@@ -1833,7 +1841,7 @@ export function novuxPanel(s, h, ui = {}) {
       "<strong>" + h.esc(t.name) + "</strong>",
       novuxLicenseScopeLabel(t),
       h.money(t.cost),
-      t.duration + " wks",
+      Math.max(1, Math.round(t.duration / researchSpeedMultiplier(s))) + " wks",
       status,
       h.esc(t.capability),
       action,
@@ -1966,8 +1974,8 @@ export function novuxPanel(s, h, ui = {}) {
     h.esc(c.partnerName),
     h.esc(c.techName),
     novuxTermRemaining(s, c),
-    h.money(c.quarterlyFee) + " / quarter",
-    h.money(c.annualFee) + " / year",
+    h.money(boostedTechLicenseIncome(s, c.quarterlyFee)) + " / quarter",
+    h.money(boostedTechLicenseIncome(s, c.annualFee)) + " / year",
     c.autoRenew !== false && studioAutoLicensingEnabled(s, c.partnerCompany) ? "Auto-renews" : "Ends at term",
   ]);
 
@@ -1985,7 +1993,7 @@ export function novuxPanel(s, h, ui = {}) {
     "Cinema Chain",
     h.esc(c.partnerName),
     h.esc(c.techName),
-    h.money(c.annualFee) + " / year",
+    h.money(boostedExhibitorLicenseIncome(s, c.annualFee)) + " / year",
     novuxTermRemaining(s, c),
     (c.licensedScreens || 0).toLocaleString("en-US") + " screens",
   ]);

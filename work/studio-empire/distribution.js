@@ -54,6 +54,10 @@ import {
   paginateList,
   BOOKING_PAGE_SIZE,
 } from "./distribution-economics.js";
+import {
+  effectiveDistributionFee,
+  premiumFormatReceiptBoost,
+} from "./operating-division-benefits.js";
 
 export {
   ECONOMICS_VERSION,
@@ -2154,9 +2158,14 @@ export function theatricalStudioShare(s, f, rentalLift = 0) {
   if (!a || a.legacy || f.legacyDistribution) return 0.45 + (rentalLift || 0);
   if (a.kind === "self") return 0.45 + (rentalLift || 0);
   const studio = clampShare(a.terms.studioShare ?? 0.45);
-  const fee = clampShare(a.terms.distributionFee || 0);
-  if (a.kind === "third-party" || a.kind === "co-distribution")
+  const storedFee = clampShare(a.terms.distributionFee || 0);
+  const fee = clampShare(effectiveDistributionFee(s, storedFee));
+  if (a.kind === "third-party" || a.kind === "co-distribution") {
+    if (studio > 0 && storedFee > 0 && storedFee < 1 && fee !== storedFee) {
+      return clampShare((studio * (1 - fee)) / (1 - storedFee));
+    }
     return clampShare(studio > 0 ? studio : 0.45 * (1 - fee));
+  }
   return studio;
 }
 
@@ -2248,10 +2257,16 @@ export function theatricalFormatEconomics(s, f, weeklyGross, baseShare) {
     }
   }
   license = Math.round(license);
+  const premiumBoost = premiumFormatReceiptBoost(
+    s,
+    formats.filter((fmt) => PREMIUM_FORMATS.includes(fmt)),
+  );
+  const withPremiumBoost = (receipts) =>
+    premiumBoost ? Math.max(0, Math.round(receipts * (1 + premiumBoost))) : receipts;
 
   if (!ft || multi.multiplier <= 1) {
     return {
-      studioReceipts: Math.max(0, Math.round(gross * baseShare) - license),
+      studioReceipts: withPremiumBoost(Math.max(0, Math.round(gross * baseShare) - license)),
       license,
       multiplier: multi.multiplier,
       formats: multi.formats,
@@ -2274,9 +2289,11 @@ export function theatricalFormatEconomics(s, f, weeklyGross, baseShare) {
   let premiumShare = ft.premiumStudioShare ?? baseShare;
   const weekIndex = Math.max(1, (f.weekly || []).length || 1);
   if (formatExclusivityActive(ft, f, weekIndex)) premiumShare = Math.min(1, premiumShare + 0.03);
-  const studioReceipts = Math.max(
-    0,
-    Math.round(baseGross * baseShare + coveredLiftGross * premiumShare + uncoveredLiftGross * baseShare) - license,
+  const studioReceipts = withPremiumBoost(
+    Math.max(
+      0,
+      Math.round(baseGross * baseShare + coveredLiftGross * premiumShare + uncoveredLiftGross * baseShare) - license,
+    ),
   );
   return {
     studioReceipts,
@@ -2321,7 +2338,7 @@ export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift =
   }
   remit(s, f, "Theatrical rentals", receipts);
   if (a && a.terms.distributionFee > 0) {
-    const fee = Math.round(weeklyGross * a.terms.distributionFee);
+    const fee = Math.round(weeklyGross * effectiveDistributionFee(s, a.terms.distributionFee));
     if (fee > 0) {
       s.distribution.settlements.push({
         id: s.distribution.nextSettlementId++,

@@ -28,6 +28,11 @@ import {
   eligibleFilmLabelSubsidiaries,
 } from "./corporate.js";
 import {
+  operatingDivisionBenefitSummary,
+  operatingDivisionWeeklyOverhead,
+  OPERATING_DIVISION_BENEFIT_SPECS,
+} from "./operating-division-benefits.js";
+import {
   MARKETING_TIERS,
   PRIORITIES,
   productionBottlenecks,
@@ -415,12 +420,23 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const filmStat = (sub, value) => (sub.canBeFilmLabel ? value : "—");
     const foldBtn = (id) =>
       String(btn("Fold", "foldSubsidiary", id)).replace("<button ", '<button title="Fold Subsidiary" ');
+    const divisionMeta = (kind) => {
+      const benefit = operatingDivisionBenefitSummary(kind);
+      const overhead = operatingDivisionWeeklyOverhead(kind);
+      if (!benefit && !overhead) return "";
+      return (
+        '<small class="division-benefit">' +
+        esc(benefit) +
+        (overhead ? " · " + money(overhead) + "/wk" : "") +
+        "</small>"
+      );
+    };
     const labelTable = labels.length
       ? '<div class="owned-ip-table owned-ip-labels"><h4>Film &amp; TV Labels</h4>' +
         table(
           "Label|Type|Catalog|Films|TV|Slate|Catalog Rev|Valuation|Action",
           labels.map((sub) => [
-            "<strong>" + esc(sub.name) + "</strong>",
+            "<strong>" + esc(sub.name) + "</strong>" + (divisionMeta(sub.kind) ? "<br>" + divisionMeta(sub.kind) : ""),
             esc(sub.kind),
             filmStat(sub, sub.catalogFilmCount),
             filmStat(sub, sub.newFilmCount),
@@ -436,12 +452,16 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
     const divisionTable = divisions.length
       ? '<div class="owned-ip-table owned-ip-divisions"><h4>Operating Divisions</h4>' +
         table(
-          "Division|Type|Valuation Driver|Valuation|Action",
+          "Division|Type|Benefit|Overhead|Valuation|Action",
           divisions.map((sub) => [
             "<strong>" + esc(sub.name) + "</strong>",
             esc(sub.kind),
-            esc(sub.valuationDriver || "Founding stake"),
-            money(sub.displayValuation ?? sub.valuation),
+            esc(operatingDivisionBenefitSummary(sub.kind) || "—"),
+            operatingDivisionWeeklyOverhead(sub.kind) ? money(operatingDivisionWeeklyOverhead(sub.kind)) + "/wk" : "—",
+            money(sub.displayValuation ?? sub.valuation) +
+              (sub.valuationDriver
+                ? '<br><small class="division-driver">' + esc(sub.valuationDriver) + "</small>"
+                : ""),
             foldBtn(sub.id),
           ]),
         ) +
@@ -462,7 +482,16 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             select("Division type", "kind", FOUNDED_SUBSIDIARY_KINDS),
           "Create Subsidiary",
         ) +
-        "</details>",
+        '<div class="owned-ip-table division-setup-benefits"><h4>Division benefits &amp; weekly cost</h4>' +
+        table(
+          "Division|Benefit|Overhead",
+          Object.keys(OPERATING_DIVISION_BENEFIT_SPECS).map((kind) => [
+            esc(kind),
+            esc(operatingDivisionBenefitSummary(kind)),
+            money(operatingDivisionWeeklyOverhead(kind)) + "/wk",
+          ]),
+        ) +
+        "</div></details>",
     );
   }
 

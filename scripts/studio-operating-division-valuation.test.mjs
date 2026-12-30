@@ -626,7 +626,8 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   const html = acquisitionsPanel(s, { acquisitionsSubTab: "owned", maDiligenceTarget: null }, helpers);
   assert.match(html, /Film &amp; TV Labels/);
   assert.match(html, /Operating Divisions/);
-  assert.match(html, /Valuation Driver/);
+  assert.match(html, /Benefit/);
+  assert.match(html, /Overhead/);
   assert.doesNotMatch(html, /🎬/);
   assert.doesNotMatch(html, /📺/);
   assert.doesNotMatch(html, /Label Film/);
