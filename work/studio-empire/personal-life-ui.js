@@ -85,11 +85,12 @@ function educationButton(a, st, buttonLabel, finance) {
 }
 import { personalMoney, personalKpiMoney } from "./personal-wealth.js";
 import { date } from "./world.js";
+import { careerInnerTabBar, resolveCareerInnerTab } from "./personal-career-tabs.js";
 
 const escHtml = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
-export function personalLifeJournalPanel(s, h) {
+export function personalLifeJournalPanel(s, h, uiState) {
   const p = personalLifeJournalSummary(s);
   const draftDegree = p.enrolled ? (p.college?.degreeType || "Bachelor's Degree") : (educationDraft.degree ?? "Bachelor's Degree");
   const draftInst = p.enrolled ? (p.college?.institution || "") : (educationDraft.institution ?? "");
@@ -102,7 +103,7 @@ export function personalLifeJournalPanel(s, h) {
     ["Education Credentials", '<span data-personal-life-credentials class="edu-cred-kpi">' + escHtml(p.credentialSummary || "None yet") + "</span>"],
   ]);
 
-  const categories = PERSONAL_LIFE_CATEGORIES.map(([cat, label]) => {
+  const categoryHtml = (onlyCat) => PERSONAL_LIFE_CATEGORIES.filter(([cat]) => !onlyCat || cat === onlyCat).map(([cat, label]) => {
     const cards = p.statuses
       .filter((st) => st.spec.category === cat && !st.spec.legacy)
       .filter((st) => cat !== "education" || (p.enrolled ? st.spec.id === "college-graduate" : st.spec.id === "college-tuition"))
@@ -165,7 +166,10 @@ export function personalLifeJournalPanel(s, h) {
         );
       })
       .join("");
-    return '<h3 data-personal-life-category="' + cat + '">' + escHtml(label) + "</h3>" + (cat === "education" ? educationPicker(s, p) : "") + '<div class="action-grid">' + cards + "</div>";
+    const heading = onlyCat
+      ? '<div data-personal-life-category="' + cat + '" hidden></div>'
+      : '<h3 data-personal-life-category="' + cat + '">' + escHtml(label) + "</h3>";
+    return heading + (cat === "education" ? educationPicker(s, p) : "") + '<div class="action-grid">' + cards + "</div>";
   }).join("");
 
   const rows = p.timeline.map((e) => [
@@ -177,17 +181,25 @@ export function personalLifeJournalPanel(s, h) {
     personalMoney(e.balanceAfter),
   ]);
 
-  return (
-    h.panel(
-      "Personal Life",
-      '<p class="panel-lead">Your life outside the studio: education, travel, relationships, family, social life, personal development, and community. Everything here is optional and paid from your <strong>personal cash</strong>, never studio cash. Ignoring Personal Life has no downside.</p>' + kpis,
-    ) +
-    h.panel("Personal Life Activities &amp; Milestones", categories) +
-    h.panel(
-      "Personal Life Timeline (" + p.timeline.length + ")",
-      rows.length
-        ? h.table("Date|Category|Milestone / Experience|Details|Personal Cash Change|Personal Cash After", rows)
-        : '<p class="panel-hint">No Personal Life moments yet. Go on a cruise, enroll in a degree, or mark another milestone to start your timeline.</p>',
-    )
+  const snapshotPanel = h.panel(
+    "Personal Life",
+    '<p class="panel-lead">Your life outside the studio: education, travel, relationships, family, social life, personal development, and community. Everything here is optional and paid from your <strong>personal cash</strong>, never studio cash. Ignoring Personal Life has no downside.</p>' + kpis,
   );
+  const timelinePanel = h.panel(
+    "Personal Life Timeline (" + p.timeline.length + ")",
+    rows.length
+      ? '<div class="career-life-timeline-table">' + h.table("Date|Category|Milestone / Experience|Details|Personal Cash Change|Personal Cash After", rows) + "</div>"
+      : '<p class="panel-hint">No Personal Life moments yet. Go on a cruise, enroll in a degree, or mark another milestone to start your timeline.</p>',
+  );
+
+  if (!uiState) {
+    return snapshotPanel + h.panel("Personal Life Activities &amp; Milestones", categoryHtml()) + timelinePanel;
+  }
+
+  const inner = resolveCareerInnerTab("personal-life", uiState);
+  const bar = careerInnerTabBar("personal-life", inner);
+  if (inner === "snapshot") return bar + snapshotPanel;
+  if (inner === "timeline") return bar + timelinePanel;
+  const catLabel = (PERSONAL_LIFE_CATEGORIES.find(([id]) => id === inner) || [])[1] || "Activities";
+  return bar + h.panel(catLabel, categoryHtml(inner));
 }

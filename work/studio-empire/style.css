@@ -7256,6 +7256,42 @@ button.danger:hover:not(:disabled) {
   }
 }
 
+/* Personal Career nested views reuse the Finances overview segmented bar. */
+.career-top-tabs {
+  margin-bottom: 0;
+}
+.career-inner-tabs.finance-overview-tabs {
+  margin: 12px 0 14px;
+}
+.career-filmography-table .scroll,
+.career-rankings-table .scroll,
+.career-life-timeline-table .scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.career-filmography-table table,
+.career-rankings-table table,
+.career-life-timeline-table table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.career-filmography-table th,
+.career-filmography-table td,
+.career-rankings-table th,
+.career-rankings-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 5px;
+  font-size: 12px;
+}
+.career-life-timeline-table th,
+.career-life-timeline-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px 6px;
+}
+
 /* === Executive Overview → Market Position === */
 .market-toolbar {
   display: flex;

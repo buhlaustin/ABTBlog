@@ -7,6 +7,7 @@ import {
   filterRetrospectiveEvents,
   groupByYear,
 } from "./retrospective.js";
+import { careerInnerTabBar, resolveCareerInnerTab } from "./personal-career-tabs.js";
 
 export function retrospectivePanel(s, uiState, h) {
   const { esc } = h;
@@ -47,8 +48,11 @@ export function retrospectivePanel(s, uiState, h) {
         .join("")
     : '<p class="panel-hint">No ' + esc((RETRO_FILTERS.find(([id]) => id === filter) || [])[1] || "") + " entries yet.</p>";
 
-  return h.panel(
-    "Life &amp; Career Retrospective",
+  const exportActions =
+    h.btn("Copy Biography", "retroCopy", "") +
+    h.btn("Download .txt", "retroTxt", "") +
+    h.btn("Export PDF Biography", "retroPdf", "", "gold");
+  const summaryBody =
     '<div class="retro-header" data-retro-header>' +
       '<div class="retro-title"><h3>' + esc(hd.founder) + "</h3><span>" + esc(hd.studio) + " · " + hd.startYear + "–" + hd.currentYear + "</span></div>" +
       "<h4>Career in Numbers</h4>" +
@@ -56,14 +60,32 @@ export function retrospectivePanel(s, uiState, h) {
       '<p class="retro-narrative" data-retro-narrative>' + esc(hd.narrative) + "</p>" +
       '<p class="panel-hint">Readable anytime during your playthrough. Built from your existing history; nothing here is required to run your studio.</p>' +
       "</div>" +
-      '<div class="retro-toolbar">' +
+      '<div class="retro-toolbar"><div class="retro-actions">' + exportActions + "</div></div>";
+  const timelineBody =
+    '<div class="retro-toolbar">' +
       '<div class="retro-pills" role="group" aria-label="Filter retrospective by category">' + pills + "</div>" +
       '<div class="retro-actions">' +
       h.btn(order === "oldest" ? "Newest First" : "Oldest First", "retroOrder", order === "oldest" ? "newest" : "oldest") +
-      h.btn("Copy Biography", "retroCopy", "") +
-      h.btn("Download .txt", "retroTxt", "") +
-      h.btn("Export PDF Biography", "retroPdf", "", "gold") +
+      exportActions +
       "</div></div>" +
-      '<div class="retro-timeline" data-retro-order="' + order + '">' + timeline + "</div>",
-  );
+      '<div class="retro-timeline" data-retro-order="' + order + '">' + timeline + "</div>";
+
+  if (!uiState || !uiState.careerInnerTabs) {
+    const headerOnly =
+      '<div class="retro-header" data-retro-header>' +
+      '<div class="retro-title"><h3>' + esc(hd.founder) + "</h3><span>" + esc(hd.studio) + " · " + hd.startYear + "–" + hd.currentYear + "</span></div>" +
+      "<h4>Career in Numbers</h4>" +
+      '<div class="retro-numbers">' + numbers + "</div>" +
+      '<p class="retro-narrative" data-retro-narrative>' + esc(hd.narrative) + "</p>" +
+      '<p class="panel-hint">Readable anytime during your playthrough. Built from your existing history; nothing here is required to run your studio.</p>' +
+      "</div>";
+    return h.panel("Life &amp; Career Retrospective", headerOnly + timelineBody);
+  }
+
+  const inner = resolveCareerInnerTab("retrospective", uiState);
+  const bar = careerInnerTabBar("retrospective", inner);
+  if (inner === "timeline") {
+    return bar + h.panel("Life &amp; Career Retrospective", timelineBody);
+  }
+  return bar + h.panel("Life &amp; Career Retrospective", summaryBody);
 }
