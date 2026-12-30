@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
-import { date } from "../work/studio-empire/world.js";
+import { date, monthIndex } from "../work/studio-empire/world.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { computeAuthoritativeFinancials, classifyLedgerEntry } from "../work/studio-empire/corporate.js";
 import {
@@ -507,13 +507,43 @@ function weeksInReportingWindow(s, period) {
     .filter((week) => week > win.afterWeek && week <= win.endWeek);
 }
 
+test("ledger calendar year and quarter match the Date column", () => {
+  const s = fresh();
+  s.year = 2020;
+  const months = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+  ];
+  for (let w = 0; w <= 260; w++) {
+    const label = date(s, w);
+    const year = Number(label.match(/ (\d{4}) · /)[1]);
+    const month = months.findIndex((name) => label.startsWith(name));
+    assert.equal(ledgerCalendarYear(s, w), year, "year at week " + w + " · " + label);
+    assert.equal(ledgerCalendarQuarter(w), Math.floor(monthIndex(w) / 3) + 1, "quarter at week " + w);
+    assert.equal(ledgerCalendarQuarter(w), Math.floor(month / 3) + 1, "quarter from date month at week " + w);
+  }
+  assert.equal(date(s, 52), "January 2021 · W01");
+  assert.equal(ledgerCalendarYear(s, 52), 2021);
+  assert.equal(ledgerCalendarQuarter(52), 1);
+});
+
 test("period buttons follow the game reporting windows on a multi-year save", () => {
   const s = multiYearSave({ year: 2026, week: 120 });
   const before = snapshotLedger(s);
   const cases = [
     ["quarter", "current_quarter"],
-    ["year", "ytd"],
-    ["lastYear", "previous_fy"],
+    ["year", "calendar"],
+    ["lastYear", "calendar"],
     ["all", "lifetime"],
   ];
   for (const [period, reportPeriod] of cases) {
@@ -521,6 +551,19 @@ test("period buttons follow the game reporting windows on a multi-year save", ()
     if (period === "all") {
       assert.equal(result.matched.length, s.ledger.length, period);
       assert.equal(result.totals.net, ledgerSum(s));
+    } else if (period === "year" || period === "lastYear") {
+      const currentYear = ledgerCalendarYear(s, s.week);
+      const want = period === "year" ? currentYear : currentYear - 1;
+      assert.ok(result.matched.every((r) => ledgerCalendarYear(s, r.week) === want), period);
+      const expected = (s.ledger || [])
+        .map((row) => Number(row[0]) || 0)
+        .filter((week) => ledgerCalendarYear(s, week) === want)
+        .sort((a, b) => a - b);
+      assert.deepEqual(
+        result.matched.map((r) => r.week).sort((a, b) => a - b),
+        expected,
+        period,
+      );
     } else {
       const expected = weeksInReportingWindow(s, reportPeriod);
       assert.deepEqual(
@@ -548,12 +591,11 @@ test("sandbox saves that start in 2020 list those calendar years and honor year 
   const years = ledgerYearsWithEntries(s);
   assert.deepEqual(years, [2022, 2021, 2020]);
   assert.equal(ledgerCalendarYear(s, 0), 2020);
-  assert.equal(ledgerCalendarYear(s, 52), 2020);
+  assert.equal(ledgerCalendarYear(s, 52), 2021);
   assert.equal(ledgerCalendarYear(s, 53), 2021);
-  assert.equal(ledgerCalendarQuarter(1), 1);
-  assert.equal(ledgerCalendarQuarter(14), 2);
-  assert.equal(ledgerCalendarQuarter(27), 3);
-  assert.equal(ledgerCalendarQuarter(40), 4);
+  assert.equal(date(s, 52), "January 2021 · W01");
+  assert.equal(ledgerCalendarQuarter(0), 1);
+  assert.equal(ledgerCalendarQuarter(52), 1);
   const html = ledgerPanel(s, defaultLedgerView(), h);
   assert.match(html, /<option value="2022"/);
   assert.match(html, /<option value="2021"/);

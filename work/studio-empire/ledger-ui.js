@@ -184,15 +184,13 @@ export function ledgerCategory(typeRaw, amount = 0) {
 }
 
 export function ledgerCalendarYear(s, week) {
-  const w = Number(week) || 0;
-  const fyIdx = w > 0 ? Math.floor((w - 1) / 52) : 0;
-  return (Number(s?.year) || 0) + fyIdx;
+  const label = date(s, Number(week) || 0);
+  const match = label.match(/ (\d{4}) · /);
+  return match ? Number(match[1]) : Number(s?.year) || 0;
 }
 
 export function ledgerCalendarQuarter(week) {
-  const w = Number(week) || 0;
-  if (w <= 0) return 1;
-  return Math.floor(((w - 1) % 52) / 13) + 1;
+  return Math.floor(monthIndex(Number(week) || 0) / 3) + 1;
 }
 
 export function ledgerYearsWithEntries(s) {
@@ -491,12 +489,10 @@ function periodWindow(s, view) {
     return { afterWeek: win.afterWeek, endWeek: win.endWeek };
   }
   if (view.period === "year") {
-    const win = resolveReportingWindow(s, { period: "ytd" });
-    return { afterWeek: win.afterWeek, endWeek: win.endWeek };
+    return { calendarYear: ledgerCalendarYear(s, s.week || 0) };
   }
   if (view.period === "lastYear") {
-    const win = resolveReportingWindow(s, { period: "previous_fy" });
-    return { afterWeek: win.afterWeek, endWeek: win.endWeek };
+    return { calendarYear: ledgerCalendarYear(s, s.week || 0) - 1 };
   }
   const win = resolveReportingWindow(s, { period: "lifetime" });
   return { afterWeek: win.afterWeek, endWeek: Infinity };
@@ -507,6 +503,9 @@ function rowInWindow(s, row, win, view) {
     if (ledgerCalendarYear(s, row.week) !== Number(view.year)) return false;
     if (view.quarter && ledgerCalendarQuarter(row.week) !== Number(view.quarter)) return false;
     return true;
+  }
+  if (view.period === "year" || view.period === "lastYear") {
+    return ledgerCalendarYear(s, row.week) === win.calendarYear;
   }
   if (view.period === "all") return true;
   return row.week > win.afterWeek && row.week <= win.endWeek;
