@@ -275,11 +275,11 @@ select[name="producer"] {
 }
 .owned-ip-labels th:nth-child(1),
 .owned-ip-labels td:nth-child(1) {
-  width: 30%;
+  width: 28%;
 }
 .owned-ip-labels th:nth-child(2),
 .owned-ip-labels td:nth-child(2) {
-  width: 14%;
+  width: 16%;
 }
 .owned-ip-divisions th:nth-child(3),
 .owned-ip-divisions td:nth-child(3),
@@ -303,6 +303,63 @@ select[name="producer"] {
   margin: 0;
   padding: 6px 10px;
   white-space: nowrap;
+}
+.owned-ip-table button.link {
+  padding: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.subsidiary-page {
+  min-width: 0;
+}
+.subsidiary-page-header h3 {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+.subsidiary-page-meta {
+  margin: 0 0 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.subsidiary-page .stats {
+  margin-bottom: 12px;
+}
+.subsidiary-page-tabs {
+  margin-bottom: 12px;
+}
+.subsidiary-page .scroll {
+  overflow-x: hidden;
+}
+.subsidiary-page table {
+  width: 100%;
+  table-layout: fixed;
+}
+.subsidiary-page th,
+.subsidiary-page td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.subsidiary-fold-bar,
+.subsidiary-fold-confirm {
+  margin-top: 16px;
+}
+.subsidiary-fold-confirm {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(13, 21, 29, 0.65);
+}
+.subsidiary-fold-confirm h4 {
+  margin: 0 0 8px;
+}
+.subsidiary-fold-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.subsidiary-fold-actions button {
+  margin: 0;
 }
 
 /* IP & Licensing — sub-tabs, KPI strip, portfolio/contracts tables */
