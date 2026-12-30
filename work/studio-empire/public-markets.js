@@ -489,6 +489,30 @@ export function reactToCapitalEvent(s, kind, amount) {
     });
   }
   if (kind === "founder-sale") {
+    const sale = s.ownership?.secondarySales?.at(-1);
+    const drop = Number(sale?.priceDrop) || 0;
+    if (drop > 0) {
+      const pub = initPublicMarkets(s);
+      const key = "founder-sale-" + (s.week || 0) + "-" + Math.round(sale.shares || amount || 0);
+      if (pub.reactedEvents.includes(key)) return null;
+      pub.reactedEvents.push(key);
+      if (pub.reactedEvents.length > 200) pub.reactedEvents.shift();
+      const entry = {
+        week: s.week || 0,
+        cause:
+          "$" +
+          (pub.ticker || "PUB") +
+          " fell " +
+          (sale.priceDropPct || drop * 100).toFixed(1) +
+          "% after the founder sold " +
+          formatShareCount(sale.shares || 0) +
+          " shares",
+        effectPct: Math.round(-drop * 1000) / 10,
+      };
+      pub.reactions.unshift(entry);
+      if (pub.reactions.length > 24) pub.reactions.length = 24;
+      return entry;
+    }
     if (size < 0.01) return null;
     return recordReaction(s, {
       id: "founder-sale-" + (s.week || 0) + "-" + Math.round(amount || 0),

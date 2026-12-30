@@ -295,7 +295,7 @@ function founderSaleCard(s, helpers, state) {
   const confirming = Boolean(state.saleConfirm) && preview;
   return (
     '<div class="action-card founder-sale-card"><h4>Founder Share Sale</h4>' +
-    '<p class="action-card-desc">Sell your own shares to the public. Proceeds go to personal cash. The studio does not receive this money and no new shares are issued.</p>' +
+    '<p class="action-card-desc">Sell your own shares to the public. Proceeds go to personal cash. Larger blocks sell at a bigger discount and can lower the share price. The studio does not receive this money and no new shares are issued.</p>' +
     '<div class="ipo-planner-fields">' +
     '<label>Sell By<select name="saleMode" data-sale-live="saleMode">' +
     '<option value="pct"' +
@@ -305,14 +305,18 @@ function founderSaleCard(s, helpers, state) {
     (mode === "shares" ? " selected" : "") +
     ">Number of shares</option></select></label>" +
     (mode === "shares"
-      ? field("Shares", "saleShares", shares || 1000, 1, 1000000000, "0.01")
+      ? field("Shares", "saleShares", shares || 1000, 1, 1000000000, "1")
       : field("Percent of Holding", "salePct", pct, 0.1, 100, "0.1")) +
     "</div>" +
     (err
       ? '<p class="panel-hint">' + esc(err) + "</p>"
       : stats([
           ["Shares Sold", formatShareCount(preview.shares)],
+          ["Discount", preview.discountPct.toFixed(1) + "%"],
+          ["Price Per Share", "$" + preview.effectivePrice.toFixed(2)],
           ["Personal Proceeds", money(preview.proceeds)],
+          ["Expected Price Drop", preview.priceDropPct.toFixed(1) + "%"],
+          ["Share Price After", "$" + preview.sharePriceAfter.toFixed(2)],
           ["Founder Ownership Before", preview.founderPctBefore.toFixed(2) + "%"],
           ["Founder Ownership After", preview.founderPctAfter.toFixed(2) + "%"],
           ["Founder Stake Before", money(preview.founderStakeBefore)],
@@ -325,7 +329,11 @@ function founderSaleCard(s, helpers, state) {
               : '<input type="hidden" name="pct" value="' + esc(String(pct)) + '">') +
             '<p class="panel-hint">Confirm the personal sale of ' +
             formatShareCount(preview.shares) +
-            " shares.</p>" +
+            " shares at $" +
+            preview.effectivePrice.toFixed(2) +
+            " each. The share price is expected to fall " +
+            preview.priceDropPct.toFixed(1) +
+            "%.</p>" +
             '<div class="form-actions"><button class="gold">Confirm Personal Sale</button>' +
             '<button type="button" data-action="saleCancelConfirm">Back</button></div></form>'
           : '<div class="form-actions"><button type="button" class="gold" data-action="saleReview">Review Personal Sale</button></div>')) +
