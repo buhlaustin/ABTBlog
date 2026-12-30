@@ -432,7 +432,9 @@ test("founder secondary sale moves shares to the float without changing studio c
   s = command(s, "executeFounderSale", { pct: 5 });
   assert.equal(s.cash, cash);
   assert.equal(s.ownership.totalShares, shares);
-  assert.ok(Math.abs(s.ownership.publicCompany.marketCap - cap) / cap < 0.09);
+  assert.ok(Number.isInteger(preview.shares));
+  assert.ok(s.ownership.publicCompany.marketCap < cap);
+  assert.ok(Math.abs(s.ownership.publicCompany.marketCap - preview.marketCapAfter) <= 1);
   assert.equal(financingRaisedDisplay(s).total, raised);
   assert.ok((s.career?.personalWealth || 0) > personal);
   assert.ok(capTable(s).founderPct < before.find((h) => h.category === "Founder").pct * 100);

@@ -472,6 +472,8 @@ function applyShareRatio(s, ratio, { integer = false } = {}) {
   for (const sale of o.secondarySales || []) {
     if (sale.shares > 0) sale.shares = sale.shares * actualRatio;
     if (sale.sharePrice > 0) sale.sharePrice = roundPrice(sale.sharePrice / actualRatio);
+    if (sale.effectivePrice > 0) sale.effectivePrice = roundPrice(sale.effectivePrice / actualRatio);
+    if (sale.sharePriceAfter > 0) sale.sharePriceAfter = roundPrice(sale.sharePriceAfter / actualRatio);
   }
   for (const deal of o.placements || []) {
     if (deal.shares > 0) deal.shares = deal.shares * actualRatio;
@@ -1460,15 +1462,48 @@ function founderHolders(o) {
 }
 
 function resolveSaleShares(s, d, founderShares) {
+  let shares;
   if (d.shares != null && d.shares !== "") {
-    const shares = Number(d.shares);
+    shares = Number(d.shares);
     check(Number.isFinite(shares) && shares > 0, "Enter a share count above zero");
-    return shares;
+  } else {
+    const pct = Number(d.pct ?? d.percent ?? d.founderPct);
+    check(Number.isFinite(pct) && pct > 0, "Enter a percentage of the founder holding");
+    check(pct <= 100, "Cannot sell more than the founder owns");
+    shares = (founderShares * pct) / 100;
   }
-  const pct = Number(d.pct ?? d.percent ?? d.founderPct);
-  check(Number.isFinite(pct) && pct > 0, "Enter a percentage of the founder holding");
-  check(pct <= 100, "Cannot sell more than the founder owns");
-  return (founderShares * pct) / 100;
+  shares = Math.floor(shares);
+  check(shares > 0, "Enter a share count above zero");
+  return shares;
+}
+
+// Block discount as a fraction of the live share price. pctOfShares is the
+// sold block as a percent of shares outstanding (5 = 5%). Tiny blocks start
+// near 2% and the rate rises smoothly to a 15% cap.
+export function founderSaleDiscount(pctOfShares) {
+  const pct = Math.max(0, Number(pctOfShares) || 0);
+  return Math.min(0.15, 0.02 + 0.015 * pct);
+}
+
+// Immediate post-sale price drop as a fraction of the live share price.
+// drop% = min(20%, 1.0 × block as % of shares outstanding).
+export function founderSalePriceDrop(pctOfShares) {
+  const pct = Math.max(0, Number(pctOfShares) || 0);
+  return Math.min(0.2, 0.01 * pct);
+}
+
+function applyFounderSaleMarketImpact(s, drop) {
+  const o = initOwnership(s);
+  const pub = o.publicCompany;
+  if (!pub?.isPublic || !(drop > 0)) return { sharePriceAfter: pub?.sharePrice || 0, marketCapAfter: pub?.marketCap || 0 };
+  const before = pub.marketCap || 0;
+  const next = Math.max(5000, Math.round(before * (1 - drop)));
+  pub.marketCap = next;
+  pub.sharePrice = roundPrice((next * 1000) / Math.max(1, o.totalShares));
+  const fund = Math.max(1, fundamentalEquityValue(s));
+  pub.investorPremium = clampNum(next / fund, 0.5, 2);
+  recordPublicPrice(pub, { week: s.week || 0, price: pub.sharePrice, marketCap: next });
+  return { sharePriceAfter: pub.sharePrice, marketCapAfter: next };
 }
 
 export function previewFounderSale(s, d = {}) {
@@ -1478,11 +1513,18 @@ export function previewFounderSale(s, d = {}) {
   const founderShares = founderShareCount(o);
   check(founderShares > 0, "The founder has no shares to sell");
   const shares = resolveSaleShares(s, d, founderShares);
-  check(shares <= founderShares + 1e-9, "Cannot sell more than the founder owns");
+  check(shares <= founderShares, "Cannot sell more than the founder owns");
   const price = o.publicCompany.sharePrice || 0;
   check(price > 0, "Share price is not available");
-  const proceeds = Math.round(((shares * price) / 1000) * 100) / 100;
   const total = o.totalShares || 1;
+  const soldPct = (shares / total) * 100;
+  const discount = founderSaleDiscount(soldPct);
+  const effectivePrice = roundPrice(price * (1 - discount));
+  const proceeds = Math.round(((shares * effectivePrice) / 1000) * 100) / 100;
+  const priceDrop = founderSalePriceDrop(soldPct);
+  const marketCap = o.publicCompany.marketCap || 0;
+  const marketCapAfter = Math.max(5000, Math.round(marketCap * (1 - priceDrop)));
+  const sharePriceAfter = roundPrice((marketCapAfter * 1000) / Math.max(1, total));
   const founderAfter = founderShares - shares;
   const founderPctBefore = (founderShares / total) * 100;
   const founderPctAfter = (founderAfter / total) * 100;
@@ -1490,21 +1532,28 @@ export function previewFounderSale(s, d = {}) {
     check(founderPctAfter >= 10 - 1e-9, "Founder must retain at least 10% ownership");
   }
   const floatBefore = capTable(s).byCategory.PublicFloat || 0;
-  const soldPct = (shares / total) * 100;
   return {
     shares,
     sharePrice: price,
+    discount,
+    discountPct: Math.round(discount * 1000) / 10,
+    effectivePrice,
     proceeds,
+    pctOfShares: soldPct,
+    priceDrop,
+    priceDropPct: Math.round(priceDrop * 1000) / 10,
+    sharePriceAfter,
+    marketCapAfter,
     founderSharesBefore: founderShares,
     founderSharesAfter: founderAfter,
     founderPctBefore,
     founderPctAfter,
-    founderStakeBefore: Math.round((o.publicCompany.marketCap || 0) * (founderShares / total)),
-    founderStakeAfter: Math.round((o.publicCompany.marketCap || 0) * (founderAfter / total)),
+    founderStakeBefore: Math.round(marketCap * (founderShares / total)),
+    founderStakeAfter: Math.round(marketCapAfter * (founderAfter / total)),
     floatBefore,
     floatAfter: floatBefore + soldPct,
     totalShares: total,
-    marketCap: o.publicCompany.marketCap || 0,
+    marketCap,
   };
 }
 
@@ -1537,12 +1586,22 @@ export function executeFounderSale(s, d = {}) {
   o.publicCompany.floatPct = capTable(s).byCategory.PublicFloat || preview.floatAfter;
   syncCorporateEquity(s);
   recordPersonalShareSale(s, preview.proceeds);
+  const impact = applyFounderSaleMarketImpact(s, preview.priceDrop);
+  const ticker = o.publicCompany.ticker || "PUB";
   const entry = {
     week: s.week || 0,
     shares: preview.shares,
     sharePrice: preview.sharePrice,
+    discount: preview.discount,
+    discountPct: preview.discountPct,
+    effectivePrice: preview.effectivePrice,
     proceeds: preview.proceeds,
     founderProceeds: preview.proceeds,
+    pctOfShares: preview.pctOfShares,
+    priceDrop: preview.priceDrop,
+    priceDropPct: preview.priceDropPct,
+    sharePriceAfter: impact.sharePriceAfter,
+    marketCapAfter: impact.marketCapAfter,
     type: "secondary-sale",
     founderPctBefore: preview.founderPctBefore,
     founderPctAfter: preview.founderPctAfter,
@@ -1556,10 +1615,20 @@ export function executeFounderSale(s, d = {}) {
       " sold " +
       formatShareCount(preview.shares) +
       " shares of $" +
-      (o.publicCompany.ticker || "PUB") +
+      ticker +
       " to the public for " +
       money(preview.proceeds) +
       ".",
+  );
+  news(
+    s,
+    "$" +
+      ticker +
+      " fell " +
+      preview.priceDropPct.toFixed(1) +
+      "% after the founder sold " +
+      formatShareCount(preview.shares) +
+      " shares.",
   );
   return entry;
 }
