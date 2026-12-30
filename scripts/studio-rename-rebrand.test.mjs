@@ -60,7 +60,8 @@ test("renaming a studio updates live identity, history, news, and corporate life
 
   const overview = executiveOverviewPanel(s, { execSubView: "overview" }, helpers);
   assert.match(overview, /Novux Entertainment/);
-  assert.doesNotMatch(overview, /Novux Studios/);
+  assert.match(overview, /Current studio name: <strong>Novux Entertainment<\/strong>/);
+  assert.match(overview, /Studio Identity/);
 
   const org = office(s, helpers).views[2]();
   assert.match(org, /President, Novux Entertainment/);

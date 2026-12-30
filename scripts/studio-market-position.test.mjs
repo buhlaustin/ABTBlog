@@ -52,7 +52,7 @@ function assertHealthyMarket(s, mkt) {
   const html = renderMarket(s);
   assert.ok(!html.includes("of 0"), "never renders '#1 of 0'");
   assert.ok(!html.includes("No entries yet."), "comparison table is populated");
-  assert.ok(html.includes("Studio Industry Rank:#" + mkt.playerRank + " of " + mkt.totalStudios));
+  assert.ok(html.includes("Studio Industry Rank (Annual):#" + mkt.playerRank + " of " + mkt.totalStudios));
 }
 
 test("Market Position: fresh Day-1 save (week 0) lists player + rivals, never #1 of 0", () => {
