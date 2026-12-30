@@ -20,6 +20,7 @@ import { productionBottlenecks } from "../work/studio-empire/qol.js";
 import {
   POST_HOUSE_KIND,
   POST_HOUSE_LEDGER_LABEL,
+  POST_HOUSE_COST_LABEL,
   discountedPostSpend,
   operatingDivisionBenefits,
   postHouseWeeklyQuote,
@@ -233,14 +234,20 @@ test("weekly outside-client revenue is modest, scales with diminishing returns, 
   assert.ok(threeFacilities.net > oneFacility.net);
   assert.ok(threeFacilities.net - oneFacility.net < oneFacility.net, "facility revenue has diminishing returns");
   assert.ok(threeFacilities.net <= 32);
+  assert.ok(threeFacilities.net > 6, "a house with facilities covers its weekly overhead");
 
   s = command(s, "advance", { weeks: 1 });
   const paid = (s.ledger || []).filter((row) => row[1] === POST_HOUSE_LEDGER_LABEL);
+  const costs = (s.ledger || []).filter((row) => row[1] === POST_HOUSE_COST_LABEL);
   assert.equal(paid.length, 1);
-  assert.equal(paid[0][2], threeFacilities.net);
-  const cls = classifyLedgerEntry(POST_HOUSE_LEDGER_LABEL, threeFacilities.net);
+  assert.equal(paid[0][2], threeFacilities.gross);
+  assert.equal(costs.length, 1);
+  assert.equal(costs[0][2], -threeFacilities.costs);
+  const cls = classifyLedgerEntry(POST_HOUSE_LEDGER_LABEL, threeFacilities.gross);
   assert.equal(cls.section, "operatingRevenue");
   assert.equal(cls.bucket, "postHouseClients");
+  const costCls = classifyLedgerEntry(POST_HOUSE_COST_LABEL, -threeFacilities.costs);
+  assert.equal(costCls.section, "operatingExpense");
 
   const fin = computeAuthoritativeFinancials(s);
   const lines = incomeStatementRevenueLines(fin.incomeStatement);
@@ -248,14 +255,14 @@ test("weekly outside-client revenue is modest, scales with diminishing returns, 
     lines.reduce((n, row) => n + row.amount, 0),
     fin.incomeStatement.totalRevenue,
   );
-  assert.ok(fin.incomeStatement.postHouseClientsRevenue >= threeFacilities.net);
+  assert.ok(fin.incomeStatement.postHouseClientsRevenue >= threeFacilities.gross);
   assert.ok(lines.some((row) => row.key === "postHouseClientsRevenue"));
 
   s = command(s, "createSubsidiary", { name: "Client House Two", kind: POST_HOUSE_KIND });
   s = command(s, "advance", { weeks: 1 });
   const weekPays = (s.ledger || []).filter((row) => row[1] === POST_HOUSE_LEDGER_LABEL);
   assert.equal(weekPays.length, 2, "two houses still pay outside-client revenue once per week");
-  assert.equal(weekPays[1][2], postHouseWeeklyQuote(s).net);
+  assert.equal(weekPays[1][2], postHouseWeeklyQuote(s).gross);
 
   const last = s.corporate.subsidiaries.filter((x) => x.kind === POST_HOUSE_KIND && x.active !== false);
   for (const sub of last) s = command(s, "foldSubsidiary", { subsidiaryId: sub.id });

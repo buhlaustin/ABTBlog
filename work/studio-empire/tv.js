@@ -20,6 +20,7 @@ import {
 } from "./tv-partners.js";
 import { getUniverse, allPhases, filmUniverse, primaryBrandOf } from "./universes.js";
 import { subsidiaryCanBeTvLabel, stampSubsidiaryLabelFlags } from "./corporate.js";
+import { tvStudioProductionCharge, tvStudioQualityBonus } from "./operating-division-benefits.js";
 
 // All 7 Television & Episodic Formats
 export const TV_FORMATS = {
@@ -238,7 +239,8 @@ function seasonQualityEstimate(s, show, season) {
         budgetFactor +
         facilityLift +
         seasonDecay +
-        variance,
+        variance +
+        tvStudioQualityBonus(s, show),
     ),
     28,
     98,
@@ -696,12 +698,13 @@ export function createTvSeries(s, d, pay, availableCash) {
   const s1 = buildSeason(s, show, d, 1);
   // Upfront greenlight deposit (15% of Season 1 budget)
   const deposit = Math.max(100, Math.round(s1.totalBudget * 0.15));
+  const depositPaid = tvStudioProductionCharge(s, show, deposit);
   check(
-    s.rules?.unlimited || (availableCash ?? s.cash) >= deposit,
-    "Insufficient cash for Season 1 greenlight deposit (" + money(deposit) + ")",
+    s.rules?.unlimited || (availableCash ?? s.cash) >= depositPaid,
+    "Insufficient cash for Season 1 greenlight deposit (" + money(depositPaid) + ")",
   );
 
-  pay(s, null, "TV Greenlight · " + rawTitle + " S1", -deposit);
+  pay(s, null, "TV Greenlight · " + rawTitle + " S1", -depositPaid);
   s1.spent += deposit;
   show.totalCost += deposit;
   tv.totalCost += deposit;
@@ -1059,12 +1062,13 @@ export function renewTvSeries(s, d, pay, availableCash) {
   const nextSeason = buildSeason(s, show, preview.terms, nextNum);
 
   const deposit = preview.deposit;
+  const depositPaid = tvStudioProductionCharge(s, show, deposit);
   check(
-    s.rules?.unlimited || (availableCash ?? s.cash) >= deposit,
-    "Insufficient cash for Season " + nextNum + " greenlight deposit (" + money(deposit) + ")",
+    s.rules?.unlimited || (availableCash ?? s.cash) >= depositPaid,
+    "Insufficient cash for Season " + nextNum + " greenlight deposit (" + money(depositPaid) + ")",
   );
 
-  pay(s, null, "TV Renewal · " + show.title + " S" + nextNum, -deposit);
+  pay(s, null, "TV Renewal · " + show.title + " S" + nextNum, -depositPaid);
   nextSeason.spent += deposit;
   show.totalCost += deposit;
   tv.totalCost += deposit;
@@ -1702,7 +1706,7 @@ export function tvWeek(s, pay) {
           remainingBudget,
           Math.max(50, Math.ceil(remainingBudget / Math.max(1, season.stageWeeksLeft))),
         );
-        pay(s, null, "TV Production · " + show.title + " S" + season.seasonNumber, -weeklyCost, true);
+        pay(s, null, "TV Production · " + show.title + " S" + season.seasonNumber, -tvStudioProductionCharge(s, show, weeklyCost), true);
         season.spent += weeklyCost;
         show.totalCost += weeklyCost;
         tv.totalCost += weeklyCost;
@@ -1721,7 +1725,7 @@ export function tvWeek(s, pay) {
         // Pay any residual production budget on wrap
         const residual = Math.max(0, season.totalBudget - season.spent);
         if (residual > 0) {
-          pay(s, null, "TV Production Wrap · " + show.title + " S" + season.seasonNumber, -residual, true);
+          pay(s, null, "TV Production Wrap · " + show.title + " S" + season.seasonNumber, -tvStudioProductionCharge(s, show, residual), true);
           season.spent += residual;
           show.totalCost += residual;
           tv.totalCost += residual;

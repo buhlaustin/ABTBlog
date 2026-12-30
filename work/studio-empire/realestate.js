@@ -1,5 +1,6 @@
 import { studioDisplayNameAt } from "./history.js";
 import { check, clamp, news, sum } from "./world.js";
+import { boostedFacilityLeaseIncome, discountedFacilityUpkeep } from "./operating-division-benefits.js";
 
 export const REAL_ESTATE_CATALOG = {
   studio_lot: {
@@ -1087,7 +1088,7 @@ export function assetWeeklyUpkeep(asset) {
 
 export function realEstateWeeklyUpkeep(s) {
   const re = initRealEstate(s);
-  return sum(re.assets, (a) => assetWeeklyUpkeep(a));
+  return discountedFacilityUpkeep(s, sum(re.assets, (a) => assetWeeklyUpkeep(a)));
 }
 
 // Determine whether a facility asset applies its project-scoped benefit to a given project.
@@ -1726,7 +1727,7 @@ export function realEstateWeek(s, pay) {
     if (lease.tenantLabel) {
       lease.tenant = studioDisplayNameAt(s, lease.tenantLabel, week);
     }
-    const rent = Math.max(0, Math.round(lease.weeklyRent || 0));
+    const rent = boostedFacilityLeaseIncome(s, Math.max(0, Math.round(lease.weeklyRent || 0)));
     if (rent > 0) {
       re.weeklyRentalLast += rent;
       re.totalRentalIncome += rent;
@@ -1769,6 +1770,7 @@ export function realEstateWeek(s, pay) {
         const hash = Math.abs(((s.seed || 1) * 31 + week * 17 + re.nextLeaseId * 13) % (RIVAL_LEASE_MAX_WEEKS - RIVAL_LEASE_MIN_WEEKS + 1));
         const termWeeks = RIVAL_LEASE_MIN_WEEKS + hash;
         const weeklyRent = Math.max(25, Math.round(ratePerSlot * leaseSlots));
+        const collectedRent = boostedFacilityLeaseIncome(s, weeklyRent);
         const tenantName = studioDisplayNameAt(s, preferred.label, week);
         const lease = {
           id: re.nextLeaseId++,
@@ -1785,9 +1787,9 @@ export function realEstateWeek(s, pay) {
         };
         re.activeRivalLeases.push(lease);
         existingTenantIds.add(preferred.idx);
-        re.weeklyRentalLast += weeklyRent;
-        re.totalRentalIncome += weeklyRent;
-        pay(s, null, "Real estate · Rival lease (" + tenantName + ")", weeklyRent);
+        re.weeklyRentalLast += collectedRent;
+        re.totalRentalIncome += collectedRent;
+        pay(s, null, "Real estate · Rival lease (" + tenantName + ")", collectedRent);
         openSlots -= leaseSlots;
         unmetDemand -= leaseSlots;
       }

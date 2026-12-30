@@ -2,6 +2,7 @@ import { check, num, news, sum, roll, genres } from "./world.js";
 const clamp = (x, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 import { money } from "./currency.js";
 import { defaultIpTvPartner, LEGACY_IP_TV_PARTNER } from "./tv-partners.js";
+import { boostedIpLicenseIncome } from "./operating-division-benefits.js";
 
 // 8 Intellectual Property Licensing Categories
 export const IP_CATEGORIES = {
@@ -831,7 +832,7 @@ function licenseValueMultiplier(s, ip) {
   return clamp(Math.pow(value / 2500, 0.42), 1, 80);
 }
 
-export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exclusive = true, creativeApproval = true, termWeeks = 104 } = {}) {
+export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exclusive = true, creativeApproval = true, termWeeks = 104, boosted = true } = {}) {
   const cat = IP_CATEGORIES[categoryId];
   if (!cat || !ip) return null;
   const recFactor = 0.45 + (ip.recognition || 30) / 50;
@@ -850,12 +851,16 @@ export function quoteIpLicense(s, ip, categoryId, { territory = "Worldwide", exc
     25,
     Math.round(upfrontFee * cat.royaltyRate * 1.35),
   );
+  const shownUpfront = boosted ? boostedIpLicenseIncome(s, cat.id, upfrontFee) : upfrontFee;
+  const shownRoyalty = boosted ? boostedIpLicenseIncome(s, cat.id, quarterlyRoyaltyEst) : quarterlyRoyaltyEst;
   return {
     category: cat.id,
     label: cat.label,
     partner: cat.id === "television" ? defaultIpTvPartner(s, ip.id) : cat.defaultPartner,
-    upfrontFee,
-    quarterlyRoyaltyEst,
+    upfrontFee: shownUpfront,
+    quarterlyRoyaltyEst: shownRoyalty,
+    baseUpfrontFee: upfrontFee,
+    baseQuarterlyRoyaltyEst: quarterlyRoyaltyEst,
     royaltyRate: cat.royaltyRate,
     devWeeks: cat.devWeeks,
     termWeeks,
@@ -892,7 +897,9 @@ export function licenseIpDeal(s, d, pay) {
     exclusive,
     creativeApproval,
     termWeeks,
+    boosted: false,
   });
+  const paidUpfront = boostedIpLicenseIncome(s, cat.id, quote.upfrontFee);
 
   const startWeek = s.week || 0;
   const releaseWeek = startWeek + cat.devWeeks;
@@ -925,8 +932,8 @@ export function licenseIpDeal(s, d, pay) {
   };
 
   ip.licenses.push(deal);
-  ip.totalLicensingIncome += quote.upfrontFee;
-  p.totalLicensingRevenue += quote.upfrontFee;
+  ip.totalLicensingIncome += paidUpfront;
+  p.totalLicensingRevenue += paidUpfront;
 
   if (territory !== "Worldwide" && !ip.restrictions.territoryCarveOuts.includes(territory)) {
     ip.restrictions.territoryCarveOuts.push(territory);
@@ -937,7 +944,7 @@ export function licenseIpDeal(s, d, pay) {
     s,
     null,
     "IP License Upfront · " + ip.title + " (" + cat.label + ")",
-    quote.upfrontFee,
+    paidUpfront,
   );
   p.history.push({
     week: startWeek,
@@ -954,7 +961,7 @@ export function licenseIpDeal(s, d, pay) {
       ", " +
       territory +
       ") — " +
-      money(quote.upfrontFee) +
+      money(paidUpfront) +
       " upfront",
   });
   news(
@@ -967,7 +974,7 @@ export function licenseIpDeal(s, d, pay) {
       " rights to " +
       partner +
       " for " +
-      money(quote.upfrontFee) +
+      money(paidUpfront) +
       " upfront" +
       (exclusive ? " (exclusive)" : ""),
   );
@@ -1283,7 +1290,11 @@ export function ipWeek(s, pay) {
       if (deal.settled && week > deal.releaseWeek && (week - deal.releaseWeek) % 13 === 0) {
         const qualityMult = clamp((deal.quality || 55) / 65, 0.25, 1.85);
         const recMult = clamp(0.6 + (ip.recognition || 40) / 100, 0.5, 1.6);
-        const royalty = Math.max(15, Math.round((deal.quarterlyRoyaltyEst || 50) * qualityMult * recMult));
+        const royalty = boostedIpLicenseIncome(
+          s,
+          deal.category,
+          Math.max(15, Math.round((deal.quarterlyRoyaltyEst || 50) * qualityMult * recMult)),
+        );
         deal.totalRoyalties += royalty;
         ip.totalLicensingIncome += royalty;
         p.totalLicensingRevenue += royalty;

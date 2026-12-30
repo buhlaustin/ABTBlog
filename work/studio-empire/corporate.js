@@ -2705,7 +2705,7 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/^Real estate · Rival lease|Excess capacity|Facility rental/i.test(t)) {
       return { section: "operatingRevenue", bucket: "facilityLeasing", amount: n };
     }
-    if (t === POST_HOUSE_LEDGER_LABEL || /^Post-production house/i.test(t)) {
+    if (t === POST_HOUSE_LEDGER_LABEL || /^Post-production house · outside client work/i.test(t)) {
       return { section: "operatingRevenue", bucket: "postHouseClients", amount: n };
     }
     if (/^Subscriptions$|^Streaming advertising$/i.test(t)) {
@@ -2735,8 +2735,11 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (/Novux R&D|R&D ·|Workflow Automation/i.test(t)) {
       return { section: "operatingExpense", bucket: "rd", amount: abs };
     }
-    if (/Overhead|interest|Corporate Bond Coupon|Operating Expenses/i.test(t)) {
+    if (/Overhead|interest|Corporate Bond Coupon|Operating Expenses|Operating division overhead/i.test(t)) {
       return { section: "operatingExpense", bucket: "overheadAndInterest", amount: abs };
+    }
+    if (/^Post-production house · client work costs/i.test(t)) {
+      return { section: "operatingExpense", bucket: "production", amount: abs };
     }
     if (/Marketing|Distribution|Public relations|trailer|TV advertising|Super Bowl|Press tour|Festival|For your consideration|Convention|Comic-Con|FYC/i.test(t)) {
       return { section: "operatingExpense", bucket: "marketing", amount: abs };

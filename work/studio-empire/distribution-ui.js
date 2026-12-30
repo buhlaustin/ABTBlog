@@ -36,6 +36,9 @@ import {
 } from "./distribution.js";
 import { simDate } from "./history.js";
 import { money as formatMoney } from "./currency.js";
+import { effectiveDistributionFee } from "./operating-division-benefits.js";
+
+let previewStudio = null;
 import {
   PREMIUM_FORMATS,
   THIRD_PARTY_FORMATS,
@@ -361,7 +364,7 @@ function agreementDetailHtml(s, a, h) {
   const guaranteedUsed = guaranteedSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
   const optionsUsed = optionSlots.filter((slot) => slot.filmId || ["exercised", "fulfilled", "option-open"].includes(slot.status)).length;
   const extraUsed = extraSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
-  const fee = terms.distributionFee || 0;
+  const fee = effectiveDistributionFee(s, terms.distributionFee || 0);
   const studioNote = fee
     ? "Net studio share after the exhibitor split and distributor fee"
     : "Net studio share after the exhibitor split";
@@ -951,7 +954,7 @@ function partnerCapacityHtml(kind, selection = {}) {
     Math.round((terms.studioShare || 0) * 100) +
     "%</dd></div>" +
     "<div><dt>Distributor fee</dt><dd>" +
-    Math.round((terms.distributionFee || 0) * 100) +
+    Math.round(effectiveDistributionFee(previewStudio, terms.distributionFee || 0) * 100) +
     "%</dd></div>" +
     "<div><dt>Booking notice</dt><dd>" +
     (terms.bookingNoticeWeeks || 0) +
@@ -1363,6 +1366,7 @@ function negotiateAgreementHtml(s, h, films, entities) {
 }
 
 export function distributionPanel(s, h) {
+  previewStudio = s;
   initDistribution(s);
   marketYear = simDate(s, s.week).year;
   const { panel, stats, table, form, field, select, btn, esc, money } = h;

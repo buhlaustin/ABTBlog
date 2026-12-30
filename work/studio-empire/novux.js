@@ -2,6 +2,11 @@ import { check, clamp, news, sum } from "./world.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { settlePresidentReReleaseBackend } from "./president-comp.js";
 import { CINEMA_CHAINS, availableExhibitors, findExhibitor } from "./distribution.js";
+import {
+  boostedExhibitorLicenseIncome,
+  boostedTechLicenseIncome,
+  researchSpeedMultiplier,
+} from "./operating-division-benefits.js";
 
 function novuxRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 7, 2246822519) ^ Math.imul(salt + 3, 2654435761)) >>> 0;
@@ -782,7 +787,7 @@ function findPartnerFilm(s, companyIndex, filmId, filmTitle) {
   return null;
 }
 
-export function quoteFilmLicense(s, { techId, companyIndex = null, filmId = "", filmTitle = "", expectedGross = null, slate = false } = {}) {
+export function quoteFilmLicense(s, { techId, companyIndex = null, filmId = "", filmTitle = "", expectedGross = null, slate = false, boosted = true } = {}) {
   const spec = NOVUX_TECH_MAP[techId];
   check(
     spec && spec.licensable && isFilmLicenseTech(techId),
@@ -804,6 +809,8 @@ export function quoteFilmLicense(s, { techId, companyIndex = null, filmId = "", 
   const partner = partnerStudioScale(s, targetIdx);
   const upfrontFee = Math.round(spec.baseLicenseFee * levelBoost * (1 + techLicBoost) * (0.85 + partner * 0.15));
   const royaltyFee = spec.royaltyRate ? Math.round(Math.max(0, gross) * spec.royaltyRate) : 0;
+  const shownUpfront = boosted ? boostedTechLicenseIncome(s, upfrontFee) : upfrontFee;
+  const shownRoyalty = boosted ? boostedTechLicenseIncome(s, royaltyFee) : royaltyFee;
   return {
     scope: "film",
     techId,
@@ -813,14 +820,14 @@ export function quoteFilmLicense(s, { techId, companyIndex = null, filmId = "", 
     filmId: film?.id ?? null,
     filmTitle: filmTitle || film?.title || partnerName + " Studio Slate",
     expectedGross: gross,
-    upfrontFee,
-    royaltyFee,
-    totalFee: upfrontFee + royaltyFee,
+    upfrontFee: shownUpfront,
+    royaltyFee: shownRoyalty,
+    totalFee: shownUpfront + shownRoyalty,
     slate: useSlate,
   };
 }
 
-export function quoteEnterpriseLicense(s, { techId, companyIndex = null, termYears = 3 } = {}) {
+export function quoteEnterpriseLicense(s, { techId, companyIndex = null, termYears = 3, boosted = true } = {}) {
   const spec = NOVUX_TECH_MAP[techId];
   check(
     spec && spec.licensable && isEnterpriseLicenseTech(techId),
@@ -837,6 +844,9 @@ export function quoteEnterpriseLicense(s, { techId, companyIndex = null, termYea
   const upfrontFee = Math.round(feeBase * (2.4 + years * 0.55));
   const annualFee = Math.round(feeBase * 1.55);
   const quarterlyFee = Math.max(1, Math.round(annualFee / 4));
+  const shownUpfront = boosted ? boostedTechLicenseIncome(s, upfrontFee) : upfrontFee;
+  const shownAnnual = boosted ? boostedTechLicenseIncome(s, annualFee) : annualFee;
+  const shownQuarterly = boosted ? boostedTechLicenseIncome(s, quarterlyFee) : quarterlyFee;
   return {
     scope: "enterprise",
     techId,
@@ -846,12 +856,12 @@ export function quoteEnterpriseLicense(s, { techId, companyIndex = null, termYea
     termYears: years,
     termWeeks: years * 52,
     partnerScale: partner,
-    upfrontFee,
-    annualFee,
-    quarterlyFee,
-    contractValue: upfrontFee + annualFee * years,
+    upfrontFee: shownUpfront,
+    annualFee: shownAnnual,
+    quarterlyFee: shownQuarterly,
+    contractValue: shownUpfront + shownAnnual * years,
     royaltyFee: 0,
-    totalFee: upfrontFee,
+    totalFee: shownUpfront,
   };
 }
 
@@ -860,7 +870,7 @@ export function activeEnterpriseContracts(s) {
 }
 
 export function enterpriseAnnualRunRate(s) {
-  return activeEnterpriseContracts(s).reduce((n, c) => n + (c.annualFee || 0), 0);
+  return activeEnterpriseContracts(s).reduce((n, c) => n + boostedTechLicenseIncome(s, c.annualFee || 0), 0);
 }
 
 const EXHIBITOR_SCREEN_SHARE = {
@@ -967,7 +977,7 @@ function resolveExhibitor(s, exhibitorId) {
   return live[0] || CINEMA_CHAINS[0];
 }
 
-export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears = 3, licensedScreens = null } = {}) {
+export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears = 3, licensedScreens = null, boosted = true } = {}) {
   const spec = NOVUX_TECH_MAP[techId];
   check(spec && spec.exhibitorLicensable, "Select a theater technology cinema chains can license");
   const years = EXHIBITOR_TERM_YEARS.includes(+termYears) ? +termYears : 3;
@@ -999,6 +1009,9 @@ export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears
           defaultScreens,
         );
   const { upfrontFee, annualFee, quarterlyFee } = fees;
+  const shownUpfront = boosted ? boostedExhibitorLicenseIncome(s, upfrontFee) : upfrontFee;
+  const shownAnnual = boosted ? boostedExhibitorLicenseIncome(s, annualFee) : annualFee;
+  const shownQuarterly = boosted ? boostedExhibitorLicenseIncome(s, quarterlyFee) : quarterlyFee;
   return {
     scope: "exhibitor",
     partnerType: "exhibitor",
@@ -1014,13 +1027,13 @@ export function quoteExhibitorLicense(s, { techId, exhibitorId = null, termYears
     termYears: years,
     termWeeks: years * 52,
     exhibitorScale: scale,
-    upfrontFee,
-    annualFee,
-    quarterlyFee,
-    annualFeePerScreen: screens > 0 ? annualFee / screens : annualFee,
-    contractValue: upfrontFee + annualFee * years,
+    upfrontFee: shownUpfront,
+    annualFee: shownAnnual,
+    quarterlyFee: shownQuarterly,
+    annualFeePerScreen: screens > 0 ? shownAnnual / screens : shownAnnual,
+    contractValue: shownUpfront + shownAnnual * years,
     royaltyFee: 0,
-    totalFee: upfrontFee,
+    totalFee: shownUpfront,
   };
 }
 
@@ -1029,7 +1042,7 @@ export function activeExhibitorContracts(s) {
 }
 
 export function exhibitorAnnualRunRate(s) {
-  return activeExhibitorContracts(s).reduce((n, c) => n + (c.annualFee || 0), 0);
+  return activeExhibitorContracts(s).reduce((n, c) => n + boostedExhibitorLicenseIncome(s, c.annualFee || 0), 0);
 }
 
 function activeExhibitorFor(n, techId, exhibitorId, week = 0) {
@@ -1061,6 +1074,7 @@ export function signExhibitorContract(
     "Unlock " + spec.name + " before licensing it to cinema chains",
   );
   const quote = quoteExhibitorLicense(s, { techId, exhibitorId, termYears, licensedScreens });
+  const base = quoteExhibitorLicense(s, { techId, exhibitorId, termYears, licensedScreens, boosted: false });
   check(
     !activeExhibitorFor(n, techId, quote.exhibitorId, s.week || 0),
     quote.partnerName + " already holds an active " + spec.name + " theater license",
@@ -1080,9 +1094,9 @@ export function signExhibitorContract(
     startWeek: s.week || 0,
     endWeek: (s.week || 0) + quote.termWeeks,
     nextPaymentWeek: (s.week || 0) + 13,
-    upfrontFee: quote.upfrontFee,
-    annualFee: quote.annualFee,
-    quarterlyFee: quote.quarterlyFee,
+    upfrontFee: base.upfrontFee,
+    annualFee: base.annualFee,
+    quarterlyFee: base.quarterlyFee,
     collected: quote.upfrontFee,
     autoRenew: autoRenew !== false,
     renewals: 0,
@@ -1095,7 +1109,7 @@ export function signExhibitorContract(
     s,
     n,
     pay,
-    contract.upfrontFee,
+    quote.upfrontFee,
     "Novux exhibitor license · " + spec.name + " (" + quote.partnerName + ")",
   );
   news(
@@ -1231,6 +1245,7 @@ export function signEnterpriseContract(s, { techId, companyIndex = null, termYea
       : "Unlock " + spec.name + " before licensing it to competing studios",
   );
   const quote = quoteEnterpriseLicense(s, { techId, companyIndex, termYears });
+  const base = quoteEnterpriseLicense(s, { techId, companyIndex, termYears, boosted: false });
   check(
     !activeEnterpriseFor(n, techId, quote.companyIndex),
     quote.partnerName + " already holds an active " + spec.name + " studio license",
@@ -1247,9 +1262,9 @@ export function signEnterpriseContract(s, { techId, companyIndex = null, termYea
     startWeek: s.week || 0,
     endWeek: (s.week || 0) + quote.termWeeks,
     nextPaymentWeek: (s.week || 0) + 13,
-    upfrontFee: quote.upfrontFee,
-    annualFee: quote.annualFee,
-    quarterlyFee: quote.quarterlyFee,
+    upfrontFee: base.upfrontFee,
+    annualFee: base.annualFee,
+    quarterlyFee: base.quarterlyFee,
     collected: quote.upfrontFee,
     autoRenew: autoRenew !== false,
     renewals: 0,
@@ -1261,7 +1276,7 @@ export function signEnterpriseContract(s, { techId, companyIndex = null, termYea
     s,
     n,
     pay,
-    contract.upfrontFee,
+    quote.upfrontFee,
     "Novux enterprise license · " + spec.name + " (" + quote.partnerName + ")",
   );
   news(
@@ -1287,7 +1302,7 @@ function collectEnterpriseRevenue(s, n, pay) {
       contract.nextPaymentWeek <= (s.week || 0) &&
       contract.nextPaymentWeek < (contract.endWeek || 0)
     ) {
-      const fee = contract.quarterlyFee || Math.round((contract.annualFee || 0) / 4);
+      const fee = boostedTechLicenseIncome(s, contract.quarterlyFee || Math.round((contract.annualFee || 0) / 4));
       contract.collected = (contract.collected || 0) + fee;
       contract.nextPaymentWeek += 13;
       creditLicensingRevenue(
@@ -1319,13 +1334,19 @@ function renewOrExpireEnterprise(s, n, pay) {
       companyIndex: contract.partnerCompany,
       termYears: contract.termYears,
     });
+    const base = quoteEnterpriseLicense(s, {
+      techId: contract.techId,
+      companyIndex: contract.partnerCompany,
+      termYears: contract.termYears,
+      boosted: false,
+    });
     const renewalFee = Math.round(quote.upfrontFee * 0.5);
     contract.startWeek = s.week || 0;
     contract.endWeek = (s.week || 0) + quote.termWeeks;
     contract.nextPaymentWeek = (s.week || 0) + 13;
-    contract.upfrontFee = quote.upfrontFee;
-    contract.annualFee = quote.annualFee;
-    contract.quarterlyFee = quote.quarterlyFee;
+    contract.upfrontFee = base.upfrontFee;
+    contract.annualFee = base.annualFee;
+    contract.quarterlyFee = base.quarterlyFee;
     contract.collected = (contract.collected || 0) + renewalFee;
     contract.renewals = (contract.renewals || 0) + 1;
     creditLicensingRevenue(
@@ -1354,7 +1375,7 @@ function collectExhibitorRevenue(s, n, pay) {
       contract.nextPaymentWeek <= (s.week || 0) &&
       contract.nextPaymentWeek < (contract.endWeek || 0)
     ) {
-      const fee = contract.quarterlyFee || Math.round((contract.annualFee || 0) / 4);
+      const fee = boostedExhibitorLicenseIncome(s, contract.quarterlyFee || Math.round((contract.annualFee || 0) / 4));
       contract.collected = (contract.collected || 0) + fee;
       contract.nextPaymentWeek += 13;
       creditExhibitorRevenue(
@@ -1389,13 +1410,20 @@ function renewOrExpireExhibitor(s, n, pay) {
       termYears: contract.termYears,
       licensedScreens: contract.licensedScreens || null,
     });
+    const base = quoteExhibitorLicense(s, {
+      techId: contract.techId,
+      exhibitorId: contract.exhibitorId,
+      termYears: contract.termYears,
+      licensedScreens: contract.licensedScreens || null,
+      boosted: false,
+    });
     const renewalFee = Math.round(quote.upfrontFee * 0.45);
     contract.startWeek = s.week || 0;
     contract.endWeek = (s.week || 0) + quote.termWeeks;
     contract.nextPaymentWeek = (s.week || 0) + 13;
-    contract.upfrontFee = quote.upfrontFee;
-    contract.annualFee = quote.annualFee;
-    contract.quarterlyFee = quote.quarterlyFee;
+    contract.upfrontFee = base.upfrontFee;
+    contract.annualFee = base.annualFee;
+    contract.quarterlyFee = base.quarterlyFee;
     contract.licensedScreens = quote.licensedScreens;
     contract.chainScreens = quote.chainScreens;
     contract.collected = (contract.collected || 0) + renewalFee;
@@ -1530,7 +1558,7 @@ export function novuxWeek(s, pay) {
   for (const t of NOVUX_TECHS) {
     const entry = n.techs[t.id];
     if (!entry?.researching) continue;
-    const rdSpeed = 1 + (departmentOperationalEffects(s).rdSpeedBoost || 0);
+    const rdSpeed = (1 + (departmentOperationalEffects(s).rdSpeedBoost || 0)) * researchSpeedMultiplier(s);
     entry.progressCarry = (entry.progressCarry || 0) + rdSpeed;
     const step = Math.floor(entry.progressCarry);
     entry.progressCarry -= step;

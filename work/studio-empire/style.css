@@ -268,9 +268,32 @@ select[name="producer"] {
 .owned-ip-labels td:nth-child(2),
 .owned-ip-divisions td:nth-child(1),
 .owned-ip-divisions td:nth-child(2),
-.owned-ip-divisions td:nth-child(3) {
+.owned-ip-divisions td:nth-child(3),
+.division-setup-benefits td {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+.owned-ip-labels th:nth-child(1),
+.owned-ip-labels td:nth-child(1) {
+  width: 30%;
+}
+.owned-ip-labels th:nth-child(2),
+.owned-ip-labels td:nth-child(2) {
+  width: 14%;
+}
+.owned-ip-divisions th:nth-child(3),
+.owned-ip-divisions td:nth-child(3),
+.division-setup-benefits th:nth-child(2),
+.division-setup-benefits td:nth-child(2) {
+  width: 34%;
+}
+.division-benefit {
+  display: block;
+  margin-top: 2px;
+  color: #9aa4b2;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: normal;
 }
 .owned-ip-table button {
   margin: 0;
