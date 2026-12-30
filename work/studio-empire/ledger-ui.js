@@ -3,6 +3,7 @@ import { date, monthIndex } from "./world.js";
 import { exact as formatExact } from "./currency.js";
 import { classifyLedgerEntry, resolveReportingWindow } from "./corporate.js";
 import { acquiredLibraryFilm } from "./acquired-library.js";
+import { VIRTUAL_STAGES } from "./production.js";
 
 export const LEDGER_PAGE_SIZE = 25;
 export const LEDGER_CATEGORIES = [
@@ -14,27 +15,45 @@ export const LEDGER_CATEGORIES = [
   "Real Estate",
   "Financing",
   "Taxes",
+  "Overhead",
   "Other",
 ];
 export const LEDGER_SORT_KEYS = ["date", "account", "category", "project", "amount"];
 export const LEDGER_GROUPS = ["none", "month", "category", "project"];
-export const LEDGER_PERIODS = ["all", "quarter", "trailing52", "custom"];
+export const LEDGER_PERIODS = ["all", "quarter", "year", "lastYear"];
+export const LEDGER_PERIOD_BUTTONS = [
+  ["quarter", "This Quarter"],
+  ["year", "This Year"],
+  ["lastYear", "Last Year"],
+  ["all", "All Time"],
+];
 export const LEDGER_FLOWS = ["all", "in", "out"];
+export const LEDGER_QUARTERS = ["1", "2", "3", "4"];
 
 const TV_TYPE_RE =
   /^TV (Greenlight|License Upfront|Renewal License|Renewal|Production Wrap|Production|Broadcast\/License|Syndication Upfront|Syndication)\b/;
 
 const PROJECT_FROM_TYPE = [
-  [/^IP Acquisition · (.+)$/, 1],
-  [/^Original IP Commission · (.+)$/, 1],
-  [/^Subsidiary catalog · (.+)$/, 1],
-  [/^Studio Acquisition · (.+)$/, 1],
-  [/^Subsidiary formation · (.+)$/, 1],
-  [/^Subsidiary Divestiture · (.+)$/, 1],
-  [/^Acquisition Cash · (.+)$/, 1],
-  [/^Facility · (.+)$/, 1],
-  [/^Real estate · (?:Purchase|Construct|Upgrade|Sale of|Lease deposit) (.+)$/, 1],
+  [/^IP Acquisition · (.+)$/, 1, "ip"],
+  [/^IP buyout · (.+)$/, 1, "ip"],
+  [/^IP rights · (.+)$/, 1, "ip"],
+  [/^IP upgrade · (.+)$/, 1, "ip"],
+  [/^IP License Upfront · (.+)$/, 1, "ip"],
+  [/^IP License · (.+)$/, 1, "ip"],
+  [/^IP Royalties · (.+)$/, 1, "ip"],
+  [/^Original IP Commission · (.+)$/, 1, "ip"],
+  [/^IP · (.+)$/, 1, "ip"],
+  [/^Subsidiary catalog · (.+)$/, 1, "subsidiary"],
+  [/^Studio Acquisition · (.+)$/, 1, "studio"],
+  [/^Subsidiary formation · (.+)$/, 1, "subsidiary"],
+  [/^Subsidiary Divestiture · (.+)$/, 1, "subsidiary"],
+  [/^Acquisition Cash · (.+)$/, 1, "studio"],
+  [/^Facility · (.+)$/, 1, "facility"],
+  [/^Real estate · (?:Purchase|Construct|Upgrade|Sale of|Lease deposit) (.+)$/, 1, "realestate"],
+  [/^Office Upgrade · (.+)$/, 1, "office"],
+  [/^Office Consolidation Exit Fee · (.+)$/, 1, "office"],
 ];
+const VIRTUAL_STAGE_NAMES = new Set(VIRTUAL_STAGES.map((stage) => stage.name).filter(Boolean));
 
 let decorateCache = { key: "", rows: null };
 
@@ -46,8 +65,8 @@ export function defaultLedgerView() {
     project: "all",
     flow: "all",
     period: "all",
-    fromWeek: "",
-    toWeek: "",
+    year: "",
+    quarter: "",
     sort: "date",
     dir: "desc",
     group: "none",
@@ -62,9 +81,19 @@ export function normalizeLedgerView(raw = {}) {
   view.category = LEDGER_CATEGORIES.includes(view.category) ? view.category : "all";
   view.project = String(view.project || "all") || "all";
   view.flow = LEDGER_FLOWS.includes(view.flow) ? view.flow : "all";
-  view.period = LEDGER_PERIODS.includes(view.period) ? view.period : "all";
-  view.fromWeek = view.fromWeek === "" || view.fromWeek == null ? "" : String(view.fromWeek);
-  view.toWeek = view.toWeek === "" || view.toWeek == null ? "" : String(view.toWeek);
+  const yearRaw = view.year == null ? "" : String(view.year).trim();
+  view.year = /^\d{4}$/.test(yearRaw) ? yearRaw : "";
+  const quarterRaw = view.quarter == null ? "" : String(view.quarter).trim();
+  view.quarter = view.year && LEDGER_QUARTERS.includes(quarterRaw) ? quarterRaw : "";
+  if (view.year) {
+    view.period = "all";
+  } else if (view.period === "trailing52" || view.period === "custom") {
+    view.period = "all";
+  } else {
+    view.period = LEDGER_PERIODS.includes(view.period) ? view.period : "all";
+  }
+  delete view.fromWeek;
+  delete view.toWeek;
   view.sort = LEDGER_SORT_KEYS.includes(view.sort) ? view.sort : "date";
   view.dir = view.dir === "asc" ? "asc" : "desc";
   view.group = LEDGER_GROUPS.includes(view.group) ? view.group : "none";
@@ -104,11 +133,22 @@ export function ledgerCategory(typeRaw, amount = 0) {
   ) {
     return "Streaming";
   }
+  if (/^Festival advance(?: repayment)?$/i.test(t)) return "Film";
   if (
     /^(IP Acquisition|IP buyout|IP rights|IP · |IP upgrade|Original IP Commission|IP License|IP Royalties)/.test(t) ||
-    /Licensing|Auto-License|Catalogue|Novux licensing|Streaming rights|royalties/i.test(t)
+    /Licensing|Auto-License|Catalogue|Novux licensing|Novux enterprise|Streaming rights|royalties/i.test(t) ||
+    /^(Digital rental|Digital purchase|Physical media|International|Merchandise|Airline & hotel) · /i.test(t) ||
+    /^Franchise sale$/i.test(t)
   ) {
     return "Licensing";
+  }
+  if (
+    /^Overhead\b/i.test(t) ||
+    /^Operating Expenses\b/i.test(t) ||
+    /^R&D\b/i.test(t) ||
+    /^Novux R&D\b/i.test(t)
+  ) {
+    return "Overhead";
   }
   const inflow = classifyLedgerEntry(t, 1);
   const outflow = classifyLedgerEntry(t, -1);
@@ -131,11 +171,40 @@ export function ledgerCategory(typeRaw, amount = 0) {
     outflow.bucket === "production" ||
     outflow.bucket === "marketing" ||
     /Theatrical|Re-release|Marketing|Photography|Screenplay/i.test(t) ||
-    (/Distribution/i.test(t) && !/^Distribution credit/i.test(t))
+    (/Distribution/i.test(t) && !/^Distribution credit/i.test(t)) ||
+    /^(Advance screening|Awards campaign|Cast interviews|CinemaCon|Digital ads|New York Comic Con|Outdoor|Premiere|Social media|testing|Intervention)$/i.test(t) ||
+    /^(Contract appearance|Contract revision|Exercised option|Termination|Unused guarantee) · /i.test(t) ||
+    /^President (creative fee|backend participation)\b/i.test(t) ||
+    /^(Ownership|Full film ownership)$/i.test(t) ||
+    /^Indie Auction (sale|royalty) · /i.test(t)
   ) {
     return "Film";
   }
   return "Other";
+}
+
+export function ledgerCalendarYear(s, week) {
+  const label = date(s, Number(week) || 0);
+  const match = label.match(/ (\d{4}) · /);
+  return match ? Number(match[1]) : Number(s?.year) || 0;
+}
+
+export function ledgerCalendarQuarter(week) {
+  return Math.floor(monthIndex(Number(week) || 0) / 3) + 1;
+}
+
+export function ledgerYearsWithEntries(s) {
+  const years = new Set();
+  for (const row of s.ledger || []) {
+    years.add(ledgerCalendarYear(s, Number(row?.[0]) || 0));
+  }
+  return [...years].sort((a, b) => b - a);
+}
+
+export function ledgerCategoriesPresent(s) {
+  const present = new Set();
+  for (const row of decorateLedger(s)) present.add(row.category);
+  return LEDGER_CATEGORIES.filter((c) => present.has(c));
 }
 
 function tvShowTitles(show) {
@@ -183,10 +252,13 @@ function seasonRecord(show, seasonNumber) {
   return (show.seasons || []).find((x) => Number(x.seasonNumber) === Number(seasonNumber)) || null;
 }
 
-function tvProjectLabel(show, seasonNumber) {
-  const title = String(show?.title || "").trim();
-  if (!title) return "";
-  return seasonNumber != null ? title + " S" + seasonNumber : title;
+function tvProjectLabel(show) {
+  return String(show?.title || "").trim();
+}
+
+function withSeason(account, seasonNumber) {
+  if (seasonNumber == null) return account;
+  return account + " · S" + seasonNumber;
 }
 
 export function labelTvLedgerRow(s, typeRaw) {
@@ -200,30 +272,32 @@ export function labelTvLedgerRow(s, typeRaw) {
   const partnerFromSeason = String(season?.partner || "").trim();
   const partnerFromType = parseParenPartner(type);
   const syndicationPartner = String(show.syndication?.partner || "").trim();
-  const project = tvProjectLabel(show, seasonNumber) || "Studio";
+  const project = tvProjectLabel(show) || "Studio";
 
   const withPartner = (prefix, partner) => {
-    if (!partner) return { account: type, project, matched: true, show, seasonNumber, partner: "" };
-    return { account: prefix + " · " + partner, project, matched: true, show, seasonNumber, partner };
+    if (!partner) {
+      return { account: withSeason(type, seasonNumber), project, matched: true, show, seasonNumber, partner: "" };
+    }
+    return { account: withSeason(prefix + " · " + partner, seasonNumber), project, matched: true, show, seasonNumber, partner };
   };
 
   if (/^TV Greenlight · /.test(type)) {
-    return { account: "TV Greenlight · Production Deposit", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Greenlight · Production Deposit", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Renewal License · /.test(type)) {
     return withPartner("TV Renewal License", partnerFromSeason);
   }
   if (/^TV Renewal · /.test(type)) {
-    return { account: "TV Renewal · Production Deposit", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Renewal · Production Deposit", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV License Upfront · /.test(type)) {
     return withPartner("TV License Upfront", partnerFromSeason || partnerFromType);
   }
   if (/^TV Production Wrap · /.test(type)) {
-    return { account: "TV Production Wrap", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Production Wrap", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Production · /.test(type)) {
-    return { account: "TV Production", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Production", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Broadcast\/License · /.test(type)) {
     return withPartner("TV Broadcast/License", partnerFromSeason);
@@ -234,7 +308,7 @@ export function labelTvLedgerRow(s, typeRaw) {
   if (/^TV Syndication · /.test(type)) {
     return withPartner("TV Syndication", syndicationPartner);
   }
-  return { account: type, project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+  return { account: withSeason(type, seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
 }
 
 function filmById(s, id) {
@@ -246,11 +320,77 @@ function filmById(s, id) {
   return acquiredLibraryFilm(s, id);
 }
 
-function projectFromType(type) {
+function stripTierSuffix(name) {
+  return String(name || "")
+    .replace(/\s+\(Tier\s+\d+\)\s*$/i, "")
+    .trim();
+}
+
+function knownIpTitles(s) {
+  const titles = [];
+  for (const entry of s?.ipPortfolio?.entries || []) if (entry?.title) titles.push(String(entry.title));
+  for (const ip of s?.empire?.ips || []) if (ip?.title) titles.push(String(ip.title));
+  for (const cat of s?.corporate?.ipCatalogs || []) if (cat?.name) titles.push(String(cat.name));
+  for (const brand of s?.brands || []) if (brand?.title) titles.push(String(brand.title));
+  return [...new Set(titles.filter(Boolean))].sort((a, b) => b.length - a.length);
+}
+
+function resolveIpProject(s, raw) {
+  const text = String(raw || "").trim();
+  for (const title of knownIpTitles(s)) {
+    if (text === title || text.startsWith(title + " (")) return title;
+  }
+  const stripped = text.replace(/\s+\([^)]+\)\s*$/, "").trim();
+  return stripped || text;
+}
+
+function resolveSubsidiaryProject(s, raw) {
+  const text = String(raw || "").trim();
+  const subs = [...(s?.corporate?.subsidiaries || [])].sort(
+    (a, b) => String(b?.name || "").length - String(a?.name || "").length,
+  );
+  for (const sub of subs) {
+    const name = String(sub?.name || "").trim();
+    if (!name) continue;
+    if (text === name || text === name + " (divested)" || text === name + " (folded)") return name;
+  }
+  return text.replace(/\s+\((?:divested|folded)\)\s*$/i, "").trim() || text;
+}
+
+function realEstateAssets(s) {
+  return Array.isArray(s?.realEstate?.assets) ? s.realEstate.assets : [];
+}
+
+function resolveRealEstateProject(s, raw) {
+  const text = String(raw || "").trim();
+  const stripped = stripTierSuffix(text);
+  const assets = [...realEstateAssets(s)].sort(
+    (a, b) => String(b?.name || "").length - String(a?.name || "").length,
+  );
+  for (const asset of assets) {
+    const name = String(asset?.name || "").trim();
+    if (!name) continue;
+    if (text === name || stripped === name || text.startsWith(name + " (Tier ")) return name;
+  }
+  if (VIRTUAL_STAGE_NAMES.has(stripped) || VIRTUAL_STAGE_NAMES.has(text)) {
+    const vp = assets.find((asset) => asset?.type === "virtual_production");
+    if (vp?.name) return String(vp.name);
+    return "Virtual Production Stage";
+  }
+  return stripped || text;
+}
+
+function projectFromType(s, type) {
   const t = String(type || "");
-  for (const [re, idx] of PROJECT_FROM_TYPE) {
+  for (const [re, idx, kind] of PROJECT_FROM_TYPE) {
     const m = t.match(re);
-    if (m && m[idx]) return m[idx].trim();
+    if (!m || !m[idx]) continue;
+    const raw = m[idx].trim();
+    if (kind === "realestate" || kind === "facility") return resolveRealEstateProject(s, raw);
+    if (kind === "ip") return resolveIpProject(s, raw);
+    if (kind === "subsidiary") return resolveSubsidiaryProject(s, raw);
+    if (kind === "office") return "Headquarters";
+    return raw;
   }
   return "";
 }
@@ -263,7 +403,7 @@ export function labelLedgerProject(s, typeRaw, filmId) {
   }
   const film = filmById(s, filmId);
   if (film?.title) return String(film.title);
-  const named = projectFromType(type);
+  const named = projectFromType(s, type);
   if (named) return named;
   return "Studio";
 }
@@ -293,7 +433,14 @@ function decorateKey(s) {
     )
     .join(";");
   const films = (s.films || []).map((f) => f.id + ":" + f.title).join(";");
-  return [s.year, s.week, ledger.length, last ? last.join("|") : "", shows, films].join("#");
+  const assets = (s.realEstate?.assets || []).map((a) => a.id + ":" + a.name + ":" + a.type).join(";");
+  const ips = [
+    ...(s.ipPortfolio?.entries || []).map((e) => e.title),
+    ...(s.empire?.ips || []).map((e) => e.title),
+    ...(s.corporate?.ipCatalogs || []).map((e) => e.name),
+  ].join(";");
+  const subs = (s.corporate?.subsidiaries || []).map((sub) => sub.id + ":" + sub.name).join(";");
+  return [s.year, s.week, ledger.length, last ? last.join("|") : "", shows, films, assets, ips, subs].join("#");
 }
 
 export function decorateLedger(s) {
@@ -334,30 +481,33 @@ export function invalidateLedgerCache() {
 }
 
 function periodWindow(s, view) {
-  const week = s.week || 0;
+  if (view.year) {
+    return { afterWeek: -Infinity, endWeek: Infinity, year: Number(view.year), quarter: view.quarter ? Number(view.quarter) : 0 };
+  }
   if (view.period === "quarter") {
     const win = resolveReportingWindow(s, { period: "current_quarter" });
-    return { afterWeek: win.afterWeek, endWeek: win.endWeek, fromWeek: win.afterWeek + 1, toWeek: win.endWeek };
+    return { afterWeek: win.afterWeek, endWeek: win.endWeek };
   }
-  if (view.period === "trailing52") {
-    const win = resolveReportingWindow(s, { period: "trailing_52w" });
-    return { afterWeek: win.afterWeek, endWeek: win.endWeek, fromWeek: Math.max(0, win.afterWeek + 1), toWeek: win.endWeek };
+  if (view.period === "year") {
+    return { calendarYear: ledgerCalendarYear(s, s.week || 0) };
   }
-  if (view.period === "custom") {
-    const from = view.fromWeek === "" ? -Infinity : Number(view.fromWeek);
-    const to = view.toWeek === "" ? Infinity : Number(view.toWeek);
-    return { afterWeek: Number.isFinite(from) ? from - 1 : -Infinity, endWeek: Number.isFinite(to) ? to : week, fromWeek: from, toWeek: to };
+  if (view.period === "lastYear") {
+    return { calendarYear: ledgerCalendarYear(s, s.week || 0) - 1 };
   }
-  return { afterWeek: -Infinity, endWeek: Infinity, fromWeek: "", toWeek: "" };
+  const win = resolveReportingWindow(s, { period: "lifetime" });
+  return { afterWeek: win.afterWeek, endWeek: Infinity };
 }
 
-function rowInWindow(row, win, period) {
-  if (period === "all") return true;
-  if (period === "custom") {
-    if (Number.isFinite(win.fromWeek) && row.week < win.fromWeek) return false;
-    if (Number.isFinite(win.toWeek) && row.week > win.toWeek) return false;
+function rowInWindow(s, row, win, view) {
+  if (view.year) {
+    if (ledgerCalendarYear(s, row.week) !== Number(view.year)) return false;
+    if (view.quarter && ledgerCalendarQuarter(row.week) !== Number(view.quarter)) return false;
     return true;
   }
+  if (view.period === "year" || view.period === "lastYear") {
+    return ledgerCalendarYear(s, row.week) === win.calendarYear;
+  }
+  if (view.period === "all") return true;
   return row.week > win.afterWeek && row.week <= win.endWeek;
 }
 
@@ -400,12 +550,28 @@ function groupLabel(row, group) {
 export function queryLedger(s, rawView = {}) {
   const view = normalizeLedgerView(rawView);
   const decorated = decorateLedger(s);
+  const presentCategories = LEDGER_CATEGORIES.filter((c) => decorated.some((row) => row.category === c));
+  if (view.category !== "all" && !presentCategories.includes(view.category)) view.category = "all";
+  const years = [];
+  const yearSeen = new Set();
+  for (const row of decorated) {
+    const year = ledgerCalendarYear(s, row.week);
+    if (!yearSeen.has(year)) {
+      yearSeen.add(year);
+      years.push(year);
+    }
+  }
+  years.sort((a, b) => b - a);
+  if (view.year && !yearSeen.has(Number(view.year))) {
+    view.year = "";
+    view.quarter = "";
+  }
   const win = periodWindow(s, view);
   const q = view.query.trim().toLowerCase();
   const matched = [];
   for (let i = 0; i < decorated.length; i++) {
     const row = decorated[i];
-    if (!rowInWindow(row, win, view.period)) continue;
+    if (!rowInWindow(s, row, win, view)) continue;
     if (view.category !== "all" && row.category !== view.category) continue;
     if (view.project !== "all" && row.project !== view.project) continue;
     if (view.flow === "in" && !(row.amount > 0)) continue;
@@ -480,17 +646,6 @@ export function queryLedger(s, rawView = {}) {
   }
   projects.sort((a, b) => a.localeCompare(b));
 
-  const weeks = [];
-  const weekSeen = new Set();
-  for (const row of decorated) {
-    if (!weekSeen.has(row.week)) {
-      weekSeen.add(row.week);
-      weeks.push(row.week);
-    }
-  }
-  if (!weekSeen.has(s.week || 0)) weeks.push(s.week || 0);
-  weeks.sort((a, b) => a - b);
-
   return {
     view: { ...view, page },
     matched,
@@ -502,7 +657,8 @@ export function queryLedger(s, rawView = {}) {
     pageSize,
     start,
     projects,
-    weeks,
+    years,
+    categories: presentCategories,
     window: win,
     ledgerCount: decorated.length,
     filtersOn:
@@ -510,7 +666,8 @@ export function queryLedger(s, rawView = {}) {
       view.category !== "all" ||
       view.project !== "all" ||
       view.flow !== "all" ||
-      view.period !== "all",
+      view.period !== "all" ||
+      Boolean(view.year),
   };
 }
 
@@ -560,7 +717,7 @@ export function ledgerPanel(s, rawView, h) {
 
   const categoryOpts =
     option(esc, "all", "All categories", view.category) +
-    LEDGER_CATEGORIES.map((c) => option(esc, c, c, view.category)).join("");
+    result.categories.map((c) => option(esc, c, c, view.category)).join("");
   const projectOpts =
     option(esc, "all", "All projects", view.project) +
     result.projects.map((p) => option(esc, p, p, view.project)).join("");
@@ -574,19 +731,22 @@ export function ledgerPanel(s, rawView, h) {
     option(esc, "category", "Category", view.group) +
     option(esc, "project", "Project", view.group);
 
-  const weekOpts = (selected) =>
-    option(esc, "", "Any", selected) +
-    result.weeks.map((w) => option(esc, String(w), date(s, w), selected)).join("");
+  const yearOpts =
+    option(esc, "", "Any year", view.year) +
+    result.years.map((y) => option(esc, String(y), String(y), view.year)).join("");
+  const quarterOpts =
+    option(esc, "", "Any quarter", view.quarter) +
+    LEDGER_QUARTERS.map((q) => option(esc, q, "Q" + q, view.quarter)).join("");
 
   const periodBtn = (id, label) =>
-    btn(label, "ledgerPeriod", id, view.period === id ? "selected" : "");
+    btn(label, "ledgerPeriod", id, !view.year && view.period === id ? "selected" : "");
 
   const controls =
     '<div class="ledger-toolbar" data-ledger-toolbar>' +
     '<div class="ledger-toolbar-row">' +
     '<label>Search<input type="search" name="ledgerQuery" value="' +
     esc(view.query) +
-    '" placeholder="Account or project" autocomplete="off"></label>' +
+    '" placeholder="Search" autocomplete="off"></label>' +
     '<label>Category<select name="ledgerCategory">' +
     categoryOpts +
     "</select></label>" +
@@ -613,15 +773,15 @@ export function ledgerPanel(s, rawView, h) {
     "</div>" +
     '<div class="ledger-toolbar-row">' +
     '<div class="ledger-period-btns">' +
-    periodBtn("quarter", "This quarter") +
-    periodBtn("trailing52", "Last 52 weeks") +
-    periodBtn("all", "All time") +
+    LEDGER_PERIOD_BUTTONS.map(([id, label]) => periodBtn(id, label)).join("") +
     "</div>" +
-    '<label>From<select name="ledgerFromWeek">' +
-    weekOpts(view.period === "custom" ? view.fromWeek : "") +
+    '<label>Year<select name="ledgerYear">' +
+    yearOpts +
     "</select></label>" +
-    '<label>To<select name="ledgerToWeek">' +
-    weekOpts(view.period === "custom" ? view.toWeek : "") +
+    '<label>Quarter<select name="ledgerQuarter"' +
+    (view.year ? "" : " disabled") +
+    ">" +
+    quarterOpts +
     "</select></label>" +
     btn("Clear Filters", "ledgerClear", "") +
     '<span class="ledger-match-count">' +

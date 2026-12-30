@@ -92,7 +92,6 @@ import {
   visualReleaseCalendarPanel,
   autoLicensingPanel,
   financialReportModal,
-  studioIdentityPanel,
   financeOverviewPanel,
   normalizeFinanceOverviewSubTab,
 } from "./corporate-ui.js";
@@ -218,7 +217,7 @@ let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { careerSubTab: "overview", careerInnerTabs: {}, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
   "Dashboard",
   "Productions",
@@ -837,8 +836,8 @@ let ledgerView = {
   project: "all",
   flow: "all",
   period: "all",
-  fromWeek: "",
-  toWeek: "",
+  year: "",
+  quarter: "",
   sort: "date",
   dir: "desc",
   group: "none",
@@ -3183,6 +3182,9 @@ function render() {
   const ledgerSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "ledgerQuery";
   const ledgerSearchCaret = ledgerSearchActive ? document.activeElement.selectionStart : null;
+  const marketSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "marketQuery";
+  const marketSearchCaret = marketSearchActive ? document.activeElement.selectionStart : null;
   const reQtyActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-re-qty-type");
   const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
@@ -3226,6 +3228,15 @@ function render() {
       box.focus();
       try {
         if (ledgerSearchCaret != null) box.setSelectionRange(ledgerSearchCaret, ledgerSearchCaret);
+      } catch {}
+    }
+  }
+  if (marketSearchActive) {
+    const box = app.querySelector('input[name="marketQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (marketSearchCaret != null) box.setSelectionRange(marketSearchCaret, marketSearchCaret);
       } catch {}
     }
   }
@@ -3427,8 +3438,7 @@ function renderInner() {
     () => opexAndRestructuringPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
     () => industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage),
     () =>
-      managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }) +
-      studioIdentityPanel(s, { panel, form, esc, table }),
+      managementHubPanel(s, p4dState, { panel, stats, table, select, btn, esc, money }),
     () =>
       panel(
         "Research & Development",
@@ -4153,10 +4163,20 @@ async function handle(a, d) {
         financeOverviewSubTab = "ledger";
         break;
       }
+      case "marketSort": {
+        const key = String(d.id || "annualGross");
+        if (p4dState.marketSort === key) p4dState.marketDir = p4dState.marketDir === "asc" ? "desc" : "asc";
+        else {
+          p4dState.marketSort = key;
+          p4dState.marketDir = key === "rank" || key === "studio" ? "asc" : "desc";
+        }
+        p4dState.execSubView = "market";
+        break;
+      }
       case "ledgerPeriod":
-        ledgerView.period = ["quarter", "trailing52", "all"].includes(d.id) ? d.id : "all";
-        ledgerView.fromWeek = "";
-        ledgerView.toWeek = "";
+        ledgerView.period = ["quarter", "year", "lastYear", "all"].includes(d.id) ? d.id : "all";
+        ledgerView.year = "";
+        ledgerView.quarter = "";
         ledgerView.page = 1;
         financeOverviewSubTab = "ledger";
         break;
@@ -4168,8 +4188,8 @@ async function handle(a, d) {
           project: "all",
           flow: "all",
           period: "all",
-          fromWeek: "",
-          toWeek: "",
+          year: "",
+          quarter: "",
           sort: ledgerView.sort,
           dir: ledgerView.dir,
           group: ledgerView.group,
@@ -4991,6 +5011,11 @@ async function handle(a, d) {
             return;
           }
           if (a === "placementReview") {
+            const card = app.querySelector(".placement-card");
+            if (card) {
+              p4dState.placementPct = card.querySelector('[name="placementPct"]')?.value || 5;
+              p4dState.placementPartner = card.querySelector('[name="placementPartner"]')?.value || "";
+            }
             p4dState.placementConfirm = true;
             render();
             return;
@@ -5105,6 +5130,9 @@ async function handle(a, d) {
             p4dState.splitConfirm = false;
             p4dState.ipoSubTab = "overview";
             notify("Stock split completed");
+          }
+          if (a === "executePrivatePlacement") {
+            p4dState.placementConfirm = false;
           }
           if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
             const rnd = s.ownership.lastRoundOutcome;
@@ -5700,6 +5728,18 @@ app.addEventListener("change", async (e) => {
     }
   }
   if (
+    e.target instanceof HTMLElement &&
+    (e.target.name === "placementPartner" || e.target.name === "placementPct") &&
+    e.target.closest(".placement-card")
+  ) {
+    const card = e.target.closest(".placement-card");
+    p4dState.placementPct = card.querySelector('[name="placementPct"]')?.value || 5;
+    p4dState.placementPartner = card.querySelector('[name="placementPartner"]')?.value || "";
+    p4dState.placementConfirm = false;
+    render();
+    return;
+  }
+  if (
     e.target instanceof HTMLSelectElement &&
     e.target.name === "role" &&
     e.target.form?.dataset.action === "renegotiateExecutive"
@@ -6212,6 +6252,27 @@ app.oninput = (e) => {
     render();
     return;
   }
+  if (name === "marketQuery") {
+    p4dState.marketQuery = value;
+    p4dState.execSubView = "market";
+    render();
+    return;
+  }
+  if (name === "marketHideZero") {
+    p4dState.marketHideZero = Boolean(e.target.checked);
+    p4dState.execSubView = "market";
+    render();
+    return;
+  }
+  if (name === "marketPeriod") {
+    const period = ["annual", "rolling", "lifetime"].includes(value) ? value : "annual";
+    p4dState.marketPeriod = period;
+    p4dState.marketSort = period === "rolling" ? "rolling52WeekGross" : period === "lifetime" ? "lifetimeBoxOffice" : "annualGross";
+    p4dState.marketDir = "desc";
+    p4dState.execSubView = "market";
+    render();
+    return;
+  }
   if (name === "ledgerCategory") {
     ledgerView.category = value;
     ledgerView.page = 1;
@@ -6254,10 +6315,18 @@ app.oninput = (e) => {
     render();
     return;
   }
-  if (name === "ledgerFromWeek" || name === "ledgerToWeek") {
-    if (name === "ledgerFromWeek") ledgerView.fromWeek = value;
-    else ledgerView.toWeek = value;
-    ledgerView.period = ledgerView.fromWeek === "" && ledgerView.toWeek === "" ? "all" : "custom";
+  if (name === "ledgerYear") {
+    ledgerView.year = value;
+    ledgerView.quarter = value ? ledgerView.quarter : "";
+    ledgerView.period = "all";
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerQuarter") {
+    ledgerView.quarter = value;
+    if (ledgerView.year) ledgerView.period = "all";
     ledgerView.page = 1;
     financeOverviewSubTab = "ledger";
     render();
