@@ -837,8 +837,8 @@ let ledgerView = {
   project: "all",
   flow: "all",
   period: "all",
-  fromWeek: "",
-  toWeek: "",
+  year: "",
+  quarter: "",
   sort: "date",
   dir: "desc",
   group: "none",
@@ -4154,9 +4154,9 @@ async function handle(a, d) {
         break;
       }
       case "ledgerPeriod":
-        ledgerView.period = ["quarter", "trailing52", "all"].includes(d.id) ? d.id : "all";
-        ledgerView.fromWeek = "";
-        ledgerView.toWeek = "";
+        ledgerView.period = ["quarter", "year", "lastYear", "all"].includes(d.id) ? d.id : "all";
+        ledgerView.year = "";
+        ledgerView.quarter = "";
         ledgerView.page = 1;
         financeOverviewSubTab = "ledger";
         break;
@@ -4168,8 +4168,8 @@ async function handle(a, d) {
           project: "all",
           flow: "all",
           period: "all",
-          fromWeek: "",
-          toWeek: "",
+          year: "",
+          quarter: "",
           sort: ledgerView.sort,
           dir: ledgerView.dir,
           group: ledgerView.group,
@@ -6246,10 +6246,18 @@ app.oninput = (e) => {
     render();
     return;
   }
-  if (name === "ledgerFromWeek" || name === "ledgerToWeek") {
-    if (name === "ledgerFromWeek") ledgerView.fromWeek = value;
-    else ledgerView.toWeek = value;
-    ledgerView.period = ledgerView.fromWeek === "" && ledgerView.toWeek === "" ? "all" : "custom";
+  if (name === "ledgerYear") {
+    ledgerView.year = value;
+    ledgerView.quarter = value ? ledgerView.quarter : "";
+    ledgerView.period = "all";
+    ledgerView.page = 1;
+    financeOverviewSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "ledgerQuarter") {
+    ledgerView.quarter = value;
+    if (ledgerView.year) ledgerView.period = "all";
     ledgerView.page = 1;
     financeOverviewSubTab = "ledger";
     render();

@@ -14,12 +14,17 @@ import {
   labelLedgerAccount,
   labelLedgerProject,
   labelTvLedgerRow,
+  ledgerCalendarQuarter,
+  ledgerCalendarYear,
+  ledgerCategoriesPresent,
   ledgerCategory,
   ledgerPanel,
   ledgerSum,
+  ledgerYearsWithEntries,
   queryLedger,
   signedExact,
 } from "../work/studio-empire/ledger-ui.js";
+import { resolveReportingWindow } from "../work/studio-empire/corporate.js";
 
 const h = {
   panel: (title, body) => "<section><h3>" + title + "</h3>" + body + "</section>",
@@ -88,6 +93,7 @@ test("every ledger row lands in exactly one category and none are hidden without
   }
   assert.equal(ledgerCategory("TV advertising", -5), "Film");
   assert.equal(ledgerCategory("TV Broadcast/License · Night Ferry S1", 80), "Television");
+  assert.equal(ledgerCategory("Overhead & interest", -8), "Overhead");
   const all = queryLedger(s, defaultLedgerView());
   assert.equal(all.matched.length, s.ledger.length);
   const html = ledgerPanel(s, defaultLedgerView(), h);
@@ -349,4 +355,188 @@ test("ledger UI source stays in its own module and ui.js persists view state", (
   assert.match(html, /data-ledger-toolbar/);
   assert.match(html, /Clear Filters/);
   assert.match(html, /Money In/);
+  assert.match(html, /This Quarter/);
+  assert.match(html, /This Year/);
+  assert.match(html, /Last Year/);
+  assert.match(html, /All Time/);
+  assert.match(html, /Any year/);
+  assert.match(html, /Any quarter/);
+  assert.doesNotMatch(html, /ledgerFromWeek|ledgerToWeek|Last 52/);
+  assert.match(ui, /ledgerYear/);
+  assert.match(ui, /ledgerQuarter/);
+  assert.doesNotMatch(ui, /ledgerFromWeek|ledgerToWeek/);
+});
+
+function multiYearSave({ year = 2026, week = 120, mode } = {}) {
+  const s = create(
+    {
+      studio: "Ledger House",
+      producer: "Austin Buhl",
+      year,
+      level: 1,
+      cash: 400000,
+      ...(mode ? { mode } : {}),
+    },
+    41,
+  );
+  s.week = week;
+  s.ledger = [
+    [0, "Capital", 400000, 0],
+    [4, "Theatrical", 80, 0],
+    [20, "Marketing", -12, 0],
+    [40, "Overhead & interest", -9, 0],
+    [52, "Festival advance", 30, 0],
+    [60, "Festival advance repayment", -30, 0],
+    [80, "Subscriptions", 15, 0],
+    [110, "Credit draw", 50, 0],
+    [week, "TV advertising", -6, 0],
+  ];
+  invalidateLedgerCache();
+  return s;
+}
+
+function weeksInReportingWindow(s, period) {
+  const win = resolveReportingWindow(s, { period });
+  return (s.ledger || [])
+    .map((row) => Number(row[0]) || 0)
+    .filter((week) => week > win.afterWeek && week <= win.endWeek);
+}
+
+test("period buttons follow the game reporting windows on a multi-year save", () => {
+  const s = multiYearSave({ year: 2026, week: 120 });
+  const before = snapshotLedger(s);
+  const cases = [
+    ["quarter", "current_quarter"],
+    ["year", "ytd"],
+    ["lastYear", "previous_fy"],
+    ["all", "lifetime"],
+  ];
+  for (const [period, reportPeriod] of cases) {
+    const result = queryLedger(s, { ...defaultLedgerView(), period });
+    if (period === "all") {
+      assert.equal(result.matched.length, s.ledger.length, period);
+      assert.equal(result.totals.net, ledgerSum(s));
+    } else {
+      const expected = weeksInReportingWindow(s, reportPeriod);
+      assert.deepEqual(
+        result.matched.map((r) => r.week).sort((a, b) => a - b),
+        expected.sort((a, b) => a - b),
+        period,
+      );
+    }
+    const html = ledgerPanel(s, { ...defaultLedgerView(), period }, h);
+    assert.match(html, new RegExp('data-id="' + period + '"[^>]*>' + (period === "quarter" ? "This Quarter" : period === "year" ? "This Year" : period === "lastYear" ? "Last Year" : "All Time")));
+  }
+  const early = multiYearSave({ year: 2026, week: 10 });
+  const lastYearEarly = queryLedger(early, { ...defaultLedgerView(), period: "lastYear" });
+  assert.equal(lastYearEarly.matched.length, 0);
+  assert.equal(lastYearEarly.totals.count, 0);
+  const htmlEarly = ledgerPanel(early, { ...defaultLedgerView(), period: "lastYear" }, h);
+  assert.match(htmlEarly, /No entries match these filters/);
+  assert.doesNotMatch(htmlEarly, /error/i);
+  assert.equal(snapshotLedger(s), before);
+});
+
+test("sandbox saves that start in 2020 list those calendar years and honor year and quarter selects", () => {
+  const s = multiYearSave({ year: 2020, week: 120, mode: "Sandbox" });
+  assert.equal(s.year, 2020);
+  const years = ledgerYearsWithEntries(s);
+  assert.deepEqual(years, [2022, 2021, 2020]);
+  assert.equal(ledgerCalendarYear(s, 0), 2020);
+  assert.equal(ledgerCalendarYear(s, 52), 2020);
+  assert.equal(ledgerCalendarYear(s, 53), 2021);
+  assert.equal(ledgerCalendarQuarter(1), 1);
+  assert.equal(ledgerCalendarQuarter(14), 2);
+  assert.equal(ledgerCalendarQuarter(27), 3);
+  assert.equal(ledgerCalendarQuarter(40), 4);
+  const html = ledgerPanel(s, defaultLedgerView(), h);
+  assert.match(html, /<option value="2022"/);
+  assert.match(html, /<option value="2021"/);
+  assert.match(html, /<option value="2020"/);
+  assert.match(html, /Any year/);
+  assert.match(html, /name="ledgerQuarter" disabled/);
+  const yearOnly = queryLedger(s, { ...defaultLedgerView(), year: "2021" });
+  assert.ok(yearOnly.matched.length > 0);
+  assert.ok(yearOnly.matched.every((r) => ledgerCalendarYear(s, r.week) === 2021));
+  const q2 = queryLedger(s, { ...defaultLedgerView(), year: "2020", quarter: "2" });
+  assert.ok(q2.matched.every((r) => ledgerCalendarYear(s, r.week) === 2020 && ledgerCalendarQuarter(r.week) === 2));
+  const picked = ledgerPanel(s, { ...defaultLedgerView(), year: "2020", quarter: "2", period: "year" }, h);
+  assert.match(picked, /<option value="2020" selected>/);
+  assert.match(picked, /<option value="2" selected>/);
+  assert.doesNotMatch(picked, /name="ledgerQuarter" disabled/);
+  assert.doesNotMatch(picked, /data-id="year" class="selected"|class="selected" data-id="year"/);
+  const stale = queryLedger(s, { period: "custom", fromWeek: "3", toWeek: "9" });
+  const staleTrailing = queryLedger(s, { period: "trailing52" });
+  assert.equal(staleTrailing.view.period, "all");
+  assert.equal(stale.view.period, "all");
+  assert.equal(stale.view.fromWeek, undefined);
+  assert.equal(stale.matched.length, s.ledger.length);
+  const missingYear = queryLedger(s, { ...defaultLedgerView(), year: "1999", quarter: "1" });
+  assert.equal(missingYear.view.year, "");
+  assert.equal(missingYear.matched.length, s.ledger.length);
+});
+
+test("category list shows only categories present in the whole ledger", () => {
+  const s = fresh();
+  s.ledger = [
+    [0, "Capital", 400000, 0],
+    [1, "Theatrical", 40, 0],
+    [2, "Overhead & interest", -8, 0],
+    [3, "Festival advance", 12, 0],
+  ];
+  invalidateLedgerCache();
+  const present = ledgerCategoriesPresent(s);
+  assert.deepEqual(present, ["Film", "Financing", "Overhead"]);
+  const html = ledgerPanel(s, defaultLedgerView(), h);
+  assert.match(html, /All categories/);
+  assert.match(html, />Film</);
+  assert.match(html, />Overhead</);
+  assert.match(html, />Financing</);
+  assert.doesNotMatch(html, />Television</);
+  assert.doesNotMatch(html, />Payroll</);
+  const filtered = ledgerPanel(s, { ...defaultLedgerView(), category: "Film", query: "zzzz" }, h);
+  assert.match(filtered, />Overhead</);
+  assert.match(filtered, />Financing</);
+  const missing = queryLedger(s, { ...defaultLedgerView(), category: "Television" });
+  assert.equal(missing.view.category, "all");
+  assert.equal(missing.matched.length, 4);
+});
+
+test("reclassified ledger rows land in the corrected display categories", () => {
+  const pairs = [
+    ["Overhead & interest", "Overhead"],
+    ["Festival advance", "Film"],
+    ["Festival advance repayment", "Film"],
+    ["Operating Expenses · Employee Benefits", "Overhead"],
+    ["Operating Expenses · Culture Initiatives", "Overhead"],
+    ["R&D · Workflow Automation L1", "Overhead"],
+    ["Novux R&D · StageCraft", "Overhead"],
+    ["Digital rental · Northstar", "Licensing"],
+    ["Physical media · Northstar", "Licensing"],
+    ["Merchandise · Northstar", "Licensing"],
+    ["Novux enterprise license · StageCraft (Rival)", "Licensing"],
+    ["Franchise sale", "Licensing"],
+    ["Digital ads", "Film"],
+    ["CinemaCon", "Film"],
+    ["testing", "Film"],
+    ["Contract appearance · Ada Cole", "Film"],
+    ["Indie Auction sale · Rival House", "Film"],
+    ["Ownership", "Film"],
+  ];
+  for (const [type, category] of pairs) {
+    assert.equal(ledgerCategory(type, 250), category, type + " in");
+    assert.equal(ledgerCategory(type, -250), category, type + " out");
+  }
+  assert.equal(classifyLedgerEntry("Festival advance", 30).bucket, "thirdPartyLicensing");
+  assert.equal(classifyLedgerEntry("Overhead & interest", -8).bucket, "overheadAndInterest");
+});
+
+test("all-time ledger totals still equal the sum of the ledger", () => {
+  const s = multiYearSave({ year: 2020, week: 120, mode: "Sandbox" });
+  const result = queryLedger(s, { ...defaultLedgerView(), period: "all" });
+  assert.equal(result.totals.net, ledgerSum(s));
+  assert.equal(result.totals.moneyIn - result.totals.moneyOut, ledgerSum(s));
+  assert.equal(result.matched.length, s.ledger.length);
+  const html = ledgerPanel(s, defaultLedgerView(), h);
+  assert.match(html, /All Time/);
 });
