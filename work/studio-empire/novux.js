@@ -943,29 +943,13 @@ function exhibitorCustomFees(defaultQuote, screens, defaultScreens) {
       quarterlyFee: defaultQuote.quarterlyFee,
     };
   }
-  const feeAt = (n) => {
-    const mult = exhibitorFeeMultiplier(n, defaultScreens);
-    return {
-      upfrontFee: Math.max(1, Math.round(defaultQuote.upfrontFee * mult)),
-      annualFee: Math.max(1, Math.round(defaultQuote.annualFee * mult)),
-    };
-  };
-  let fees = feeAt(screens);
-  if (screens > defaultScreens) {
-    let prevUp = defaultQuote.upfrontFee;
-    let prevAn = defaultQuote.annualFee;
-    for (let n = defaultScreens + 1; n <= screens; n++) {
-      fees = feeAt(n);
-      if (fees.upfrontFee <= prevUp) fees.upfrontFee = prevUp + 1;
-      if (fees.annualFee <= prevAn) fees.annualFee = prevAn + 1;
-      prevUp = fees.upfrontFee;
-      prevAn = fees.annualFee;
-    }
-  }
+  const mult = exhibitorFeeMultiplier(screens, defaultScreens);
+  const upfrontFee = Math.max(1, Math.round(defaultQuote.upfrontFee * mult));
+  const annualFee = Math.max(1, Math.round(defaultQuote.annualFee * mult));
   return {
-    upfrontFee: fees.upfrontFee,
-    annualFee: fees.annualFee,
-    quarterlyFee: Math.max(1, Math.round(fees.annualFee / 4)),
+    upfrontFee,
+    annualFee,
+    quarterlyFee: Math.max(1, Math.round(annualFee / 4)),
   };
 }
 

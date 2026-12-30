@@ -1631,11 +1631,7 @@ export function exhibitorLicenseQuoteHtml(s, h, { techId, exhibitorId, termYears
       quote.licensedScreens.toLocaleString("en-US") +
       " of " +
       quote.chainScreens.toLocaleString("en-US") +
-      "</p><p>Allowed range: " +
-      quote.minScreens.toLocaleString("en-US") +
-      "–" +
-      quote.maxScreens.toLocaleString("en-US") +
-      " screens</p></div>"
+      "</p></div>"
     );
   } catch {
     return '<div class="novux-quote"><small>Choose a partner and technology to preview fees.</small></div>';

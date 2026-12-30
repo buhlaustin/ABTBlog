@@ -166,7 +166,7 @@ async function runMode(mode) {
   await page.locator(".novux-quote").getByText("per screen").waitFor();
   const quote = await page.locator(".novux-quote").innerText();
   assert.match(quote, /Installed screens/i);
-  assert.match(quote, /Allowed range/i);
+  assert.equal(/Allowed range/i.test(quote), false, mode + " quote preview should not repeat the allowed range");
   await page.locator("details.novux-custom-deal").scrollIntoViewIfNeeded();
   const shot = `${outDir}/exhibitor-custom-screens-${mode}-1280.png`;
   await page.screenshot({ path: shot, fullPage: false });

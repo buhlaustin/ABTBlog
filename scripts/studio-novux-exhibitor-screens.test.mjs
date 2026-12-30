@@ -160,9 +160,58 @@ test("below-default fees scale per screen and above-default fees rise with a vol
       termYears: 3,
       licensedScreens: n,
     });
-    assert.ok(q.annualFee > prev, "annual fee should keep rising at " + n + " screens");
+    assert.ok(q.annualFee >= prev, "annual fee must not fall at " + n + " screens");
     prev = q.annualFee;
   }
+});
+
+test("Novux Audio at AMC follows the volume curve instead of a forced per-screen bump", () => {
+  const career = freshStudio();
+  unlockTech(career, "novux_audio");
+  const base = quoteExhibitorLicense(career, { techId: "novux_audio", exhibitorId: "amc", termYears: 3 });
+  assert.equal(base.licensedScreens, 605);
+  assert.ok(base.annualFee < 605, "AMC Audio default annual fee should be under $1K per screen");
+
+  const careerMax = exhibitorScreenLimits(career, "amc", "novux_audio").maxScreens;
+  const above = quoteExhibitorLicense(career, {
+    techId: "novux_audio",
+    exhibitorId: "amc",
+    termYears: 3,
+    licensedScreens: careerMax,
+  });
+  const curved = Math.max(1, Math.round(base.annualFee * Math.pow(careerMax / 605, EXHIBITOR_VOLUME_EXPONENT)));
+  assert.equal(above.annualFee, curved);
+  assert.ok(above.annualFee / careerMax < base.annualFee / 605);
+  assert.ok(above.annualFee < base.annualFee + (careerMax - 605), "forced +$1K per extra screen must not apply");
+
+  let prevAnnual = base.annualFee;
+  let prevUpfront = base.upfrontFee;
+  for (let n = 606; n <= careerMax; n += 17) {
+    const q = quoteExhibitorLicense(career, {
+      techId: "novux_audio",
+      exhibitorId: "amc",
+      termYears: 3,
+      licensedScreens: n,
+    });
+    assert.equal(q.annualFee, Math.max(1, Math.round(base.annualFee * Math.pow(n / 605, EXHIBITOR_VOLUME_EXPONENT))));
+    assert.ok(q.annualFee >= prevAnnual, "annual fee must not fall at " + n + " screens");
+    assert.ok(q.upfrontFee >= prevUpfront, "upfront fee must not fall at " + n + " screens");
+    prevAnnual = q.annualFee;
+    prevUpfront = q.upfrontFee;
+  }
+
+  const sandbox = sandboxStudio();
+  unlockTech(sandbox, "novux_audio");
+  const full = quoteExhibitorLicense(sandbox, {
+    techId: "novux_audio",
+    exhibitorId: "amc",
+    termYears: 3,
+    licensedScreens: 8000,
+  });
+  const fullCurve = Math.max(1, Math.round(base.annualFee * Math.pow(8000 / 605, EXHIBITOR_VOLUME_EXPONENT)));
+  assert.equal(full.annualFee, fullCurve);
+  assert.ok(full.annualFee < 4000, "8,000 Audio screens should stay near the curve total, not a $1K-per-screen ramp");
+  assert.ok(full.annualFee / 8000 < base.annualFee / 605);
 });
 
 test("Career and Sandbox enforce screen limits in quotes and signing", () => {
