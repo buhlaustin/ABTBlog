@@ -16,6 +16,7 @@ import {
   initNovux,
 } from "../work/studio-empire/novux.js";
 import { realEstateWeeklyUpkeep } from "../work/studio-empire/realestate.js";
+import { boostAmount, cutAmount } from "../work/studio-empire/operating-division-benefits.js";
 import {
   DISTRIBUTION_ARM_KIND,
   DIVISION_OVERHEAD_LABEL_PREFIX,
@@ -104,6 +105,14 @@ function pay(s, _f, type, n) {
   s.cash += n;
   (s.ledger ??= []).push([s.week, type, n, 0]);
 }
+
+test("boost and cut helpers leave amounts unchanged when no division adjustment applies", () => {
+  assert.equal(boostAmount(12.4, 0), 12.4);
+  assert.equal(cutAmount(12.4, 0), 12.4);
+  assert.equal(boostAmount(-3, 0), -3);
+  assert.equal(boostAmount(100, 0.15), 115);
+  assert.equal(cutAmount(100, 0.1), 90);
+});
 
 test("each operating division benefit applies once per kind and stops when folded", () => {
   let s = fresh();
@@ -238,6 +247,11 @@ test("venues division raises exhibitor quotes and premium-format receipts", () =
   assert.equal(venues.studioReceipts, Math.round(plain.studioReceipts * 1.03));
   const standard = theatricalFormatEconomics(s, { ...film, releaseFormats: [] }, 10000, 0.45);
   assert.equal(standard.studioReceipts, theatricalFormatEconomics(fresh(), { ...film, releaseFormats: [] }, 10000, 0.45).studioReceipts);
+  const standardOnly = theatricalFormatEconomics(s, { ...film, releaseFormats: ["Standard 2D"] }, 10000, 0.45);
+  assert.equal(
+    standardOnly.studioReceipts,
+    theatricalFormatEconomics(fresh(), { ...film, releaseFormats: ["Standard 2D"] }, 10000, 0.45).studioReceipts,
+  );
 });
 
 test("tech division speeds research and raises studio tech license quotes", () => {
@@ -294,14 +308,23 @@ test("Distribution Arm keeps reach and cuts third-party fees by 10% at settlemen
   const film = { id: 1, distributionAgreementId: agreement.id, legacyDistribution: false };
   s.films = [film];
   s.distribution.bookings = [];
-  const share = theatricalStudioShare(s, film);
-  const rental = agreement.terms.filmRentalShare || agreement.terms.studioShare / (1 - storedFee);
-  assert.ok(Math.abs(share - rental * (1 - storedFee * 0.9)) < 0.003);
+  const negotiatedShare = theatricalStudioShare(s, film);
+  const storedStudio = agreement.terms.studioShare;
+  assert.ok(Math.abs(negotiatedShare - (storedStudio * (1 - storedFee * 0.9)) / (1 - storedFee)) < 0.003);
   assert.equal(agreement.terms.distributionFee, storedFee, "stored fee is unchanged");
+
+  agreement.terms.studioShare = 0.4;
+  agreement.terms.distributionFee = 0.2;
+  agreement.terms.filmRentalShare = 0.62;
+  const customShare = theatricalStudioShare(s, film);
+  assert.ok(Math.abs(customShare - (0.4 * 0.82) / 0.8) < 0.0005);
+  assert.ok(customShare > 0.4, "Distribution Arm raises the negotiated studio share");
+  assert.ok(customShare < 0.62 * 0.82, "custom share is not rebuilt from an unrelated film-rental share");
 
   s = command(s, "foldSubsidiary", { subsidiaryId: s.corporate.subsidiaries[0].id });
   const foldedShare = theatricalStudioShare(s, film);
-  assert.ok(foldedShare < share);
+  assert.equal(foldedShare, 0.4);
+  assert.ok(foldedShare < customShare);
 });
 
 test("weekly overhead is charged once per kind and existing saves pick it up", () => {
@@ -365,7 +388,9 @@ test("setup form and division tables show benefit and weekly overhead", () => {
   assert.match(labels, /Television Studio/);
   assert.match(labels, /Shows cost 10% less/);
   assert.match(labels, /Distribution Arm/);
-  assert.match(labels, /fees 10% lower/);
+  assert.match(labels, /10% lower distributor fees/);
   assert.match(divisions, /Upkeep 15% lower/);
   assert.match(divisions, /\$9K\/wk/);
+  assert.match(divisions, /division-driver/);
+  assert.match(divisions, /Founding stake|Owned lots|facility leases/);
 });

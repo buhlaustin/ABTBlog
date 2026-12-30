@@ -458,7 +458,10 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
             esc(sub.kind),
             esc(operatingDivisionBenefitSummary(sub.kind) || "—"),
             operatingDivisionWeeklyOverhead(sub.kind) ? money(operatingDivisionWeeklyOverhead(sub.kind)) + "/wk" : "—",
-            money(sub.displayValuation ?? sub.valuation),
+            money(sub.displayValuation ?? sub.valuation) +
+              (sub.valuationDriver
+                ? '<br><small class="division-driver">' + esc(sub.valuationDriver) + "</small>"
+                : ""),
             foldBtn(sub.id),
           ]),
         ) +

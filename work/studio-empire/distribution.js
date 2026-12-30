@@ -2162,8 +2162,7 @@ export function theatricalStudioShare(s, f, rentalLift = 0) {
   const fee = clampShare(effectiveDistributionFee(s, storedFee));
   if (a.kind === "third-party" || a.kind === "co-distribution") {
     if (studio > 0 && storedFee > 0 && storedFee < 1 && fee !== storedFee) {
-      const rental = clampShare(a.terms.filmRentalShare ?? studio / (1 - storedFee));
-      return clampShare(rental * (1 - fee));
+      return clampShare((studio * (1 - fee)) / (1 - storedFee));
     }
     return clampShare(studio > 0 ? studio : 0.45 * (1 - fee));
   }
@@ -2258,7 +2257,10 @@ export function theatricalFormatEconomics(s, f, weeklyGross, baseShare) {
     }
   }
   license = Math.round(license);
-  const premiumBoost = premiumFormatReceiptBoost(s, formats);
+  const premiumBoost = premiumFormatReceiptBoost(
+    s,
+    formats.filter((fmt) => PREMIUM_FORMATS.includes(fmt)),
+  );
   const withPremiumBoost = (receipts) =>
     premiumBoost ? Math.max(0, Math.round(receipts * (1 + premiumBoost))) : receipts;
 

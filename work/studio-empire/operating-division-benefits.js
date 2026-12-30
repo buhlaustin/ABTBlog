@@ -65,12 +65,12 @@ export const OPERATING_DIVISION_BENEFIT_SPECS = {
   },
   [IP_ARM_KIND]: {
     ipIncomeBoost: IP_ARM_INCOME_BOOST,
-    summary: "+15% licensing and royalties, not games",
+    summary: "+15% IP licensing and royalties (excl. games)",
   },
   [VENUES_KIND]: {
     exhibitorLicenseBoost: VENUES_EXHIBITOR_BOOST,
     premiumReceiptBoost: VENUES_PREMIUM_RECEIPT_BOOST,
-    summary: "+10% chain licenses, +3% premium receipts",
+    summary: "+10% cinema-chain licenses, +3% receipts on premium releases",
   },
   [TECH_KIND]: {
     researchSpeed: TECH_RESEARCH_SPEED,
@@ -89,7 +89,7 @@ export const OPERATING_DIVISION_BENEFIT_SPECS = {
   [DISTRIBUTION_ARM_KIND]: {
     distributionFeeCut: DISTRIBUTION_FEE_CUT,
     selfDistributionReach: true,
-    summary: "Wider self-distribution, fees 10% lower",
+    summary: "Wider self-distribution, 10% lower distributor fees",
   },
 };
 
@@ -122,17 +122,15 @@ export function roundMoney(amount) {
 }
 
 export function boostAmount(amount, boost) {
-  const n = roundMoney(amount);
   const b = Math.max(0, Number(boost) || 0);
-  if (!b) return n;
-  return roundMoney(n * (1 + b));
+  if (!b) return amount;
+  return roundMoney(roundMoney(amount) * (1 + b));
 }
 
 export function cutAmount(amount, cut) {
-  const n = roundMoney(amount);
   const c = Math.max(0, Math.min(0.9, Number(cut) || 0));
-  if (!c) return n;
-  return roundMoney(n * (1 - c));
+  if (!c) return amount;
+  return roundMoney(roundMoney(amount) * (1 - c));
 }
 
 export function hasActiveOperatingDivision(s, kind) {
@@ -249,10 +247,20 @@ export function effectiveDistributionFee(s, fee) {
   return Math.round(stored * (1 - cut) * 1000) / 1000;
 }
 
+const PREMIUM_FORMAT_NAMES = new Set([
+  "IMAX",
+  "Dolby Cinema",
+  "3D",
+  "4DX",
+  "NovuxVision",
+  "Novux VR",
+  "Novux Immersion",
+]);
+
 export function premiumFormatReceiptBoost(s, formats) {
   const boost = operatingDivisionBenefits(s).premiumReceiptBoost || 0;
   if (!boost) return 0;
-  return (formats || []).length ? boost : 0;
+  return (formats || []).some((fmt) => PREMIUM_FORMAT_NAMES.has(fmt)) ? boost : 0;
 }
 
 export function ownedPostSoundFacilityCount(s) {

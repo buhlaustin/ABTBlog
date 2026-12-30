@@ -124,7 +124,9 @@ try {
   const labels = page.locator(".owned-ip-labels");
   await labels.scrollIntoViewIfNeeded();
   await page.getByText("Shows cost 10% less, +2 quality").first().waitFor();
-  await page.getByText("Wider self-distribution, fees 10% lower").first().waitFor();
+  await page.getByText("Wider self-distribution, 10% lower distributor fees").first().waitFor();
+  const benefitCase = await page.locator(".division-benefit").first().evaluate((el) => getComputedStyle(el).textTransform);
+  assert.equal(benefitCase, "none", "label benefit text stays sentence case");
   const labelsOverflow = await labels.evaluate((el) => el.scrollWidth - el.clientWidth);
   assert.ok(labelsOverflow <= 2, "labels table overflow " + labelsOverflow);
   const labelsShot = outDir + "/division-labels-benefits-1280.png";
@@ -135,6 +137,7 @@ try {
   const divisions = page.locator(".owned-ip-divisions");
   await divisions.scrollIntoViewIfNeeded();
   await page.getByText("Upkeep 15% lower, lease income 15% higher").first().waitFor();
+  await page.locator(".division-driver").first().waitFor();
   await page.getByText("$9K/wk").first().waitFor();
   const divisionOverflow = await divisions.evaluate((el) => el.scrollWidth - el.clientWidth);
   assert.ok(divisionOverflow <= 2, "Operating Divisions table overflow " + divisionOverflow);

@@ -50,7 +50,12 @@ import {
   realEstateBookValue,
   realEstateWeeklyUpkeep,
 } from "./realestate.js";
-import { discountedFacilityUpkeep, researchSpeedMultiplier } from "./operating-division-benefits.js";
+import {
+  boostedExhibitorLicenseIncome,
+  boostedTechLicenseIncome,
+  discountedFacilityUpkeep,
+  researchSpeedMultiplier,
+} from "./operating-division-benefits.js";
 import {
   realEstateBonuses,
   computeExcessCapacity,
@@ -1969,8 +1974,8 @@ export function novuxPanel(s, h, ui = {}) {
     h.esc(c.partnerName),
     h.esc(c.techName),
     novuxTermRemaining(s, c),
-    h.money(c.quarterlyFee) + " / quarter",
-    h.money(c.annualFee) + " / year",
+    h.money(boostedTechLicenseIncome(s, c.quarterlyFee)) + " / quarter",
+    h.money(boostedTechLicenseIncome(s, c.annualFee)) + " / year",
     c.autoRenew !== false && studioAutoLicensingEnabled(s, c.partnerCompany) ? "Auto-renews" : "Ends at term",
   ]);
 
@@ -1988,7 +1993,7 @@ export function novuxPanel(s, h, ui = {}) {
     "Cinema Chain",
     h.esc(c.partnerName),
     h.esc(c.techName),
-    h.money(c.annualFee) + " / year",
+    h.money(boostedExhibitorLicenseIncome(s, c.annualFee)) + " / year",
     novuxTermRemaining(s, c),
     (c.licensedScreens || 0).toLocaleString("en-US") + " screens",
   ]);
