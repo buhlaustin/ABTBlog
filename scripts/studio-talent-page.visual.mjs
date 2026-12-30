@@ -1,5 +1,5 @@
 /**
- * Capture Talent page screenshots at 1280px.
+ * Capture Talent page screenshots at 1280px via the Studio > Talent sidebar path.
  * Usage: node scripts/studio-talent-page.visual.mjs [baseUrl] [outDir]
  */
 import { chromium } from "@playwright/test";
@@ -25,7 +25,7 @@ const openNavFor = async (btn) => {
     await grp.first().locator("summary").click();
   }
 };
-const click = async (name) => {
+const clickNav = async (name) => {
   const vis = page.getByRole("button", { name, exact: true }).first();
   const b = page.getByRole("button", { name, exact: true, includeHidden: true }).first();
   await b.waitFor({ state: "attached" });
@@ -34,55 +34,140 @@ const click = async (name) => {
   return b.click();
 };
 
-async function assertNoHorizontalScroll(label) {
-  const overflow = await page.evaluate(() => {
+async function layoutMetrics() {
+  return page.evaluate(() => {
     const desk = document.querySelector("main.desk");
     const talent = document.querySelector(".talent-page");
+    const rosterWrap = document.querySelector(".talent-roster-table");
+    const boardWrap = document.querySelector(".producer-board .scroll");
+    const nameCells = [...document.querySelectorAll(".talent-roster-table tbody td:first-child")].map((td) => {
+      const btn = td.querySelector("button") || td;
+      return {
+        name: td.innerText,
+        height: btn.getBoundingClientRect().height,
+        width: td.getBoundingClientRect().width,
+        whiteSpace: getComputedStyle(td).whiteSpace,
+        overflow: td.scrollWidth > td.clientWidth + 1,
+      };
+    });
+    const genreHead = document.querySelector(".talent-genre-head");
     return {
       doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       desk: desk ? desk.scrollWidth - desk.clientWidth : 0,
       talent: talent ? talent.scrollWidth - talent.clientWidth : 0,
+      rosterWrap: rosterWrap
+        ? { scrollWidth: rosterWrap.scrollWidth, clientWidth: rosterWrap.clientWidth }
+        : null,
+      boardWrap: boardWrap
+        ? { scrollWidth: boardWrap.scrollWidth, clientWidth: boardWrap.clientWidth }
+        : null,
+      nameCells,
+      genreHeadHeight: genreHead ? genreHead.getBoundingClientRect().height : null,
+      genreHeadText: genreHead ? genreHead.innerText : null,
     };
   });
+}
+
+async function assertNoHorizontalScroll(label) {
+  const overflow = await layoutMetrics();
   assert.ok(overflow.doc <= 1, label + " document horizontal scroll " + overflow.doc);
   assert.ok(overflow.desk <= 1, label + " desk horizontal scroll " + overflow.desk);
   assert.ok(overflow.talent <= 1, label + " talent horizontal scroll " + overflow.talent);
+  if (overflow.rosterWrap) {
+    assert.equal(
+      overflow.rosterWrap.scrollWidth,
+      overflow.rosterWrap.clientWidth,
+      label + " roster wrapper overflow " + JSON.stringify(overflow.rosterWrap),
+    );
+  }
+  if (overflow.boardWrap) {
+    assert.equal(
+      overflow.boardWrap.scrollWidth,
+      overflow.boardWrap.clientWidth,
+      label + " leaderboard wrapper overflow " + JSON.stringify(overflow.boardWrap),
+    );
+  }
+  return overflow;
 }
 
 await page.goto(new URL("/game.html", baseUrl).href);
-await click("Sandbox Mode");
-await click("Start Sandbox");
+await clickNav("Sandbox Mode");
+await clickNav("Start Sandbox");
 await page.waitForSelector("main.desk");
-await click("Talent");
+await clickNav("Talent");
 await page.waitForSelector("[data-talent-page-tabs]");
 
 await page.locator('button[data-action="talentSort"][data-id="Skill"]').click();
 await page.waitForSelector('th[aria-sort="descending"]');
-await assertNoHorizontalScroll("roster");
+const rosterLayout = await assertNoHorizontalScroll("roster");
+for (const cell of rosterLayout.nameCells) {
+  assert.ok(cell.height < 28, "name wrapped: " + cell.name + " height " + cell.height);
+  assert.equal(cell.whiteSpace, "nowrap", "name nowrap missing for " + cell.name);
+  assert.equal(cell.overflow, false, "name clipped: " + cell.name);
+}
+assert.ok(rosterLayout.genreHeadHeight < 36, "Primary / secondary header wrapped: " + rosterLayout.genreHeadHeight);
 await page.screenshot({ path: outDir + "/talent-roster-sorted.png", fullPage: false });
 
-await page.locator("[name=talentQuery]").fill("Aaron Sorkin");
-await page.locator("[name=talentQuery]").dispatchEvent("change");
-await page.getByRole("button", { name: "Aaron Sorkin", exact: true }).first().click();
-await page.waitForSelector(".talent-profile-only");
-const profileText = await page.locator("main.desk").innerText();
-assert.match(profileText, /Back to roster/);
-assert.doesNotMatch(profileText, /Agency roster/);
-assert.doesNotMatch(profileText, /All-Time Producers Leaderboard/);
-await assertNoHorizontalScroll("profile");
-await page.screenshot({ path: outDir + "/talent-profile-only.png", fullPage: false });
-
-await click("← Back to roster");
-await page.waitForSelector("[name=talentQuery]");
-assert.equal(await page.locator("[name=talentQuery]").inputValue(), "Aaron Sorkin");
-
-await page.locator("[name=talentQuery]").fill("");
-await page.locator("[name=talentQuery]").dispatchEvent("change");
 await page.locator('button[data-action="talentPageTab"][data-id="leaderboard"]').click();
 await page.waitForSelector(".producer-board");
-await assertNoHorizontalScroll("leaderboard");
+const boardLayout = await assertNoHorizontalScroll("leaderboard");
+assert.ok(boardLayout.boardWrap, "leaderboard wrapper missing");
 await page.screenshot({ path: outDir + "/talent-leaderboard.png", fullPage: false });
 
+await page.locator('button[data-action="talentPageTab"][data-id="roster"]').click();
+await page.waitForSelector("[name=talentQuery]");
+await page.locator("[name=talentRole]").selectOption("Actor");
+await page.locator("[name=talentGenre]").selectOption("Drama");
+await page.locator("[name=talentStatus]").selectOption("Available");
+await page.locator('button[data-action="talentSort"][data-id="Popularity"]').click();
+await page.waitForSelector('th[aria-sort="descending"] button[data-id="Popularity"]');
+await page.locator(".talent-pager").first().getByRole("button", { name: "Next", exact: true }).click();
+await page.locator(".talent-pager").first().getByRole("button", { name: "Next", exact: true }).click();
+await page.getByText(/Page 3 of /).first().waitFor();
+await page.evaluate(() => window.scrollTo(0, 420));
+const before = await page.evaluate(() => ({
+  query: document.querySelector("[name=talentQuery]")?.value,
+  role: document.querySelector("[name=talentRole]")?.value,
+  genre: document.querySelector("[name=talentGenre]")?.value,
+  status: document.querySelector("[name=talentStatus]")?.value,
+  sort: document.querySelector('th[aria-sort="descending"] button')?.dataset.id,
+  page: document.querySelector(".talent-page-label")?.textContent,
+  scrollY: window.scrollY,
+}));
+assert.equal(before.role, "Actor");
+assert.equal(before.genre, "Drama");
+assert.equal(before.status, "Available");
+assert.equal(before.sort, "Popularity");
+assert.match(before.page, /Page 3 of /);
+assert.ok(before.scrollY >= 300, "expected to scroll down before opening a profile, got " + before.scrollY);
+
+const openedName = await page.locator(".talent-roster-table tbody td:first-child button").first().innerText();
+await page.locator(".talent-roster-table tbody td:first-child button").first().click();
+await page.waitForSelector(".talent-profile-only");
+assert.match(await page.locator("main.desk").innerText(), /Back to roster/);
+assert.doesNotMatch(await page.locator("main.desk").innerText(), /Agency roster/);
+
+await clickNav("← Back to roster");
+await page.waitForSelector("[name=talentQuery]");
+const after = await page.evaluate(() => ({
+  query: document.querySelector("[name=talentQuery]")?.value,
+  role: document.querySelector("[name=talentRole]")?.value,
+  genre: document.querySelector("[name=talentGenre]")?.value,
+  status: document.querySelector("[name=talentStatus]")?.value,
+  sort: document.querySelector('th[aria-sort="descending"] button')?.dataset.id,
+  page: document.querySelector(".talent-page-label")?.textContent,
+  scrollY: window.scrollY,
+}));
+assert.equal(after.query, before.query);
+assert.equal(after.role, "Actor");
+assert.equal(after.genre, "Drama");
+assert.equal(after.status, "Available");
+assert.equal(after.sort, "Popularity");
+assert.match(after.page, /Page 3 of /);
+assert.ok(Math.abs(after.scrollY - before.scrollY) <= 2, "scroll not restored: " + before.scrollY + " -> " + after.scrollY);
+await assertNoHorizontalScroll("roster-after-back");
+await page.screenshot({ path: outDir + "/talent-roster-after-back.png", fullPage: true });
+
 assert.deepEqual(errors, []);
-console.log("Talent page visual checks passed");
+console.log("Talent page visual checks passed, opened " + openedName);
 await browser.close();

@@ -7440,6 +7440,44 @@ button.danger:hover:not(:disabled) {
   font-size: 12px;
   vertical-align: top;
 }
+.talent-roster-table .talent-col-name { width: 19.5%; }
+.talent-roster-table .talent-col-role { width: 13.5%; }
+.talent-roster-table .talent-col-genre { width: 18%; }
+.talent-roster-table .talent-col-skill { width: 5.5%; }
+.talent-roster-table .talent-col-pop { width: 9.5%; }
+.talent-roster-table .talent-col-rep { width: 9.5%; }
+.talent-roster-table .talent-col-rel { width: 9.5%; }
+.talent-roster-table .talent-col-fee { width: 7%; }
+.talent-roster-table .talent-col-avail { width: 8%; }
+.talent-roster-table th {
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.talent-roster-table th:first-child,
+.talent-roster-table td:first-child,
+.talent-roster-table td:first-child .link,
+.talent-roster-table td:first-child button {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.talent-roster-table td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.talent-roster-table th.talent-genre-head,
+.talent-roster-table td:nth-child(3) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.talent-roster-table th:nth-child(n+4),
+.talent-roster-table td:nth-child(n+4) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
 .talent-roster-filters {
   display: flex;
   flex-wrap: wrap;
@@ -7469,7 +7507,7 @@ button.danger:hover:not(:disabled) {
   text-transform: inherit;
   text-align: left;
   width: 100%;
-  white-space: normal;
+  white-space: nowrap;
 }
 .talent-roster-table th button.talent-sort:hover,
 .talent-roster-table th button.talent-sort.selected {
@@ -7516,9 +7554,15 @@ button.danger:hover:not(:disabled) {
 }
 .talent-page .producer-board table {
   min-width: 0;
+  width: 100%;
 }
 .talent-page .producer-board .scroll {
   overflow-x: hidden;
+}
+.talent-page .producer-board th:last-child,
+.talent-page .producer-board td:last-child {
+  padding-right: 10px;
+  white-space: nowrap;
 }
 @media (max-width: 720px) {
   .talent-roster-filters label {

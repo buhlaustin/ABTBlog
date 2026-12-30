@@ -201,7 +201,7 @@ export function talentResultsHtml(s, directory, h) {
   const head =
     "<tr>" +
     sortHeader("Name", "Name", directory, h.btn) +
-    "<th>Role</th><th>Primary / secondary</th>" +
+    "<th>Role</th><th class=\"talent-genre-head\">Primary / secondary</th>" +
     sortHeader("Skill", "Skill", directory, h.btn) +
     sortHeader("Popularity", "Popularity", directory, h.btn) +
     sortHeader("Reputation", "Reputation", directory, h.btn) +
@@ -251,7 +251,18 @@ export function talentResultsHtml(s, directory, h) {
     " of " +
     matches.length.toLocaleString("en-US") +
     "</p>" +
-    '<div class="scroll talent-roster-table"><table><thead>' +
+    '<div class="scroll talent-roster-table"><table>' +
+    "<colgroup>" +
+    '<col class="talent-col-name">' +
+    '<col class="talent-col-role">' +
+    '<col class="talent-col-genre">' +
+    '<col class="talent-col-skill">' +
+    '<col class="talent-col-pop">' +
+    '<col class="talent-col-rep">' +
+    '<col class="talent-col-rel">' +
+    '<col class="talent-col-fee">' +
+    '<col class="talent-col-avail">' +
+    "</colgroup><thead>" +
     head +
     "</thead><tbody>" +
     body +

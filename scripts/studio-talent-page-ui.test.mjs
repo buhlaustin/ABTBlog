@@ -93,6 +93,8 @@ test("Talent page uses roster and leaderboard sub-tabs instead of stacking panel
   assert.match(roster, /name="talentGenre"/);
   assert.match(roster, /name="talentStatus"/);
   assert.match(roster, /data-action="talentSort"/);
+  assert.match(roster, /talent-col-name/);
+  assert.match(roster, /talent-genre-head/);
   assert.match(roster, /Page 1 of /);
   assert.match(roster, /name="talentPageSize"/);
   assert.match(roster, />Previous</);
