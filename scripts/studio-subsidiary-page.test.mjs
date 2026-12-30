@@ -5,12 +5,14 @@ import { command } from "../work/studio-empire/engine.js";
 import { acquisitionsPanel } from "../work/studio-empire/corporate-ui.js";
 import { initExecSuite } from "../work/studio-empire/executives-p4c.js";
 import { money } from "../work/studio-empire/currency.js";
-import { date } from "../work/studio-empire/world.js";
+import { findDatabaseFilm } from "../work/studio-empire/film-database.js";
 import {
   subsidiaryPageHtml,
   subsidiaryPageData,
   visibleSubsidiaryTabs,
   normalizeSubsidiaryPageTab,
+  subsidiaryRevenueTotal,
+  subsidiaryMonthYear,
   SUBSIDIARY_FILM_PAGE_SIZE,
 } from "../work/studio-empire/subsidiary-page-ui.js";
 import { TV_STUDIO_KIND, DISTRIBUTION_ARM_KIND, FACILITIES_KIND } from "../work/studio-empire/operating-division-benefits.js";
@@ -40,7 +42,7 @@ const helpers = {
   money,
 };
 
-const fresh = () =>
+const fresh = (opts = {}) =>
   create(
     {
       studio: "Page Pictures",
@@ -52,6 +54,7 @@ const fresh = () =>
       unlimited: true,
       accept: true,
       rivals: 8,
+      ...opts,
     },
     4242,
   );
@@ -116,10 +119,14 @@ test("subsidiary detail replaces the list and shows header facts from game data"
   assert.match(html, /Northlight Pictures/);
   assert.match(html, /Imprint/);
   assert.match(html, /Founded /);
-  assert.match(html, new RegExp(date(s, sub.acquiredWeek).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.match(html, /Led by Vacant/);
+  assert.match(html, new RegExp(subsidiaryMonthYear(s, sub.acquiredWeek).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(html, /W0?1/);
+  assert.match(html, /Leadership vacant/);
+  assert.doesNotMatch(html, /Led by Vacant/);
   assert.match(html, /Valuation/);
   assert.match(html, /Revenue/);
+  assert.match(html, /No films, series, or catalog titles yet/);
+  assert.doesNotMatch(html, /Catalog films:0|Studio films:0/);
   assert.doesNotMatch(html, /Launch New Subsidiary Imprint/);
   assert.doesNotMatch(html, /Film &amp; TV Labels/);
   assert.doesNotMatch(html, /Owned IP & Subsidiaries<\/h3>/);
@@ -163,11 +170,19 @@ test("operating divisions use Overview, Operations, and Financials with real ben
   );
   const html = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "operations" });
   assert.match(html, /Upkeep 15% lower/);
-  assert.match(html, /\$9K\/wk/);
+  assert.match(html, /Overhead:\$9K\/wk|\$9K\/wk/);
   assert.match(html, /Valuation driver/);
   assert.match(html, /Founded /);
+  assert.doesNotMatch(html, /Revenue:\$0/);
   assert.doesNotMatch(html, />Films</);
   assert.doesNotMatch(html, />TV</);
+  const confirmHtml = owned(s, {
+    subsidiaryDetailId: sub.id,
+    subsidiaryDetailTab: "operations",
+    subsidiaryFoldConfirm: true,
+  });
+  assert.match(confirmHtml, /loses its benefit and weekly overhead/);
+  assert.doesNotMatch(confirmHtml, /films, series, and catalog titles/);
 });
 
 test("Television Studio and Distribution Arm show their division benefit on the detail page", () => {
@@ -182,6 +197,7 @@ test("Television Studio and Distribution Arm show their division benefit on the 
   const tvHtml = owned(s, { subsidiaryDetailId: tv.id, subsidiaryDetailTab: "operations" });
   assert.match(tvHtml, /Shows cost 10% less/);
   assert.match(tvHtml, /\$14K\/wk/);
+  assert.match(tvHtml, /Weekly overhead/);
 
   const distHtml = owned(s, { subsidiaryDetailId: dist.id, subsidiaryDetailTab: "operations" });
   assert.match(distHtml, /10% lower distributor fees/);
@@ -209,7 +225,9 @@ test("fold confirmation lives on the detail page and uses recorded valuation fig
   const financials = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "financials" });
   const sum = subsidiaryPageData(s, sub).sum;
   assert.match(financials, new RegExp(money(sum.displayValuation ?? sum.valuation).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.match(financials, /Purchase \/ founding cost/);
+  assert.match(financials, /Founding cost/);
+  assert.doesNotMatch(financials, /Carrying valuation/);
+  assert.doesNotMatch(financials, /Purchase \/ founding cost/);
 });
 
 test("long film lists paginate and reading a subsidiary page does not mutate studio state", () => {
@@ -233,6 +251,61 @@ test("long film lists paginate and reading a subsidiary page does not mutate stu
   assert.match(page2, /Catalog Film 23/);
   subsidiaryPageHtml(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" }, helpers);
   assert.deepEqual(JSON.parse(JSON.stringify(s)), before);
+});
+
+test("header revenue combines catalog, film, and TV receipts without dropping film income", () => {
+  let s = fresh();
+  s = found(s, "Northlight Pictures", "Imprint");
+  const sub = s.corporate.subsidiaries[0];
+  s = makeFilm(s, "Label Film", sub.id);
+  const film = s.films.at(-1);
+  film.revenue = 1200;
+  film.stage = "Library";
+  film.dom = 800;
+  film.int = 400;
+  s.corporate.subsidiaries[0].totalRevenue = 300;
+  s = makeShow(s, "Label Show", sub.id);
+  s.television.series.at(-1).totalRevenue = 150;
+  const data = subsidiaryPageData(s, s.corporate.subsidiaries[0]);
+  assert.equal(subsidiaryRevenueTotal(data), 1650);
+  const html = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
+  assert.match(html, /Revenue:\$1\.65M|Revenue:\$1650K|Revenue:/);
+  assert.match(html, new RegExp(money(1650).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  const financials = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "financials" });
+  assert.match(financials, /Studio film revenue/);
+  assert.match(financials, /Catalog revenue earned/);
+  assert.match(financials, /TV revenue/);
+});
+
+test("acquired studio catalog links resolve and catalog gross matches the Films list", () => {
+  let s = fresh({ timeline: "historical", year: 2016, rivals: 20 });
+  const idx = s.companies.findIndex((c) => /Lionsgate|A24|Searchlight|Focus Features/.test(c.label));
+  assert.ok(idx >= 0, "an indie or mini-major rival is available");
+  s.cash = Math.max(s.cash, 5000000);
+  s = command(s, "acquireRivalStudio", { companyIndex: idx });
+  initExecSuite(s);
+  const sub = s.corporate.subsidiaries[0];
+  const data = subsidiaryPageData(s, sub);
+  assert.ok(data.catalog.length > 0, "acquired studio has catalog films");
+  const linked = data.catalog.filter((f) => f.dbId);
+  assert.ok(linked.length > 0, "catalog films include database links");
+  for (const film of linked) {
+    const hit = findDatabaseFilm(s, film.dbId);
+    assert.ok(hit, "catalog link resolves: " + film.title + " " + film.dbId);
+    assert.equal(hit.title, film.title);
+  }
+  const filmsHtml = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "films" });
+  assert.match(filmsHtml, /data-action="openFilmDb"/);
+  const catalogGross = data.catalog.reduce((n, f) => n + (f.gross || 0), 0);
+  const financials = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "financials" });
+  if (catalogGross) {
+    assert.match(financials, /Catalog worldwide gross/);
+    assert.match(financials, new RegExp(money(catalogGross).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(financials, /Purchase price/);
+  const overview = owned(s, { subsidiaryDetailId: sub.id, subsidiaryDetailTab: "overview" });
+  assert.match(overview, /Top releases|Open Films to browse the library/);
+  if (data.leader.seat?.retained) assert.match(overview, /Retained/);
 });
 
 test("show detail returns to the same subsidiary and uses recorded series fields", () => {

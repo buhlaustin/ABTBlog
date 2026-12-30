@@ -51,8 +51,8 @@ const baseUrl = process.argv[2] || launched.baseUrl;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/google-chrome",
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 1100 } });
-page.setDefaultTimeout(20000);
+const page = await browser.newPage({ viewport: { width: 1280, height: 1400 } });
+page.setDefaultTimeout(25000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("dialog", (d) => d.accept());
@@ -76,7 +76,7 @@ const clickNav = async (name) => {
 async function layoutCheck(label) {
   const metrics = await page.evaluate(() => {
     const desk = document.querySelector("main.desk");
-    const clipped = [...document.querySelectorAll(".subsidiary-page h3, .subsidiary-page-meta, .owned-ip-table td, .subsidiary-fold-confirm")]
+    const clipped = [...document.querySelectorAll(".subsidiary-page h3, .subsidiary-page-meta, .subsidiary-page td, .subsidiary-fold-confirm")]
       .map((el) => {
         const r = el.getBoundingClientRect();
         return {
@@ -97,55 +97,124 @@ async function layoutCheck(label) {
   return metrics;
 }
 
-try {
-  await page.goto(baseUrl);
-  await page.getByRole("button", { name: "Open studio →" }).click();
-  await page.waitForSelector("main.desk");
-
+async function openAcquisitions() {
   await clickNav("Finances");
   await page.getByRole("button", { name: "IP & Acquisitions", exact: true }).click();
-  await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).click();
+}
 
+try {
+  await page.goto(baseUrl);
+  await page.getByRole("button", { name: "Sandbox Mode", exact: true }).click();
+  await page.locator('form[data-action="new"] select[name="scenario"]').selectOption({ label: "Unlimited Hollywood" });
+  await page.getByRole("button", { name: "Start Sandbox" }).click();
+  await page.waitForSelector("main.desk");
+
+  await openAcquisitions();
+  await page.getByRole("button", { name: /Rival Studio Acquisitions/ }).click();
+  const acquireBtn = page.getByRole("button", { name: "Acquire Studio" }).first();
+  await acquireBtn.waitFor();
+  const studioName = (await acquireBtn.locator("xpath=ancestor::tr").locator("button.link-btn, button[data-action='openMaDiligence']").first().innerText()).trim();
+  await acquireBtn.click();
+  await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).click();
+  await page.getByRole("button", { name: studioName, exact: true }).click();
+  await page.getByRole("heading", { name: studioName }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await layoutCheck("acquired overview");
+  await page.screenshot({ path: outDir + "/subsidiary_acquired_overview_1280.png", fullPage: false });
+
+  await page.getByRole("tab", { name: "Films" }).click();
+  await page.getByText(/Page 1 of /).first().waitFor();
+  await page.locator(".subsidiary-page .subsidiary-table").first().scrollIntoViewIfNeeded();
+  await layoutCheck("acquired films");
+  await page.screenshot({ path: outDir + "/subsidiary_acquired_films_1280.png", fullPage: false });
+
+  const catalogLink = page.locator('.subsidiary-page button[data-action="openFilmDb"]').first();
+  await catalogLink.waitFor();
+  const catalogTitle = (await catalogLink.innerText()).trim();
+  await catalogLink.click();
+  await page.getByRole("button", { name: "← Back", exact: true }).waitFor();
+  const filmBody = await page.locator("main.desk").innerText();
+  assert.match(filmBody, new RegExp(catalogTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(filmBody, /Film record not found/);
+  await page.getByRole("button", { name: "← Back", exact: true }).click();
+  await page.getByRole("heading", { name: studioName }).waitFor();
+  await page.getByRole("tab", { name: "Films", selected: true }).waitFor();
+
+  await page.getByRole("tab", { name: "IP & Franchises" }).click();
+  await layoutCheck("acquired ip");
+  await page.screenshot({ path: outDir + "/subsidiary_acquired_ip_1280.png", fullPage: false });
+
+  await page.getByRole("tab", { name: "Financials" }).click();
+  await page.getByText("Purchase price").waitFor();
+  await layoutCheck("acquired financials");
+  await page.screenshot({ path: outDir + "/subsidiary_acquired_financials_1280.png", fullPage: false });
+
+  await page.getByRole("button", { name: "← Back to Owned IP & Subsidiaries" }).click();
   const launch = page.locator('form[data-action="createSubsidiary"]');
+  await launch.locator('input[name="name"]').fill("Northlight Television");
+  await launch.locator('select[name="kind"]').selectOption("Television Studio");
+  await launch.getByRole("button", { name: "Create Subsidiary" }).click();
+  await page.getByRole("button", { name: "Northlight Television", exact: true }).waitFor();
+
+  await clickNav("Television");
+  await page.getByRole("tab", { name: "Greenlight", exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Greenlight", exact: true }).click();
+  const tvForm = page.locator('form[data-action="createTvSeries"]');
+  await tvForm.locator('input[name="title"]').fill("Harbor Lights");
+  const tvSub = tvForm.locator('select[name="subsidiaryId"]');
+  if (await tvSub.count()) {
+    const tvValue = await tvSub.locator("option", { hasText: "Northlight Television" }).getAttribute("value");
+    await tvSub.selectOption(tvValue);
+  }
+  await tvForm.getByRole("button", { name: "Greenlight TV Series" }).click();
+  await page.getByText("Harbor Lights").first().waitFor();
+
+  await openAcquisitions();
+  await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).click();
+  await page.getByRole("button", { name: "Northlight Television", exact: true }).click();
+  await page.getByRole("tab", { name: "TV" }).click();
+  await page.getByRole("button", { name: "Harbor Lights", exact: true }).waitFor();
+  await layoutCheck("tv tab");
+  await page.screenshot({ path: outDir + "/subsidiary_tv_tab_1280.png", fullPage: false });
+
+  await page.getByRole("button", { name: "← Back to Owned IP & Subsidiaries" }).click();
   await launch.locator('input[name="name"]').fill("Northlight Pictures");
   await launch.locator('select[name="kind"]').selectOption("Imprint");
   await launch.getByRole("button", { name: "Create Subsidiary" }).click();
   await page.getByRole("button", { name: "Northlight Pictures", exact: true }).waitFor();
 
-  await launch.locator('input[name="name"]').fill("Lot Co");
-  await launch.locator('select[name="kind"]').selectOption("Studio Facilities & Lots Division");
-  await launch.getByRole("button", { name: "Create Subsidiary" }).click();
-  await page.getByRole("button", { name: "Lot Co", exact: true }).waitFor();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await clickNav("Productions");
+  await page.getByRole("button", { name: "+ Original project", exact: true }).waitFor();
+  await page.getByRole("button", { name: "+ Original project", exact: true }).click();
+  const filmForm = page.locator('form[data-action="create"]');
+  await filmForm.locator('input[name="title"]').fill("Night Train");
+  await filmForm.locator('input[name="premise"]').fill("A courier has one night to cross the city.");
+  const filmSub = filmForm.locator('select[name="subsidiaryId"]');
+  if (await filmSub.count()) {
+    const filmValue = await filmSub.locator("option", { hasText: "Northlight Pictures" }).getAttribute("value");
+    await filmSub.selectOption(filmValue);
+  }
+  await filmForm.getByRole("button", { name: "Plan film" }).click();
+  await page.locator(".film-detail-header, .film-detail").first().waitFor();
 
-  await layoutCheck("owned list");
-  await page.screenshot({ path: outDir + "/subsidiary_owned_list_1280.png", fullPage: false });
-
+  await openAcquisitions();
+  await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).click();
   await page.getByRole("button", { name: "Northlight Pictures", exact: true }).click();
-  await page.getByRole("button", { name: "← Back to Owned IP & Subsidiaries" }).waitFor();
+  await page.getByRole("tab", { name: "Films" }).click();
+  await page.getByRole("button", { name: "Night Train", exact: true }).click();
+  await page.getByRole("button", { name: "← Back to subsidiary" }).waitFor();
+  await layoutCheck("film back");
+  await page.screenshot({ path: outDir + "/subsidiary_film_back_1280.png", fullPage: false });
+  await page.getByRole("button", { name: "← Back to subsidiary" }).click();
   await page.getByRole("heading", { name: "Northlight Pictures" }).waitFor();
-  assert.equal(await page.locator('button[data-action="acquisitionsTab"][data-id="owned"]').count(), 0);
-  await layoutCheck("label page");
-  await page.screenshot({ path: outDir + "/subsidiary_label_page_1280.png", fullPage: false });
 
   await page.getByRole("button", { name: "← Back to Owned IP & Subsidiaries" }).click();
-  await page.getByRole("button", { name: "Lot Co", exact: true }).click();
-  await page.getByRole("heading", { name: "Lot Co" }).waitFor();
-  await page.getByRole("tab", { name: "Operations" }).click();
-  await page.getByText("Upkeep 15% lower").waitFor();
-  await layoutCheck("division page");
-  await page.screenshot({ path: outDir + "/subsidiary_division_page_1280.png", fullPage: false });
-
-  await page.getByRole("button", { name: "Fold subsidiary" }).click();
-  await page.getByRole("heading", { name: "Fold Lot Co?" }).waitFor();
-  await page.locator(".subsidiary-fold-confirm").scrollIntoViewIfNeeded();
-  await layoutCheck("fold confirmation");
-  await page.screenshot({ path: outDir + "/subsidiary_fold_confirm_1280.png", fullPage: false });
-
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Fold subsidiary" }).waitFor();
-  await page.getByRole("button", { name: "← Back to Owned IP & Subsidiaries" }).click();
-  await page.getByRole("button", { name: /Owned IP & Subsidiaries/ }).waitFor();
+  await page.getByRole("button", { name: studioName, exact: true }).click();
+  await page.getByRole("tab", { name: "Films" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".subsidiary-page .subsidiary-table").first().scrollIntoViewIfNeeded();
+  await layoutCheck("mobile films");
+  await page.screenshot({ path: outDir + "/subsidiary_films_mobile_390.png", fullPage: false });
 
   assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
   console.log("saved subsidiary page screenshots in", outDir);

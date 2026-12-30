@@ -313,14 +313,20 @@ select[name="producer"] {
 .subsidiary-page {
   min-width: 0;
 }
+.subsidiary-page .talent-profile-back {
+  margin: 0 0 16px;
+}
+.subsidiary-page-header {
+  margin-top: 4px;
+}
 .subsidiary-page-header h3 {
   margin: 0 0 6px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .subsidiary-page-meta {
   margin: 0 0 12px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .subsidiary-page .stats {
   margin-bottom: 12px;
@@ -329,7 +335,7 @@ select[name="producer"] {
   margin-bottom: 12px;
 }
 .subsidiary-page .scroll {
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 .subsidiary-page table {
   width: 100%;
@@ -338,7 +344,46 @@ select[name="producer"] {
 .subsidiary-page th,
 .subsidiary-page td {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.subsidiary-page .sub-col-title {
+  width: 38%;
+}
+.subsidiary-page .sub-col-year {
+  width: 10%;
+}
+.subsidiary-page .sub-col-genre {
+  width: 14%;
+}
+.subsidiary-page .sub-col-stage {
+  width: 16%;
+}
+.subsidiary-page .sub-col-gross,
+.subsidiary-page .sub-col-source,
+.subsidiary-page .sub-col-value {
+  width: 12%;
+}
+.subsidiary-page .sub-col-gross,
+.subsidiary-page .sub-col-year {
+  white-space: nowrap;
+}
+.subsidiary-page .sub-col-value {
+  width: 62%;
+}
+@media (max-width: 720px) {
+  .subsidiary-page .sub-hide-sm {
+    display: none;
+  }
+  .subsidiary-page .sub-col-title {
+    width: 48%;
+  }
+  .subsidiary-page .sub-col-stage {
+    width: 22%;
+  }
+  .subsidiary-page .sub-col-gross {
+    width: 30%;
+  }
 }
 .subsidiary-fold-bar,
 .subsidiary-fold-confirm {
