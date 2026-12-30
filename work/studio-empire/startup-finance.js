@@ -1434,18 +1434,38 @@ export function eligibleCrowdfundingProjects(s) {
   );
 }
 
+const COMMERCIAL_PARTNER_FALLBACK = [
+  "Apex Media Group",
+  "Meridian Entertainment",
+  "Pacific Broadcast Systems",
+  "Vertex Cinema Tech",
+];
+
+function commercialPartnerCompanies(s) {
+  return (s.companies || []).filter((c) => c && !c.acquired && c.label && c.active !== false);
+}
+
+/** Eligible strategic partners for commercial deals and private placements. */
+export function eligibleCommercialPartners(s) {
+  const seen = new Set();
+  const labels = [];
+  for (const company of commercialPartnerCompanies(s)) {
+    const label = String(company.label);
+    if (!label || seen.has(label)) continue;
+    seen.add(label);
+    labels.push(label);
+  }
+  const pool = labels.length ? labels : COMMERCIAL_PARTNER_FALLBACK.slice();
+  pool.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  return pool;
+}
+
 export function selectCommercialPartner(s, attemptIdx, fallbackPrefix = "Commercial Media Partner") {
-  const rivals = (s.companies || []).filter((c) => !c.acquired && c.label);
+  const rivals = commercialPartnerCompanies(s);
   if (rivals.length) {
     return rivals[(attemptIdx + (s.week || 0)) % rivals.length].label;
   }
-  const pool = [
-    "Apex Media Group",
-    "Meridian Entertainment",
-    "Pacific Broadcast Systems",
-    "Vertex Cinema Tech",
-  ];
-  return pool[(attemptIdx + (s.week || 0)) % pool.length] || fallbackPrefix;
+  return COMMERCIAL_PARTNER_FALLBACK[(attemptIdx + (s.week || 0)) % COMMERCIAL_PARTNER_FALLBACK.length] || fallbackPrefix;
 }
 
 function highestCompletedVcIndex(st) {

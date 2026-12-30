@@ -48,6 +48,7 @@ import {
   eligibleCrowdfundingProjects,
   isPreFundingProtected,
   financingRaisedDisplay,
+  eligibleCommercialPartners,
 } from "./startup-finance.js";
 import {
   initOpex,
@@ -333,20 +334,51 @@ function founderSaleCard(s, helpers, state) {
 }
 
 function placementCard(s, helpers, state) {
-  const { field, esc, money, stats } = helpers;
+  const { field, select, esc, money, stats } = helpers;
   const pct = state.placementPct ?? 5;
+  const partners = eligibleCommercialPartners(s);
+  const chosen =
+    state.placementPartner && partners.includes(String(state.placementPartner))
+      ? String(state.placementPartner)
+      : "";
   let preview = null;
   let err = "";
   try {
-    preview = previewPrivatePlacement(s, { pct });
+    preview = previewPrivatePlacement(s, chosen ? { pct, partner: chosen } : { pct });
   } catch (e) {
     err = e?.message || "Unable to preview this placement";
   }
+  const selectedPartner = preview?.partner || chosen || partners[0] || "";
   const confirming = Boolean(state.placementConfirm) && preview;
+  const partnerField =
+    typeof select === "function"
+      ? select(
+          "Partner",
+          "placementPartner",
+          partners.map((name) => [name, name]),
+          selectedPartner,
+        )
+      : '<label>Partner<select name="placementPartner">' +
+        partners
+          .map(
+            (name) =>
+              '<option value="' +
+              esc(name) +
+              '"' +
+              (name === selectedPartner ? " selected" : "") +
+              ">" +
+              esc(name) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>";
   return (
     '<div class="action-card placement-card"><h4>Private Placement</h4>' +
     '<p class="action-card-desc">Sell new shares to a strategic partner. The studio receives the proceeds and existing holders are diluted.</p>' +
+    '<div class="ipo-planner-fields placement-fields">' +
+    partnerField +
     field("New Shares (%)", "placementPct", pct, 0.5, 19.9, "0.1") +
+    "</div>" +
     (err
       ? '<p class="panel-hint">' + esc(err) + "</p>"
       : stats([
@@ -363,6 +395,9 @@ function placementCard(s, helpers, state) {
             ? '<form class="card-form" data-action="executePrivatePlacement">' +
               '<input type="hidden" name="pct" value="' +
               esc(String(pct)) +
+              '">' +
+              '<input type="hidden" name="partner" value="' +
+              esc(String(preview.partner)) +
               '">' +
               '<div class="form-actions"><button class="gold">Confirm Placement</button>' +
               '<button type="button" data-action="placementCancelConfirm">Back</button></div></form>'
