@@ -10,6 +10,8 @@ import {
 } from "../work/studio-empire/corporate.js";
 import { filmDetailHeaderHtml } from "../work/studio-empire/film-detail-ui.js";
 import { filmLabelControlsHtml, filmLabelSelectOptions } from "../work/studio-empire/corporate-ui.js";
+import { getAllDatabaseFilms } from "../work/studio-empire/film-database.js";
+import { listCalendarEntries } from "../work/studio-empire/release-schedule.js";
 
 const helpers = {
   esc: (x) => String(x ?? ""),
@@ -27,7 +29,7 @@ const helpers = {
 };
 
 function start(studio = "Unknown Studios") {
-  return create({ studio, producer: "Alex West", year: 2016, cash: 80000, level: 1 }, 2016);
+  return create({ studio, producer: "Alex West", year: 2016, cash: 500000, level: 1 }, 2016);
 }
 
 function libraryFilm(s, extra = {}) {
@@ -286,4 +288,175 @@ test("folding a subsidiary after release keeps the historical label on the film"
   assert.equal(folded.subsidiaryId, undefined);
   assert.equal(folded.releaseLabel, "Quartz Spotlight");
   assert.equal(filmDisplayLabel(s, folded), "Quartz Spotlight");
+});
+
+function hireWriter(s, id) {
+  const writers = s.people.filter((p) => p.role === "Writer").sort((a, b) => a.fee - b.fee);
+  for (const writer of writers) {
+    try {
+      return command(s, "write", {
+        id,
+        writer: writer.id,
+        price: Math.max(writer.fee, 400),
+        weeks: 7,
+      });
+    } catch {
+      /* try the next writer */
+    }
+  }
+  throw new Error("No writer available");
+}
+
+function castFilm(s, id) {
+  const cheapest = (role) =>
+    s.people.filter((p) => p.role === role).sort((a, b) => a.fee - b.fee);
+  const actors = cheapest("Actor");
+  return command(s, "shoot", {
+    id,
+    director: cheapest("Director")[0].id,
+    lead: actors[0].id,
+    support: actors[1].id,
+    budget: 1600,
+    weeks: 6,
+    multi: true,
+  });
+}
+
+function produceToMarketing(studio = "Unknown Studios") {
+  let s = start(studio);
+  s = command(s, "create", {
+    title: "Harbor Lights",
+    genre: "Drama",
+    premise: "A last voyage",
+    budget: 1500,
+    audience: "Adults",
+    rating: "PG-13",
+    kind: "Original",
+  });
+  const id = s.films[0].id;
+  s = hireWriter(s, id);
+  s = command(s, "advance", { weeks: 104 });
+  s = command(s, "approve", { id });
+  s = castFilm(s, id);
+  s = command(s, "advance", { weeks: 104 });
+  if (s.films[0].event) s = command(s, "resolve", { id, choice: "pay" });
+  s = command(s, "advance", { weeks: 104 });
+  s = command(s, "post", {
+    id,
+    editing: 120,
+    sound: 60,
+    testing: 50,
+    effects: 60,
+    reshoots: 0,
+  });
+  s = command(s, "advance", { weeks: 104 });
+  assert.equal(s.films[0].stage, "Marketing");
+  return { s, id };
+}
+
+test("a scheduled film keeps its release label after the engine opens it and the studio is renamed", () => {
+  let { s, id } = produceToMarketing("Unknown Studios");
+  s = command(s, "market", { id, strategy: "Wide", wait: 2, ads: 400 });
+  assert.equal(s.films.find((f) => f.id === id).stage, "Scheduled");
+  for (let i = 0; i < 12 && !["In theaters", "Streaming", "Library"].includes(s.films.find((f) => f.id === id).stage); i++) {
+    const film = s.films.find((f) => f.id === id);
+    if (film.event) s = command(s, "resolve", { id, choice: "pay" });
+    else s = command(s, "advance", { weeks: 1 });
+  }
+  const opened = s.films.find((f) => f.id === id);
+  assert.ok(["In theaters", "Library"].includes(opened.stage), "film should open through the weekly engine");
+  assert.equal(opened.releaseLabel, "Unknown Studios");
+
+  s = command(s, "renameStudio", { newName: "Unknown Entertainment Group" });
+  const renamed = s.films.find((f) => f.id === id);
+  assert.equal(renamed.releaseLabel, "Unknown Studios");
+  assert.equal(filmDisplayLabel(s, renamed), "Unknown Studios");
+  assert.equal(canClaimFilmRelease(s, renamed), true);
+
+  const db = getAllDatabaseFilms(s, { persist: false }).find((row) => row.simId === id);
+  assert.equal(db.isPlayer, true);
+  assert.equal(db.origin, "Your Studio");
+  const calendar = listCalendarEntries(s).find((row) => row.id === id && row.side === "player");
+  assert.ok(calendar, "released player film stays on the player calendar");
+});
+
+test("Claim Release stays hidden when the studio was never renamed", () => {
+  let s = start("Unknown Studios");
+  const film = libraryFilm(s);
+  s = migrate(s);
+  const released = s.films.find((f) => f.id === film.id);
+  assert.equal(filmDisplayLabel(s, released), "Unknown Studios");
+  assert.equal(canClaimFilmRelease(s, released), false);
+  assert.equal(filmLabelControlsHtml(s, released, helpers), "");
+});
+
+test("Claim Release stays hidden for films released after the rename", () => {
+  let s = start("Unknown Studios");
+  s = command(s, "renameStudio", { newName: "Unknown Entertainment Group" });
+  const film = libraryFilm(s, { title: "After Rebrand" });
+  s = migrate(s);
+  const released = s.films.find((f) => f.id === film.id);
+  assert.equal(released.releaseLabel, "Unknown Entertainment Group");
+  assert.equal(canClaimFilmRelease(s, released), false);
+  assert.equal(filmLabelControlsHtml(s, released, helpers), "");
+});
+
+test("Claim Release stays hidden on sold films", () => {
+  let s = start("Unknown Studios");
+  const film = libraryFilm(s, {
+    stage: "Sold",
+    indieSale: { buyer: "Harbor House" },
+    soldViaIndieAuction: true,
+  });
+  s = migrate(s);
+  s = command(s, "renameStudio", { newName: "Unknown Entertainment Group" });
+  const sold = s.films.find((f) => f.id === film.id);
+  sold.releaseLabel = "Unknown Studios";
+  assert.equal(canClaimFilmRelease(s, sold), false);
+});
+
+test("backfill ignores a stray f.studio on ordinary player films", () => {
+  let s = start("Quartz Pictures");
+  s = command(s, "createSubsidiary", { name: "Quartz Spotlight", kind: "Specialty Label" });
+  const sub = s.corporate.subsidiaries[0];
+  const film = libraryFilm(s, {
+    title: "Label Title",
+    studio: "Stale Sandbox Name",
+    subsidiaryId: sub.id,
+  });
+  delete film.releaseLabel;
+  s = migrate(s);
+  const loaded = s.films.find((f) => f.id === film.id);
+  assert.equal(loaded.releaseLabel, "Quartz Spotlight");
+});
+
+test("unstamped released films are frozen before renameStudio changes the live name", () => {
+  let s = start("Unknown Studios");
+  const film = libraryFilm(s);
+  delete film.releaseLabel;
+  s = command(s, "renameStudio", { newName: "Unknown Entertainment Group" });
+  const released = s.films.find((f) => f.id === film.id);
+  assert.equal(released.releaseLabel, "Unknown Studios");
+});
+
+test("the label editor is available in every pre-release stage", () => {
+  let s = start("Quartz Pictures");
+  s = command(s, "createSubsidiary", { name: "Quartz Spotlight", kind: "Specialty Label" });
+  for (const stage of ["Development", "Review", "Writing", "Casting", "Queued", "Filming", "Post", "Finishing", "Marketing", "Scheduled", "Shelved"]) {
+    const film = scheduledFilm(s, { title: stage + " Title", stage });
+    const html = filmLabelControlsHtml(s, film, helpers);
+    assert.match(html, /film-label-edit/, stage + " should expose the label editor");
+    assert.match(html, /Save label/);
+  }
+});
+
+test("one-click Claim Release uses a submit form the UI can post", () => {
+  let s = start("Unknown Studios");
+  const film = libraryFilm(s);
+  s = migrate(s);
+  s = command(s, "renameStudio", { newName: "Unknown Entertainment Group" });
+  const html = filmLabelControlsHtml(s, s.films.find((f) => f.id === film.id), helpers);
+  assert.match(html, /<form data-action="claimFilmRelease"/);
+  assert.match(html, /name="subsidiaryId"/);
+  assert.match(html, /Claim Release/);
 });

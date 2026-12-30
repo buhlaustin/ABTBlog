@@ -92,12 +92,19 @@ async function layoutCheck(label) {
         clipped: r.right > window.innerWidth + 1 || r.left < -1,
       };
     });
+    const control = document.querySelector(".film-label-edit, .film-label-claim");
+    const kpis = document.querySelector(".film-kpi-grid");
+    const headerBox = header?.getBoundingClientRect();
+    const controlBox = control?.getBoundingClientRect();
+    const kpiBox = kpis?.getBoundingClientRect();
     return {
       doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       desk: desk ? desk.scrollWidth - desk.clientWidth : 0,
       header: header ? header.scrollWidth - header.clientWidth : 0,
       pills,
       controls,
+      gapAbove: controlBox && headerBox ? controlBox.top - headerBox.bottom : null,
+      gapBelow: controlBox && kpiBox ? kpiBox.top - controlBox.bottom : null,
     };
   });
   assert.ok(metrics.doc <= 1, label + " document horizontal scroll " + metrics.doc);
@@ -108,6 +115,11 @@ async function layoutCheck(label) {
     metrics.controls.some((c) => c.overflow || c.clipped),
     false,
     label + " label controls overflow " + JSON.stringify(metrics.controls),
+  );
+  assert.ok(metrics.gapBelow >= 10, label + " missing gap below label controls " + metrics.gapBelow);
+  assert.ok(
+    Math.abs((metrics.gapBelow ?? 0) - (metrics.gapAbove ?? 0)) <= 8,
+    label + " label control gaps are uneven " + JSON.stringify({ above: metrics.gapAbove, below: metrics.gapBelow }),
   );
   return metrics;
 }
@@ -223,6 +235,24 @@ try {
   assert.equal(await page.locator(".film-pill-label").innerText(), "Unknown Entertainment Group");
   await layoutCheck("scheduled editor");
   await page.screenshot({ path: outDir + "/film-label-scheduled-editor-1280.png", fullPage: false });
+
+  await page.evaluate(async () => {
+    const { load, save } = await import("./saves.js");
+    const { command } = await import("./engine.js");
+    let s = await load(0);
+    s.corporate.subsidiaries = [];
+    await save(0, s);
+  });
+  await page.reload();
+  const loadAgain = page.getByRole("button", { name: "Load", exact: true }).first();
+  await desk.or(loadAgain).waitFor();
+  if (await loadAgain.isVisible()) await loadAgain.click();
+  await desk.waitFor();
+  await clickNav("Film Library");
+  await page.getByRole("button", { name: "Area 51!", exact: true }).first().click();
+  await page.locator('form[data-action="claimFilmRelease"] button').click();
+  await page.locator(".film-pill-label", { hasText: "Unknown Entertainment Group" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Claim Release", exact: true }).count(), 0);
 
   assert.deepEqual(errors, [], "page errors: " + errors.join("; "));
   console.log("saved film label screenshots in", outDir);

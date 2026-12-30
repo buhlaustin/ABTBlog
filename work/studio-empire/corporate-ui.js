@@ -197,14 +197,16 @@ export function filmLabelControlsHtml(s, f, { form, select, esc, btn }, opts = {
   if (!labels.length) {
     return (
       '<div class="film-label-claim">' +
-      '<form data-action="claimFilmRelease" data-id="' +
-      esc(String(f.id)) +
-      '">' +
-      '<input type="hidden" name="id" value="' +
-      esc(String(f.id)) +
-      '">' +
-      '<input type="hidden" name="subsidiaryId" value="">' +
-      '<button type="submit" class="gold">Claim Release</button></form></div>'
+      form(
+        "claimFilmRelease",
+        '<input type="hidden" name="id" value="' +
+          esc(String(f.id)) +
+          '">' +
+          '<input type="hidden" name="subsidiaryId" value="">',
+        "Claim Release",
+        f.id,
+      ) +
+      "</div>"
     );
   }
   if (!claimOpen) {

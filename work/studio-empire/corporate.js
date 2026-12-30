@@ -97,6 +97,8 @@ export function renameStudio(s, newName) {
   check(!studioNameTaken(s, next), "That name is already used by another studio or label");
   const from = s.studio;
   const year = (s.year || 2026) + Math.floor((s.week || 0) / 52);
+  for (const film of s.films || []) stampFilmReleaseLabel(s, film);
+  for (const rec of s.corporate?.acquiredLibrary || []) stampFilmReleaseLabel(s, rec);
   s.studioNameHistory.push({ from, to: next, week: s.week || 0, year });
   retargetLiveStudioPointers(s, from, next);
   s.studio = next;
@@ -1353,20 +1355,12 @@ export function filmHasReleased(s, f) {
 }
 
 function recordedOriginalStudio(f) {
-  for (const name of [f?.acquiredFrom, f?.originalStudio, f?.studio]) {
-    if (typeof name === "string" && name.trim()) return name.trim();
-  }
+  if (typeof f?.acquiredFrom === "string" && f.acquiredFrom.trim()) return f.acquiredFrom.trim();
   return "";
 }
 
 function isAcquiredOrLibraryFilm(f) {
-  return Boolean(
-    f?.acquiredCatalog ||
-      f?.festivalAcquisition ||
-      f?.distributionOnly ||
-      f?.manual ||
-      recordedOriginalStudio(f),
-  );
+  return Boolean(f?.acquiredCatalog || recordedOriginalStudio(f));
 }
 
 export function liveFilmLabelName(s, f) {
@@ -1393,6 +1387,11 @@ export function filmDisplayLabel(s, f) {
 export function stampFilmReleaseLabel(s, f) {
   if (!f || f.company != null || !filmHasReleased(s, f)) return f;
   if (typeof f.releaseLabel === "string" && f.releaseLabel.trim()) return f;
+  const original = recordedOriginalStudio(f);
+  if (original && isAcquiredOrLibraryFilm(f)) {
+    f.releaseLabel = original;
+    return f;
+  }
   f.releaseLabel = liveFilmLabelName(s, f) || filmDisplayLabel(s, f);
   return f;
 }
@@ -1433,6 +1432,7 @@ export function canEditFilmReleaseLabel(s, f) {
 
 export function canClaimFilmRelease(s, f) {
   if (!f || !filmHasReleased(s, f)) return false;
+  if (f.stage === "Sold" || f.indieSale || f.soldViaIndieAuction) return false;
   const label = filmDisplayLabel(s, f);
   return Boolean(label && label !== s.studio && isPlayerStudioName(s, label));
 }

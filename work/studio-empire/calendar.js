@@ -147,7 +147,6 @@ export function migrate(s) {
   if (s?.people) ensureAllPersonRoles(s);
   if (s) s.mode ??= "Career";
   if (s) ensureStudioIdentity(s);
-  if (s) backfillFilmReleaseLabels(s);
   if (!s) return s;
   const defaults = [
     "Juniper",
@@ -212,6 +211,7 @@ export function migrate(s) {
     migrateStaffProducers(s);
     reconcileFounderAwardWins(s);
     repairClosedAnnualReports(s);
+    backfillFilmReleaseLabels(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -282,5 +282,6 @@ export function migrate(s) {
   migrateStaffProducers(s);
   reconcileFounderAwardWins(s);
   repairClosedAnnualReports(s);
+  backfillFilmReleaseLabels(s);
   return s;
 }

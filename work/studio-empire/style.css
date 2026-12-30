@@ -5373,7 +5373,7 @@ input:disabled {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px 12px;
-  margin: 12px 0 0;
+  margin: 12px 0 14px;
   max-width: 100%;
 }
 .film-label-edit form,
