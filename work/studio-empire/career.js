@@ -65,6 +65,7 @@ export function initCareer(s) {
   if (typeof c.reputation !== "number") c.reputation = 52;
   if (typeof c.personalWealth !== "number") c.personalWealth = 0;
   if (!Array.isArray(c.earningsLog)) c.earningsLog = [];
+  migrateFounderShareSaleEarnings(c);
   if (!Array.isArray(c.awards)) c.awards = [];
   if (!Array.isArray(c.milestones)) c.milestones = [];
   if (!Array.isArray(c.timeline)) c.timeline = [];
@@ -328,6 +329,24 @@ export function recordShowCredit(s, showData) {
   return entry;
 }
 
+export const FOUNDER_SHARE_SALE_SOURCE = "Founder secondary share sale";
+export const SHARE_SALE_BUCKET = "shareSale";
+
+export function isFounderShareSaleEarning(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (entry.bucket === SHARE_SALE_BUCKET) return true;
+  return String(entry.source || "") === FOUNDER_SHARE_SALE_SOURCE;
+}
+
+function migrateFounderShareSaleEarnings(c) {
+  if (!c || !Array.isArray(c.earningsLog)) return;
+  for (const entry of c.earningsLog) {
+    if (!entry || String(entry.source || "") !== FOUNDER_SHARE_SALE_SOURCE) continue;
+    entry.bucket = SHARE_SALE_BUCKET;
+    entry.role = "Shareholder";
+  }
+}
+
 export function recordPersonalEarning(s, { amount, role = "Producer", source = "Compensation", filmId = null, bucket = null, projectTitle = null } = {}) {
   const c = initCareer(s);
   const amt = Math.round(amount || 0);
@@ -343,6 +362,25 @@ export function recordPersonalEarning(s, { amount, role = "Producer", source = "
   if (bucket) entry.bucket = bucket;
   if (projectTitle) entry.projectTitle = projectTitle;
   c.earningsLog.push(entry);
+  if (c.earningsLog.length > 400) c.earningsLog.splice(0, c.earningsLog.length - 400);
+  return c.personalWealth;
+}
+
+// Realized equity from selling founder shares. Cash increases, but this is not
+// pay for producing, directing, or any other creative work.
+export function recordPersonalShareSale(s, amount) {
+  const c = initCareer(s);
+  const amt = Math.round(amount || 0);
+  if (amt <= 0) return c.personalWealth;
+  c.personalWealth += amt;
+  c.earningsLog.push({
+    week: s.week || 0,
+    role: "Shareholder",
+    amount: amt,
+    source: FOUNDER_SHARE_SALE_SOURCE,
+    filmId: null,
+    bucket: SHARE_SALE_BUCKET,
+  });
   if (c.earningsLog.length > 400) c.earningsLog.splice(0, c.earningsLog.length - 400);
   return c.personalWealth;
 }
@@ -585,7 +623,7 @@ export function founderFilmography(s, filterOrOpts = "All") {
       const ww = (f.dom || 0) + (f.int || 0);
       const awards = c.awards.filter((a) => a.filmId === f.id);
       const legacyEarn = sum(
-        c.earningsLog.filter((e) => e.filmId === f.id),
+        c.earningsLog.filter((e) => e.filmId === f.id && !isFounderShareSaleEarning(e)),
         (e) => e.amount,
       );
       const ledgerEarn = sum(
@@ -870,7 +908,7 @@ export function computeCareerStats(s) {
       ? Math.round(sum(items, (x) => x.quality) / credits)
       : 0;
     const legacyRoleEarn = sum(
-      c.earningsLog.filter((e) => e.role === role),
+      c.earningsLog.filter((e) => e.role === role && !isFounderShareSaleEarning(e)),
       (e) => e.amount,
     );
     const ledgerRoleEarn = sum(

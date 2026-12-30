@@ -215,7 +215,7 @@ import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-produc
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { careerSubTab: "overview", careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
+let p4aState = { careerSubTab: "overview", wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
@@ -774,7 +774,7 @@ function rankings(n) {
 }
 import { catalog } from "./catalog.js";
 import { rememberEducationDraft, quotedCollegeTuition, educationDraft } from "./personal-life-ui.js";
-import { refreshPersonalCreditPreview } from "./personal-credit-ui.js";
+import { refreshPersonalCreditPreview, convertPersonalCreditDollarPayload } from "./personal-credit-ui.js";
 import { canFinanceTuition } from "./personal-credit.js";
 import { personalMoney } from "./personal-wealth.js";
 import { degreeMaxYears } from "./universities.js";
@@ -3182,6 +3182,9 @@ function render() {
   const ledgerSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "ledgerQuery";
   const ledgerSearchCaret = ledgerSearchActive ? document.activeElement.selectionStart : null;
+  const personalLedgerSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "personalLedgerQuery";
+  const personalLedgerSearchCaret = personalLedgerSearchActive ? document.activeElement.selectionStart : null;
   const marketSearchActive =
     document.activeElement instanceof HTMLInputElement && document.activeElement.name === "marketQuery";
   const marketSearchCaret = marketSearchActive ? document.activeElement.selectionStart : null;
@@ -3228,6 +3231,15 @@ function render() {
       box.focus();
       try {
         if (ledgerSearchCaret != null) box.setSelectionRange(ledgerSearchCaret, ledgerSearchCaret);
+      } catch {}
+    }
+  }
+  if (personalLedgerSearchActive) {
+    const box = app.querySelector('input[name="personalLedgerQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (personalLedgerSearchCaret != null) box.setSelectionRange(personalLedgerSearchCaret, personalLedgerSearchCaret);
       } catch {}
     }
   }
@@ -4401,6 +4413,35 @@ async function handle(a, d) {
         p4aState.careerSubTab = d.id || "overview";
         p4aState.careerFilmCopied = false;
         break;
+      case "wealthSubTab":
+        p4aState.wealthSubTab = ["summary", "compensation", "credit", "ledger", "credited"].includes(d.id) ? d.id : "summary";
+        break;
+      case "creditSubTab":
+        p4aState.creditSubTab = ["overview", "borrow", "loans", "fund"].includes(d.id) ? d.id : "overview";
+        p4aState.wealthSubTab = "credit";
+        break;
+      case "personalLedgerPage":
+        p4aState.personalLedgerPage = Math.max(1, Number(d.id) || 1);
+        p4aState.wealthSubTab = "ledger";
+        break;
+      case "personalLedgerSort": {
+        const key = String(d.id || "date");
+        if (p4aState.personalLedgerSort === key) p4aState.personalLedgerDir = p4aState.personalLedgerDir === "asc" ? "desc" : "asc";
+        else {
+          p4aState.personalLedgerSort = ["date", "description", "category", "amount"].includes(key) ? key : "date";
+          p4aState.personalLedgerDir = key === "date" || key === "amount" ? "desc" : "asc";
+        }
+        p4aState.personalLedgerPage = 1;
+        p4aState.wealthSubTab = "ledger";
+        break;
+      }
+      case "personalLedgerClear":
+        p4aState.personalLedgerQuery = "";
+        p4aState.personalLedgerCategory = "all";
+        p4aState.personalLedgerYear = "all";
+        p4aState.personalLedgerPage = 1;
+        p4aState.wealthSubTab = "ledger";
+        break;
       case "ipSubTab":
         p4bState.ipSubTab = d.id || "portfolio";
         if (p4bState.ipSubTab !== "license") p4bState.ipLicenseIpId = "";
@@ -5342,6 +5383,16 @@ const applyPersonalWealthFilters = () => {
   if (empty) empty.hidden = shown > 0;
 };
 app.onclick = (e) => {
+  const fillBtn = e.target instanceof Element ? e.target.closest("[data-pc-fill]") : null;
+  if (fillBtn) {
+    const root = fillBtn.closest(".pc-loan-actions, form");
+    const input = root?.querySelector('input[name="amount"]');
+    if (input) {
+      input.value = fillBtn.getAttribute("data-pc-fill") || input.value;
+      refreshPersonalCreditPreview(app);
+    }
+    return;
+  }
   const pwBtn = e.target instanceof Element ? e.target.closest("[data-pw-cat],[data-pw-price],[data-pw-affordable-toggle]") : null;
   if (pwBtn) {
     if (pwBtn.hasAttribute("data-pw-cat")) p4aState.personalWealthCat = pwBtn.dataset.pwCat || "all";
@@ -5910,7 +5961,7 @@ app.addEventListener("change", async (e) => {
 });
 app.onsubmit = (e) => {
   e.preventDefault();
-  const payload = data(e.target);
+  const payload = convertPersonalCreditDollarPayload(e.target.dataset.action, data(e.target));
   if (e.target.dataset.action === "counterTvRenewal") {
     const termsForm = app.querySelector("#tv-renewal-form");
     if (termsForm) Object.assign(payload, data(termsForm), { counterFee: payload.counterFee });
@@ -5985,6 +6036,13 @@ app.oninput = (e) => {
     render();
     return;
   }
+  if (e.target instanceof HTMLInputElement && e.target.name === "personalLedgerQuery") {
+    p4aState.personalLedgerQuery = e.target.value;
+    p4aState.personalLedgerPage = 1;
+    p4aState.wealthSubTab = "ledger";
+    render();
+    return;
+  }
   if (
     e.target instanceof HTMLElement &&
     ["realEstateOwnership", "realEstateCategory", "realEstateStatus", "realEstateSort"].includes(e.target.name) &&
@@ -5998,7 +6056,7 @@ app.oninput = (e) => {
     rememberEducationDraft(e.target.id.slice(3), e.target.value);
     refreshEducationQuote();
   }
-  if (e.target instanceof HTMLElement && e.target.closest("[data-personal-credit], .pc-offer, .pc-form")) {
+  if (e.target instanceof HTMLElement && e.target.closest("[data-personal-credit], [data-personal-credit-shell], .pc-offer, .pc-form")) {
     refreshPersonalCreditPreview(app);
   }
   if (e.target instanceof HTMLElement && e.target.hasAttribute("data-pw-search")) {
@@ -6234,6 +6292,27 @@ app.oninput = (e) => {
   }
   if (name === "producerSort") {
     p3bState.producerSort = value;
+    render();
+    return;
+  }
+  if (name === "personalLedgerQuery") {
+    p4aState.personalLedgerQuery = value;
+    p4aState.personalLedgerPage = 1;
+    p4aState.wealthSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "personalLedgerCategory") {
+    p4aState.personalLedgerCategory = value;
+    p4aState.personalLedgerPage = 1;
+    p4aState.wealthSubTab = "ledger";
+    render();
+    return;
+  }
+  if (name === "personalLedgerYear") {
+    p4aState.personalLedgerYear = value;
+    p4aState.personalLedgerPage = 1;
+    p4aState.wealthSubTab = "ledger";
     render();
     return;
   }

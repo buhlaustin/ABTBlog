@@ -83,11 +83,13 @@ test("$0 personal and $0 company career start can borrow, enroll, and fund the s
 
   s = command(s, "takeTermLoan", { product: "starter", amount: 10, term: 104 });
   near(s.career.personalWealth, 18);
-  const html = personalCareerPanel(s, { careerSubTab: "wealth" }, helpers);
-  assert.match(html, /Personal Credit &amp; Loans/);
-  assert.match(html, /data-personal-credit/);
-  assert.match(html, /Starter \/ Bridge Loan/);
-  assert.match(html, /Pay off/);
+  const overview = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "overview" }, helpers);
+  assert.match(overview, /Personal Credit &amp; Loans/);
+  assert.match(overview, /data-personal-credit/);
+  const borrow = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "borrow" }, helpers);
+  assert.match(borrow, /Starter \/ Bridge Loan/);
+  const loans = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "loans" }, helpers);
+  assert.match(loans, /Pay off/);
 
   const studioBefore = s.cash;
   s = command(s, "contributeFounderCapital", { amount: 6 });
@@ -199,14 +201,17 @@ test("partial line repayment and missed payment both update the profile", () => 
 
 test("wealth tab UI includes modern credit dashboard landmarks", () => {
   const s = zeroStart({ mode: "Sandbox" });
-  const html = personalCareerPanel(s, { careerSubTab: "wealth" }, helpers);
-  assert.match(html, /Personal Line of Credit/);
-  assert.match(html, /Personal Credit Card/);
-  assert.match(html, /Student Loans/);
-  assert.match(html, /Credit utilization/);
-  assert.match(html, /Debt-free/);
-  assert.match(html, /Contribute capital/);
-  assert.match(html, /pc-score/);
+  const overview = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "overview" }, helpers);
+  assert.match(overview, /Credit utilization/);
+  assert.match(overview, /pc-score/);
+  const borrow = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "borrow" }, helpers);
+  assert.match(borrow, /Personal Line of Credit/);
+  assert.match(borrow, /Personal Credit Card/);
+  assert.match(borrow, /Student Loans/);
+  const loans = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "loans" }, helpers);
+  assert.match(loans, /Debt-free/);
+  const fund = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "fund" }, helpers);
+  assert.match(fund, /Contribute capital/);
 });
 
 test("starter credit card can be charged, paid partially, and paid off at $0 cash", () => {
@@ -298,6 +303,6 @@ test("Wealth card headers stay in normal flow under the sticky HUD", () => {
   assert.match(css, /\.desk section section \{/);
   const s = zeroStart();
   initPersonalCredit(s);
-  const html = personalCareerPanel(s, { careerSubTab: "wealth" }, helpers);
+  const html = personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credit", creditSubTab: "borrow" }, helpers);
   assert.match(html, /<article class="pc-offer"[^>]*>\s*<header>/);
 });
