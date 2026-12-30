@@ -111,6 +111,45 @@ test("each sort key orders rows in both directions", () => {
   }
 });
 
+test("period rank is computed over every studio before search or hide filters", () => {
+  const lifetime = queryMarketCompetitors(SAMPLE, { period: "lifetime", sort: "lifetimeBoxOffice", dir: "desc" });
+  assert.deepEqual(
+    lifetime.rows.map((r) => r.rank),
+    [1, 2, 3, 4, 5, 6],
+  );
+  assert.equal(lifetime.rows[0].studio, "Walt Disney Pictures");
+  assert.equal(lifetime.rows.find((r) => r.studio === "Searchlight Pictures").rank, 3);
+
+  const searched = queryMarketCompetitors(SAMPLE, {
+    period: "lifetime",
+    sort: "lifetimeBoxOffice",
+    dir: "desc",
+    query: "Pict",
+  });
+  assert.deepEqual(
+    searched.rows.map((r) => [r.studio, r.rank]),
+    [
+      ["Walt Disney Pictures", 1],
+      ["Universal Pictures", 2],
+      ["Searchlight Pictures", 3],
+      ["Novux Pictures", 4],
+    ],
+  );
+
+  const hidden = queryMarketCompetitors(SAMPLE, {
+    period: "lifetime",
+    hideZero: true,
+    sort: "rank",
+    dir: "asc",
+  });
+  assert.deepEqual(
+    hidden.rows.map((r) => r.rank),
+    [1, 2, 3, 4, 5],
+  );
+  assert.ok(!hidden.rows.some((r) => r.studio === "Zero Hour Films"));
+  assert.equal(hidden.rows.find((r) => r.studio === "Quiet Label").rank, 5);
+});
+
 test("period select drives sort metric and the share shown", () => {
   const annual = applyMarketPeriod(defaultMarketView(), "annual");
   assert.equal(annual.sort, "annualGross");
@@ -172,6 +211,7 @@ test("market table toolbar, sortable headers, player highlight, and persisted vi
   assert.match(html, /of \d+ studios/);
   assert.match(html, /Lifetime Share/);
   assert.match(html, /Lifetime WW Gross ↓/);
+  assert.match(html, /Studio Industry Rank \(Annual\)/);
   assert.match(html, /data-action="marketSort"/);
   assert.match(html, /market-player-row/);
   assert.match(html, /Novux Pictures \(You\)/);
@@ -203,6 +243,10 @@ test("Studio Identity renders only on the Overview sub-tab and rename markup sta
     assert.doesNotMatch(html, /Studio Identity/, sub + " must omit Studio Identity");
     assert.doesNotMatch(html, /Rename Studio/, sub + " must omit rename form");
   }
+  const workforce = executiveOverviewPanel(s, { execSubView: "workforce" }, helpers);
+  assert.match(workforce, /dept-headcount-table/);
+  assert.match(workforce, /Staff \(In \/ Contr\.\)/);
+  assert.doesNotMatch(workforce, /Staff \(In-House \/ Contractors\)/);
 
   const renamed = command(s, "renameStudio", { newName: "Novux Entertainment" });
   const after = executiveOverviewPanel(renamed, { execSubView: "overview" }, helpers);

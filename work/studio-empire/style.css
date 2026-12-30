@@ -7195,6 +7195,37 @@ button.danger:hover:not(:disabled) {
   background: rgba(201, 168, 76, 0.16);
   color: #f6f2e8;
 }
+.dept-headcount-wrap {
+  overflow-x: hidden;
+  margin-top: 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.dept-headcount-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.dept-headcount-table th,
+.dept-headcount-table td {
+  padding: 6px 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  letter-spacing: 0.03em;
+  vertical-align: top;
+}
+.dept-headcount-table th:nth-child(1),
+.dept-headcount-table td:nth-child(1) { width: 15%; }
+.dept-headcount-table th:nth-child(2),
+.dept-headcount-table td:nth-child(2) { width: 30%; }
+.dept-headcount-table th:nth-child(3),
+.dept-headcount-table td:nth-child(3) { width: 16%; }
+.dept-headcount-table th:nth-child(4),
+.dept-headcount-table td:nth-child(4) { width: 14%; }
+.dept-headcount-table th:nth-child(5),
+.dept-headcount-table td:nth-child(5) { width: 13%; }
+.dept-headcount-table th:nth-child(6),
+.dept-headcount-table td:nth-child(6) { width: 12%; }
 .market-player-row:hover td {
   background: rgba(201, 168, 76, 0.24);
 }

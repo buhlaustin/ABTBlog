@@ -81,6 +81,20 @@ export function marketPeriodShare(row, period, lifetimeDen = 0) {
   return Number(row?.annualMarketShare) || 0;
 }
 
+function assignPeriodRanks(rows, period) {
+  const ranked = [...rows].sort((a, b) => {
+    const gross = marketPeriodGross(b, period) - marketPeriodGross(a, period);
+    if (gross) return gross;
+    const lifetime = (Number(b.lifetimeBoxOffice) || 0) - (Number(a.lifetimeBoxOffice) || 0);
+    if (lifetime) return lifetime;
+    return String(a.studio || "").localeCompare(String(b.studio || ""));
+  });
+  ranked.forEach((row, idx) => {
+    row.rank = idx + 1;
+  });
+  return rows;
+}
+
 export function queryMarketCompetitors(competitors, rawView = {}) {
   const view = normalizeMarketView(rawView);
   const source = Array.isArray(competitors) ? competitors : [];
@@ -91,6 +105,7 @@ export function queryMarketCompetitors(competitors, rawView = {}) {
     share: marketPeriodShare(row, view.period, lifetimeDen),
     periodGross: marketPeriodGross(row, view.period),
   }));
+  assignPeriodRanks(decorated, view.period);
   const matched = decorated.filter((row) => {
     if (q && !String(row.studio || "").toLowerCase().includes(q)) return false;
     if (view.hideZero && !(row.periodGross > 0)) return false;
@@ -113,6 +128,32 @@ export function queryMarketCompetitors(competitors, rawView = {}) {
     total: source.length,
     playerVisible: matched.some((row) => row.isPlayer),
   };
+}
+
+function renderDepartmentHeadcountTable(rows, esc) {
+  const body = (rows || [])
+    .map((d) => {
+      const staff = d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : "");
+      return (
+        "<tr>" +
+        "<td>" + esc(d.name) + "</td>" +
+        '<td class="dept-lead">' + esc(d.headTitle) + "</td>" +
+        "<td>" + esc(d.reportsTo) + "</td>" +
+        "<td>" + staff + "</td>" +
+        "<td>" + esc(d.mode) + "</td>" +
+        "<td>" + esc(d.workArrangement) + "</td>" +
+        "</tr>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="dept-headcount-wrap"><table class="dept-headcount-table">' +
+    "<thead><tr>" +
+    "<th>Department</th><th>Leadership</th><th>Reports To</th><th>Staff (In / Contr.)</th><th>Model</th><th>Arrangement</th>" +
+    "</tr></thead><tbody>" +
+    body +
+    "</tbody></table></div>"
+  );
 }
 
 function marketSortButton(label, key, view, btn) {
@@ -549,17 +590,7 @@ export function executiveOverviewPanel(s, state, h) {
           ]),
         ) +
         "<h4>Department Leadership &amp; Headcount (" + wf.departmentHeads + " Active Auto VPs)</h4>" +
-        table(
-          "Department|Leadership|Reports To|Staff (In-House / Contractors)|Model|Arrangement",
-          org.departmentHeads.map((d) => [
-            esc(d.name),
-            esc(d.headTitle),
-            esc(d.reportsTo),
-            d.inHouseStaff + (d.hasVp ? " + 1 VP" : "") + (d.contractors ? " / " + d.contractors + " ext" : ""),
-            esc(d.mode),
-            esc(d.workArrangement),
-          ]),
-        ) +
+        renderDepartmentHeadcountTable(org.departmentHeads, esc) +
         '<div class="report-toolbar">' +
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="hybrid">Set All Departments Hybrid</button>' +
         '<button type="button" data-action="mgmtBulk" data-op="bulkDepartmentMode" data-dept-ids="' + esc(deptIds) + '" data-mode="inhouse">Set All Departments In-House</button>' +
@@ -648,7 +679,7 @@ export function executiveOverviewPanel(s, state, h) {
       "Market Position & Era-Accurate Competitor Comparison",
       '<p class="panel-hint">Studio names reflect the current simulation era. Worldwide Box Office Gross and Studio Operating Revenue are strictly separated.</p>' +
       stats([
-        ["Studio Industry Rank", "#" + mkt.playerRank + " of " + mkt.totalStudios],
+        ["Studio Industry Rank (Annual)", "#" + mkt.playerRank + " of " + mkt.totalStudios],
         ["Annual Box Office Share", mkt.annualMarketShare + "%"],
         ["Rolling 52W Share", mkt.rollingShare + "%"],
         ["Your Worldwide Gross", money(mkt.playerWwGross)],
