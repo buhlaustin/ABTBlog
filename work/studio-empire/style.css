@@ -5990,6 +5990,20 @@ form[data-action="market"] button {
 .novux-tabs {
   margin-top: 4px;
 }
+.novux-auto-banner {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 21, 29, 0.55);
+  line-height: 1.4;
+}
+.novux-auto-banner.is-off {
+  border-color: rgba(212, 175, 55, 0.55);
+}
+.novux-auto-banner.is-on {
+  border-color: rgba(76, 201, 240, 0.45);
+}
 .novux-auto-row {
   display: flex;
   flex-wrap: wrap;

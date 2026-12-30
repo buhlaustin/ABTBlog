@@ -175,6 +175,7 @@ test("manual and auto exhibitor contracts collect recurring annual revenue and p
   const auto = freshStudio();
   unlockTech(auto, "novux_immersion");
   unlockTech(auto, "novux_audio");
+  setNovuxAutoLicensing(auto, true);
   auto.week = 8;
   for (let i = 0; i < 80; i++) {
     auto.week += 1;
