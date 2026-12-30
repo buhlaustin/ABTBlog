@@ -16,6 +16,7 @@ import {
   multiFormatSelectorHtml,
   reReleasePanel,
   reReleaseRunPanel,
+  exhibitorLicenseQuoteHtml,
   filteredPersonalFilmography,
   formatPersonalFilmographyText,
 } from "./phase4a-ui.js";
@@ -220,7 +221,7 @@ import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-produc
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 let suite;
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
+let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
@@ -5661,6 +5662,24 @@ const applyIpMarketFilters = () => {
 };
 app.addEventListener("input", (e) => {
   if (!(e.target instanceof HTMLElement)) return;
+  if (e.target.name === "licensedScreens" && e.target.closest("form[data-action='licenseNovuxToRival']")) {
+    const formEl = e.target.closest("form");
+    p4aState.novuxDealScreens = e.target.value;
+    p4aState.novuxDealPartnerType = formEl.elements.partnerType?.value || "studio";
+    p4aState.novuxDealExhibitor = formEl.elements.exhibitorId?.value || "";
+    p4aState.novuxDealExhibitorTech = formEl.elements.techId?.value || "";
+    p4aState.novuxDealYears = formEl.elements.termYears?.value || "3";
+    const quoteEl = formEl.querySelector(".novux-quote");
+    if (quoteEl) {
+      quoteEl.outerHTML = exhibitorLicenseQuoteHtml(s, { esc, money }, {
+        techId: p4aState.novuxDealExhibitorTech,
+        exhibitorId: p4aState.novuxDealExhibitor,
+        termYears: p4aState.novuxDealYears,
+        licensedScreens: e.target.value,
+      });
+    }
+    return;
+  }
   if (e.target.hasAttribute("data-re-qty-type")) {
     const type = e.target.getAttribute("data-re-qty-type");
     const qty = Math.max(1, Math.min(25, Math.trunc(Number(e.target.value) || 1)));
@@ -5803,6 +5822,9 @@ app.addEventListener("change", async (e) => {
   if (e.target instanceof HTMLElement && e.target.closest("form[data-action='licenseNovuxToRival']")) {
     const formEl = e.target.closest("form");
     if (formEl && ["techId", "companyIndex", "filmId", "termYears", "customTitle", "partnerType", "exhibitorId"].includes(e.target.name)) {
+      const prevPartner = p4aState.novuxDealPartnerType;
+      const prevChain = p4aState.novuxDealExhibitor;
+      const prevTech = p4aState.novuxDealExhibitorTech;
       p4aState.novuxDealPartnerType = formEl.elements.partnerType?.value || "studio";
       p4aState.novuxDealTech = formEl.elements.techId?.value || "";
       p4aState.novuxDealCompany = formEl.elements.companyIndex?.value || "0";
@@ -5812,6 +5834,18 @@ app.addEventListener("change", async (e) => {
       p4aState.novuxDealExhibitor = formEl.elements.exhibitorId?.value || "";
       if (p4aState.novuxDealPartnerType === "exhibitor") {
         p4aState.novuxDealExhibitorTech = formEl.elements.techId?.value || "";
+      }
+      if (
+        e.target.name === "partnerType" ||
+        e.target.name === "exhibitorId" ||
+        (e.target.name === "techId" && p4aState.novuxDealPartnerType === "exhibitor") ||
+        prevPartner !== p4aState.novuxDealPartnerType ||
+        prevChain !== p4aState.novuxDealExhibitor ||
+        prevTech !== p4aState.novuxDealExhibitorTech
+      ) {
+        p4aState.novuxDealScreens = "";
+      } else if (formEl.elements.licensedScreens) {
+        p4aState.novuxDealScreens = formEl.elements.licensedScreens.value || "";
       }
       p4aState.novuxTab = "licensing";
       render();

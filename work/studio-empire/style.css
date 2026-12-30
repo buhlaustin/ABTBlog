@@ -6046,11 +6046,20 @@ form[data-action="market"] button {
   margin: 8px 0 14px;
 }
 .novux-quote {
+  grid-column: 1 / -1;
   margin: 10px 0 4px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: rgba(13, 21, 29, 0.55);
+}
+.novux-screens-field {
+  min-width: 0;
+}
+.novux-screen-range {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
 }
 .novux-quote p {
   margin: 6px 0 0;
