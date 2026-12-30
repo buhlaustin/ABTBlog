@@ -7110,3 +7110,96 @@ button.danger:hover:not(:disabled) {
     content: none;
   }
 }
+
+/* === Executive Overview → Market Position === */
+.market-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: end;
+  gap: 8px;
+  margin: 10px 0 8px;
+  min-width: 0;
+}
+.market-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.market-toolbar label:first-child {
+  flex: 1 1 12rem;
+}
+.market-toolbar input[type="search"],
+.market-toolbar select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0;
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.market-toolbar select {
+  width: auto;
+  min-width: 8.5rem;
+}
+.market-hide-zero {
+  flex: 0 0 auto;
+  padding-bottom: 6px;
+}
+.market-hide-zero input {
+  margin: 0;
+}
+.market-match-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  padding-bottom: 6px;
+  white-space: nowrap;
+}
+.market-table-wrap {
+  overflow-x: auto;
+}
+.market-table {
+  width: 100%;
+}
+.market-table th,
+.market-table td {
+  padding: 8px 8px;
+  white-space: nowrap;
+}
+.market-table td.market-studio {
+  white-space: normal;
+}
+.market-table th button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+.market-table th button.selected,
+.market-table th button:hover {
+  background: none;
+  color: var(--gold);
+}
+.market-player-row td {
+  background: rgba(201, 168, 76, 0.16);
+  color: #f6f2e8;
+}
+.market-player-row:hover td {
+  background: rgba(201, 168, 76, 0.24);
+}
+@media (max-width: 900px) {
+  .market-toolbar {
+    flex-wrap: wrap;
+  }
+}
