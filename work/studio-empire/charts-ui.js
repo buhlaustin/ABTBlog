@@ -3,6 +3,7 @@ import { date } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
 import { reReleaseChartWeek, reReleaseLabel } from "./novux.js";
 import { linkedPlayerFilm } from "./indie-auction.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 
 export function chartFilmTitle(s, x, h) {
   const linked = linkedPlayerFilm(s, x);
@@ -18,8 +19,8 @@ export function releaseCalendarHtml(s, n, h) {
     date(s, x.release),
     chartFilmTitle(s, x, h),
     h.esc(
-      x.company != null && s.companies[x.company]
-        ? studioDisplayNameAt(s, s.companies[x.company].label, x.release)
+      x.company != null && resolveBuyer(s, x.company)
+        ? studioDisplayNameAt(s, resolveBuyer(s, x.company).label, x.release)
         : s.studio,
     ),
     x.genre,

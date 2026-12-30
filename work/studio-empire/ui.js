@@ -121,6 +121,7 @@ import {
 } from "./agreements.js";
 import { target, windowInfo, future } from "./windows.js";
 import { openingRange } from "./engine.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { board, timelines, metrics } from "./legacy.js";
 import { studioDisplayNameAt } from "./history.js";
 import {
@@ -3336,7 +3337,7 @@ function renderInner() {
           (s.rules?.noStudios ? [] : s.competition)
             .filter((x) => x.release > s.week)
             .map((x) => [
-              esc(s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival studio"),
+              esc(resolveBuyer(s, x.company)?.label ? studioDisplayNameAt(s, resolveBuyer(s, x.company).label, x.release) : "Rival studio"),
               chartFilmTitle(s, x, { filmLink, esc }),
               (x.crew || []).map(person).join(" · "),
             ]),

@@ -1,5 +1,6 @@
 import { edition, sections } from "./editor.js";
 import { date } from "./world.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 
 function profile(s, key) {
   const id = +key.slice(1);
@@ -10,7 +11,7 @@ function profile(s, key) {
       return (
         film && [
           film.title,
-          film.genre + " · " + (s.companies[film.company]?.label ?? s.studio),
+          film.genre + " · " + (resolveBuyer(s, film.company)?.label ?? s.studio),
           id > 0 ? "film" : null,
           id,
         ]

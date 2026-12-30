@@ -1,5 +1,6 @@
 // Phase 4D: Studio Archives, Historical Records & Expanded Backlot Categorization
 import { check } from "./world.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { publish, sections } from "./editor.js";
 import {
   simDate,
@@ -247,7 +248,7 @@ function buildSnapshotForYear(s, year) {
   for (const x of s.competition || []) {
     if (x.release == null || x.release > s.week) continue;
     if (filmYear(s, x.release) !== year) continue;
-    const st = s.companies?.[x.company]?.label ? studioDisplayNameAt(s, s.companies[x.company].label, x.release) : "Rival Studio";
+    const st = resolveBuyer(s, x.company)?.label ? studioDisplayNameAt(s, resolveBuyer(s, x.company).label, x.release) : "Rival Studio";
     const gross = (x.dom || 0) + (x.int || 0);
     studioYearGross.set(st, (studioYearGross.get(st) || 0) + gross);
     studioYearCount.set(st, (studioYearCount.get(st) || 0) + 1);

@@ -27,6 +27,7 @@ import {
   studioHasUpcomingHistoricalFilm,
 } from "./live-historical.js";
 import { commitment } from "./agreements.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import {
   initUniverses,
   universeAction,
@@ -2323,7 +2324,7 @@ function rivalsTick(s) {
       }
   }
   for (const x of s.competition) {
-    const company = s.companies[x.company];
+    const company = resolveBuyer(s, x.company);
     if (!company) continue;
     // Charge rival production spending smoothly before/on release (no free blockbusters!)
     if (!x.done && s.week <= x.release && !x.indieAuctionFilmId && !x.acquiredIndie) {
@@ -2375,7 +2376,7 @@ function rivalsTick(s) {
     const n = Math.round(
       x.power * rivalEv.theatricalMult * legsCompMult * (x.retention ?? 0.57) ** x.weekly.length,
     ),
-      c = s.companies[x.company];
+      c = resolveBuyer(s, x.company);
     record(x, n);
     c.gross += n;
     const netShare = Math.round(n * 0.45);

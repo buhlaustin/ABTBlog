@@ -14,7 +14,10 @@ import {
   interestedAuctionStudios,
   highRatedPriceFactor,
   isEligibleFestivalBuyer,
+  isExcludedFestivalBuyer,
   openIndieAuction,
+  pickRivalFestivalBuyer,
+  resolveBuyer,
 } from "../work/studio-empire/indie-auction.js";
 
 function indieStudio(opts = {}, seed = 2026) {
@@ -179,7 +182,8 @@ test("acquired core buyers do not leave a top film with Marvel or Lucasfilm", ()
   assert.ok(bids.length >= 4, "specialty buyers fill a depleted pool");
   assert.ok(bids.every((b) => !EXCLUDED_FESTIVAL_BUYERS.includes(b.studio)));
   assert.ok(bids.every((b) => SPECIALTY_ACQUISITION_BUYERS.some((row) => row.label === b.studio)));
-  assert.ok(s.companies.length > 20);
+  assert.equal(s.companies.length, 20);
+  assert.ok(bids.every((b) => b.company < 0));
 });
 
 test("high-rated films get a modest price lift and ordinary films stay put", () => {
@@ -260,6 +264,117 @@ test("a first 100/100 Sundance film draws 6-8 bidders without adding studios", (
   assert.ok(premiered.indieAuction.bids.every((b) => !EXCLUDED_FESTIVAL_BUYERS.includes(b.studio)));
   assert.equal(s.companies.length, 20);
   assert.equal(s.companies.some((c) => c.acquired), false);
+});
+
+test("sandbox rival counts of 2, 5, and 8 still draw a full elite slate without changing rival count", () => {
+  for (const rivals of [2, 5, 8]) {
+    const s = migrate(
+      create(
+        { studio: "Sandbox House", producer: "Rae Cole", year: 2026, cash: 150000, level: 1, mode: "Sandbox", rivals },
+        11,
+      ),
+    );
+    assert.equal(s.companies.length, rivals);
+    const bids = bidsFor(
+      s,
+      { quality: 100, review: 100, honors: 1, genre: "Drama" },
+      { review: 100, award: true, prestige: 75 },
+    );
+    const minimum = rivals === 8 ? 6 : 6;
+    assert.ok(bids.length >= minimum && bids.length <= 8, "sandbox " + rivals + " drew " + bids.length);
+    assert.ok(bids.every((b) => !EXCLUDED_FESTIVAL_BUYERS.includes(b.studio)));
+    assert.equal(s.companies.length, rivals, "fallback buyers must not change the rival count");
+    if (rivals <= 5) {
+      assert.ok(bids.some((b) => SPECIALTY_ACQUISITION_BUYERS.some((row) => row.label === b.studio)));
+    }
+    const pick = pickRivalFestivalBuyer(
+      s,
+      { id: 1000001, title: "Market Drama", genre: "Drama", quality: 72, review: 74, honors: 0, label: "Sundance Film Festival" },
+      75,
+    );
+    assert.ok(pick?.company?.label, "sandbox " + rivals + " should still have a rival festival buyer");
+    assert.equal(isExcludedFestivalBuyer(pick.company.label), false);
+    assert.equal(s.companies.length, rivals);
+  }
+});
+
+test("ordinary 82-89 dramas keep core buyers in front while the slate can vary", () => {
+  const s = indieStudio();
+  let allCore = 0;
+  let withGuest = 0;
+  for (let id = 1; id <= 30; id++) {
+    const bids = bidsFor(
+      s,
+      { id, title: "Mid " + id, quality: 85, review: 85, genre: "Drama" },
+      { review: 85, award: false, prestige: 75 },
+    );
+    const core = bids.filter((b) => CORE_INDIE_BUYERS.includes(b.studio)).length;
+    assert.ok(core >= 2, "core buyers should still dominate");
+    if (core === bids.length) allCore++;
+    if (bids.some((b) => b.studio === "Lionsgate" || COMMERCIAL_INDIE_BUYERS.includes(b.studio))) withGuest++;
+  }
+  assert.ok(allCore >= 8, "some ordinary strong dramas still draw only core buyers");
+  assert.ok(withGuest >= 4, "Lionsgate or another commercial buyer should sometimes join");
+});
+
+test("renamed Disney, Marvel, Pixar, DreamWorks, and Sony Animation labels stay excluded", () => {
+  const s = indieStudio();
+  s.companies[0].label = "Disney";
+  s.companies[1].label = "Marvel";
+  s.companies[2].label = "Pixar";
+  s.companies[8].label = "DreamWorks";
+  s.companies[13].label = "Sony Animation";
+  const bids = bidsFor(
+    s,
+    { quality: 100, review: 100, honors: 1, genre: "Drama" },
+    { review: 100, award: true, prestige: 98 },
+  );
+  for (const label of ["Disney", "Marvel", "Pixar", "DreamWorks", "Sony Animation"]) {
+    assert.equal(bids.some((b) => b.studio === label), false, label + " should stay excluded");
+  }
+});
+
+test("an open pre-update elite auction is rebuilt once and then left alone", () => {
+  let s = indieStudio({}, 44);
+  s.indieAuctionVersion = 2;
+  const film = {
+    id: ++s.seq,
+    title: "Open Elite",
+    genre: "Drama",
+    stage: "Marketing",
+    budget: 1800,
+    quality: 100,
+    festivalReview: 100,
+    honors: 1,
+    premiere: "Sundance Film Festival",
+    indieEntry: true,
+    indieFilmmaker: true,
+    indieAuction: {
+      open: true,
+      status: "open",
+      festival: "Sundance Film Festival",
+      review: 100,
+      award: true,
+      openedWeek: s.week,
+      closesWeek: s.week + 4,
+      rulesVersion: 2,
+      bids: [
+        { company: 5, studio: "Searchlight Pictures", upfront: 9000, royaltyUpfront: 5000, royaltyPct: 10, interest: 90 },
+        { company: 16, studio: "A24", upfront: 9100, royaltyUpfront: 5100, royaltyPct: 10, interest: 88 },
+        { company: 9, studio: "Focus Features", upfront: 9200, royaltyUpfront: 5200, royaltyPct: 10, interest: 87 },
+        { company: 19, studio: "Neon", upfront: 7000, royaltyUpfront: 4000, royaltyPct: 10, interest: 86 },
+      ],
+    },
+  };
+  s.films.push(film);
+  const repaired = migrate(JSON.parse(JSON.stringify(s)));
+  const open = repaired.films.find((f) => f.title === "Open Elite");
+  assert.ok(open.indieAuction.bids.length >= 6 && open.indieAuction.bids.length <= 8);
+  assert.equal(open.indieAuction.rulesVersion, 3);
+  const snapshot = open.indieAuction.bids.map((b) => b.studio + ":" + b.upfront);
+  const again = migrate(JSON.parse(JSON.stringify(repaired)));
+  const kept = again.films.find((f) => f.title === "Open Elite");
+  assert.deepEqual(kept.indieAuction.bids.map((b) => b.studio + ":" + b.upfront), snapshot);
 });
 
 test("unknown genres still produce eligible specialty bids", () => {
@@ -352,11 +467,11 @@ test("rival festival purchases follow the same buyer rules", () => {
   assert.ok(sold.length >= 1);
   for (const listing of sold) {
     assert.equal(EXCLUDED_FESTIVAL_BUYERS.includes(listing.sold), false, listing.sold + " bought " + listing.title);
-    const company = s.companies.find((c) => c.label === listing.sold);
+    const company = resolveBuyer(s, listing.soldCompany) || s.companies.find((c) => c.label === listing.sold);
     assert.ok(company, listing.sold + " should be a real buyer");
     const booked = (s.competition || []).find((f) => f.title === listing.title && f.company != null);
     if (booked) {
-      assert.equal(s.companies[booked.company]?.label, listing.sold);
+      assert.equal(resolveBuyer(s, booked.company)?.label, listing.sold);
       assert.notEqual(booked.company, 0);
     }
   }
@@ -401,7 +516,8 @@ test("a specialty acquisition buyer can complete sale, release, and royalty flow
   assert.equal(sold.indieSale.buyer, bid.studio);
   const buyerFilm = s.competition.find((x) => x.indieAuctionFilmId === created.id);
   assert.ok(buyerFilm);
-  assert.equal(s.companies[buyerFilm.company].label, bid.studio);
+  assert.equal(resolveBuyer(s, buyerFilm.company)?.label, bid.studio);
+  assert.equal(s.companies.length, 20);
 
   let guard = 0;
   while (guard < 40) {
