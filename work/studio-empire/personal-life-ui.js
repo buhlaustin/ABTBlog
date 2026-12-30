@@ -90,7 +90,7 @@ import { careerInnerTabBar, resolveCareerInnerTab } from "./personal-career-tabs
 const escHtml = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
-export function personalLifeJournalPanel(s, h, uiState) {
+export function personalLifeJournalPanel(s, h, uiState = {}) {
   const p = personalLifeJournalSummary(s);
   const draftDegree = p.enrolled ? (p.college?.degreeType || "Bachelor's Degree") : (educationDraft.degree ?? "Bachelor's Degree");
   const draftInst = p.enrolled ? (p.college?.institution || "") : (educationDraft.institution ?? "");
@@ -192,11 +192,7 @@ export function personalLifeJournalPanel(s, h, uiState) {
       : '<p class="panel-hint">No Personal Life moments yet. Go on a cruise, enroll in a degree, or mark another milestone to start your timeline.</p>',
   );
 
-  if (!uiState) {
-    return snapshotPanel + h.panel("Personal Life Activities &amp; Milestones", categoryHtml()) + timelinePanel;
-  }
-
-  const inner = resolveCareerInnerTab("personal-life", uiState);
+  const inner = resolveCareerInnerTab("personal-life", uiState || {});
   const bar = careerInnerTabBar("personal-life", inner);
   if (inner === "snapshot") return bar + snapshotPanel;
   if (inner === "timeline") return bar + timelinePanel;
