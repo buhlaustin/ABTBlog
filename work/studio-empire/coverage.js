@@ -5,13 +5,14 @@ import { seasonal } from "./windows.js";
 
 import { money } from "./currency.js";
 import { isFestivalAcquisition } from "./festival-acquisition.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 export { money };
 const studio = (s, f) =>
   f?.company == null &&
   !isFestivalAcquisition(f) &&
   (f?.attributedTo === "player" || f?.filmmaker || f?.indieEntry || f?.indieFilmmaker)
     ? f.filmmaker || s.producer || "Independent filmmaker"
-    : s.companies[f.company]?.label ?? s.studio;
+    : resolveBuyer(s, f.company)?.label ?? s.studio;
 const gross = (f) => f.dom + f.int;
 const title = (f) => "“" + f.title + "”";
 const films = (s) => [...s.films, ...s.competition];
@@ -393,7 +394,7 @@ function boxStory(s, f, record, world) {
     const interest =
       (f.company == null ? 3 : 0) +
       (lead ? 3 : 0) +
-      (s.companies[f.company]?.prestige >= 70 ||
+      (resolveBuyer(s, f.company)?.prestige >= 70 ||
       (f.company == null && s.rep >= 70)
         ? 2
         : 0);

@@ -8,6 +8,7 @@
 
 import { check, news, date, clamp } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { subsidiaryNameFor, filmDisplayLabel } from "./corporate.js";
 import { target, moveDate, planDate, future } from "./windows.js";
 import {
@@ -497,8 +498,8 @@ export function listCalendarEntries(s, filters = {}) {
         genre: x.genre,
         stage: x.stage || "Scheduled",
         side: "rival",
-        studio: s.companies?.[x.company]?.label
-          ? studioDisplayNameAt(s, s.companies[x.company].label, x.release)
+        studio: resolveBuyer(s, x.company)?.label
+          ? studioDisplayNameAt(s, resolveBuyer(s, x.company).label, x.release)
           : "Rival studio",
         subsidiaryId: null,
         brandIds: [],

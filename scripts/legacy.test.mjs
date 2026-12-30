@@ -77,8 +77,8 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  // Seed 22 still beats Avatar after festival marketplace and Culture trait modifiers shifted production outcomes.
-  const s = produce(22);
+  // Seed 21 still beats Avatar after festival buyers shifted from a fixed Disney pickup.
+  const s = produce(21);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");

@@ -18,6 +18,7 @@ import {
   soldIndieBuyerRelease,
 } from "./indie-auction.js";
 import { filmRuntimeLabel } from "./runtime.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { staffProducerCreditsHtml } from "./staff-producers.js";
 import { filmDisplayLabel } from "./corporate.js";
 
@@ -274,7 +275,7 @@ function openingWeek(s, x) {
 
 function studioLabel(s, x, week) {
   if (x.company == null) return s.studio;
-  const company = s.companies?.[x.company];
+  const company = resolveBuyer(s, x.company);
   return company?.label
     ? studioDisplayNameAt(s, company.label, week)
     : "Rival studio";

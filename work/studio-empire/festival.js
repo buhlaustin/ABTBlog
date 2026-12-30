@@ -6,7 +6,7 @@ import { festivals, festivalCatalog, festivalByLabel, festivalsOpenInYear } from
 import { eligibleTalentPool, calendarYear, feeFitsBudget } from "./talent-eligibility.js";
 import { recordFestivalAcquisitionRights } from "./distribution.js";
 import { resolveAudience } from "./audience.js";
-import { migrateIndieAuction } from "./indie-auction.js";
+import { migrateIndieAuction, pickRivalFestivalBuyer } from "./indie-auction.js";
 import { isFestivalAcquisition } from "./festival-acquisition.js";
 
 export { isFestivalAcquisition };
@@ -442,13 +442,16 @@ export function openFestivalMarket(s, fest) {
 }
 
 export function rivalBuyFestivalFilm(s, created, label) {
-  const buyer = s.companies?.[0];
-  if (!buyer || s.rules?.noStudios || s.rules?.noReleases) return null;
+  if (s.rules?.noStudios || s.rules?.noReleases) return null;
   const open = (created || []).filter((x) => !x.sold);
   if (!open.length) return null;
   const ranked = open.slice().sort((a, b) => (b.potential + b.review) - (a.potential + a.review));
   const x = ranked[0];
-  x.sold = buyer.label;
+  const festPrestige = festivalByLabel(label || x.label)?.prestige ?? 70;
+  const pick = pickRivalFestivalBuyer(s, x, festPrestige);
+  if (!pick?.company) return null;
+  x.sold = pick.company.label;
+  x.soldCompany = pick.index;
   return x;
 }
 

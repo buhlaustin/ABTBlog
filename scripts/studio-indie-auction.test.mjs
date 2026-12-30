@@ -162,10 +162,9 @@ test("Indie Auction bidder count follows premiere heat instead of film id", () =
   for (const id of [1, 2, 3, 7, 42, 100, 101]) {
     const film = { ...venice, id };
     const bidders = interestedAuctionStudios(s, film, 100, true, 91);
-    assert.equal(
-      bidders.length,
-      4,
-      "100/100 Venice Jury Prize film id " + id + " should draw 4 bidders",
+    assert.ok(
+      bidders.length >= 6 && bidders.length <= 8,
+      "100/100 Venice Jury Prize film id " + id + " should draw 6-8 bidders, got " + bidders.length,
     );
   }
 
@@ -206,7 +205,7 @@ test("Indie Auction opens after the festival premiere with real studio bids and 
   const premiered = s.films.find((f) => f.id === film.id);
   assert.equal(premiered.premiere, "Sundance Film Festival");
   assert.equal(premiered.indieAuction?.open, true);
-  assert.ok(premiered.indieAuction.bids.length >= 2 && premiered.indieAuction.bids.length <= 4);
+  assert.ok(premiered.indieAuction.bids.length >= 2 && premiered.indieAuction.bids.length <= 8);
   for (const bid of premiered.indieAuction.bids) {
     const studio = s.companies[bid.company];
     assert.ok(studio, "bid comes from a real competing studio");

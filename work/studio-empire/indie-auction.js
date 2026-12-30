@@ -7,8 +7,16 @@ import { festivalByLabel } from "./calendar.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { clearFestivalAcquisitionFilmmakerCredit, isFestivalAcquisition } from "./festival-acquisition.js";
 import { stampFilmReleaseLabel } from "./corporate.js";
+import {
+  SPECIALTY_ACQUISITION_BUYERS,
+  ensureAcquisitionBuyers,
+  isSpecialtyAcquisitionBuyer,
+  migrateAcquisitionBuyers,
+  resolveBuyer,
+} from "./acquisition-buyers.js";
 
-export const INDIE_AUCTION_VERSION = 1;
+export { SPECIALTY_ACQUISITION_BUYERS, resolveBuyer };
+export const INDIE_AUCTION_VERSION = 3;
 export const INDIE_AUCTION_WEEKS = 4;
 export const PRESIDENT_SALE_SHARE = 0.1;
 export const STUDIO_SALE_SHARE = 0.9;
@@ -19,15 +27,55 @@ function bound(n, lo, hi) {
   return Math.min(hi, Math.max(lo, Math.round(Number(n) || 0)));
 }
 
-const INDIE_BUYERS = [
+export const EXCLUDED_FESTIVAL_BUYERS = [
+  "Walt Disney Pictures",
+  "Marvel Studios",
+  "Lucasfilm",
+  "Pixar Animation Studios",
+  "Illumination",
+  "DreamWorks Animation",
+  "Sony Pictures Animation",
+];
+
+export const CORE_INDIE_BUYERS = [
   "A24",
   "Neon",
   "Searchlight Pictures",
   "Focus Features",
-  "Lionsgate",
-  "Blumhouse Productions",
-  "Sony Pictures Classics",
 ];
+
+export const GENRE_INDIE_BUYERS = ["Blumhouse Productions", "New Line Cinema"];
+
+export const COMMERCIAL_INDIE_BUYERS = [
+  "Lionsgate",
+  "20th Century Studios",
+  "Universal Pictures",
+  "Warner Bros. Pictures",
+  "Columbia Pictures",
+  "Paramount Pictures",
+  "Metro-Goldwyn-Mayer",
+];
+
+const INDIE_BUYERS = [
+  ...CORE_INDIE_BUYERS,
+  ...GENRE_INDIE_BUYERS,
+  "Lionsgate",
+  ...SPECIALTY_ACQUISITION_BUYERS.map((row) => row.label),
+];
+
+const HORROR_THRILLER = new Set(["Horror", "Thriller"]);
+const SPECIALTY_GENRES = new Set([
+  "Drama",
+  "Documentary",
+  "Comedy",
+  "Thriller",
+  "Romance",
+  "Biopic",
+  "Mystery",
+  "Horror",
+  "Crime",
+  "Satire",
+]);
 
 export function releasedPlayerFilmCount(s) {
   return (s.films || []).filter(
@@ -108,29 +156,146 @@ export function splitSaleProceeds(amount) {
   return { total, studioShare, presidentShare };
 }
 
+function hashSalt(parts) {
+  let h = 2166136261;
+  for (const part of parts) {
+    const text = String(part ?? "");
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    h = Math.imul(h ^ 124, 16777619);
+  }
+  return h >>> 0;
+}
+
+function normalizeBuyerLabel(label) {
+  return String(label || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+const EXCLUDED_BUYER_ALIASES = [
+  "walt disney pictures",
+  "walt disney studios",
+  "walt disney",
+  "disney",
+  "marvel studios",
+  "marvel",
+  "lucasfilm",
+  "lucas film",
+  "pixar animation studios",
+  "pixar animation",
+  "pixar",
+  "illumination",
+  "dreamworks animation",
+  "dreamworks",
+  "dream works",
+  "sony pictures animation",
+  "sony animation",
+];
+
+export function isExcludedFestivalBuyer(label) {
+  const normalized = normalizeBuyerLabel(label);
+  if (!normalized) return false;
+  if (EXCLUDED_FESTIVAL_BUYERS.includes(label)) return true;
+  return EXCLUDED_BUYER_ALIASES.some((alias) => {
+    if (normalized === alias) return true;
+    if (!normalized.startsWith(alias + " ")) return false;
+    const rest = normalized.slice(alias.length + 1);
+    return /^(pictures|studios|animation|films|pictures animation)$/.test(rest);
+  });
+}
+
+export { isSpecialtyAcquisitionBuyer };
+
+function buyerTier(label) {
+  if (CORE_INDIE_BUYERS.includes(label)) return "core";
+  if (isSpecialtyAcquisitionBuyer(label)) return "specialty";
+  if (GENRE_INDIE_BUYERS.includes(label)) return "genre";
+  if (COMMERCIAL_INDIE_BUYERS.includes(label)) return "commercial";
+  return "other";
+}
+
+function isHorrorOrThriller(genre) {
+  return HORROR_THRILLER.has(genre);
+}
+
+export function isHotCommercialFilm(f, review, award, prestige) {
+  const score = premiereScore(f, review);
+  const prize = Boolean(award || f?.honors);
+  const festPrestige = Number(prestige) || 0;
+  const majorFestival = festPrestige >= MAJOR_FESTIVAL;
+  if (prize && majorFestival) return true;
+  if (score >= 90 && majorFestival) return true;
+  if (score >= 92) return true;
+  if (prize && score >= 85) return true;
+  return false;
+}
+
+export function commercialGuestBuyers(f, review, award, prestige) {
+  if (isHotCommercialFilm(f, review, award, prestige)) return [];
+  const score = premiereScore(f, review);
+  if (score < 80 || score >= 90) return [];
+  const salt = hashSalt([f?.id, f?.title, f?.premiere, "commercial-guest"]);
+  if (salt % 3 !== 0) return [];
+  const others = COMMERCIAL_INDIE_BUYERS.filter((label) => label !== "Lionsgate");
+  if (salt % 2 === 0) return ["Lionsgate", others[salt % others.length]];
+  return ["Lionsgate"];
+}
+
+export function isEligibleFestivalBuyer(company, f, review, award, prestige) {
+  if (!company || company.acquired || company.active === false) return false;
+  const label = company.label || "";
+  if (!label || isExcludedFestivalBuyer(label)) return false;
+  const tier = buyerTier(label);
+  if (tier === "genre") return isHorrorOrThriller(f?.genre);
+  if (tier === "commercial") {
+    return isHotCommercialFilm(f, review, award, prestige) || commercialGuestBuyers(f, review, award, prestige).includes(label);
+  }
+  if (tier === "core" || tier === "specialty") return true;
+  // Unknown or later-added distributors can still bid on ordinary titles.
+  return true;
+}
+
 function companyGenreFit(company, genre) {
   const label = company?.label || "";
-  if (label === "Blumhouse Productions") return genre === "Horror" || genre === "Thriller" ? 18 : 4;
-  if (["A24", "Neon", "Searchlight Pictures", "Focus Features"].includes(label)) {
-    return ["Drama", "Documentary", "Comedy", "Thriller", "Romance", "Biopic", "Mystery"].includes(genre) ? 16 : 8;
+  const known = typeof genre === "string" && genre.length > 0;
+  if (GENRE_INDIE_BUYERS.includes(label)) return isHorrorOrThriller(genre) ? 18 : 2;
+  if (CORE_INDIE_BUYERS.includes(label) || isSpecialtyAcquisitionBuyer(label)) {
+    if (!known) return 10;
+    return SPECIALTY_GENRES.has(genre) ? 16 : 8;
   }
-  if (["Pixar Animation Studios", "Illumination", "DreamWorks Animation", "Sony Pictures Animation"].includes(label)) {
-    return genre === "Animation" ? 20 : -8;
+  if (COMMERCIAL_INDIE_BUYERS.includes(label)) {
+    if (!known) return 6;
+    return ["Action", "Comedy", "Horror", "Thriller", "Sci-Fi", "Fantasy", "Crime"].includes(genre) ? 10 : 6;
   }
-  if (label === "Marvel Studios" || label === "Lucasfilm") {
-    return ["Action", "Sci-Fi", "Fantasy", "Superhero"].includes(genre) ? 10 : 2;
-  }
-  return 6;
+  return known ? 6 : 5;
 }
 
 function buyerInterest(s, company, f, review, award, prestige) {
-  if (!company || company.acquired) return -Infinity;
+  if (!isEligibleFestivalBuyer(company, f, review, award, prestige)) return -Infinity;
   const quality = f.quality || 50;
   const genreFit = companyGenreFit(company, f.genre);
   const prestigePull = (company.prestige || 40) / 12;
   const prize = award || f.honors ? 14 : 0;
   const buzz = (f.buzz || 0) / 8;
-  return quality * 0.45 + (review || 50) * 0.4 + genreFit + prestigePull + prize + buzz + prestige / 20;
+  const tier = buyerTier(company.label);
+  const tierBoost =
+    tier === "core" ? 18 : tier === "specialty" ? 16 : tier === "genre" && isHorrorOrThriller(f?.genre) ? 20 : 0;
+  const jitter = (hashSalt([f?.id, f?.title, f?.premiere, company.label, "interest"]) % 9) - 4;
+  return quality * 0.45 + (review || 50) * 0.4 + genreFit + prestigePull + prize + buzz + prestige / 20 + tierBoost + jitter;
+}
+
+function companyBuyerRows(s) {
+  return (s.companies || []).map((company, index) => ({ company, index }));
+}
+
+function fallbackBuyerRows(s) {
+  return ensureAcquisitionBuyers(s).map((company) => ({ company, index: company.id }));
+}
+
+function eligibleBuyerCount(s, f, review, award, prestige, includeFallback = false) {
+  const rows = includeFallback ? [...companyBuyerRows(s), ...fallbackBuyerRows(s)] : companyBuyerRows(s);
+  return rows.filter((row) => isEligibleFestivalBuyer(row.company, f, review, award, prestige)).length;
 }
 
 function royaltyPercent(f, review, award, salt) {
@@ -158,8 +323,13 @@ function auctionBidderTarget(f, review, award, prestige) {
   const highPrestige = festPrestige >= HIGH_PRESTIGE_FESTIVAL;
   const majorFestival = festPrestige >= MAJOR_FESTIVAL;
 
-  // Elite / hot premieres draw a full slate of buyers.
-  if (score >= 90 || (score >= 85 && (prize || highPrestige))) return 4;
+  // Jury winners and top-rated films at major festivals draw a real bidding war.
+  if ((score >= 90 || prize) && majorFestival) {
+    let n = 6;
+    if (score >= 94 || (prize && score >= 88) || (prize && highPrestige)) n = 7;
+    if (score >= 98 || (prize && score >= 96 && highPrestige) || (prize && score >= 99)) n = 8;
+    return n;
+  }
 
   // Strong premieres: solid reviews, a prize, or a major-festival slot.
   if (score >= 70 || prize || majorFestival) {
@@ -176,7 +346,14 @@ function auctionBidderCount(rankedLength, f, review, award, prestige) {
   const available = Math.max(0, rankedLength);
   if (available <= 0) return 0;
   const floor = available >= 2 ? 2 : available;
-  return Math.min(4, available, Math.max(floor, auctionBidderTarget(f, review, award, prestige)));
+  return Math.min(available, Math.max(floor, auctionBidderTarget(f, review, award, prestige)));
+}
+
+export function highRatedPriceFactor(f, review) {
+  const score = premiereScore(f, review);
+  if (score <= 80) return 1;
+  const t = Math.min(1, (score - 80) / 10);
+  return 1 + 0.18 * t;
 }
 
 function offerAmounts(s, company, f, review, award, prestige, index) {
@@ -187,13 +364,15 @@ function offerAmounts(s, company, f, review, award, prestige, index) {
   const prestigeBoost = 1 + prestige / 220;
   const buyerBoost = INDIE_BUYERS.includes(company.label) ? 1.12 : 0.94;
   const capital = typeof company.workingCapital === "number" ? company.workingCapital : typeof company.capital === "number" ? company.capital : 80000;
-  const capitalCap = Math.max(180, Math.round(Math.min(capital * 0.08, 18000)));
+  const priceFactor = highRatedPriceFactor(f, review);
+  const capitalCap = Math.max(180, Math.round(Math.min(capital * 0.08, 18000) * priceFactor));
   const base = Math.round(
     (budget * 0.85 + quality * 22 + (review || 50) * 28 + prestige * 9 + (f.festival || 0) * 40) *
       prize *
       genreBoost *
       prestigeBoost *
       buyerBoost *
+      priceFactor *
       (0.92 + (index % 3) * 0.05),
   );
   const upfront = bound(base, 120, capitalCap);
@@ -202,17 +381,52 @@ function offerAmounts(s, company, f, review, award, prestige, index) {
   return { upfront, royaltyUpfront, royaltyPct };
 }
 
-export function interestedAuctionStudios(s, f, review, award, prestige) {
-  const ranked = (s.companies || [])
-    .map((company, index) => ({
-      company,
-      index,
-      score: buyerInterest(s, company, f, review, award, prestige),
+function rankBuyerRows(s, rows, f, review, award, prestige) {
+  return rows
+    .map((row) => ({
+      company: row.company,
+      index: row.index,
+      score: buyerInterest(s, row.company, f, review, award, prestige),
     }))
     .filter((row) => Number.isFinite(row.score) && row.score > 28)
     .sort((a, b) => b.score - a.score || a.company.label.localeCompare(b.company.label));
+}
+
+function rankEligibleBuyers(s, f, review, award, prestige) {
+  const target = auctionBidderTarget(f, review, award, prestige);
+  const existing = rankBuyerRows(s, companyBuyerRows(s), f, review, award, prestige);
+  if (existing.length >= target) return existing;
+  const fallback = rankBuyerRows(s, fallbackBuyerRows(s), f, review, award, prestige);
+  return [...existing, ...fallback];
+}
+
+function selectAuctionSlate(ranked, f, review, award, prestige) {
   const count = auctionBidderCount(ranked.length, f, review, award, prestige);
-  return ranked.slice(0, count);
+  const guests = commercialGuestBuyers(f, review, award, prestige);
+  if (!guests.length) return ranked.slice(0, count);
+  const guestRows = ranked.filter((row) => guests.includes(row.company.label));
+  const coreRows = ranked.filter((row) => CORE_INDIE_BUYERS.includes(row.company.label));
+  const rest = ranked.filter((row) => !guests.includes(row.company.label) && !CORE_INDIE_BUYERS.includes(row.company.label));
+  const guestSlots = Math.min(guestRows.length, Math.max(0, count - Math.min(3, coreRows.length)));
+  const coreSlots = Math.min(coreRows.length, count - guestSlots);
+  return [...coreRows.slice(0, coreSlots), ...guestRows.slice(0, guestSlots), ...rest].slice(0, count);
+}
+
+export function interestedAuctionStudios(s, f, review, award, prestige) {
+  const ranked = rankEligibleBuyers(s, f, review, award, prestige);
+  return selectAuctionSlate(ranked, f, review, award, prestige);
+}
+
+export function pickRivalFestivalBuyer(s, listing, prestige) {
+  if (!listing || s.rules?.noStudios || !(s.companies || []).length) return null;
+  const review = listing.review ?? listing.quality ?? 60;
+  const award = Boolean(listing.honors);
+  const festPrestige = prestige ?? festivalByLabel(listing.label)?.prestige ?? 70;
+  const ranked = rankEligibleBuyers(s, listing, review, award, festPrestige);
+  if (!ranked.length) return null;
+  const salt = hashSalt([listing.id, listing.title, listing.label, "rival-buy"]);
+  const window = ranked.slice(0, Math.min(ranked.length, 4));
+  return window[salt % window.length];
 }
 
 export function buildIndieAuctionBids(s, f, { review, award, prestige } = {}) {
@@ -221,21 +435,54 @@ export function buildIndieAuctionBids(s, f, { review, award, prestige } = {}) {
   const festReview = review ?? f.festivalReview ?? f.quality ?? 60;
   const wonPrize = award ?? Boolean(f.honors);
   const picks = interestedAuctionStudios(s, f, festReview, wonPrize, festPrestige);
-  const fallback = (s.companies || [])
-    .map((company, index) => ({ company, index, score: 1 }))
-    .filter((row) => row.company && !row.company.acquired);
-  const studios = picks.length >= 2 ? picks : fallback.slice(0, Math.min(4, Math.max(2, fallback.length)));
-  return studios.map((row, i) => {
-    const amounts = offerAmounts(s, row.company, f, festReview, wonPrize, festPrestige, i);
-    return {
-      company: row.index,
-      studio: row.company.label,
-      upfront: amounts.upfront,
-      royaltyUpfront: amounts.royaltyUpfront,
-      royaltyPct: amounts.royaltyPct,
-      interest: Math.round(row.score || 0),
-    };
+  const fallback = rankEligibleBuyers(s, f, festReview, wonPrize, festPrestige);
+  const studios = picks.length >= 2 ? picks : fallback.slice(0, Math.min(fallback.length, Math.max(2, auctionBidderTarget(f, festReview, wonPrize, festPrestige))));
+  return studios
+    .filter((row) => row.company && !isExcludedFestivalBuyer(row.company.label) && !row.company.acquired)
+    .map((row, i) => {
+      const amounts = offerAmounts(s, row.company, f, festReview, wonPrize, festPrestige, i);
+      return {
+        company: row.index,
+        studio: row.company.label,
+        upfront: amounts.upfront,
+        royaltyUpfront: amounts.royaltyUpfront,
+        royaltyPct: amounts.royaltyPct,
+        interest: Math.round(row.score || 0),
+      };
+    });
+}
+
+function auctionHasExcludedOrMissingBids(s, auction) {
+  const bids = Array.isArray(auction?.bids) ? auction.bids : [];
+  if (bids.length < 2) return true;
+  return bids.some((bid) => {
+    const company = resolveBuyer(s, bid.company);
+    const label = bid.studio || company?.label;
+    if (isExcludedFestivalBuyer(label)) return true;
+    if (!company || company.acquired) return true;
+    if (company.label && bid.studio && company.label !== bid.studio) return true;
+    return false;
   });
+}
+
+export function repairOpenIndieAuction(s, f, { force = false } = {}) {
+  if (!f?.indieAuction?.open || f.indieAuction.status !== "open" || f.indieSale) return false;
+  const current = (f.indieAuction.rulesVersion || 0) >= INDIE_AUCTION_VERSION;
+  if (!force && current && !auctionHasExcludedOrMissingBids(s, f.indieAuction)) return false;
+  const bids = buildIndieAuctionBids(s, f, {
+    review: f.indieAuction.review ?? f.festivalReview,
+    award: f.indieAuction.award ?? Boolean(f.honors),
+    prestige: festivalByLabel(f.premiere || f.indieAuction.festival)?.prestige,
+  });
+  if (bids.length < 2) {
+    f.indieAuction.open = false;
+    f.indieAuction.status = "expired";
+    f.indieAuction.closedWeek = s.week;
+    return true;
+  }
+  f.indieAuction.bids = bids;
+  f.indieAuction.rulesVersion = INDIE_AUCTION_VERSION;
+  return true;
 }
 
 export function openIndieAuction(s, f, details = {}) {
@@ -251,6 +498,7 @@ export function openIndieAuction(s, f, details = {}) {
     openedWeek: s.week,
     closesWeek: s.week + INDIE_AUCTION_WEEKS,
     bids,
+    rulesVersion: INDIE_AUCTION_VERSION,
   };
   s.indieAuctions ??= [];
   s.indieAuctions.push({
@@ -327,7 +575,7 @@ function creditPresidentShare(s, f, amount, { kind, studio, bucket }) {
 }
 
 function scheduleBuyerRelease(s, f, bid, deal) {
-  const company = s.companies[bid.company];
+  const company = resolveBuyer(s, bid.company);
   const review = f.festivalReview || f.quality || 60;
   const quality = f.quality || 60;
   const release = s.week + 5 + (Math.abs((f.id || 1) + bid.company) % 4);
@@ -386,7 +634,7 @@ export function acceptIndieAuction(s, f, d, pay) {
   const split = splitSaleProceeds(upfront);
   pay(s, f, "Indie Auction sale · " + bid.studio, split.studioShare);
   creditPresidentShare(s, f, split.presidentShare, { kind: "sale", studio: bid.studio });
-  const buyer = s.companies[bid.company];
+  const buyer = resolveBuyer(s, bid.company);
   if (buyer) {
     if (typeof buyer.workingCapital === "number") buyer.workingCapital -= upfront;
     if (typeof buyer.capital === "number") buyer.capital -= upfront;
@@ -452,7 +700,7 @@ export function settleIndieAuctionRoyalty(s, competitionFilm, weekGross, pay) {
     return { royalty: 0 };
   }
   const split = splitSaleProceeds(royalty);
-  const buyer = competitionFilm.company != null ? s.companies[competitionFilm.company]?.label : f.indieSale.buyer;
+  const buyer = competitionFilm.company != null ? resolveBuyer(s, competitionFilm.company)?.label : f.indieSale.buyer;
   pay(s, f, "Indie Auction royalty · " + buyer, split.studioShare);
   creditPresidentShare(s, f, split.presidentShare, { kind: "royalty", studio: buyer, bucket: "backend" });
   f.indieSale.royaltyPaid = (f.indieSale.royaltyPaid || 0) + royalty;
@@ -558,6 +806,8 @@ export function recordIndieFestivalCareer(s, f, label, award, review) {
 
 export function migrateIndieAuction(s) {
   if (!s) return s;
+  migrateAcquisitionBuyers(s);
+  const previousVersion = Number(s.indieAuctionVersion) || 1;
   s.indieAuctions = Array.isArray(s.indieAuctions) ? s.indieAuctions : [];
   s.indieAuctionVersion = INDIE_AUCTION_VERSION;
   for (const f of s.films || []) {
@@ -578,6 +828,9 @@ export function migrateIndieAuction(s) {
       if (f.indieAuction.open && s.week >= (f.indieAuction.closesWeek || 0) && f.indieAuction.status === "open") {
         f.indieAuction.open = false;
         f.indieAuction.status = "expired";
+      } else if (f.indieAuction.open && f.indieAuction.status === "open") {
+        const stale = previousVersion < INDIE_AUCTION_VERSION || (f.indieAuction.rulesVersion || 1) < INDIE_AUCTION_VERSION;
+        repairOpenIndieAuction(s, f, { force: stale });
       }
     }
   }

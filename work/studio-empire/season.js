@@ -23,10 +23,11 @@ import {
   indieAuctionCommand,
 } from "./indie-auction.js";
 import { cultureAwardsScoreBonus } from "./corporate-life.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 export const all = (s) => [...s.films, ...s.competition];
 export const studio = (s, f) =>
-  s.companies[f.company]?.label
-    ? studioDisplayNameAt(s, s.companies[f.company].label, f.release ?? s.week)
+  resolveBuyer(s, f.company)?.label
+    ? studioDisplayNameAt(s, resolveBuyer(s, f.company).label, f.release ?? s.week)
     : s.studio;
 export const participants = (f) =>
   (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number" || id === "PLAYER");
@@ -238,11 +239,13 @@ function festival(s, [label, , prestige, genre, max], pay) {
   const created = openFestivalMarket(s, [label, , prestige, genre, max]);
   const x = rivalBuyFestivalFilm(s, created, label);
   if (!x) return stop;
-  const buyer = s.companies[0];
+  const buyerIndex = Number.isInteger(x.soldCompany) ? x.soldCompany : s.companies.findIndex((c) => c.label === x.sold);
+  const buyer = resolveBuyer(s, buyerIndex);
+  if (!buyer) return stop;
   s.competition.push({
     id: -1 - s.competition.length,
     title: x.title,
-    company: 0,
+    company: buyerIndex,
     crew: [x.writer, ...x.cast],
     release: s.week + 5,
     weekly: [],
@@ -395,7 +398,7 @@ export function eligibleShow(f, i) {
 }
 export function voteOne(s, f, cat, i, person) {
   const p = awardPerson(s, person, cat);
-  const prestige = s.companies[f.company]?.prestige ?? s.prestige ?? s.rep;
+  const prestige = resolveBuyer(s, f.company)?.prestige ?? s.prestige ?? s.rep;
   const art = (f.quality + f.critics) / 2,
     performance = p ? p.skill * 0.55 + art * 0.45 : art;
   const craft = cat.includes("Effects")
@@ -474,7 +477,7 @@ function honor(s, c, cat, n, win) {
   const p = n.person === "PLAYER" ? null : s.people[n.person],
     bad = c.index === 4,
     delta = (bad ? -1 : 1) * (win ? 3 : 1);
-  const studio = s.companies[f.company] || s;
+  const studio = resolveBuyer(s, f.company) || s;
   const isProducerCat = cat === "Best Picture" || cat === "Producer of the Year";
   const creditedProducers = isProducerCat ? eligibleFilmProducers(s, f) : null;
   const item = {

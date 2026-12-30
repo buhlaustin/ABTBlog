@@ -12,6 +12,7 @@ import {
   linkedPlayerFilm,
 } from "./indie-auction.js";
 import { studioDisplayNameAt } from "./history.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { media, value, seedAcquiredLibraryOffers } from "./commerce.js";
 import { activities, conventionSeason, groups, warning } from "./studio.js";
 import { slateBuilderPanel, slateArchiveSection } from "./slate-presentation-ui.js";
@@ -924,7 +925,7 @@ export function screens(s, h) {
                   '<div class="fest-bid-grid">' +
                   bids
                     .map((bid) => {
-                      const company = (s.companies || [])[bid.company];
+                      const company = resolveBuyer(s, bid.company);
                       const initials = String(bid.studio || "Studio")
                         .split(/\s+/)
                         .map((w) => w[0])

@@ -815,6 +815,10 @@ export function initRivalCapital(s, valuationScale = 1) {
     "Metro-Goldwyn-Mayer": 420000,
     "Blumhouse Productions": 140000,
     "Neon": 90000,
+    "Sony Pictures Classics": 150000,
+    "IFC Films": 70000,
+    "Magnolia Pictures": 65000,
+    "Roadside Attractions": 72000,
   };
   for (const c of s.companies) {
     if (typeof c.workingCapital !== "number") {

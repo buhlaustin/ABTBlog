@@ -1,4 +1,5 @@
 import { publish } from "./editor.js";
+import { resolveBuyer } from "./acquisition-buyers.js";
 import { assertBrandTargetable } from "./franchises.js";
 import { retirement, story } from "./coverage.js";
 import { moveDate } from "./windows.js";
@@ -643,7 +644,7 @@ export function roadmapWeek(s, events = true) {
     if (rival) {
       rival.power = Math.round(rival.power * 1.06);
       const convention = conventions.find((x) => x[1] === s.week % 52)[0],
-        owner = s.companies[rival.company].label;
+        owner = resolveBuyer(s, rival.company)?.label || "A rival studio";
       publish(
         s,
         story(
@@ -674,7 +675,7 @@ export function roadmapWeek(s, events = true) {
       );
       news(
         s,
-        s.companies[rival.company].label +
+        (resolveBuyer(s, rival.company)?.label || "A rival studio") +
           " presents " +
           rival.title +
           " at the convention",
