@@ -1,6 +1,6 @@
 import { check, clamp, num, news, sum } from "./world.js";
 import { studioValuation } from "./production.js";
-import { recordPersonalEarning } from "./career.js";
+import { recordPersonalEarning, recordPersonalShareSale } from "./career.js";
 import { initCorporate } from "./corporate.js";
 import { money } from "./currency.js";
 import { publish } from "./editor.js";
@@ -1536,11 +1536,7 @@ export function executeFounderSale(s, d = {}) {
   o.totalShares = sum(o.shareholders, (h) => Math.max(0, h.shares || 0));
   o.publicCompany.floatPct = capTable(s).byCategory.PublicFloat || preview.floatAfter;
   syncCorporateEquity(s);
-  recordPersonalEarning(s, {
-    amount: preview.proceeds,
-    role: "Producer",
-    source: "Founder secondary share sale",
-  });
+  recordPersonalShareSale(s, preview.proceeds);
   const entry = {
     week: s.week || 0,
     shares: preview.shares,

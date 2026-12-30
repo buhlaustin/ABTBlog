@@ -13,6 +13,7 @@ import { compensationSummary, COMP_BUCKETS } from "./president-comp.js";
 import { personalLifestylePanel } from "./personal-wealth-ui.js";
 import { personalLifeJournalPanel } from "./personal-life-ui.js";
 import { personalCreditPanel } from "./personal-credit-ui.js";
+import { personalLedgerPanel, personalLedgerViewFromState } from "./personal-ledger-ui.js";
 import { personalKpiMoney } from "./personal-wealth.js";
 import { retrospectivePanel } from "./retrospective-ui.js";
 import {
@@ -109,7 +110,51 @@ import {
 } from "./production.js";
 
 
-const BUCKET_LABEL = Object.fromEntries([...COMP_BUCKETS, ["dividend", "Shareholder dividends"]]);
+export const WEALTH_SUB_TABS = [
+  ["summary", "Summary"],
+  ["compensation", "Compensation"],
+  ["credit", "Credit & Loans"],
+  ["ledger", "Personal Ledger"],
+  ["credited", "Credited Work"],
+];
+
+function creditedWorkHtml(cs, h) {
+  const { esc, money, table } = h;
+  if (!cs.credits.length) {
+    return "<p>No credited projects have paid you yet. Set your creative fees under Founder → Compensation & Talents.</p>";
+  }
+  return cs.credits
+    .map(
+      (p) =>
+        '<details class="comp-credit"><summary><strong>' +
+        esc(p.title) +
+        "</strong> · " +
+        esc(p.kind) +
+        " · " +
+        p.year +
+        " · Total payout " +
+        money(p.total) +
+        "</summary>" +
+        table("Title / Project|Role / Source|Type|Amount", [
+          ...p.items.map((it) => [
+            esc(it.projectTitle || p.title || "—"),
+            esc(it.source),
+            it.bucket === "backend" ? "Backend participation" : esc(it.role || "Creative") + " fee",
+            money(it.amount),
+          ]),
+          ["<strong>Upfront creative pay</strong>", "", "", "<strong>" + money(p.upfront) + "</strong>"],
+          ["<strong>Backend participation</strong>", "", "", "<strong>" + money(p.backend) + "</strong>"],
+          ["<strong>Total project payout</strong>", esc(p.roles.join(", ")), "", "<strong>" + money(p.total) + "</strong>"],
+        ]) +
+        "</details>",
+    )
+    .join("");
+}
+
+export function creditedWorkPanel(s, h) {
+  const cs = compensationSummary(s);
+  return h.panel("Credited Films &amp; Series", creditedWorkHtml(cs, h));
+}
 
 export function compensationTrackerPanel(s, h) {
   const cs = compensationSummary(s);
@@ -132,50 +177,11 @@ export function compensationTrackerPanel(s, h) {
     money(y.backend),
     "<strong>" + money(y.totalCompensation) + "</strong>",
     money(y.dividend),
+    money(y.shareSale),
     money(y.totalCashReceived),
   ]);
-  const credits = cs.credits.length
-    ? cs.credits
-        .map(
-          (p) =>
-            '<details class="comp-credit"><summary><strong>' +
-            esc(p.title) +
-            "</strong> · " +
-            esc(p.kind) +
-            " · " +
-            p.year +
-            " · Total payout " +
-            money(p.total) +
-            "</summary>" +
-            table("Title / Project|Role / Source|Type|Amount", [
-              ...p.items.map((it) => [
-                esc(it.projectTitle || p.title || "—"),
-                esc(it.source),
-                it.bucket === "backend" ? "Backend participation" : esc(it.role || "Creative") + " fee",
-                money(it.amount),
-              ]),
-              ["<strong>Upfront creative pay</strong>", "", "", "<strong>" + money(p.upfront) + "</strong>"],
-              ["<strong>Backend participation</strong>", "", "", "<strong>" + money(p.backend) + "</strong>"],
-              ["<strong>Total project payout</strong>", esc(p.roles.join(", ")), "", "<strong>" + money(p.total) + "</strong>"],
-            ]) +
-            "</details>",
-        )
-        .join("")
-    : "<p>No credited projects have paid you yet. Set your creative fees under Founder → Compensation & Talents.</p>";
-  const history = cs.rows.length
-    ? table(
-        "Date|Title / Project|Category|Role / Source|Amount",
-        cs.rows.slice(0, 200).map((r) => [
-          date(s, r.week),
-          esc(r.projectTitle || "—"),
-          esc(BUCKET_LABEL[r.bucket] || r.bucket),
-          esc(r.source || r.role || "—"),
-          money(r.amount),
-        ]),
-      )
-    : "<p>No compensation recorded yet.</p>";
   return h.panel(
-    "Compensation &amp; Wealth Tracker",
+    "Compensation",
     h.stats([
       ["Executive Salary (Lifetime)", money(cs.lifetime.execSalary)],
       ["Executive Bonuses (Lifetime)", money(cs.lifetime.execBonus)],
@@ -186,21 +192,35 @@ export function compensationTrackerPanel(s, h) {
       "<h4>Earned Compensation</h4>" +
       table("Category|FY " + cs.currentYear + " (Annual)|Lifetime", rows) +
       "<h4>Year by Year</h4>" +
-      table("Year|Exec Salary|Exec Bonuses|Creative Fees|Backend|Total Compensation|Dividends|Total Cash Received", yearRows) +
-      "<h4>Ownership &amp; Personal Wealth</h4>" +
-      '<p class="panel-hint">Dividends are cash you received as a shareholder, not pay for work. Equity value is unrealized paper value and is not cash.</p>' +
-      h.stats([
-        ["Shareholder Dividends (Lifetime)", money(cs.lifetime.dividend)],
-        ["Total Cash Received (Lifetime)", money(cs.lifetime.totalCashReceived)],
-        ["Company Valuation (Market)", money(cs.valuation)],
-        ["Equity Value · " + cs.founderPct + "% stake (Unrealized)", money(cs.equityValue)],
-      ]) +
-      "<h4>Credited Films &amp; Series</h4>" +
-      credits +
-      '<details class="comp-history"><summary>Itemized compensation history</summary>' +
-      history +
-      "</details>",
+      '<div class="wealth-year-scroll">' +
+      table("Year|Salary|Bonus|Creative|Backend|Comp|Div|Sales|Cash", yearRows) +
+      "</div>",
   );
+}
+
+function wealthSubTabBar(uiState) {
+  const active = WEALTH_SUB_TABS.some(([id]) => id === uiState.wealthSubTab) ? uiState.wealthSubTab : "summary";
+  return (
+    '<div class="sub-tabs wealth-sub-tabs" role="tablist" aria-label="Wealth and compensation views">' +
+    WEALTH_SUB_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (active === id) +
+        '" class="' +
+        (active === id ? "selected" : "") +
+        '" data-action="wealthSubTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>"
+  );
+}
+
+function realizedShareProceedsOf(s) {
+  const shareSales = (s.ownership?.secondarySales || s.ownership?.history || []).filter((e) => /secondary|sale|buyback/i.test(e.type || "secondary-sale"));
+  return shareSales.reduce((n, e) => n + (e.founderProceeds || 0), 0);
 }
 
 export const PERSONAL_CAREER_TABS = [
@@ -297,7 +317,7 @@ function renderWealthChartSvg(byYear, money) {
   const padB = 28;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
-  const maxVal = Math.max(100, ...ordered.map((y) => Math.max(y.totalCompensation, y.totalCashReceived)));
+  const maxVal = Math.max(100, ...ordered.map((y) => Math.max(y.totalCompensation, y.totalCashReceived, y.shareSale || 0)));
   const barGap = plotW / Math.max(1, ordered.length);
   const barW = Math.max(14, Math.min(42, barGap * 0.56));
 
@@ -306,8 +326,10 @@ function renderWealthChartSvg(byYear, money) {
       const cx = padL + barGap * i + barGap / 2;
       const compH = Math.round((y.totalCompensation / maxVal) * plotH);
       const divH = Math.round(((y.dividend || 0) / maxVal) * plotH);
+      const saleH = Math.round(((y.shareSale || 0) / maxVal) * plotH);
       const compY = padT + plotH - compH;
       const divY = Math.max(padT, compY - divH);
+      const saleY = Math.max(padT, divY - saleH);
       return (
         '<rect x="' +
         (cx - barW / 2).toFixed(1) +
@@ -337,6 +359,21 @@ function renderWealthChartSvg(byYear, money) {
             money(y.dividend) +
             "</title></rect>"
           : "") +
+        (saleH > 0
+          ? '<rect x="' +
+            (cx - barW / 2).toFixed(1) +
+            '" y="' +
+            saleY.toFixed(1) +
+            '" width="' +
+            barW.toFixed(1) +
+            '" height="' +
+            saleH.toFixed(1) +
+            '" rx="3" fill="#34d399" opacity="0.85"><title>FY ' +
+            y.year +
+            " Share-sale proceeds: " +
+            money(y.shareSale) +
+            "</title></rect>"
+          : "") +
         '<text x="' +
         cx.toFixed(1) +
         '" y="' +
@@ -356,7 +393,7 @@ function renderWealthChartSvg(byYear, money) {
     H +
     '" style="width:100%;max-width:' +
     W +
-    'px;height:auto;background:#0f172a;border:1px solid #1e293b;border-radius:8px" role="img" aria-label="Annual personal compensation and dividends chart">' +
+    'px;height:auto;background:#0f172a;border:1px solid #1e293b;border-radius:8px" role="img" aria-label="Annual personal compensation, dividends, and share-sale proceeds chart">' +
     '<line x1="' +
     padL +
     '" y1="' +
@@ -380,7 +417,7 @@ function renderWealthChartSvg(byYear, money) {
     '" text-anchor="end" fill="#94a3b8" font-size="10">$0</text>' +
     bars +
     "</svg>" +
-    '<p class="panel-hint" style="margin-top:4px"><span style="color:#d4af37">■</span> Earned Compensation (Salary, Bonus, Creative Pay) · <span style="color:#38bdf8">■</span> Shareholder Dividends</p>' +
+    '<p class="panel-hint" style="margin-top:4px"><span style="color:#d4af37">■</span> Earned Compensation (Salary, Bonus, Creative Pay) · <span style="color:#38bdf8">■</span> Shareholder Dividends · <span style="color:#34d399">■</span> Share-sale proceeds</p>' +
     "</div>"
   );
 }
@@ -669,27 +706,46 @@ export function personalCareerPanel(s, uiState, h) {
   }
 
   if (activeSub === "wealth") {
-    const shareSales = (s.ownership?.secondarySales || s.ownership?.history || []).filter((e) => /secondary|sale|buyback/i.test(e.type || "secondary-sale"));
-    const realizedShareProceeds = shareSales.reduce((n, e) => n + (e.founderProceeds || 0), 0);
-    return (
-      headerPanel +
-      h.panel(
-        "Personal Balance Sheet &amp; Accounting Separation",
-        '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
-          h.stats([
-            ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
-            ["Personal Debt", personalKpiMoney(stats.personalDebt || 0)],
-            ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
-            ["Estimated Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
-            ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
-            ["Studio Valuation (100%)", h.money(stats.studioValuation)],
-            ["Studio Treasury (Corporate Asset)", h.money(stats.companyCash)],
-          ]) +
-          renderWealthChartSvg(cs.byYear, h.money),
-      ) +
-      h.panel("Personal Credit &amp; Loans", personalCreditPanel(s)) +
-      compensationTrackerPanel(s, h)
-    );
+    const wealthTab = WEALTH_SUB_TABS.some(([id]) => id === uiState.wealthSubTab) ? uiState.wealthSubTab : "summary";
+    const realizedShareProceeds = realizedShareProceedsOf(s);
+    let wealthBody = "";
+    if (wealthTab === "compensation") {
+      wealthBody = compensationTrackerPanel(s, h);
+    } else if (wealthTab === "credit") {
+      wealthBody = h.panel("Personal Credit &amp; Loans", personalCreditPanel(s, uiState));
+    } else if (wealthTab === "ledger") {
+      wealthBody = personalLedgerPanel(s, personalLedgerViewFromState(uiState), h);
+    } else if (wealthTab === "credited") {
+      wealthBody = creditedWorkPanel(s, h);
+    } else {
+      wealthBody =
+        h.panel(
+          "Personal Balance Sheet &amp; Accounting Separation",
+          '<p class="panel-lead">Personal Cash is your realized liquid wealth (salary, bonuses, creative pay, dividends, and realized share sales). Unrealized Equity reflects your ownership stake at current corporate valuation and is not spendable cash. Studio Treasury is a corporate asset, separate from personal wealth.</p>' +
+            h.stats([
+              ["Personal Cash (Liquid)", personalKpiMoney(stats.personalCash)],
+              ["Personal Debt", personalKpiMoney(stats.personalDebt || 0)],
+              ["Unrealized Equity (" + stats.founderPct + "%)", h.money(stats.unrealizedEquityValue)],
+              ["Estimated Personal Net Worth", personalKpiMoney(stats.estimatedNetWorth)],
+              ["Realized Share-Sale Proceeds", h.money(realizedShareProceeds)],
+              ["Studio Valuation (100%)", h.money(stats.studioValuation)],
+              ["Studio Treasury (Corporate Asset)", h.money(stats.companyCash)],
+            ]) +
+            renderWealthChartSvg(cs.byYear, h.money),
+        ) +
+        h.panel(
+          "Ownership &amp; Personal Wealth",
+          '<p class="panel-hint">Dividends and share-sale proceeds are cash you received as a shareholder, not pay for work. Equity value is unrealized paper value and is not cash.</p>' +
+            h.stats([
+              ["Shareholder Dividends (Lifetime)", h.money(cs.lifetime.dividend)],
+              ["Realized Share-Sale Proceeds", h.money(cs.lifetime.shareSale || realizedShareProceeds)],
+              ["Total Cash Received (Lifetime)", h.money(cs.lifetime.totalCashReceived)],
+              ["Company Valuation (Market)", h.money(cs.valuation)],
+              ["Equity Value · " + cs.founderPct + "% stake (Unrealized)", h.money(cs.equityValue)],
+            ]),
+        );
+    }
+    return headerPanel + wealthSubTabBar(uiState) + wealthBody;
   }
 
   if (activeSub === "lifestyle") {

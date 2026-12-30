@@ -236,7 +236,12 @@ export function recordFounderDividend(s, amount, founderPct) {
   return record(s, { bucket: "dividend", role: "Shareholder", source: "Shareholder dividend (" + founderPct + "% ownership)", amount });
 }
 
-const COMP_BUCKET_IDS = new Set([...COMP_BUCKETS.map(([b]) => b), "dividend"]);
+export const SHARE_SALE_BUCKET = "shareSale";
+const COMP_BUCKET_IDS = new Set([...COMP_BUCKETS.map(([b]) => b), "dividend", SHARE_SALE_BUCKET]);
+
+function isShareSaleSource(src) {
+  return String(src || "") === "Founder secondary share sale";
+}
 
 function filmIdFromProject(projectId, filmId) {
   if (filmId != null && filmId !== "") return filmId;
@@ -283,6 +288,9 @@ function indieAuctionCompLabel(kind, studio) {
 
 function presentCompRow(s, row) {
   const src = String(row.source || "");
+  if (isShareSaleSource(src) || row.bucket === SHARE_SALE_BUCKET) {
+    return { ...row, bucket: SHARE_SALE_BUCKET, role: row.role || "Shareholder", projectTitle: null, projectId: null };
+  }
   const kind = indieAuctionKind(src);
   const resolvedTitle =
     row.projectTitle ||
@@ -313,11 +321,13 @@ function legacyRows(s) {
     if (e.bucket && COMP_BUCKET_IDS.has(e.bucket)) bucket = e.bucket;
     else if (kind === "royalty") bucket = "backend";
     else if (/^Studio Dividend/i.test(src)) bucket = "dividend";
+    else if (isShareSaleSource(src)) bucket = SHARE_SALE_BUCKET;
     else if (/President Annual Salary/i.test(src)) bucket = "execSalary";
     else bucket = ROLE_BUCKET[e.role] || "producing";
     if (kind === "royalty") bucket = "backend";
+    if (isShareSaleSource(src)) bucket = SHARE_SALE_BUCKET;
     const projectId = e.filmId != null ? (String(e.filmId).startsWith("show-") ? String(e.filmId) : "film-" + e.filmId) : null;
-    const fallbackTitle = bucket === "dividend" || bucket === "execSalary" ? null : src.split(" · ")[0].replace(/ \(.+\)$/, "");
+    const fallbackTitle = bucket === "dividend" || bucket === "execSalary" || bucket === SHARE_SALE_BUCKET ? null : src.split(" · ")[0].replace(/ \(.+\)$/, "");
     rows.push({
       week: e.week || 0,
       year: yearOf(s, e.week || 0),
@@ -331,7 +341,7 @@ function legacyRows(s) {
         e.projectTitle ||
         filmTitleFor(s, e.filmId, projectId) ||
         (kind ? indieAuctionTitleFromSource(src) : null) ||
-        (kind ? null : fallbackTitle),
+        (kind || bucket === "dividend" || bucket === "execSalary" || bucket === SHARE_SALE_BUCKET ? null : fallbackTitle),
       projectKind: String(e.filmId || "").startsWith("show-") ? "TV" : "Film",
       legacy: true,
     });
@@ -343,6 +353,7 @@ function emptyBuckets() {
   const o = {};
   for (const [b] of COMP_BUCKETS) o[b] = 0;
   o.dividend = 0;
+  o.shareSale = 0;
   return o;
 }
 
@@ -350,7 +361,7 @@ function totalsOf(rows) {
   const t = emptyBuckets();
   for (const r of rows) t[r.bucket] = (t[r.bucket] || 0) + r.amount;
   t.totalCompensation = COMP_BUCKETS.reduce((n, [b]) => n + t[b], 0);
-  t.totalCashReceived = t.totalCompensation + t.dividend;
+  t.totalCashReceived = t.totalCompensation + t.dividend + t.shareSale;
   return t;
 }
 
@@ -367,7 +378,7 @@ export function compensationSummary(s) {
   // Expandable credited projects
   const projects = new Map();
   for (const r of rows) {
-    if (!r.projectId || r.bucket === "dividend" || r.bucket === "execSalary" || r.bucket === "execBonus") continue;
+    if (!r.projectId || r.bucket === "dividend" || r.bucket === "execSalary" || r.bucket === "execBonus" || r.bucket === SHARE_SALE_BUCKET) continue;
     if (!projects.has(r.projectId)) projects.set(r.projectId, { id: r.projectId, title: r.projectTitle || r.source, kind: r.projectKind || "Film", year: r.year, roles: [], upfront: 0, backend: 0, items: [] });
     const p = projects.get(r.projectId);
     if (r.role) for (const role of String(r.role).split(", ")) if (role && !projects.get(r.projectId).roles.includes(role)) p.roles.push(role);

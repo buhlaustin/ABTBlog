@@ -2,14 +2,63 @@
 import {
   computePersonalCreditProfile,
   amortizedPayment,
+  cardMinimumPayment,
+  lineMinimumPayment,
 } from "./personal-credit.js";
-import { personalMoney, personalKpiMoney } from "./personal-wealth.js";
+import { exact, money } from "./currency.js";
 import { date } from "./world.js";
 
 const escHtml = (x) =>
   String(x ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
 const pct = (apr) => ((Number(apr) || 0) * 100).toFixed(2) + "%";
+
+export const CREDIT_SUB_TABS = [
+  ["overview", "Overview"],
+  ["borrow", "Borrow"],
+  ["loans", "Active Loans"],
+  ["fund", "Fund Studio"],
+];
+
+export const PERSONAL_CREDIT_DOLLAR_ACTIONS = [
+  "takeStudentLoan",
+  "drawPersonalLine",
+  "repayPersonalLine",
+  "chargePersonalCard",
+  "repayPersonalCard",
+  "takeTermLoan",
+  "repayPersonalLoan",
+  "contributeFounderCapital",
+  "makeOwnerLoan",
+  "repayOwnerLoan",
+];
+
+export function kToWholeDollars(n) {
+  return Math.round((Number(n) || 0) * 1000);
+}
+
+export function wholeDollarsToK(n) {
+  return Math.round(Number(n) || 0) / 1000;
+}
+
+function creditMoney(n) {
+  return exact(n);
+}
+
+function creditKpiMoney(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v) * 1000 < 1e6) return exact(v);
+  return '<span class="stat-money" title="' + exact(v) + '">' + money(v) + "</span>";
+}
+
+function dollarsFromK(n) {
+  return Math.max(0, kToWholeDollars(n));
+}
+
+function clampDollars(value, min, max) {
+  const n = Math.round(Number(value) || 0);
+  return Math.max(min, Math.min(max, n));
+}
 
 function scoreMeter(score, tier) {
   const clamped = Math.max(300, Math.min(850, Number(score) || 300));
@@ -46,10 +95,13 @@ function utilBar(pctUsed) {
   );
 }
 
-function moneyField(name, value, min, max, attrs = "") {
+function moneyField(name, valueDollars, minDollars, maxDollars, attrs = "") {
+  const min = Math.max(0, Math.round(minDollars));
+  const max = Math.max(min, Math.round(maxDollars));
+  const value = clampDollars(valueDollars, min || 0, max || 0);
   return (
-    '<label class="pc-field">Amount ($K)' +
-    '<input type="number" name="' + name + '" min="' + min + '" max="' + max + '" step="0.1" value="' + value + '" ' + attrs + ">" +
+    '<label class="pc-field">Amount' +
+    '<input type="number" name="' + name + '" min="' + min + '" max="' + max + '" step="1" value="' + value + '" data-pc-dollars="1" ' + attrs + ">" +
     "</label>"
   );
 }
@@ -74,9 +126,53 @@ function metaItem(label, value) {
   return "<div><dt>" + escHtml(label) + "</dt><dd>" + value + "</dd></div>";
 }
 
-export function personalCreditPanel(s) {
+function creditTabBar(active) {
+  return (
+    '<div class="sub-tabs credit-sub-tabs" role="tablist" aria-label="Personal credit views">' +
+    CREDIT_SUB_TABS.map(
+      ([id, label]) =>
+        '<button type="button" role="tab" aria-selected="' +
+        (active === id) +
+        '" class="' +
+        (active === id ? "selected" : "") +
+        '" data-action="creditSubTab" data-id="' +
+        id +
+        '">' +
+        label +
+        "</button>",
+    ).join("") +
+    "</div>"
+  );
+}
+
+function loanActions({ payAction, payOffAction, payOffId, loanId, balanceK, minK, extraButtons = "" }) {
+  const balance = dollarsFromK(balanceK);
+  const minPay = Math.max(1, Math.min(balance, dollarsFromK(minK) || 1));
+  const hiddenLoan = loanId != null ? '<input type="hidden" name="loan" value="' + escHtml(loanId) + '">' : "";
+  const payFormId = "pc-pay-" + String(loanId || payAction).replace(/[^a-zA-Z0-9_-]/g, "");
+  return (
+    '<div class="pc-loan-actions">' +
+    '<form id="' + payFormId + '" class="pc-inline-form pc-loan-amount-form" data-action="' + payAction + '" data-pc-dollars="1">' +
+    hiddenLoan +
+    moneyField("amount", minPay, 1, Math.max(1, balance)) +
+    "</form>" +
+    '<button type="button" data-pc-fill="' + minPay + '">Minimum</button>' +
+    '<button type="submit" form="' + payFormId + '">Pay</button>' +
+    extraButtons +
+    (payOffAction === "payOffPersonalLoan"
+      ? '<button type="button" class="gold pc-payoff-btn" data-action="payOffPersonalLoan" data-id="' + escHtml(payOffId) + '">Pay off</button>'
+      : '<form class="pc-inline-form pc-payoff-form" data-action="' + payOffAction + '" data-pc-dollars="1">' +
+        hiddenLoan +
+        '<input type="hidden" name="amount" value="' + balance + '">' +
+        '<button type="submit" class="gold">Pay off</button></form>') +
+    "</div>"
+  );
+}
+
+export function personalCreditPanel(s, uiState = {}) {
   const p = computePersonalCreditProfile(s);
-  const netWorthHint = personalKpiMoney(p.cash + p.receivables - p.debt);
+  const active = CREDIT_SUB_TABS.some(([id]) => id === uiState.creditSubTab) ? uiState.creditSubTab : "overview";
+  const netWorthHint = creditKpiMoney(p.cash + p.receivables - p.debt);
 
   const summary =
     '<div class="pc-dash" data-personal-credit>' +
@@ -88,53 +184,58 @@ export function personalCreditPanel(s) {
     scoreMeter(p.score, p.tier) +
     "</div>" +
     '<div class="pc-kpis">' +
-    '<div><small>Personal cash</small><b>' + personalKpiMoney(p.cash) + "</b></div>" +
-    '<div><small>Total debt</small><b>' + personalKpiMoney(p.debt) + "</b></div>" +
-    '<div><small>Credit score</small><b>' + p.score + " · " + escHtml(p.tier) + "</b></div>" +
-    '<div><small>Line available</small><b>' + personalKpiMoney(p.lineAvailable) + "</b></div>" +
-    '<div><small>Card available</small><b>' + personalKpiMoney(p.cardAvailable) + "</b></div>" +
-    '<div><small>Owner loans out</small><b>' + personalKpiMoney(p.receivables) + "</b></div>" +
+    "<div><small>Personal cash</small><b>" + creditKpiMoney(p.cash) + "</b></div>" +
+    "<div><small>Total debt</small><b>" + creditKpiMoney(p.debt) + "</b></div>" +
+    "<div><small>Credit score</small><b>" + p.score + " · " + escHtml(p.tier) + "</b></div>" +
+    "<div><small>Line available</small><b>" + creditKpiMoney(p.lineAvailable) + "</b></div>" +
+    "<div><small>Card available</small><b>" + creditKpiMoney(p.cardAvailable) + "</b></div>" +
+    "<div><small>Owner loans out</small><b>" + creditKpiMoney(p.receivables) + "</b></div>" +
     "</div>" +
     utilBar(p.utilizationPct) +
     '<p class="pc-footnote">Liquid snapshot after debt: ' + netWorthHint + ". Personal net worth also counts owned assets and studio equity, then subtracts personal debt.</p>" +
     "</div>";
 
-  const studentMax = Math.max(0, p.studentCapacity);
-  const studentDefault = Math.min(studentMax, p.enrolled && p.college?.annualTuition ? p.college.annualTuition : Math.min(28, studentMax || 28));
+  const studentMaxK = Math.max(0, p.studentCapacity);
+  const studentMax = dollarsFromK(studentMaxK);
+  const tuitionDollars = p.enrolled && p.college?.annualTuition ? dollarsFromK(p.college.annualTuition) : Math.min(28000, studentMax || 28000);
+  const studentDefault = Math.min(studentMax, tuitionDollars || studentMax);
   const studentForm = studentMax > 0
-    ? '<form class="pc-form" data-action="takeStudentLoan" data-pc-student-form>' +
-      moneyField("amount", studentDefault || 1, 0.5, studentMax, 'data-pc-student-amount') +
+    ? '<form class="pc-form" data-action="takeStudentLoan" data-pc-student-form data-pc-dollars="1">' +
+      moneyField("amount", studentDefault || 1, 1, studentMax, 'data-pc-student-amount') +
       previewLine("APR " + pct(p.studentApr) + " · deferred while enrolled · then a 10-year repayment") +
       '<button class="gold" type="submit">Take student loan</button></form>'
     : "";
 
-  const cardDefault = Math.min(p.cardAvailable, Math.max(0.5, Math.round((p.cardAvailable / 2) * 10) / 10 || 0.5));
-  const cardMin = p.cardBalance > 0 ? Math.min(p.cardBalance, Math.max(p.cardBalance * 0.02, 0.025)) : 0;
+  const cardAvail = dollarsFromK(p.cardAvailable);
+  const cardDefault = Math.min(cardAvail, Math.max(1, Math.round(cardAvail / 2) || 1));
   const cardForm = p.cardAvailable > 0
-    ? '<form class="pc-form" data-action="chargePersonalCard" data-pc-card-form>' +
-      moneyField("amount", cardDefault, 0.1, p.cardAvailable, 'data-pc-card-amount') +
-      previewLine("APR " + pct(p.cardApr) + " · available " + personalMoney(p.cardAvailable) + " of " + personalMoney(p.cardLimit)) +
+    ? '<form class="pc-form" data-action="chargePersonalCard" data-pc-card-form data-pc-dollars="1">' +
+      moneyField("amount", cardDefault, 1, Math.max(1, cardAvail), 'data-pc-card-amount') +
+      previewLine("APR " + pct(p.cardApr) + " · available " + creditMoney(p.cardAvailable) + " of " + creditMoney(p.cardLimit)) +
       '<button class="gold" type="submit">Charge card</button></form>'
     : "";
 
-  const lineDefault = Math.min(p.lineAvailable, Math.max(1, Math.round(p.lineAvailable / 2) || 1));
+  const lineAvail = dollarsFromK(p.lineAvailable);
+  const lineDefault = Math.min(lineAvail, Math.max(1, Math.round(lineAvail / 2) || 1));
   const lineForm = p.lineAvailable > 0
-    ? '<form class="pc-form" data-action="drawPersonalLine" data-pc-line-form>' +
-      moneyField("amount", lineDefault, 0.1, p.lineAvailable, 'data-pc-line-amount') +
-      previewLine("APR " + pct(p.lineApr) + " · available " + personalMoney(p.lineAvailable) + " of " + personalMoney(p.lineLimit)) +
+    ? '<form class="pc-form" data-action="drawPersonalLine" data-pc-line-form data-pc-dollars="1">' +
+      moneyField("amount", lineDefault, 1, Math.max(1, lineAvail), 'data-pc-line-amount') +
+      previewLine("APR " + pct(p.lineApr) + " · available " + creditMoney(p.lineAvailable) + " of " + creditMoney(p.lineLimit)) +
       '<button class="gold" type="submit">Draw credit line</button></form>'
     : "";
 
   const termCards = p.termOffers.map((offer) => {
-    const defaultAmt = Math.min(offer.maxAmount, Math.max(offer.minAmount, offer.id === "starter" ? 10 : offer.minAmount));
+    const minAmt = Math.max(1, dollarsFromK(offer.minAmount));
+    const maxAmt = Math.max(minAmt, dollarsFromK(offer.maxAmount));
+    const defaultAmt = Math.min(maxAmt, Math.max(minAmt, offer.id === "starter" ? 10000 : minAmt));
     const termOpts = offer.terms.map((w) => '<option value="' + w + '"' + (w === offer.defaultTerm ? " selected" : "") + ">" + Math.round(w / 4) + " months</option>").join("");
-    const payment = amortizedPayment(defaultAmt, offer.apr, offer.defaultTerm);
+    const payment = amortizedPayment(wholeDollarsToK(defaultAmt), offer.apr, offer.defaultTerm);
     const form = offer.eligible
-      ? '<form class="pc-form" data-action="takeTermLoan" data-pc-term-form data-apr="' + offer.apr + '">' +
+      ? '<form class="pc-form" data-action="takeTermLoan" data-pc-term-form data-pc-dollars="1" data-apr="' + offer.apr + '">' +
         '<input type="hidden" name="product" value="' + offer.id + '">' +
-        moneyField("amount", defaultAmt, offer.minAmount, offer.maxAmount, 'data-pc-term-amount') +
+        moneyField("amount", defaultAmt, minAmt, maxAmt, 'data-pc-term-amount') +
         '<label class="pc-field">Term<select name="term" data-pc-term-length>' + termOpts + "</select></label>" +
-        previewLine("Est. payment " + personalMoney(payment) + " every 4 weeks · APR " + pct(offer.apr)) +
+        previewLine("Est. payment " + creditMoney(payment) + " every 4 weeks · APR " + pct(offer.apr)) +
         '<button class="gold" type="submit">Open loan</button></form>'
       : "";
     return offerCard(
@@ -142,8 +243,8 @@ export function personalCreditPanel(s) {
       offer.label,
       offer.blurb,
       metaItem("APR", pct(offer.apr)) +
-        metaItem("Eligible up to", personalMoney(offer.maxAmount)) +
-        metaItem("From", personalMoney(offer.minAmount)),
+        metaItem("Eligible up to", creditMoney(offer.maxAmount)) +
+        metaItem("From", creditMoney(offer.minAmount)),
       form,
       offer.eligible ? "" : offer.reason,
     );
@@ -156,8 +257,8 @@ export function personalCreditPanel(s) {
       "Student Loans",
       "Finance college, graduate, or professional tuition. Payments pause while you are enrolled, then a short grace period, then scheduled repayment.",
       metaItem("APR", pct(p.studentApr)) +
-        metaItem("Eligible now", personalMoney(studentMax)) +
-        metaItem("Outstanding", personalMoney(p.studentOutstanding)),
+        metaItem("Eligible now", creditMoney(studentMaxK)) +
+        metaItem("Outstanding", creditMoney(p.studentOutstanding)),
       studentForm,
       studentMax > 0 ? "" : "Student loan eligibility is fully used.",
     ) +
@@ -166,8 +267,8 @@ export function personalCreditPanel(s) {
       "Personal Credit Card",
       "A revolving card with a starter limit even at $0 cash. Charge, pay the minimum, pay extra, or pay it off. Utilization feeds your credit score.",
       metaItem("APR", pct(p.cardApr)) +
-        metaItem("Limit", personalMoney(p.cardLimit)) +
-        metaItem("Available", personalMoney(p.cardAvailable)),
+        metaItem("Limit", creditMoney(p.cardLimit)) +
+        metaItem("Available", creditMoney(p.cardAvailable)),
       cardForm,
       p.cardAvailable > 0 ? "" : "The card is fully used. Repay to free up credit.",
     ) +
@@ -176,8 +277,8 @@ export function personalCreditPanel(s) {
       "Personal Line of Credit",
       "A revolving line you can draw and repay as needed. A starter limit is available even with $0 personal cash.",
       metaItem("APR", pct(p.lineApr)) +
-        metaItem("Limit", personalMoney(p.lineLimit)) +
-        metaItem("Available", personalMoney(p.lineAvailable)),
+        metaItem("Limit", creditMoney(p.lineLimit)) +
+        metaItem("Available", creditMoney(p.lineAvailable)),
       lineForm,
       p.lineAvailable > 0 ? "" : "The line is fully drawn. Repay to free up credit.",
     ) +
@@ -187,139 +288,141 @@ export function personalCreditPanel(s) {
   const activeLoans = [];
   if (p.cardBalance > 0) {
     const usedPct = p.cardLimit > 0 ? Math.round((p.cardBalance / p.cardLimit) * 100) : 0;
+    const cardMin = cardMinimumPayment(p.cardBalance, p.cardApr);
     activeLoans.push(
       '<article class="pc-loan" data-pc-loan="card">' +
         '<header><h4>Personal Credit Card</h4><span class="pc-chip">Revolving</span></header>' +
         '<div class="pc-loan-grid">' +
-        "<div><small>Balance</small><b>" + personalMoney(p.cardBalance) + "</b></div>" +
+        "<div><small>Balance</small><b>" + creditMoney(p.cardBalance) + "</b></div>" +
         "<div><small>APR</small><b>" + pct(p.cardApr) + "</b></div>" +
-        "<div><small>Minimum</small><b>" + personalMoney(cardMin) + "</b></div>" +
+        "<div><small>Minimum</small><b>" + creditMoney(cardMin) + "</b></div>" +
         "<div><small>Next payment</small><b>" + (p.nextCardDueWeek ? date(s, p.nextCardDueWeek) : "—") + "</b></div>" +
         "</div>" +
         '<div class="pc-progress"><i style="width:' + Math.max(4, usedPct) + '%"></i></div>' +
-        '<div class="pc-loan-actions">' +
-        '<button type="button" data-action="payPersonalCardMinimum">Pay minimum</button>' +
-        '<form class="pc-inline-form" data-action="repayPersonalCard">' +
-        moneyField("amount", p.cardBalance, 0.1, p.cardBalance) +
-        '<button type="submit">Pay</button></form>' +
-        '<form class="pc-inline-form" data-action="repayPersonalCard"><input type="hidden" name="amount" value="' + p.cardBalance + '"><button type="submit" class="gold">Pay off</button></form>' +
-        "</div></article>",
+        loanActions({
+          payAction: "repayPersonalCard",
+          payOffAction: "repayPersonalCard",
+          balanceK: p.cardBalance,
+          minK: cardMin,
+        }) +
+        "</article>",
     );
   }
   if (p.lineDrawn > 0) {
     const paidPct = p.lineLimit > 0 ? Math.round((1 - p.lineDrawn / p.lineLimit) * 100) : 0;
+    const lineMin = lineMinimumPayment(p.lineDrawn, p.lineApr);
     activeLoans.push(
       '<article class="pc-loan" data-pc-loan="line">' +
         '<header><h4>Personal Line of Credit</h4><span class="pc-chip">Revolving</span></header>' +
         '<div class="pc-loan-grid">' +
-        "<div><small>Balance</small><b>" + personalMoney(p.lineDrawn) + "</b></div>" +
+        "<div><small>Balance</small><b>" + creditMoney(p.lineDrawn) + "</b></div>" +
         "<div><small>APR</small><b>" + pct(p.lineApr) + "</b></div>" +
+        "<div><small>Minimum</small><b>" + creditMoney(lineMin) + "</b></div>" +
         "<div><small>Next payment</small><b>" + (p.nextLineDueWeek ? date(s, p.nextLineDueWeek) : "—") + "</b></div>" +
         "</div>" +
         '<div class="pc-progress"><i style="width:' + Math.max(4, 100 - paidPct) + '%"></i></div>' +
-        '<div class="pc-loan-actions">' +
-        '<form class="pc-inline-form" data-action="repayPersonalLine">' +
-        moneyField("amount", p.lineDrawn, 0.1, p.lineDrawn) +
-        '<button type="submit">Pay</button></form>' +
-        '<form class="pc-inline-form" data-action="repayPersonalLine"><input type="hidden" name="amount" value="' + p.lineDrawn + '"><button type="submit" class="gold">Pay off</button></form>' +
-        "</div></article>",
+        loanActions({
+          payAction: "repayPersonalLine",
+          payOffAction: "repayPersonalLine",
+          balanceK: p.lineDrawn,
+          minK: lineMin,
+        }) +
+        "</article>",
     );
   }
   for (const loan of p.loans) {
     const progress = loan.principal > 0 ? Math.max(0, Math.min(100, Math.round((1 - loan.balance / loan.principal) * 100))) : 0;
     const status = loan.status === "deferred" ? "Deferred while enrolled" : loan.status === "grace" ? "Grace period" : "In repayment";
     const next = loan.status === "deferred" ? "Paused" : loan.nextDueWeek ? date(s, loan.nextDueWeek) : "—";
+    const scheduled = loan.status === "deferred" || loan.status === "grace" ? 0 : loan.scheduledPayment || loan.balance;
     activeLoans.push(
       '<article class="pc-loan" data-pc-loan="' + escHtml(loan.id) + '">' +
         "<header><h4>" + escHtml(loan.label) + '</h4><span class="pc-chip">' + escHtml(status) + "</span></header>" +
         '<div class="pc-loan-grid">' +
-        "<div><small>Remaining</small><b>" + personalMoney(loan.balance) + "</b></div>" +
+        "<div><small>Remaining</small><b>" + creditMoney(loan.balance) + "</b></div>" +
         "<div><small>APR</small><b>" + pct(loan.apr) + "</b></div>" +
-        "<div><small>Payment</small><b>" + (loan.status === "deferred" || loan.status === "grace" ? "Deferred" : personalMoney(loan.scheduledPayment) + " / 4 wk") + "</b></div>" +
+        "<div><small>Payment</small><b>" + (loan.status === "deferred" || loan.status === "grace" ? "Deferred" : creditMoney(loan.scheduledPayment) + " / 4 wk") + "</b></div>" +
         "<div><small>Next payment</small><b>" + escHtml(String(next)) + "</b></div>" +
         "</div>" +
         '<div class="pc-progress" title="' + progress + '% repaid"><i style="width:' + Math.max(4, progress) + '%"></i></div>' +
-        '<div class="pc-loan-actions">' +
-        '<form class="pc-inline-form" data-action="repayPersonalLoan">' +
-        '<input type="hidden" name="loan" value="' + escHtml(loan.id) + '">' +
-        moneyField("amount", Math.min(loan.balance, loan.scheduledPayment || loan.balance), 0.1, loan.balance) +
-        '<button type="submit">Pay</button></form>' +
-        '<button type="button" class="gold" data-action="payOffPersonalLoan" data-id="' + escHtml(loan.id) + '">Pay off</button>' +
-        "</div></article>",
+        loanActions({
+          payAction: "repayPersonalLoan",
+          payOffAction: "payOffPersonalLoan",
+          payOffId: loan.id,
+          loanId: loan.id,
+          balanceK: loan.balance,
+          minK: scheduled || loan.balance,
+        }) +
+        "</article>",
     );
   }
 
-  const active =
+  const activeHtml =
     '<div class="pc-active" data-pc-active>' +
     (activeLoans.length
       ? activeLoans.join("")
       : '<div class="pc-empty" data-pc-empty><strong>Debt-free</strong><p>No personal loans, card balance, or drawn credit. You can still open a starter card, line, or student loan whenever you need cash.</p></div>') +
     "</div>";
 
-  const injectDefault = Math.min(Math.max(p.cash, 0), Math.max(1, p.cash || 1));
+  const cashDollars = dollarsFromK(p.cash);
+  const injectDefault = cashDollars > 0 ? cashDollars : 1;
   const founder =
     '<div class="pc-founder" data-pc-founder>' +
     "<h4>Fund the studio from personal cash</h4>" +
     "<p>Move personal cash into the company. A capital contribution stays in the studio. An owner loan can be repaid to you later and counts as a personal asset while outstanding.</p>" +
     '<div class="pc-founder-grid">' +
-    '<form class="pc-form" data-action="contributeFounderCapital">' +
-    moneyField("amount", p.cash > 0 ? injectDefault : 1, 0.1, Math.max(p.cash, 0.1), p.cash > 0 ? "" : "disabled") +
+    '<form class="pc-form" data-action="contributeFounderCapital" data-pc-dollars="1">' +
+    moneyField("amount", injectDefault, 1, Math.max(cashDollars, 1), p.cash > 0 ? "" : "disabled") +
     '<button class="gold" type="submit"' + (p.cash > 0 ? "" : " disabled") + ">Contribute capital</button></form>" +
-    '<form class="pc-form" data-action="makeOwnerLoan">' +
-    moneyField("amount", p.cash > 0 ? injectDefault : 1, 0.1, Math.max(p.cash, 0.1), p.cash > 0 ? "" : "disabled") +
+    '<form class="pc-form" data-action="makeOwnerLoan" data-pc-dollars="1">' +
+    moneyField("amount", injectDefault, 1, Math.max(cashDollars, 1), p.cash > 0 ? "" : "disabled") +
     '<button type="submit"' + (p.cash > 0 ? "" : " disabled") + ">Make owner loan</button></form>" +
     (p.receivables > 0
-      ? '<form class="pc-form" data-action="repayOwnerLoan">' +
-        moneyField("amount", p.receivables, 0.1, p.receivables) +
+      ? '<form class="pc-form" data-action="repayOwnerLoan" data-pc-dollars="1">' +
+        moneyField("amount", dollarsFromK(p.receivables), 1, Math.max(1, dollarsFromK(p.receivables))) +
         '<button type="submit">Studio repays owner loan</button></form>'
       : "") +
     "</div></div>";
 
-  const logRows = p.log.slice(0, 12).map((e) =>
-    "<tr><td>" + date(s, e.week) + "</td><td>" + escHtml(e.label) + "</td><td>" +
-    (e.amount ? (e.amount > 0 ? "+" : "−") + personalMoney(Math.abs(e.amount)) : "—") +
-    "</td><td>" + personalMoney(e.cashAfter) + "</td><td>" + e.scoreAfter + "</td></tr>",
-  ).join("");
-  const history =
-    '<div class="pc-history">' +
-    "<h4>Debt activity</h4>" +
-    "<p>Borrowed to date " + personalMoney(p.totalBorrowed) + " · repaid " + personalMoney(p.totalRepaid) +
-    " · on-time payments " + p.onTimePayments + " · missed " + p.missedPayments + "</p>" +
-    (logRows
-      ? '<div class="scroll"><table><thead><tr><th>Date</th><th>Activity</th><th>Personal cash</th><th>Cash after</th><th>Score</th></tr></thead><tbody>' + logRows + "</tbody></table></div>"
-      : '<p class="pc-footnote">No borrowing or repayment yet.</p>') +
-    "</div>";
+  let body = "";
+  if (active === "overview") body = summary;
+  else if (active === "borrow") body = '<div class="pc-section"><h3>Available credit</h3>' + offers + "</div>";
+  else if (active === "loans") body = '<div class="pc-section"><h3>Active loans &amp; credit line</h3>' + activeHtml + "</div>";
+  else body = '<div class="pc-section">' + founder + "</div>";
 
-  return summary + '<div class="pc-section"><h3>Available credit</h3>' + offers + "</div>" +
-    '<div class="pc-section"><h3>Active loans &amp; credit line</h3>' + active + "</div>" +
-    '<div class="pc-section">' + founder + "</div>" +
-    '<div class="pc-section">' + history + "</div>";
+  return '<div data-personal-credit-shell>' + creditTabBar(active) + body + "</div>";
 }
 
 export function refreshPersonalCreditPreview(root = document) {
+  const toK = (raw) => wholeDollarsToK(raw);
   const studentForm = root.querySelector("[data-pc-student-form]");
   if (studentForm) {
     const preview = studentForm.querySelector("[data-pc-preview]");
-    const amount = Number(studentForm.querySelector("[data-pc-student-amount]")?.value) || 0;
-    if (preview) preview.textContent = "Borrow " + personalMoney(amount) + " · payments stay paused while you are enrolled";
+    const amount = toK(studentForm.querySelector("[data-pc-student-amount]")?.value);
+    if (preview) preview.textContent = "Borrow " + creditMoney(amount) + " · payments stay paused while you are enrolled";
   }
   const cardForm = root.querySelector("[data-pc-card-form]");
   if (cardForm) {
     const preview = cardForm.querySelector("[data-pc-preview]");
-    const amount = Number(cardForm.querySelector("[data-pc-card-amount]")?.value) || 0;
-    if (preview) preview.textContent = "Charge " + personalMoney(amount) + " to personal cash. Interest accrues weekly until you repay.";
+    const amount = toK(cardForm.querySelector("[data-pc-card-amount]")?.value);
+    if (preview) preview.textContent = "Charge " + creditMoney(amount) + " to personal cash. Interest accrues weekly until you repay.";
   }
   const lineForm = root.querySelector("[data-pc-line-form]");
   if (lineForm) {
     const preview = lineForm.querySelector("[data-pc-preview]");
-    const amount = Number(lineForm.querySelector("[data-pc-line-amount]")?.value) || 0;
-    if (preview) preview.textContent = "Draw " + personalMoney(amount) + " into personal cash. Interest accrues weekly on the drawn balance.";
+    const amount = toK(lineForm.querySelector("[data-pc-line-amount]")?.value);
+    if (preview) preview.textContent = "Draw " + creditMoney(amount) + " into personal cash. Interest accrues weekly on the drawn balance.";
   }
   for (const form of root.querySelectorAll("[data-pc-term-form]")) {
-    const amount = Number(form.querySelector("[data-pc-term-amount]")?.value) || 0;
+    const amount = toK(form.querySelector("[data-pc-term-amount]")?.value);
     const term = Number(form.querySelector("[data-pc-term-length]")?.value) || 104;
     const apr = Number(form.dataset.apr) || 0.1;
     const preview = form.querySelector("[data-pc-preview]");
-    if (preview) preview.textContent = "Est. payment " + personalMoney(amortizedPayment(amount, apr, term)) + " every 4 weeks · APR " + pct(apr);
+    if (preview) preview.textContent = "Est. payment " + creditMoney(amortizedPayment(amount, apr, term)) + " every 4 weeks · APR " + pct(apr);
   }
+}
+
+export function convertPersonalCreditDollarPayload(action, payload) {
+  if (!PERSONAL_CREDIT_DOLLAR_ACTIONS.includes(action) || !payload || payload.amount == null || payload.amount === "") return payload;
+  return { ...payload, amount: wholeDollarsToK(payload.amount) };
 }
