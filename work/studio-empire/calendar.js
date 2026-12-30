@@ -9,7 +9,7 @@ import { initEmpire } from "./empire.js";
 import { initPress } from "./editor.js";
 import { initFacilities, initProducers, calibrateHistoricalRoster } from "./production.js";
 import { initUniverses } from "./universes.js";
-import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity } from "./corporate.js";
+import { initCorporate, sanitizeSubsidiaryTags, ensureStudioIdentity, backfillFilmReleaseLabels } from "./corporate.js";
 import { migrateAcquiredFranchises } from "./franchise-names.js";
 import { initCareer, reconcileFounderAwardWins } from "./career.js";
 import { initPersonalCredit } from "./personal-credit.js";
@@ -211,6 +211,7 @@ export function migrate(s) {
     migrateStaffProducers(s);
     reconcileFounderAwardWins(s);
     repairClosedAnnualReports(s);
+    backfillFilmReleaseLabels(s);
     return s;
   }
   if (s.version !== 1) throw Error("Incompatible save");
@@ -281,5 +282,6 @@ export function migrate(s) {
   migrateStaffProducers(s);
   reconcileFounderAwardWins(s);
   repairClosedAnnualReports(s);
+  backfillFilmReleaseLabels(s);
   return s;
 }

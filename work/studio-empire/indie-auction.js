@@ -6,6 +6,7 @@ import { recordPersonalEarning, filmFounderRoles, initCareer } from "./career.js
 import { festivalByLabel } from "./calendar.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { clearFestivalAcquisitionFilmmakerCredit, isFestivalAcquisition } from "./festival-acquisition.js";
+import { stampFilmReleaseLabel } from "./corporate.js";
 
 export const INDIE_AUCTION_VERSION = 1;
 export const INDIE_AUCTION_WEEKS = 4;
@@ -485,6 +486,7 @@ export function syncSoldFilmGross(f, competitionFilm, s) {
     f.actualRelease = competitionFilm.release;
     f.critics = competitionFilm.critics ?? f.critics;
     f.audienceScore = competitionFilm.audienceScore ?? f.audienceScore;
+    if (s) stampFilmReleaseLabel(s, f);
   }
   return f;
 }

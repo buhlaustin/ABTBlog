@@ -23,6 +23,9 @@ import {
   subsidiaryCanBeFilmLabel,
   subsidiaryCanBeTvLabel,
   filmAutoLicenseEnabled,
+  canEditFilmReleaseLabel,
+  canClaimFilmRelease,
+  eligibleFilmLabelSubsidiaries,
 } from "./corporate.js";
 import {
   MARKETING_TIERS,
@@ -116,6 +119,10 @@ export function subsidiaryBadge(s, subsidiaryId, esc) {
   );
 }
 
+export function filmLabelSelectOptions(s) {
+  return subsidiarySelectOptions(s, null, { filmLabel: true });
+}
+
 function subsidiarySelectOptions(s, current, { filmLabel = false, tvLabel = false } = {}) {
   const subs = subsidiaryChoices(s, { includeInactive: true }).filter((x) => {
     const currentMatch = String(x.id) === String(current ?? "");
@@ -159,33 +166,75 @@ export function tvSubsidiaryControl(s, show, { form, select, esc }) {
   );
 }
 
-// Film detail: badge + visible assign / reassign control.
-export function filmSubsidiaryPanel(s, f, { panel, form, select, esc }) {
-  if (!subsidiaryChoices(s, { includeInactive: true }).length) return "";
-  if (!eligibleLabelChoices(s, { filmLabel: true }).length && f.subsidiaryId == null) return "";
-  const current = subsidiaryNameFor(s, f.subsidiaryId) || s.studio + " (Main Studio)";
-  return panel(
-    "Subsidiary / Label" + subsidiaryBadge(s, f.subsidiaryId, esc),
-    "<p>Produced under: <strong>" +
-      esc(current) +
-      "</strong>. Assigning a label tags this film to that subsidiary's catalog and valuation; all cash still flows to " +
-      esc(s.studio) +
-      "'s main balance.</p>" +
+// Compact film-page control: edit the label until release, then Claim Release
+// when a released film still carries a former main-studio name.
+export function filmLabelControlsHtml(s, f, { form, select, esc, btn }, opts = {}) {
+  if (!f) return "";
+  const claimOpen = Boolean(opts.claimOpen);
+  if (canEditFilmReleaseLabel(s, f)) {
+    if (!eligibleLabelChoices(s, { filmLabel: true }).length && f.subsidiaryId == null) return "";
+    return (
+      '<div class="film-label-edit">' +
       form(
         "assignFilmSubsidiary",
         '<input type="hidden" name="id" value="' +
           f.id +
           '">' +
           select(
-            "Subsidiary / Label",
+            "Release label",
             "subsidiaryId",
             subsidiarySelectOptions(s, f.subsidiaryId, { filmLabel: true }),
             f.subsidiaryId != null ? String(f.subsidiaryId) : "",
           ),
-        "Save Subsidiary",
+        "Save label",
         f.id,
-      ),
+      ) +
+      "</div>"
+    );
+  }
+  if (!canClaimFilmRelease(s, f)) return "";
+  const labels = eligibleFilmLabelSubsidiaries(s);
+  if (!labels.length) {
+    return (
+      '<div class="film-label-claim">' +
+      form(
+        "claimFilmRelease",
+        '<input type="hidden" name="id" value="' +
+          esc(String(f.id)) +
+          '">' +
+          '<input type="hidden" name="subsidiaryId" value="">',
+        "Claim Release",
+        f.id,
+      ) +
+      "</div>"
+    );
+  }
+  if (!claimOpen) {
+    return (
+      '<div class="film-label-claim">' +
+      btn("Claim Release", "openClaimRelease", f.id, "gold") +
+      "</div>"
+    );
+  }
+  return (
+    '<div class="film-label-claim is-open">' +
+    form(
+      "claimFilmRelease",
+      '<input type="hidden" name="id" value="' +
+        f.id +
+        '">' +
+        select("Release label", "subsidiaryId", filmLabelSelectOptions(s), ""),
+      "Apply label",
+      f.id,
+    ) +
+    btn("Cancel", "cancelClaimRelease", f.id) +
+    "</div>"
   );
+}
+
+// Kept for existing callers; film detail now uses the compact header control.
+export function filmSubsidiaryPanel(s, f, helpers) {
+  return filmLabelControlsHtml(s, f, helpers);
 }
 
 export function balanceSheetPanel(s, { panel, stats, table, money, btn }) {

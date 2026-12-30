@@ -8,7 +8,7 @@
 
 import { check, news, date, clamp } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
-import { subsidiaryNameFor } from "./corporate.js";
+import { subsidiaryNameFor, filmDisplayLabel } from "./corporate.js";
 import { target, moveDate, planDate, future } from "./windows.js";
 import {
   initDistribution,
@@ -451,7 +451,7 @@ export function listCalendarEntries(s, filters = {}) {
       genre: f.genre,
       stage: f.stage,
       side: "player",
-      studio: f.subsidiaryId != null ? subsidiaryNameFor(s, f.subsidiaryId) || s.studio : s.studio,
+      studio: filmDisplayLabel(s, f),
       subsidiaryId: f.subsidiaryId ?? null,
       brandIds: f.brands || [],
       franchise: franchiseLabel(s, f),
