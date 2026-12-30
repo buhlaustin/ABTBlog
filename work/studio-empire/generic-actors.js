@@ -83,6 +83,12 @@ function build() {
       if ((genreCursor - 1) % 20 === 0) {
         docPrimary = true;
       }
+      // Romance was appended after Documentary. Overlay it on a different stride
+      // so the original 19-genre cycle and Documentary assignments stay stable.
+      let romancePrimary = false;
+      if (!docPrimary && (genreCursor - 1) % 21 === 7) {
+        romancePrimary = true;
+      }
       let age, skill, pop, rep;
       if (cohort === "prospect") {
         age = ri(18, 26);
@@ -103,8 +109,10 @@ function build() {
       out.push([
         name,
         female ? "Actress" : "Actor",
-        docPrimary ? "Documentary" : genre,
-        docPrimary && secondary === "Documentary" ? genre : secondary,
+        docPrimary ? "Documentary" : romancePrimary ? "Romance" : genre,
+        (docPrimary && secondary === "Documentary") || (romancePrimary && secondary === "Romance")
+          ? genre
+          : secondary,
         pop, skill, rep, age, cohort,
       ]);
     }

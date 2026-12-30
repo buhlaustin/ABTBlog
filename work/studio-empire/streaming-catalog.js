@@ -985,7 +985,7 @@ export const GENRE_PACKS = [
     max: 20,
     match: (t) =>
       t.media === "film" &&
-      ["Comedy", "Musical"].includes(t.genre) &&
+      ["Comedy", "Musical", "Romance"].includes(t.genre) &&
       (t.year == null || (t.year >= 1989 && t.year <= 2010)),
   },
   {
@@ -1108,7 +1108,7 @@ export function generatedLibrary(yearNow, fictional) {
       title: title + (fictional ? "" : ""),
       year,
       studio: GEN_STUDIOS[Math.floor(rng() * GEN_STUDIOS.length)],
-      genre: genre === "Romance" ? "Comedy" : genre,
+      genre,
       quality: 58 + Math.floor(rng() * 32),
       gross: Math.round(800 + rng() * 70000),
       generated: true,
@@ -1118,7 +1118,7 @@ export function generatedLibrary(yearNow, fictional) {
   for (let i = 0; i < seriesCount; i++) {
     const year = 1988 + Math.floor(rng() * Math.max(1, yearNow - 1988));
     if (year >= yearNow) continue;
-    const genre = GEN_GENRES[Math.floor(rng() * 8)];
+    const genre = GEN_GENRES[Math.floor(rng() * GEN_GENRES.length)];
     series.push({
       title:
         GEN_ADJ[Math.floor(rng() * GEN_ADJ.length)] +
@@ -1127,7 +1127,7 @@ export function generatedLibrary(yearNow, fictional) {
         " Stories",
       year,
       studio: GEN_STUDIOS[Math.floor(rng() * GEN_STUDIOS.length)],
-      genre: genre === "Romance" ? "Drama" : genre,
+      genre,
       quality: 62 + Math.floor(rng() * 28),
       seasons: 1 + Math.floor(rng() * 7),
       format: rng() > 0.8 ? "Limited Series" : "Ongoing Series",

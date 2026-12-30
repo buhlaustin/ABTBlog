@@ -131,6 +131,7 @@ import {
   date,
   isDocumentary,
   documentaryProfile,
+  DOCUMENTARY,
 } from "./world.js";
 import {
   loans,
@@ -2957,12 +2958,12 @@ function advance(s, n) {
     if (s.week % 8 === 0) {
       refresh(s);
       if (s.market.length) news(s, "New screenplays listed");
-      // Roll demand for the original 19 genres exactly as before so seeded simulations stay
-      // identical; the appended Documentary slot is derived from the seed without consuming RNG.
+      // Documentary demand stays seed-derived so that specialty slot does not consume RNG.
+      // Romance and the original mainstream genres roll demand normally.
       s.demand = s.demand.map((v, i) =>
-        i < generatedGenres.length
-          ? 70 + roll(s, 61)
-          : 70 + (((s.seed + i * 2654435761) >>> ((i % 7) * 4)) % 61),
+        genres[i] === DOCUMENTARY
+          ? 70 + (((s.seed + i * 2654435761) >>> ((i % 7) * 4)) % 61)
+          : 70 + roll(s, 61),
       );
       news(
         s,

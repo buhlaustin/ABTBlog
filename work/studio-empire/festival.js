@@ -167,7 +167,7 @@ const GENRE_WEIGHTS = [
   ["Mystery", 6],
   ["Crime", 6],
   ["Biopic", 5],
-  ["Romance", 0],
+  ["Romance", 5],
   ["Satire", 4],
   ["Sci-Fi", 4],
   ["Animation", 3],
@@ -229,7 +229,7 @@ export function inventoryTarget(s, fest, rng = s) {
 function pickWeightedGenre(s, preferred, rng = s) {
   if (preferred && roll(rng, 100) < 28) return preferred;
   if (roll(rng, 100) < 12) return DOCUMENTARY;
-  const pool = GENRE_WEIGHTS.filter(([g]) => g !== "Romance" && (g === DOCUMENTARY || generatedGenres.includes(g) || g === "Drama"));
+  const pool = GENRE_WEIGHTS.filter(([g]) => g === DOCUMENTARY || generatedGenres.includes(g) || g === "Drama");
   const total = pool.reduce((n, [, w]) => n + w, 0);
   let ticket = roll(rng, total);
   for (const [genre, weight] of pool) {

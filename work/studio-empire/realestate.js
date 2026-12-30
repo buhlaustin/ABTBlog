@@ -130,7 +130,7 @@ export const REAL_ESTATE_CATALOG = {
     costDiscount: 0.02,
     intlBoost: 0,
     rentalRateWeekly: 85,
-    genres: ["Musical", "Drama", "Fantasy", "Biopic"],
+    genres: ["Musical", "Drama", "Fantasy", "Biopic", "Romance"],
     description: "Orchestral scoring & Dolby mix stage adding +1 post slot and audio prestige.",
   },
   post_facility: {
@@ -258,7 +258,7 @@ export const REAL_ESTATE_CATALOG = {
     speedBonus: 0.05,
     costDiscount: 0.05,
     intlBoost: 0,
-    genres: ["Western", "War", "Historical Epic", "Drama"],
+    genres: ["Western", "War", "Historical Epic", "Drama", "Romance"],
     rentalRateWeekly: 140,
     description: "Open-air streets, towns and landscapes for exterior shooting: +1 filming slot and lower location costs.",
   },

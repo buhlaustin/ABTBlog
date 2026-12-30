@@ -55,9 +55,9 @@ const finite = (label, ...vals) => {
 };
 
 test("Documentary is the 20th genre and has seasonal, title and economics profiles", () => {
-  assert.equal(genres.length, 20);
+  assert.equal(genres.length, 21);
   assert.ok(genres.includes("Documentary"));
-  assert.equal(new Set(genres).size, 20);
+  assert.equal(new Set(genres).size, 21);
   assert.equal(seasonalProfiles.Documentary.length, 12);
   assert.ok(seasonalProfiles.Documentary.every((n) => Number.isFinite(n)));
   assert.ok(documentaryProfile.theatricalOpening < 1);
@@ -161,7 +161,7 @@ test("Documentary survives a save/load round-trip and older saves gain demand + 
   const mf = legacy.people.find((p) => p.name === "Morgan Freeman");
   mf.secondary = "Thriller";
   const migrated = migrate(legacy);
-  assert.equal(migrated.demand.length, 20);
+  assert.equal(migrated.demand.length, 21);
   assert.ok(Number.isFinite(migrated.demand[19]));
   assert.equal(migrated.people.find((p) => p.name === "Morgan Freeman").secondary, "Documentary");
 });

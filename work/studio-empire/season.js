@@ -415,6 +415,7 @@ export function voteOne(s, f, cat, i, person) {
   ][i];
   const fit =
     (f.genre === "Drama" && i !== 2 ? 4 : 0) +
+    (f.genre === "Romance" && i !== 2 ? 2 : 0) +
     (isDocumentary(f) && i !== 2 ? documentaryProfile.prestigeBonus : 0);
   const totalGross = Math.max(0, (f.dom || 0) + (f.int || 0));
   const audienceBoxBonus =
