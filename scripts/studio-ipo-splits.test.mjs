@@ -461,6 +461,7 @@ test("private placement issues priced shares and counts proceeds once", () => {
   const founder = capTable(s).founderPct;
   const preview = previewPrivatePlacement(s, { pct: 5 });
   assert.ok(preview.discount >= 0.03 && preview.discount <= 0.1);
+  assert.ok(Number.isInteger(preview.shares));
   assert.ok(Math.abs(preview.proceeds - (preview.shares * preview.dealPrice) / 1000) < 1);
   s = command(s, "executePrivatePlacement", { pct: 5 });
   assert.ok(s.cash > cash);

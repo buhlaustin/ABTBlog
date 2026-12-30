@@ -4983,6 +4983,11 @@ async function handle(a, d) {
             return;
           }
           if (a === "placementReview") {
+            const card = app.querySelector(".placement-card");
+            if (card) {
+              p4dState.placementPct = card.querySelector('[name="placementPct"]')?.value || 5;
+              p4dState.placementPartner = card.querySelector('[name="placementPartner"]')?.value || "";
+            }
             p4dState.placementConfirm = true;
             render();
             return;
@@ -5097,6 +5102,9 @@ async function handle(a, d) {
             p4dState.splitConfirm = false;
             p4dState.ipoSubTab = "overview";
             notify("Stock split completed");
+          }
+          if (a === "executePrivatePlacement") {
+            p4dState.placementConfirm = false;
           }
           if (a === "raiseFundingRound" && s.ownership?.lastRoundOutcome) {
             const rnd = s.ownership.lastRoundOutcome;
@@ -5690,6 +5698,18 @@ app.addEventListener("change", async (e) => {
       render();
       return;
     }
+  }
+  if (
+    e.target instanceof HTMLElement &&
+    (e.target.name === "placementPartner" || e.target.name === "placementPct") &&
+    e.target.closest(".placement-card")
+  ) {
+    const card = e.target.closest(".placement-card");
+    p4dState.placementPct = card.querySelector('[name="placementPct"]')?.value || 5;
+    p4dState.placementPartner = card.querySelector('[name="placementPartner"]')?.value || "";
+    p4dState.placementConfirm = false;
+    render();
+    return;
   }
   if (
     e.target instanceof HTMLSelectElement &&

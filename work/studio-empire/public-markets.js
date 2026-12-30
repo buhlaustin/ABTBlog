@@ -12,7 +12,7 @@ import {
 } from "./ownership.js";
 import { studioValuation } from "./production.js";
 import { computeAuthoritativeFinancials } from "./corporate.js";
-import { initStartupFinance, selectCommercialPartner } from "./startup-finance.js";
+import { initStartupFinance, selectCommercialPartner, eligibleCommercialPartners } from "./startup-finance.js";
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
 export const PLACEMENT_COOLDOWN_WEEKS = 26;
@@ -582,10 +582,20 @@ export function previewPrivatePlacement(s, d = {}) {
     shares + 1e-6 < (o.totalShares || 0) * 0.2,
     "A placement must stay under 20% of existing shares",
   );
+  shares = Math.floor(shares);
+  check(shares > 0, "Enter a share count above zero");
   const proceeds = Math.max(1, Math.round((shares * dealPrice) / 1000));
   const founderPct = capTable(s).founderPct;
   const founderAfter = founderPct * ((o.totalShares || 1) / ((o.totalShares || 1) + shares));
-  const partner = selectCommercialPartner(s, (o.placements || []).length + 1);
+  const eligible = eligibleCommercialPartners(s);
+  const requested = d.partner == null ? "" : String(d.partner).trim();
+  let partner;
+  if (requested) {
+    check(eligible.includes(requested), "Pick an eligible partner");
+    partner = requested;
+  } else {
+    partner = selectCommercialPartner(s, (o.placements || []).length + 1);
+  }
   return {
     partner,
     shares,
