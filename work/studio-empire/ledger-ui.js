@@ -3,6 +3,7 @@ import { date, monthIndex } from "./world.js";
 import { exact as formatExact } from "./currency.js";
 import { classifyLedgerEntry, resolveReportingWindow } from "./corporate.js";
 import { acquiredLibraryFilm } from "./acquired-library.js";
+import { VIRTUAL_STAGES } from "./production.js";
 
 export const LEDGER_PAGE_SIZE = 25;
 export const LEDGER_CATEGORIES = [
@@ -33,16 +34,26 @@ const TV_TYPE_RE =
   /^TV (Greenlight|License Upfront|Renewal License|Renewal|Production Wrap|Production|Broadcast\/License|Syndication Upfront|Syndication)\b/;
 
 const PROJECT_FROM_TYPE = [
-  [/^IP Acquisition · (.+)$/, 1],
-  [/^Original IP Commission · (.+)$/, 1],
-  [/^Subsidiary catalog · (.+)$/, 1],
-  [/^Studio Acquisition · (.+)$/, 1],
-  [/^Subsidiary formation · (.+)$/, 1],
-  [/^Subsidiary Divestiture · (.+)$/, 1],
-  [/^Acquisition Cash · (.+)$/, 1],
-  [/^Facility · (.+)$/, 1],
-  [/^Real estate · (?:Purchase|Construct|Upgrade|Sale of|Lease deposit) (.+)$/, 1],
+  [/^IP Acquisition · (.+)$/, 1, "ip"],
+  [/^IP buyout · (.+)$/, 1, "ip"],
+  [/^IP rights · (.+)$/, 1, "ip"],
+  [/^IP upgrade · (.+)$/, 1, "ip"],
+  [/^IP License Upfront · (.+)$/, 1, "ip"],
+  [/^IP License · (.+)$/, 1, "ip"],
+  [/^IP Royalties · (.+)$/, 1, "ip"],
+  [/^Original IP Commission · (.+)$/, 1, "ip"],
+  [/^IP · (.+)$/, 1, "ip"],
+  [/^Subsidiary catalog · (.+)$/, 1, "subsidiary"],
+  [/^Studio Acquisition · (.+)$/, 1, "studio"],
+  [/^Subsidiary formation · (.+)$/, 1, "subsidiary"],
+  [/^Subsidiary Divestiture · (.+)$/, 1, "subsidiary"],
+  [/^Acquisition Cash · (.+)$/, 1, "studio"],
+  [/^Facility · (.+)$/, 1, "facility"],
+  [/^Real estate · (?:Purchase|Construct|Upgrade|Sale of|Lease deposit) (.+)$/, 1, "realestate"],
+  [/^Office Upgrade · (.+)$/, 1, "office"],
+  [/^Office Consolidation Exit Fee · (.+)$/, 1, "office"],
 ];
+const VIRTUAL_STAGE_NAMES = new Set(VIRTUAL_STAGES.map((stage) => stage.name).filter(Boolean));
 
 let decorateCache = { key: "", rows: null };
 
@@ -243,10 +254,13 @@ function seasonRecord(show, seasonNumber) {
   return (show.seasons || []).find((x) => Number(x.seasonNumber) === Number(seasonNumber)) || null;
 }
 
-function tvProjectLabel(show, seasonNumber) {
-  const title = String(show?.title || "").trim();
-  if (!title) return "";
-  return seasonNumber != null ? title + " S" + seasonNumber : title;
+function tvProjectLabel(show) {
+  return String(show?.title || "").trim();
+}
+
+function withSeason(account, seasonNumber) {
+  if (seasonNumber == null) return account;
+  return account + " · S" + seasonNumber;
 }
 
 export function labelTvLedgerRow(s, typeRaw) {
@@ -260,30 +274,32 @@ export function labelTvLedgerRow(s, typeRaw) {
   const partnerFromSeason = String(season?.partner || "").trim();
   const partnerFromType = parseParenPartner(type);
   const syndicationPartner = String(show.syndication?.partner || "").trim();
-  const project = tvProjectLabel(show, seasonNumber) || "Studio";
+  const project = tvProjectLabel(show) || "Studio";
 
   const withPartner = (prefix, partner) => {
-    if (!partner) return { account: type, project, matched: true, show, seasonNumber, partner: "" };
-    return { account: prefix + " · " + partner, project, matched: true, show, seasonNumber, partner };
+    if (!partner) {
+      return { account: withSeason(type, seasonNumber), project, matched: true, show, seasonNumber, partner: "" };
+    }
+    return { account: withSeason(prefix + " · " + partner, seasonNumber), project, matched: true, show, seasonNumber, partner };
   };
 
   if (/^TV Greenlight · /.test(type)) {
-    return { account: "TV Greenlight · Production Deposit", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Greenlight · Production Deposit", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Renewal License · /.test(type)) {
     return withPartner("TV Renewal License", partnerFromSeason);
   }
   if (/^TV Renewal · /.test(type)) {
-    return { account: "TV Renewal · Production Deposit", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Renewal · Production Deposit", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV License Upfront · /.test(type)) {
     return withPartner("TV License Upfront", partnerFromSeason || partnerFromType);
   }
   if (/^TV Production Wrap · /.test(type)) {
-    return { account: "TV Production Wrap", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Production Wrap", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Production · /.test(type)) {
-    return { account: "TV Production", project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+    return { account: withSeason("TV Production", seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
   }
   if (/^TV Broadcast\/License · /.test(type)) {
     return withPartner("TV Broadcast/License", partnerFromSeason);
@@ -294,7 +310,7 @@ export function labelTvLedgerRow(s, typeRaw) {
   if (/^TV Syndication · /.test(type)) {
     return withPartner("TV Syndication", syndicationPartner);
   }
-  return { account: type, project, matched: true, show, seasonNumber, partner: partnerFromSeason };
+  return { account: withSeason(type, seasonNumber), project, matched: true, show, seasonNumber, partner: partnerFromSeason };
 }
 
 function filmById(s, id) {
@@ -306,11 +322,77 @@ function filmById(s, id) {
   return acquiredLibraryFilm(s, id);
 }
 
-function projectFromType(type) {
+function stripTierSuffix(name) {
+  return String(name || "")
+    .replace(/\s+\(Tier\s+\d+\)\s*$/i, "")
+    .trim();
+}
+
+function knownIpTitles(s) {
+  const titles = [];
+  for (const entry of s?.ipPortfolio?.entries || []) if (entry?.title) titles.push(String(entry.title));
+  for (const ip of s?.empire?.ips || []) if (ip?.title) titles.push(String(ip.title));
+  for (const cat of s?.corporate?.ipCatalogs || []) if (cat?.name) titles.push(String(cat.name));
+  for (const brand of s?.brands || []) if (brand?.title) titles.push(String(brand.title));
+  return [...new Set(titles.filter(Boolean))].sort((a, b) => b.length - a.length);
+}
+
+function resolveIpProject(s, raw) {
+  const text = String(raw || "").trim();
+  for (const title of knownIpTitles(s)) {
+    if (text === title || text.startsWith(title + " (")) return title;
+  }
+  const stripped = text.replace(/\s+\([^)]+\)\s*$/, "").trim();
+  return stripped || text;
+}
+
+function resolveSubsidiaryProject(s, raw) {
+  const text = String(raw || "").trim();
+  const subs = [...(s?.corporate?.subsidiaries || [])].sort(
+    (a, b) => String(b?.name || "").length - String(a?.name || "").length,
+  );
+  for (const sub of subs) {
+    const name = String(sub?.name || "").trim();
+    if (!name) continue;
+    if (text === name || text === name + " (divested)" || text === name + " (folded)") return name;
+  }
+  return text.replace(/\s+\((?:divested|folded)\)\s*$/i, "").trim() || text;
+}
+
+function realEstateAssets(s) {
+  return Array.isArray(s?.realEstate?.assets) ? s.realEstate.assets : [];
+}
+
+function resolveRealEstateProject(s, raw) {
+  const text = String(raw || "").trim();
+  const stripped = stripTierSuffix(text);
+  const assets = [...realEstateAssets(s)].sort(
+    (a, b) => String(b?.name || "").length - String(a?.name || "").length,
+  );
+  for (const asset of assets) {
+    const name = String(asset?.name || "").trim();
+    if (!name) continue;
+    if (text === name || stripped === name || text.startsWith(name + " (Tier ")) return name;
+  }
+  if (VIRTUAL_STAGE_NAMES.has(stripped) || VIRTUAL_STAGE_NAMES.has(text)) {
+    const vp = assets.find((asset) => asset?.type === "virtual_production");
+    if (vp?.name) return String(vp.name);
+    return "Virtual Production Stage";
+  }
+  return stripped || text;
+}
+
+function projectFromType(s, type) {
   const t = String(type || "");
-  for (const [re, idx] of PROJECT_FROM_TYPE) {
+  for (const [re, idx, kind] of PROJECT_FROM_TYPE) {
     const m = t.match(re);
-    if (m && m[idx]) return m[idx].trim();
+    if (!m || !m[idx]) continue;
+    const raw = m[idx].trim();
+    if (kind === "realestate" || kind === "facility") return resolveRealEstateProject(s, raw);
+    if (kind === "ip") return resolveIpProject(s, raw);
+    if (kind === "subsidiary") return resolveSubsidiaryProject(s, raw);
+    if (kind === "office") return "Headquarters";
+    return raw;
   }
   return "";
 }
@@ -323,7 +405,7 @@ export function labelLedgerProject(s, typeRaw, filmId) {
   }
   const film = filmById(s, filmId);
   if (film?.title) return String(film.title);
-  const named = projectFromType(type);
+  const named = projectFromType(s, type);
   if (named) return named;
   return "Studio";
 }
@@ -353,7 +435,14 @@ function decorateKey(s) {
     )
     .join(";");
   const films = (s.films || []).map((f) => f.id + ":" + f.title).join(";");
-  return [s.year, s.week, ledger.length, last ? last.join("|") : "", shows, films].join("#");
+  const assets = (s.realEstate?.assets || []).map((a) => a.id + ":" + a.name + ":" + a.type).join(";");
+  const ips = [
+    ...(s.ipPortfolio?.entries || []).map((e) => e.title),
+    ...(s.empire?.ips || []).map((e) => e.title),
+    ...(s.corporate?.ipCatalogs || []).map((e) => e.name),
+  ].join(";");
+  const subs = (s.corporate?.subsidiaries || []).map((sub) => sub.id + ":" + sub.name).join(";");
+  return [s.year, s.week, ledger.length, last ? last.join("|") : "", shows, films, assets, ips, subs].join("#");
 }
 
 export function decorateLedger(s) {

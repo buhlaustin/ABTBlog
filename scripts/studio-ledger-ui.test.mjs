@@ -216,34 +216,34 @@ test("television rows relabel from invented shows, renamed titles, and season ne
 
   const renewalLicense = tvRows.find((r) => r.type === "TV Renewal License · Glass Orchard S2");
   assert.ok(renewalLicense, "renewal license row exists");
-  assert.equal(renewalLicense.account, "TV Renewal License · Red Lantern");
-  assert.equal(renewalLicense.project, "Glass Orchard S2");
+  assert.equal(renewalLicense.account, "TV Renewal License · Red Lantern · S2");
+  assert.equal(renewalLicense.project, "Glass Orchard");
 
   const renewalDeposit = tvRows.find((r) => r.type === "TV Renewal · Glass Orchard S2");
   assert.ok(renewalDeposit);
-  assert.equal(renewalDeposit.account, "TV Renewal · Production Deposit");
-  assert.equal(renewalDeposit.project, "Glass Orchard S2");
+  assert.equal(renewalDeposit.account, "TV Renewal · Production Deposit · S2");
+  assert.equal(renewalDeposit.project, "Glass Orchard");
 
   const s1License = tvRows.find((r) => r.type.startsWith("TV License Upfront · Glass Orchard S1"));
   assert.ok(s1License);
-  assert.equal(s1License.account, "TV License Upfront · Amber Circuit");
-  assert.equal(s1License.project, "Glass Orchard S1");
+  assert.equal(s1License.account, "TV License Upfront · Amber Circuit · S1");
+  assert.equal(s1License.project, "Glass Orchard");
 
   const renamed = tvRows.find((r) => r.type.includes("Harbor Watch") && r.type.startsWith("TV Greenlight"));
   assert.ok(renamed);
-  assert.equal(renamed.account, "TV Greenlight · Production Deposit");
-  assert.equal(renamed.project, "Harbor Watch Reborn S1");
+  assert.equal(renamed.account, "TV Greenlight · Production Deposit · S1");
+  assert.equal(renamed.project, "Harbor Watch Reborn");
 
   const airing = tvRows.find((r) => r.type === "TV Broadcast/License · Glass Orchard S1");
   if (airing) {
-    assert.equal(airing.account, "TV Broadcast/License · Amber Circuit");
-    assert.equal(airing.project, "Glass Orchard S1");
+    assert.equal(airing.account, "TV Broadcast/License · Amber Circuit · S1");
+    assert.equal(airing.project, "Glass Orchard");
   }
   const prod = tvRows.find((r) => r.type.startsWith("TV Production · Copper Hour"));
   assert.ok(prod);
-  assert.equal(prod.account, "TV Production");
+  assert.equal(prod.account, "TV Production · S1");
   const wrap = tvRows.find((r) => r.type.startsWith("TV Production Wrap ·"));
-  if (wrap) assert.equal(wrap.account, "TV Production Wrap");
+  if (wrap) assert.match(wrap.account, /^TV Production Wrap · S\d+$/);
 
   const syndUp = tvRows.find((r) => r.type.startsWith("TV Syndication Upfront · Harbor Watch"));
   assert.ok(syndUp);
@@ -262,14 +262,16 @@ test("television rows relabel from invented shows, renamed titles, and season ne
   assert.equal(labelLedgerAccount(s, "TV Renewal License · Unknown Serial S4"), "TV Renewal License · Unknown Serial S4");
 
   const html = ledgerPanel(s, { ...defaultLedgerView(), category: "Television", query: "Red Lantern" }, h);
-  assert.match(html, /TV Renewal License · Red Lantern/);
-  assert.match(html, /Glass Orchard S2/);
+  assert.match(html, /TV Renewal License · Red Lantern · S2/);
+  assert.match(html, /Glass Orchard/);
+  assert.doesNotMatch(html, /Glass Orchard S2/);
   assert.equal(snapshotLedger(s), before);
 
   const legacy = migrate(JSON.parse(JSON.stringify(s)));
   invalidateLedgerCache();
   const legacyRow = decorateLedger(legacy).find((r) => r.type === "TV Renewal License · Glass Orchard S2");
-  assert.equal(legacyRow.account, "TV Renewal License · Red Lantern");
+  assert.equal(legacyRow.account, "TV Renewal License · Red Lantern · S2");
+  assert.equal(legacyRow.project, "Glass Orchard");
 });
 
 test("display categories stay the same for money in and money out", () => {
@@ -321,6 +323,109 @@ test("film, property, and subsidiary names replace Studio when the row can be ma
   assert.equal(labelLedgerProject(s, "IP Acquisition · Atlas Folio", 0), "Atlas Folio");
   assert.equal(labelLedgerProject(s, "Subsidiary catalog · North Label", 0), "North Label");
   assert.equal(labelLedgerProject(s, "Overhead & interest", 0), "Studio");
+});
+
+function nearDuplicateProjects(projects) {
+  const names = [...new Set(projects.filter((name) => name && name !== "Studio"))];
+  const hits = [];
+  for (const base of names) {
+    for (const other of names) {
+      if (base === other) continue;
+      if (other.startsWith(base + " S") && / S\d+$/.test(other)) hits.push(base + " | " + other);
+      if (other.startsWith(base + " (") && other.endsWith(")")) hits.push(base + " | " + other);
+      if (other.startsWith(base + " · S") && / · S\d+$/.test(other)) hits.push(base + " | " + other);
+    }
+  }
+  return hits;
+}
+
+test("project filter keeps one name per property, show, IP, and subsidiary", () => {
+  const s = fresh();
+  s.realEstate = {
+    assets: [
+      { id: 1, name: "Abbey Scoring Stage", type: "recording_studio", tier: 4 },
+      { id: 2, name: "Dual LED Volume Complex", type: "virtual_production", tier: 2 },
+    ],
+  };
+  s.television = {
+    series: [
+      {
+        id: 1,
+        title: "Glass Orchard",
+        titleHistory: [],
+        seasons: [
+          { seasonNumber: 1, partner: "Amber Circuit" },
+          { seasonNumber: 2, partner: "Red Lantern" },
+        ],
+      },
+    ],
+  };
+  s.ipPortfolio = { entries: [{ id: "ip_1", title: "Atlas Folio" }] };
+  s.empire = { ...(s.empire || {}), ips: [{ id: 1, title: "Atlas Folio" }] };
+  s.corporate = {
+    ...(s.corporate || {}),
+    subsidiaries: [{ id: 1, name: "North Label" }],
+    ipCatalogs: [{ id: "atlas", name: "Atlas Folio" }],
+  };
+  s.films.push({ id: 9, title: "Silver Pier", stage: "Library" });
+  s.ledger = [
+    [1, "Real estate · Purchase Abbey Scoring Stage", -80, 0],
+    [2, "Real estate · Upgrade Abbey Scoring Stage (Tier 4)", -40, 0],
+    [3, "Real estate · Sale of Abbey Scoring Stage", 50, 0],
+    [4, "Facility · LED Volume Stage", -20, 0],
+    [5, "Facility · Dual LED Volume Complex", -30, 0],
+    [6, "TV Greenlight · Glass Orchard S1", -15, 0],
+    [7, "TV Renewal License · Glass Orchard S2", 25, 0],
+    [8, "TV Production · Glass Orchard S2", -10, 0],
+    [9, "IP Acquisition · Atlas Folio", -60, 0],
+    [10, "IP · Atlas Folio", -12, 0],
+    [11, "IP upgrade · Atlas Folio (Worldwide)", -8, 0],
+    [12, "IP License Upfront · Atlas Folio (World)", 18, 0],
+    [13, "IP Royalties · Atlas Folio (World)", 6, 0],
+    [14, "Original IP Commission · Atlas Folio", -9, 0],
+    [15, "Subsidiary formation · North Label", -5, 0],
+    [16, "Subsidiary catalog · North Label", 11, 0],
+    [17, "Subsidiary Divestiture · North Label", 22, 0],
+    [18, "Studio Acquisition · Rival House", -90, 0],
+    [19, "Acquisition Cash · Rival House", -30, 0],
+    [20, "Marketing", -7, 9],
+    [21, "Festival advance", 14, 9],
+    [22, "Office Upgrade · Studio HQ Building", -16, 0],
+    [23, "Office Consolidation Exit Fee · Shared Co-Working Suite", -4, 0],
+  ];
+  invalidateLedgerCache();
+
+  assert.equal(labelLedgerProject(s, "Real estate · Purchase Abbey Scoring Stage", 0), "Abbey Scoring Stage");
+  assert.equal(labelLedgerProject(s, "Real estate · Upgrade Abbey Scoring Stage (Tier 4)", 0), "Abbey Scoring Stage");
+  assert.equal(labelLedgerProject(s, "TV Renewal License · Glass Orchard S2", 0), "Glass Orchard");
+  assert.equal(labelTvLedgerRow(s, "TV Renewal License · Glass Orchard S2").account, "TV Renewal License · Red Lantern · S2");
+  assert.equal(labelLedgerProject(s, "IP upgrade · Atlas Folio (Worldwide)", 0), "Atlas Folio");
+  assert.equal(labelLedgerProject(s, "IP License Upfront · Atlas Folio (World)", 0), "Atlas Folio");
+  assert.equal(labelLedgerProject(s, "Facility · LED Volume Stage", 0), "Dual LED Volume Complex");
+  assert.equal(labelLedgerProject(s, "Office Upgrade · Studio HQ Building", 0), "Headquarters");
+
+  const result = queryLedger(s, defaultLedgerView());
+  const abbey = queryLedger(s, { ...defaultLedgerView(), project: "Abbey Scoring Stage" });
+  assert.equal(abbey.matched.length, 3);
+  assert.ok(abbey.matched.some((row) => row.type === "Real estate · Purchase Abbey Scoring Stage"));
+  assert.ok(abbey.matched.some((row) => row.type === "Real estate · Upgrade Abbey Scoring Stage (Tier 4)"));
+  const orchard = queryLedger(s, { ...defaultLedgerView(), project: "Glass Orchard" });
+  assert.equal(orchard.matched.length, 3);
+  assert.deepEqual(nearDuplicateProjects(result.projects), []);
+  assert.ok(result.projects.includes("Abbey Scoring Stage"));
+  assert.ok(!result.projects.includes("Abbey Scoring Stage (Tier 4)"));
+  assert.ok(result.projects.includes("Glass Orchard"));
+  assert.ok(!result.projects.includes("Glass Orchard S1"));
+  assert.ok(!result.projects.includes("Glass Orchard S2"));
+  assert.ok(result.projects.includes("Atlas Folio"));
+  assert.ok(!result.projects.includes("Atlas Folio (Worldwide)"));
+  assert.ok(!result.projects.includes("Atlas Folio (World)"));
+
+  const html = ledgerPanel(s, { ...defaultLedgerView(), project: "Abbey Scoring Stage" }, h);
+  assert.match(html, /Real estate · Purchase Abbey Scoring Stage/);
+  assert.match(html, /Real estate · Upgrade Abbey Scoring Stage \(Tier 4\)/);
+  assert.match(html, /<option value="Abbey Scoring Stage"/);
+  assert.doesNotMatch(html, /Abbey Scoring Stage \(Tier 4\)<\/option>/);
 });
 
 test("ledger dates use the game calendar and 50,000 rows stay page-sized", () => {
