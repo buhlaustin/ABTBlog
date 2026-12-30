@@ -99,11 +99,11 @@ function runSundance(s) {
 }
 
 function wealthHtml(s) {
-  return personalCareerPanel(s, { careerSubTab: "wealth" }, helpers());
+  return personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credited" }, helpers());
 }
 
 function trackerHtml(s) {
-  return compensationTrackerPanel(s, helpers());
+  return compensationTrackerPanel(s, helpers()) + personalCareerPanel(s, { careerSubTab: "wealth", wealthSubTab: "credited" }, helpers());
 }
 
 function sellRoyaltyFilm(title, seed) {

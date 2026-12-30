@@ -641,9 +641,16 @@ export function payPersonalCardMinimum(s) {
   return repayPersonalCard(s, minPay);
 }
 
-function cardMinimumPayment(balance, apr) {
+export function cardMinimumPayment(balance, apr) {
   const interest = roundCents(balance * (apr || 0) / 12);
   return roundCents(Math.min(balance, Math.max(interest, balance * 0.02, 0.025)));
+}
+
+export function lineMinimumPayment(drawn, apr) {
+  const balance = Math.max(0, Number(drawn) || 0);
+  if (balance <= 0) return 0;
+  const interest = accrueInterest(balance, apr);
+  return roundCents(Math.min(balance, Math.max(interest * 4, balance * 0.03, 0.05)));
 }
 
 export function repayPersonalLine(s, amount) {
