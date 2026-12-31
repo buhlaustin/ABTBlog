@@ -1201,7 +1201,9 @@ export function getVenueAndHrModifiers(s) {
 
   const assets = (s.realEstate?.assets || []).filter((a) => a.status !== "Building");
   const hasScreeningTheater = assets.some((a) => a.type === "screening_theater");
-  const hasCampusFacility = assets.some((a) => ["intl_campus", "backlot", "soundstage"].includes(a.type));
+  const hasCampusFacility = assets.some((a) =>
+    ["intl_campus", "backlot", "backlot_ranch", "soundstage", "studio_lot", "hollywood_studios_lot"].includes(a.type),
+  );
   const officeTier = op.officeTier || "shared";
 
   let campusVenueDiscount = 0;
