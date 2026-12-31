@@ -787,7 +787,7 @@ import { canFinanceTuition } from "./personal-credit.js";
 import { personalMoney } from "./personal-wealth.js";
 import { degreeMaxYears } from "./universities.js";
 import { graduateEnrollmentBlocked, initPersonalLifeJournal } from "./personal-life.js";
-import { activeReRelease } from "./novux.js";
+import { activeReRelease, novuxProductionModifiers } from "./novux.js";
 let industry;
 const libraryScreen = () =>
   catalog(s, filters, { esc, select, btn, stats, panel, go, table });
@@ -2752,8 +2752,8 @@ function controls(f) {
             ? submit(
                 "reshoot",
                 select("Reshoot scale", "scale", [
-                  ["Targeted", "Targeted · 2 weeks / " + money(Math.ceil(f.budget * 0.08))],
-                  ["Extensive", "Extensive · 3 weeks / " + money(Math.ceil(f.budget * 0.15))],
+                  ["Targeted", "Targeted · 2 weeks / " + money(Math.max(1, Math.ceil(f.budget * 0.08 * (1 - (novuxProductionModifiers(s, f).reshootCostDisc || 0)))))],
+                  ["Extensive", "Extensive · 3 weeks / " + money(Math.max(1, Math.ceil(f.budget * 0.15 * (1 - (novuxProductionModifiers(s, f).reshootCostDisc || 0)))))],
                 ]) +
                   select(
                     "Creative focus",

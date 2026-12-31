@@ -416,7 +416,7 @@ test("2.2 Virtual production (Novux Sphere) cuts shoot cost & weeks, boosts qual
     weeks: 10,
   });
   const filming = s.films.find((f) => f.id === filmId);
-  assert.equal(filming.duration, 7, "Novux Sphere should reduce 10-week shoot to 7 weeks");
+  assert.equal(filming.duration, 6, "Novux Sphere stage and owned Sphere R&D should reduce a 10-week shoot to 6 weeks");
   assert.equal(filming.virtualTier, 3);
 });
 

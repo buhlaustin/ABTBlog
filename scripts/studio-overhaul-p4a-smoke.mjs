@@ -60,7 +60,7 @@ try {
   assert.match(body, /Advance Warning Indicators/i);
   assert.match(body, /Active Industry-Wide Events/i);
 
-  // 4. Real Estate & Novux view: 9 asset classes, lease excess capacity, 17 Novux techs, Novux Sphere Owned Day 1
+  // 4. Real Estate & Novux view: 9 asset classes, lease excess capacity, 26 Novux techs, Novux Sphere Owned Day 1
   await click("Real Estate");
   body = await p.locator("main.desk").innerText();
   assert.doesNotMatch(await p.locator("aside").innerText(), /Real Estate & Novux/);
@@ -103,7 +103,7 @@ try {
   await p.locator('form[data-action="setFounderRoles"] button:not([type="button"])').click();
 
   assert.deepEqual(errors, [], "Unexpected browser/console errors: " + errors.join("; "));
-  console.log("Phase 4A browser smoke passed (President career, 7 roles, industry events, 9 real-estate classes, rival leasing, 17 Novux R&D techs)");
+  console.log("Phase 4A browser smoke passed (President career, 7 roles, industry events, 9 real-estate classes, rival leasing, 26 Novux R&D techs)");
 } finally {
   await browser.close();
 }

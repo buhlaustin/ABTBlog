@@ -62,7 +62,7 @@ test("concurrent shoots, reservation, event pause, cancellation and contracts", 
   s = command(s, "shoot", { ...crew, id: a.id });
   assert.throws(() => command(s, "shoot", { ...crew, id: b.id }));
   s = command(s, "shoot", { ...cast(s), id: b.id });
-  assert.ok(reserve(s) <= 3200 && reserve(s) >= 3100, "Two concurrent shoots reserve photography remaining after Culture discipline");
+  assert.ok(reserve(s) <= 2850 && reserve(s) >= 2720, "Two concurrent shoots reserve photography remaining after Culture discipline");
   s = next(s);
   assert.ok(s.week <= 3 && s.films.every((f) => f.left < 6));
   assert.throws(() => next(s));

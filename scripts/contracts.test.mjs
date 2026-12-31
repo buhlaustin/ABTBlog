@@ -148,7 +148,7 @@ test("waived salary, signing and termination do not create phantom expenses", ()
   s = run(prep(s), "shoot", cast);
   assert.equal(payments(s, s.agreements[0]).paid, 0);
   s = run(run(s, "cancel"), "endDeal", { id: s.agreements[0].id });
-  assert.equal(s.cash, 100000 - cultureAdjustedProductionCost(s, 230)); // rented stages & freelance crew, adjusted by Execution Discipline
+  assert.equal(s.cash, 100000 - cultureAdjustedProductionCost(s, 230) - 18); // rented stages & freelance crew, plus the completion bond
 });
 test("counteroffer, rejection and future commencement", () => {
   let s = start({ mode: "Career" });

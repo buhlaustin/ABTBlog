@@ -193,6 +193,7 @@ import {
   initNovux,
   novuxAction,
   novuxProductionModifiers,
+  completionBondFee,
   calculateMultiFormatLift,
   recordNovuxSphereProof,
   novuxWeek,
@@ -649,7 +650,11 @@ export function quote(s, d) {
   const producerDiscount = producer
     ? Math.max(0, (producer.budgetControl - 70) * 0.003)
     : 0;
-  const stageDiscount = Math.min(0.30, (facFilmFx.costDiscount || 0) + producerDiscount);
+  const novuxShoot = novuxProductionModifiers(s, film || {});
+  const stageDiscount = Math.min(
+    0.45,
+    (facFilmFx.costDiscount || 0) + producerDiscount + (novuxShoot.shootCostDisc || 0),
+  );
   const budget = shootBudget(s, film, d),
     budgetFrac = playerBudgetFraction(film),
     remaining = Math.max(
@@ -659,6 +664,7 @@ export function quote(s, d) {
         Math.round(shootCost(s, budget) * (1 - stageDiscount) * budgetFrac),
       ),
     ),
+    bondFee = completionBondFee(s, budget),
     producerFee =
       producer && !s.rules?.freeCast ? Math.round(producer.fee * budgetFrac) : 0;
   if (budgetFrac < 1) {
@@ -674,10 +680,12 @@ export function quote(s, d) {
     producer,
     producerFee,
     stageDiscount,
+    bondFee,
     total:
       remaining +
       consultantFee(s, film, budget) +
       producerFee +
+      bondFee +
       cultureAdjustedProductionCost(s, filmingRentalFee(s)) +
       sum(fees, (n) => n),
   };
@@ -798,8 +806,11 @@ export function openingRange(s, f, release) {
     quality: f.quality ?? 60,
     script: f.script ?? 60,
   });
-  const margin =
-    0.45 - 0.06 * skill(s, "Finance") - 0.06 * skill(s, "Distribution");
+  const precision = novuxProductionModifiers(s, f).forecastPrecision || 0;
+  const margin = Math.max(
+    0.08,
+    0.45 - 0.06 * skill(s, "Finance") - 0.06 * skill(s, "Distribution") - precision * 0.4,
+  );
   return [Math.round(middle * (1 - margin)), Math.round(middle * (1 + margin))];
 }
 export function forecast(s, f, d) {
@@ -1470,7 +1481,10 @@ function perform(state, action, d = {}) {
     }
     case "write": {
       at("Review", "Development");
-      const weeks = num(d.weeks, 2, 24);
+      const weeks = Math.max(
+        2,
+        num(d.weeks, 2, 24) - (novuxProductionModifiers(s, f).preWeekCut || 0),
+      );
       if (d.writer === "PLAYER") {
         if (d.coWriter !== "" && d.coWriter != null) {
           const co = s.people[+d.coWriter];
@@ -1642,6 +1656,8 @@ function perform(state, action, d = {}) {
         pay(s, null, "Sandbox capital", total - available(s));
       check(total <= available(s), "Cannot cover filming and fees");
       f.budget = budget;
+      const bondFee = completionBondFee(s, budget);
+      if (bondFee > 0) pay(s, f, "Completion bond", -bondFee);
       delete f.queuedShoot;
       delete f.queuedCast;
       delete f.queueStart;
@@ -1714,6 +1730,14 @@ function perform(state, action, d = {}) {
       evaluateCastingReception(s, f);
       f.remaining = remaining;
       f.chemistry = castChemistry(s, f.cast.slice(1), roll);
+      const deagingFit = novuxProductionModifiers(s, f).deagingFitBonus || 0;
+      if (deagingFit) {
+        const olderStar = (f.cast || []).slice(1).some((id) => {
+          const p = id === "PLAYER" ? null : s.people[id];
+          return p && (p.age || 0) >= 50;
+        });
+        if (olderStar) f.chemistry = Math.min(40, (f.chemistry || 0) + deagingFit);
+      }
       f.bonus = 0;
       const baseWeeks = num(d.weeks, 3, 52);
       const shootFacFx = projectFacilityModifiers(s, { genre: f.genre, phase: "filming", usesVirtualProduction: (vs.tier || 0) > 0 });
@@ -1721,7 +1745,10 @@ function perform(state, action, d = {}) {
         FACILITY_MODIFIER_CAPS.maxShootWeekReduction,
         Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
       );
-      const shootWeeks = Math.max(3, baseWeeks - weekReduction);
+      const shootWeeks = Math.max(
+        3,
+        baseWeeks - weekReduction - (novuxProductionModifiers(s, f).shootWeekCut || 0),
+      );
       const rentalFilm = cultureAdjustedProductionCost(s, filmingRentalFee(s));
       if (rentalFilm > 0)
         pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
@@ -1956,6 +1983,8 @@ function perform(state, action, d = {}) {
         discountSaved = 0;
       const postBenefits = operatingDivisionBenefits(s);
       const postDiscount = postBenefits.postSpendDiscount || 0;
+      const novuxPostPreview = novuxProductionModifiers(s, f);
+      const novuxPostDisc = novuxPostPreview.postCostDisc || 0;
       for (const key of [
         "editing",
         "effects",
@@ -1964,10 +1993,12 @@ function perform(state, action, d = {}) {
         "testing",
       ]) {
         const n = num(d[key]);
-        const charged =
+        let charged =
           postDiscount && POST_HOUSE_DISCOUNT_KEYS.includes(key)
             ? discountedPostSpend(n, postDiscount)
             : n;
+        if (novuxPostDisc && ["editing", "effects", "sound"].includes(key))
+          charged = Math.max(0, Math.round(charged * (1 - novuxPostDisc)));
         pay(s, f, key, -charged);
         f[key] = n;
         total += n;
@@ -1995,7 +2026,7 @@ function perform(state, action, d = {}) {
         s,
         f,
         "Finishing",
-        Math.max(2, basePostWeeks - postReduction),
+        Math.max(2, basePostWeeks - postReduction - (novuxPost.postWeekCut || 0)),
       );
       break;
     }
@@ -2071,7 +2102,11 @@ function perform(state, action, d = {}) {
         : f.testScreening?.weakestArea || "Pacing";
       const rate = scaleKind === "Targeted" ? 0.08 : 0.15;
       const weeks = scaleKind === "Targeted" ? 2 : 3;
-      const cost = Math.ceil(f.budget * rate);
+      const reshootFx = novuxProductionModifiers(s, f);
+      const cost = Math.max(
+        1,
+        Math.ceil(f.budget * rate * (1 - (reshootFx.reshootCostDisc || 0))),
+      );
       pay(s, f, "Additional photography (" + focus + ")", -cost);
       f.extra = true;
       f.reshootCount = count + 1;
@@ -2081,7 +2116,8 @@ function perform(state, action, d = {}) {
           : 0;
       const gain =
         (scaleKind === "Targeted" ? 2 + roll(s, 6) : 3 + roll(s, 9)) +
-        matchedWeakness;
+        matchedWeakness +
+        (reshootFx.reshootQualityBonus || 0);
       f.quality = f.override?.quality ?? clamp((f.quality || 50) + gain);
       if (focus === "Script") f.script = clamp((f.script || 50) + Math.ceil(gain * 0.7));
       if (focus === "Performances") f.chemistry = Math.min(40, (f.chemistry || 0) + Math.ceil(gain * 0.6));
@@ -2547,7 +2583,10 @@ function run(s, f) {
       -1,
       f.manual,
     );
-  } else if (stream) remit(s, f, "Streaming", opening);
+  } else if (stream) {
+    const streamLift = 1 + (novuxProductionModifiers(s, f).streamRevLift || 0);
+    remit(s, f, "Streaming", Math.round(opening * streamLift));
+  }
   else {
     const maxLegs = f.strategy === "Limited" ? 0.89 : 0.865;
     const cumGross = gross(f);
@@ -2674,6 +2713,8 @@ function tick(s, f) {
         if (s.rules?.unlimited && total > available(s))
           pay(s, null, "Sandbox capital", total - available(s));
         f.budget = budget;
+        const queuedBond = completionBondFee(s, budget);
+        if (queuedBond > 0) pay(s, f, "Completion bond", -queuedBond);
         delete f.queuedShoot;
         delete f.queuedCast;
         delete f.queueStart;
@@ -2720,6 +2761,14 @@ function tick(s, f) {
         syncRoles(s, f);
         f.remaining = remaining;
         f.chemistry = castChemistry(s, f.cast.slice(1), roll);
+        const queuedDeagingFit = novuxProductionModifiers(s, f).deagingFitBonus || 0;
+        if (queuedDeagingFit) {
+          const olderStar = (f.cast || []).slice(1).some((id) => {
+            const p = id === "PLAYER" ? null : s.people[id];
+            return p && (p.age || 0) >= 50;
+          });
+          if (olderStar) f.chemistry = Math.min(40, (f.chemistry || 0) + queuedDeagingFit);
+        }
         f.bonus = 0;
         const baseWeeks = num(d.weeks, 3, 52);
         const shootFacFx = projectFacilityModifiers(s, { genre: f.genre, phase: "filming", usesVirtualProduction: (vs.tier || 0) > 0 });
@@ -2727,7 +2776,10 @@ function tick(s, f) {
           FACILITY_MODIFIER_CAPS.maxShootWeekReduction,
           Math.max(vs.weekReduction || 0, Math.floor(baseWeeks * (shootFacFx.speedBonus || 0))),
         );
-        const shootWeeks = Math.max(3, baseWeeks - weekReduction);
+        const shootWeeks = Math.max(
+          3,
+          baseWeeks - weekReduction - (novuxProductionModifiers(s, f).shootWeekCut || 0),
+        );
         const rentalFilm = cultureAdjustedProductionCost(s, filmingRentalFee(s));
         if (rentalFilm > 0)
           pay(s, f, filmingRentalLabel(s) || "Rented stages & contracted crew", -rentalFilm);
@@ -2860,16 +2912,18 @@ function tick(s, f) {
         return true;
       }
       const cultureRisk = cultureIncidentRiskMultiplier(s);
+      const overrunFx = novuxProductionModifiers(s, f);
+      const incidentRisk = cultureRisk * (1 - (overrunFx.overrunRiskCut || 0));
       if (
         !s.rules?.noIncident &&
-        scale(s, "frequency") * cultureRisk > 0 &&
+        scale(s, "frequency") * incidentRisk > 0 &&
         !f.incident &&
         (!skill(s, "Production") ||
           roll(s.empire, 100) > skill(s, "Production") * 18) &&
         ((f.left === Math.floor(f.duration / 2) &&
-          (scale(s, "frequency") * cultureRisk >= 1 || random(s) < scale(s, "frequency") * cultureRisk)) ||
+          (scale(s, "frequency") * incidentRisk >= 1 || random(s) < scale(s, "frequency") * incidentRisk)) ||
           random(s) <
-            (castIncidentFactor(cast) * scale(s, "frequency") * cultureRisk) / 500)
+            (castIncidentFactor(cast) * scale(s, "frequency") * incidentRisk) / 500)
       ) {
         f.incident = true;
         const nonPlayerCast = castEntries(f).filter((e) => e.personId !== "PLAYER");
@@ -2889,12 +2943,15 @@ function tick(s, f) {
         const picked = text[roll(s, text.length)];
         const leadEntry =
           nonPlayerCast.find((e) => e.role === "Lead") || nonPlayerCast[0];
+        const overrunPrice = Math.ceil(
+          f.budget * 0.1 * (picked.startsWith("Overtime") ? 1 - (overrunFx.overrunCostCut || 0) : 1),
+        );
         f.event = {
           text: picked,
           ...(picked === "Lead threatens to walk" && leadEntry
             ? { slot: leadEntry.slot }
             : {}),
-          price: Math.ceil(f.budget * 0.1),
+          price: Math.max(1, overrunPrice),
         };
         log(s, f, f.event.text);
         return true;

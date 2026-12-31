@@ -90,13 +90,15 @@ test("Novux Immersion stays a player exhibition format and is not licensed film-
 
 test("only exhibition-facing Novux techs can be licensed to cinema chains", () => {
   assert.deepEqual(EXHIBITOR_LICENSE_TECH_IDS.slice().sort(), [
+    "accessibility_suite",
+    "forensic_watermark",
     "novux_audio",
     "novux_immersion",
     "novux_vision",
     "novux_vr",
   ]);
   for (const tech of NOVUX_TECHS) {
-    const expected = ["novux_immersion", "novux_vision", "novux_audio", "novux_vr"].includes(tech.id);
+    const expected = ["novux_immersion", "novux_vision", "novux_audio", "novux_vr", "forensic_watermark", "accessibility_suite"].includes(tech.id);
     assert.equal(Boolean(tech.exhibitorLicensable), expected, tech.id);
   }
 
@@ -184,7 +186,7 @@ test("manual and auto exhibitor contracts collect recurring annual revenue and p
   assert.ok(auto.novux.exhibitorContracts.length > 0, "auto-licensing should sign cinema-chain contracts");
   assert.ok(auto.novux.exhibitorContracts.length <= EXHIBITOR_AUTO_CONTRACT_CAP + 4);
   assert.ok(
-    auto.novux.exhibitorContracts.every((c) => ["novux_immersion", "novux_vision", "novux_audio", "novux_vr"].includes(c.techId)),
+    auto.novux.exhibitorContracts.every((c) => ["novux_immersion", "novux_vision", "novux_audio", "novux_vr", "forensic_watermark", "accessibility_suite"].includes(c.techId)),
   );
   const annual = exhibitorAnnualRunRate(auto);
   assert.ok(annual < 80000, "auto exhibitor run-rate must stay bounded, got " + annual);

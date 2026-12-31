@@ -56,16 +56,16 @@ function proveSphere(s) {
   recordNovuxSphereProof(s, { dom: 90000, int: 110000, quality: 82 });
 }
 
-test("all 17 Novux technologies are classified as film/format, studio-wide enterprise, or cinema-chain licenses", () => {
-  assert.equal(NOVUX_TECHS.length, 17);
-  assert.deepEqual(FILM_LICENSE_TECH_IDS.sort(), ["novux_vision", "novux_vr"].sort());
+test("all 26 Novux technologies are classified as film/format, studio-wide enterprise, or cinema-chain licenses", () => {
+  assert.equal(NOVUX_TECHS.length, 26);
+  assert.deepEqual(FILM_LICENSE_TECH_IDS.sort(), ["digital_deaging", "novux_vision", "novux_vr"].sort());
   for (const tech of NOVUX_TECHS) {
     assert.ok(
       tech.licenseScope === "film" || tech.licenseScope === "enterprise" || tech.licenseScope === "exhibitor",
       tech.id + " missing licenseScope",
     );
-    if (["novux_vision", "novux_vr"].includes(tech.id)) {
-      assert.equal(tech.licenseScope, "film", tech.id + " should be a film/format license");
+    if (["novux_vision", "novux_vr", "digital_deaging"].includes(tech.id)) {
+      assert.equal(tech.licenseScope, "film", tech.id + " should be a per-film license");
       assert.equal(isFilmLicenseTech(tech.id), true);
     } else if (tech.id === "novux_immersion") {
       assert.equal(tech.licenseScope, "exhibitor", "Novux Immersion is licensed to cinema chains, not rival studios");
@@ -79,7 +79,7 @@ test("all 17 Novux technologies are classified as film/format, studio-wide enter
   for (const id of ["novux_sync", "novux_render", "novux_sphere", "novux_audio", "novux_ai", "novux_world"]) {
     assert.equal(NOVUX_TECH_MAP[id].licenseScope, "enterprise");
   }
-  assert.equal(ENTERPRISE_LICENSE_TECH_IDS.length, 14);
+  assert.equal(ENTERPRISE_LICENSE_TECH_IDS.length, 22);
   assert.equal(NOVUX_TECH_MAP.novux_immersion.exhibitorLicensable, true);
 });
 

@@ -15,7 +15,7 @@ function novuxRoll(s, salt, max) {
   return max > 0 ? h % max : 0;
 }
 
-// Complete 17-Technology Novux R&D Suite (costs in $K, durations in weeks).
+// Complete 26-Technology Novux R&D Suite (costs in $K, durations in weeks).
 export const NOVUX_TECHS = [
   {
     id: "novux_sphere",
@@ -232,6 +232,114 @@ export const NOVUX_TECHS = [
     royaltyRate: 0.035,
     capability: "VR movie theater distribution channel and rival studio format licensing",
     effects: { vrLift: 0.11 },
+  },
+  {
+    id: "previs_lab",
+    name: "Previs Lab",
+    cost: 12000,
+    duration: 26,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 320,
+    capability: "Full 3D previsualization: writing and prep finish 1 week sooner, and shoots face fewer costly overruns",
+    effects: { preWeekCut: 1, overrunRiskCut: 0.1, overrunCostCut: 0.18 },
+  },
+  {
+    id: "digital_deaging",
+    name: "Digital De-Aging",
+    cost: 40000,
+    duration: 52,
+    licensable: true,
+    licenseScope: "film",
+    exhibitorLicensable: false,
+    baseLicenseFee: 1100,
+    capability: "Older stars can play younger selves on period pieces, sequels, and legacy franchise films, with a craft bonus and easier casting fit",
+    effects: { qualityBonus: 4, deagingFitBonus: 3 },
+  },
+  {
+    id: "creature_shop",
+    name: "Creature Shop",
+    cost: 18000,
+    duration: 30,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    capability: "Practical effects and animatronics workshop for Horror, Fantasy, and Sci-Fi, with lower shoot costs on those films",
+    effects: { qualityBonus: 3, shootCostDisc: 0.05, genres: ["Horror", "Fantasy", "Sci-Fi"] },
+  },
+  {
+    id: "motion_control",
+    name: "Motion-Control Rigs",
+    cost: 15000,
+    duration: 26,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    capability: "Robotic camera and stunt rigs: stronger Action craft, plus lower completion-bond and production-insurance costs",
+    effects: { qualityBonus: 3, genres: ["Action"], completionBondDisc: 0.15, insuranceDisc: 0.12 },
+  },
+  {
+    id: "forensic_watermark",
+    name: "Forensic Watermarking",
+    cost: 8000,
+    duration: 16,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: true,
+    baseLicenseFee: 240,
+    capability: "Anti-piracy tagging that raises home entertainment and streaming revenue after release",
+    effects: { streamRevLift: 0.04, homeRevLift: 0.05 },
+  },
+  {
+    id: "biometric_screenings",
+    name: "Biometric Test Screenings",
+    cost: 10000,
+    duration: 20,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 300,
+    capability: "Tighter opening forecasts and better-targeted reshoots that cost less and lift the cut more",
+    effects: { forecastPrecision: 0.22, reshootCostDisc: 0.1, reshootQualityBonus: 1 },
+  },
+  {
+    id: "cloud_dailies",
+    name: "Cloud Dailies",
+    cost: 14000,
+    duration: 24,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 360,
+    capability: "Remote dailies review: post-production finishes 1 week sooner, and large or multi-unit shoots cost a bit less",
+    effects: { postWeekCut: 1, shootCostDisc: 0.04, largeProductionOnly: true },
+  },
+  {
+    id: "green_stage",
+    name: "Green Stage Power",
+    cost: 20000,
+    duration: 40,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    capability: "Cleaner stage power that lowers facility and stage upkeep, plus a one-time reputation lift when the system comes online",
+    effects: { facilityUpkeepDisc: 0.08, reputationBoost: 2 },
+  },
+  {
+    id: "accessibility_suite",
+    name: "Accessibility Suite",
+    cost: 6000,
+    duration: 12,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: true,
+    baseLicenseFee: 150,
+    capability: "Captions, audio description, and accessible masters that widen international reach and streaming revenue",
+    effects: { intlReachBoost: 0.06, streamRevLift: 0.04 },
   },
 ];
 
@@ -535,6 +643,38 @@ export function startResearch(s, techId, pay, availableCash) {
   return entry;
 }
 
+const DEAGING_PERIOD_GENRES = ["Historical Epic", "Biopic"];
+const DEAGING_SEQUEL_KINDS = ["Sequel", "Prequel", "Spin-off", "Reboot", "Franchise Sequel"];
+const HOME_ENTERTAINMENT_CHANNELS = ["Digital rental", "Digital purchase", "Physical media"];
+
+export function isDeagingEligibleFilm(s, f = {}) {
+  if (DEAGING_PERIOD_GENRES.includes(f.genre)) return true;
+  if (DEAGING_SEQUEL_KINDS.includes(f.kind)) return true;
+  const brands = Array.isArray(f.brands) ? f.brands : [];
+  if (!brands.length) return false;
+  return (s?.films || []).some(
+    (x) =>
+      x !== f &&
+      x.stage === "Library" &&
+      Array.isArray(x.brands) &&
+      x.brands.some((b) => brands.includes(b)),
+  );
+}
+
+export function isLargeOrMultiUnitProduction(f = {}) {
+  return Boolean(f.series) || (f.episodes || 0) > 1 || (f.budget || f.target || 0) >= 10000;
+}
+
+export function isHomeEntertainmentChannel(channel) {
+  return HOME_ENTERTAINMENT_CHANNELS.includes(channel);
+}
+
+export function completionBondFee(s, budget) {
+  const base = Math.max(8, Math.round((Number(budget) || 0) * 0.012));
+  const disc = novuxProductionModifiers(s).completionBondDisc || 0;
+  return Math.max(1, Math.round(base * (1 - disc)));
+}
+
 // Compute production/post/international bonuses from unlocked Novux technologies.
 export function novuxProductionModifiers(s, f = {}) {
   const n = initNovux(s);
@@ -550,6 +690,18 @@ export function novuxProductionModifiers(s, f = {}) {
   let forecastPrecision = 0;
   let streamOpexDisc = 0;
   let vaultCostDisc = 0;
+  let streamRevLift = 0;
+  let homeRevLift = 0;
+  let preWeekCut = 0;
+  let postWeekCut = 0;
+  let overrunRiskCut = 0;
+  let overrunCostCut = 0;
+  let reshootCostDisc = 0;
+  let reshootQualityBonus = 0;
+  let facilityUpkeepDisc = 0;
+  let insuranceDisc = 0;
+  let completionBondDisc = 0;
+  let deagingFitBonus = 0;
 
   const sphere = n.techs.novux_sphere;
   if (sphere?.unlocked) {
@@ -591,6 +743,43 @@ export function novuxProductionModifiers(s, f = {}) {
   }
   if (n.techs.novux_sync?.unlocked) intlReachBoost += 0.14;
   if (n.techs.novux_vault?.unlocked) vaultCostDisc += 0.6;
+  if (n.techs.novux_stream?.unlocked) streamRevLift += 0.1;
+  if (n.techs.previs_lab?.unlocked) {
+    preWeekCut += 1;
+    overrunRiskCut += 0.1;
+    overrunCostCut += 0.18;
+  }
+  if (n.techs.digital_deaging?.unlocked && isDeagingEligibleFilm(s, f)) {
+    qualityBonus += 4;
+    deagingFitBonus += 3;
+  }
+  if (n.techs.creature_shop?.unlocked && ["Horror", "Fantasy", "Sci-Fi"].includes(genre)) {
+    qualityBonus += 3;
+    shootCostDisc += 0.05;
+  }
+  if (n.techs.motion_control?.unlocked) {
+    if (genre === "Action") qualityBonus += 3;
+    completionBondDisc += 0.15;
+    insuranceDisc += 0.12;
+  }
+  if (n.techs.forensic_watermark?.unlocked) {
+    streamRevLift += 0.04;
+    homeRevLift += 0.05;
+  }
+  if (n.techs.biometric_screenings?.unlocked) {
+    forecastPrecision += 0.22;
+    reshootCostDisc += 0.1;
+    reshootQualityBonus += 1;
+  }
+  if (n.techs.cloud_dailies?.unlocked) {
+    postWeekCut += 1;
+    if (isLargeOrMultiUnitProduction(f)) shootCostDisc += 0.04;
+  }
+  if (n.techs.green_stage?.unlocked) facilityUpkeepDisc += 0.08;
+  if (n.techs.accessibility_suite?.unlocked) {
+    intlReachBoost += 0.06;
+    streamRevLift += 0.04;
+  }
 
   return {
     shootCostDisc: Math.min(0.45, Math.round(shootCostDisc * 1000) / 1000),
@@ -602,6 +791,18 @@ export function novuxProductionModifiers(s, f = {}) {
     forecastPrecision: Math.min(0.5, forecastPrecision),
     streamOpexDisc,
     vaultCostDisc,
+    streamRevLift: Math.min(0.2, Math.round(streamRevLift * 1000) / 1000),
+    homeRevLift: Math.min(0.12, Math.round(homeRevLift * 1000) / 1000),
+    preWeekCut: Math.min(2, preWeekCut),
+    postWeekCut: Math.min(2, postWeekCut),
+    overrunRiskCut: Math.min(0.25, Math.round(overrunRiskCut * 1000) / 1000),
+    overrunCostCut: Math.min(0.3, Math.round(overrunCostCut * 1000) / 1000),
+    reshootCostDisc: Math.min(0.25, Math.round(reshootCostDisc * 1000) / 1000),
+    reshootQualityBonus: Math.min(3, reshootQualityBonus),
+    facilityUpkeepDisc: Math.min(0.2, Math.round(facilityUpkeepDisc * 1000) / 1000),
+    insuranceDisc: Math.min(0.25, Math.round(insuranceDisc * 1000) / 1000),
+    completionBondDisc: Math.min(0.3, Math.round(completionBondDisc * 1000) / 1000),
+    deagingFitBonus: Math.min(6, deagingFitBonus),
   };
 }
 
@@ -878,6 +1079,8 @@ const EXHIBITOR_SCREEN_SHARE = {
   novux_vision: 0.022,
   novux_vr: 0.008,
   novux_audio: 0.07,
+  forensic_watermark: 0.03,
+  accessibility_suite: 0.025,
 };
 
 export function exhibitorLicensedScreens(chain, techId) {
@@ -1568,6 +1771,8 @@ export function novuxWeek(s, pay) {
       entry.unlocked = true;
       entry.level = t.id === "novux_sphere" ? 2 : 1;
       entry.unlockedWeek = s.week;
+      const repBoost = t.effects?.reputationBoost || 0;
+      if (repBoost) s.rep = clamp((s.rep || 0) + repBoost);
       news(
         s,
         "Novux R&D breakthrough: " +

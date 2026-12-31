@@ -2,7 +2,7 @@ import { check, num, news, sum } from "./world.js";
 import { execSuiteWeeklyBaseSalary, execEfficiencyModifiers, initExecSuite, reconcileSubsidiaryLeadership } from "./executives-p4c.js";
 import { realEstateWeeklyUpkeep, initRealEstate } from "./realestate.js";
 import { facilityWeeklyUpkeep } from "./production.js";
-import { isTechUnlocked } from "./novux.js";
+import { isTechUnlocked, novuxProductionModifiers } from "./novux.js";
 import {
   initCorporate,
   computeAuthoritativeFinancials,
@@ -224,7 +224,8 @@ export function computeOpexBreakdown(s) {
             (activeFilmShoots * 6 + activeTvShoots * 4 + facilityCount * 2) *
               (1 - eff.financeOverheadDiscount * 0.5) *
               (1 - deptFx.financeEfficiency * 0.45) *
-              (1 - deptFx.productionCostDiscount * 0.6),
+              (1 - deptFx.productionCostDiscount * 0.6) *
+              (1 - (novuxProductionModifiers(s).insuranceDisc || 0)),
           ),
         );
 
