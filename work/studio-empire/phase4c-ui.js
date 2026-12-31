@@ -8,7 +8,6 @@ import {
   CORPORATE_BOND_PRINCIPAL_MAX,
   CORPORATE_BOND_TERM_YEARS_MAX,
   SHARE_BUYBACK_AMOUNT_MAX,
-  debtCapacityValuation,
   fundingRoundDropdownLabel,
   fundingRoundInvestor,
   fundingRoundLabel,
@@ -775,12 +774,7 @@ export function capTableAndStartupPanel(s, { panel, stats, table, btn, form, fie
       )
     : '<p class="panel-empty">100% founder-owned — no outside shares available to repurchase.</p>';
 
-  const bondCapacity = Math.max(10000, debtCapacityValuation(s) * 1.5);
-  const remainingBondCapacity = Math.max(0, Math.floor(bondCapacity - bondDebt));
-  const bondPrincipalMax =
-    s.rules?.unlimited || s.rules?.noInvestorPressure
-      ? CORPORATE_BOND_PRINCIPAL_MAX
-      : Math.min(CORPORATE_BOND_PRINCIPAL_MAX, Math.max(500, remainingBondCapacity));
+  const bondPrincipalMax = CORPORATE_BOND_PRINCIPAL_MAX;
   const bondPrincipalDefault = Math.min(5000, bondPrincipalMax);
 
   const bondRows = own.bonds.map((b) => [

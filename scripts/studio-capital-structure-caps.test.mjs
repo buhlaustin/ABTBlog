@@ -108,11 +108,9 @@ test("capital-structure ceilings: $100B bonds, 30-year notes, $50B rounds, congl
   assert.equal(FUNDING_ROUND_TYPES.seed.maxAmount, 10000);
 });
 
-test("$34.6B conglomerate can issue a $10B 30-year corporate bond within 1.5x debt capacity", () => {
+test("$34.6B conglomerate can issue a $10B 30-year corporate bond", () => {
   let s = conglomerateStudio();
   assert.equal(currentEquityValuation(s), CONGLOMERATE_VAL_K);
-  const capacity = Math.max(10000, CONGLOMERATE_VAL_K * 1.5);
-  assert.ok(TEN_B_K <= capacity, "$10B must sit inside 1.5x of a $34.6B valuation");
 
   const cashBefore = s.cash;
   s = command(s, "issueCorporateBond", {
@@ -148,27 +146,49 @@ test("$1T principal and 500-year bonds are still rejected", () => {
   );
 });
 
-test("small studio remains bounded by 1.5x valuation debt capacity", () => {
-  const s = earlyStudio();
-  const val = currentEquityValuation(s);
-  const capacity = Math.max(10000, val * 1.5);
-  assert.ok(capacity < TEN_B_K, "early studio debt capacity must stay well below $10B");
-  assert.throws(
-    () =>
-      command(s, "issueCorporateBond", {
-        label: "Too Large",
-        principal: Math.min(CORPORATE_BOND_PRINCIPAL_MAX, Math.floor(capacity) + 1),
-        termYears: 5,
-      }),
-    /debt capacity/,
+test("Career can issue a bond far above 1.5x valuation and pays a higher coupon", () => {
+  const careerStudio = () =>
+    create(
+      {
+        studio: "Career Bond Pictures",
+        producer: "Austin",
+        year: 2026,
+        level: 1,
+        mode: "Career",
+        startPreset: "bootstrapped",
+      },
+      2026,
+    );
+  const modestStart = careerStudio();
+  const largeStart = careerStudio();
+  assert.equal(modestStart.mode, "Career");
+  assert.equal(largeStart.mode, "Career");
+
+  const val = currentEquityValuation(largeStart);
+  const formerCapacity = Math.max(10000, val * 1.5);
+  const largePrincipal = 50000;
+  assert.ok(
+    largePrincipal > formerCapacity,
+    "Career $50M bond must sit far above the former 1.5x valuation limit",
   );
-  const okPrincipal = Math.max(500, Math.min(5000, Math.floor(capacity)));
-  const issued = command(s, "issueCorporateBond", {
-    label: "Garage Notes",
-    principal: okPrincipal,
+
+  const modest = command(modestStart, "issueCorporateBond", {
+    label: "Modest Notes",
+    principal: 500,
     termYears: 5,
   });
-  assert.equal(activeBondPrincipal(issued), okPrincipal);
+  const large = command(largeStart, "issueCorporateBond", {
+    label: "Large Notes",
+    principal: largePrincipal,
+    termYears: 5,
+  });
+  assert.equal(activeBondPrincipal(large), largePrincipal);
+  assert.ok(
+    large.ownership.bonds[0].couponRate > modest.ownership.bonds[0].couponRate,
+    "larger Career bond must price a higher leverage-based coupon",
+  );
+  assert.ok(large.ownership.bonds[0].couponRate >= 0.045);
+  assert.ok(large.ownership.bonds[0].couponRate <= 0.115);
 });
 
 test("$34.6B conglomerate can close $4B+ Strategic and PE rounds, auto-sized and manual", () => {
@@ -243,27 +263,29 @@ test("Capital Structure forms expose the raised bond, term, round, and buyback m
   const helpers = makeUiHelpers();
   const mega = conglomerateStudio();
   const html = capTableAndStartupPanel(mega, helpers, { capTableTab: "capital" });
-  const remaining = Math.max(
-    0,
-    Math.floor(Math.max(10000, currentEquityValuation(mega) * 1.5) - activeBondPrincipal(mega)),
-  );
-  const expectedPrincipalMax = Math.min(CORPORATE_BOND_PRINCIPAL_MAX, Math.max(500, remaining));
 
   assert.match(html, /Capital Structure/);
   assert.match(html, /Funding Rounds/);
   assert.match(html, /Corporate Bonds/);
   assert.match(html, new RegExp('name="amount"[^>]*max="' + FUNDING_ROUND_AMOUNT_MAX + '"'));
-  assert.match(html, new RegExp('name="principal"[^>]*max="' + expectedPrincipalMax + '"'));
+  assert.match(html, new RegExp('name="principal"[^>]*max="' + CORPORATE_BOND_PRINCIPAL_MAX + '"'));
   assert.match(html, new RegExp('name="termYears"[^>]*max="' + CORPORATE_BOND_TERM_YEARS_MAX + '"'));
   assert.doesNotMatch(html, /name="principal"[^>]*max="1000000"/);
   assert.doesNotMatch(html, /name="amount"[^>]*max="2000000"/);
   assert.doesNotMatch(html, /name="termYears"[^>]*max="10"/);
+  assert.doesNotMatch(html, /bond capacity/i);
+  assert.doesNotMatch(html, /debt capacity/i);
+
+  const careerHtml = capTableAndStartupPanel(earlyStudio(), helpers, { capTableTab: "capital" });
+  assert.match(careerHtml, new RegExp('name="principal"[^>]*max="' + CORPORATE_BOND_PRINCIPAL_MAX + '"'));
+  assert.doesNotMatch(careerHtml, /bond capacity/i);
+  assert.doesNotMatch(careerHtml, /debt capacity/i);
 
   const pub = pinPublicValuation(structuredClone(mega), CONGLOMERATE_VAL_K);
   const pubHtml = capTableAndStartupPanel(pub, helpers, { capTableTab: "capital" });
   assert.match(pubHtml, /public markets/);
   assert.doesNotMatch(pubHtml, /Close Funding Round/);
-  assert.match(pubHtml, new RegExp('name="principal"[^>]*max="' + expectedPrincipalMax + '"'));
+  assert.match(pubHtml, new RegExp('name="principal"[^>]*max="' + CORPORATE_BOND_PRINCIPAL_MAX + '"'));
 
   const withOutside = command(mega, "raiseFundingRound", {
     roundType: "strategic",
