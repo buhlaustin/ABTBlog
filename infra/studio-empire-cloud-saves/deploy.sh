@@ -132,12 +132,12 @@ with zipfile.ZipFile("'"${ZIP_FILE}"'", "w", zipfile.ZIP_DEFLATED) as z:
 
 ENV_VARS="Variables={AUTH_TABLE=${AUTH_TABLE},SLOTS_TABLE=${SLOTS_TABLE},SAVES_BUCKET=${BUCKET},SESSION_TTL_DAYS=30,MAX_SAVE_BYTES=5242880}"
 if ! aws lambda get-function --function-name "${FN_NAME}" >/dev/null 2>&1; then
-  aws lambda create-function     --function-name "${FN_NAME}"     --runtime nodejs22.x     --role "${ROLE_ARN}"     --handler index.handler     --zip-file "fileb://${ZIP_FILE}"     --timeout 15     --memory-size 512     --environment "${ENV_VARS}"     --tags Project=ABTBlog,Service=StudioEmpireCloudSaves >/dev/null
+  aws lambda create-function     --function-name "${FN_NAME}"     --runtime nodejs24.x     --role "${ROLE_ARN}"     --handler index.handler     --zip-file "fileb://${ZIP_FILE}"     --timeout 15     --memory-size 512     --environment "${ENV_VARS}"     --tags Project=ABTBlog,Service=StudioEmpireCloudSaves >/dev/null
   aws lambda wait function-active-v2 --function-name "${FN_NAME}"
 else
   aws lambda update-function-code     --function-name "${FN_NAME}"     --zip-file "fileb://${ZIP_FILE}" >/dev/null
   aws lambda wait function-updated-v2 --function-name "${FN_NAME}"
-  aws lambda update-function-configuration     --function-name "${FN_NAME}"     --runtime nodejs22.x     --timeout 15     --memory-size 512     --environment "${ENV_VARS}" >/dev/null
+  aws lambda update-function-configuration     --function-name "${FN_NAME}"     --runtime nodejs24.x     --timeout 15     --memory-size 512     --environment "${ENV_VARS}" >/dev/null
   aws lambda wait function-updated-v2 --function-name "${FN_NAME}"
 fi
 rm -f "${ZIP_FILE}"

@@ -4,7 +4,7 @@ Minimal, reusable AWS serverless backend for optional Studio Empire cloud saves 
 
 ## Architecture
 - **API Gateway HTTP API (v2):** `abt-studio-empire-saves-api` with `$default` stage throttling (20 req/s, 40 burst).
-- **Lambda (Node.js 22.x):** `abt-studio-empire-saves-api` (zero external npm dependencies; uses built-in Node `crypto` + Lambda runtime AWS SDK v3).
+- **Lambda (Node.js 24.x):** `abt-studio-empire-saves-api` (zero external npm dependencies; uses built-in Node `crypto` + Lambda runtime AWS SDK v3).
 - **DynamoDB (PAY_PER_REQUEST):**
   - `abt-studio-empire-saves-auth` — user accounts (per-user random salt + `scrypt`), hashed revocable sessions (30-day TTL), and per-IP/per-username rate-limit counters (TTL).
   - `abt-studio-empire-saves-slots` — per-user save slot metadata and optimistic-concurrency checks.

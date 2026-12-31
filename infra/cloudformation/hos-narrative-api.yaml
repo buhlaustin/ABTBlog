@@ -103,7 +103,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       FunctionName: austinbuhltech-hos-narrative
-      Runtime: nodejs20.x
+      Runtime: nodejs24.x
       Handler: index.handler
       Role: !GetAtt HosNarrativeRole.Arn
       MemorySize: !Ref LambdaMemoryMb
