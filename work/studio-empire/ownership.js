@@ -82,7 +82,7 @@ export const FUNDING_ROUND_TYPES = {
 
 /** Manual Capital Structure funding-round amount ceiling ($50B in $K). */
 export const FUNDING_ROUND_AMOUNT_MAX = 50_000_000;
-/** Corporate bond principal ceiling ($100B in $K). Debt capacity still applies. */
+/** Corporate bond principal ceiling ($100B in $K). */
 export const CORPORATE_BOND_PRINCIPAL_MAX = 100_000_000;
 /** Longest corporate-note term, matching 30-year real-world notes. */
 export const CORPORATE_BOND_TERM_YEARS_MAX = 30;
@@ -925,12 +925,6 @@ export function issueCorporateBond(s, d, pay) {
   const principal = num(d.principal ?? d.amount, 500, CORPORATE_BOND_PRINCIPAL_MAX);
   const val = debtCapacityValuation(s);
   const currentBonds = activeBondPrincipal(s);
-  if (!s.rules?.unlimited && !s.rules?.noInvestorPressure) {
-    check(
-      currentBonds + principal <= Math.max(10000, val * 1.5),
-      "Bond issuance exceeds debt capacity (1.5x valuation)",
-    );
-  }
   const termYears = num(d.termYears ?? 3, 1, CORPORATE_BOND_TERM_YEARS_MAX);
   // Coupon rate reflects creditworthiness (5% to 10%)
   const leverage = (currentBonds + principal + (s.debt || 0)) / Math.max(5000, val);
