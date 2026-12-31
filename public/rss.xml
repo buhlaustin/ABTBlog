@@ -6,6 +6,14 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>UTC Can't Tell You What a Date Means</title>
+      <link>https://austinbuhltech.com/blog/utc-cant-tell-you-what-a-date-means/</link>
+      <guid>https://austinbuhltech.com/blog/utc-cant-tell-you-what-a-date-means/</guid>
+      <pubDate>Thu, 31 Dec 2026 00:00:00 GMT</pubDate>
+      <description>Safari now supports Temporal, JavaScript's new date and time API. UTC is still right for recording what happened, but due dates and future appointments lose meaning when you force them into a timestamp.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>All 88 Checks Passed. That Isn't the Same as Settled.</title>
       <link>https://austinbuhltech.com/blog/all-88-checks-passed/</link>
       <guid>https://austinbuhltech.com/blog/all-88-checks-passed/</guid>
