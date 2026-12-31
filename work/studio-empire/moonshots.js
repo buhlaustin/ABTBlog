@@ -494,6 +494,107 @@ export const MOONSHOTS = [
     costDiscount: 0.09,
     rentalRateWeekly: 2100,
   },
+  {
+    id: "autonomous_story_engine",
+    name: "Autonomous Story Engine",
+    kind: "research",
+    cost: 8000000,
+    duration: 260,
+    trancheCount: 8,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresMoonshots: ["generative_pipeline", "real_time_final_pixel"],
+    requiresStreaming: false,
+    controversy: {
+      chance: 30,
+      repHit: 3,
+      trustHit: 4,
+      flag: "storyEngineBacklash",
+      news: "Guilds staged a strike-style protest over Autonomous Story Engine use on ",
+    },
+    capability: "Studio-only story and production engine. Large cost and schedule cuts, with guild pushback on each film that uses it.",
+    effects: { shootCostDisc: 0.14, postCostDisc: 0.14, shootWeekCut: 2, postWeekCut: 1 },
+  },
+  {
+    id: "full_immersion_xr_venues",
+    name: "Full-Immersion XR Venues",
+    kind: "research",
+    cost: 9000000,
+    duration: 260,
+    trancheCount: 8,
+    licensable: true,
+    licenseScope: "exhibitor",
+    studioLicensable: false,
+    exhibitorLicensable: true,
+    baseLicenseFee: 5200,
+    requiresTechs: [],
+    requiresMoonshots: ["haptic_cinema", "hologram_premieres"],
+    requiresStreaming: false,
+    provenFirst: true,
+    useWhen: "theatrical",
+    capability: "Full-immersion theater venues that lift theatrical play. Licensed to cinema chains.",
+    effects: { theatricalLift: 0.08 },
+  },
+  {
+    id: "orbital_studio_station",
+    name: "Orbital Studio Station",
+    kind: "facility",
+    facilityType: "orbital_studio_station",
+    category: "filming",
+    cost: 6000000,
+    duration: 208,
+    trancheCount: 8,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresBuilt: ["zero_g_stage"],
+    requiresStreaming: false,
+    capability: "Orbital spectacle stages. Research unlocks construction; the station is built in Real Estate.",
+    buildCost: 12000000,
+    buildWeeks: 208,
+    upkeepWeekly: 7200,
+    leaseWeekly: 9600,
+    filmingSlots: 3,
+    postSlots: 0,
+    qualityBonus: 7,
+    speedBonus: 0.06,
+    costDiscount: 0.08,
+    rentalRateWeekly: 9600,
+  },
+  {
+    id: "fusion_studio_campus",
+    name: "Fusion-Powered Studio Campus",
+    kind: "facility",
+    facilityType: "fusion_studio_campus",
+    category: "post",
+    cost: 7000000,
+    duration: 260,
+    trancheCount: 8,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresBuilt: ["lights_out_post_campus"],
+    requiresStreaming: false,
+    capability: "Fusion-powered campus that cuts facility operating costs and adds post capacity. Research unlocks construction in Real Estate.",
+    buildCost: 10000000,
+    buildWeeks: 208,
+    upkeepWeekly: 5800,
+    leaseWeekly: 7800,
+    filmingSlots: 0,
+    postSlots: 4,
+    qualityBonus: 3,
+    speedBonus: 0.05,
+    costDiscount: 0.04,
+    facilityUpkeepDisc: 0.12,
+    rentalRateWeekly: 7800,
+  },
 ];
 
 export const MOONSHOT_MAP = Object.fromEntries(MOONSHOTS.map((t) => [t.id, t]));
@@ -905,6 +1006,7 @@ function addEffects(target, fx = {}, scale = 1) {
   target.homeRevLift += (fx.homeRevLift || 0) * scale;
   target.marketingLift += (fx.marketingLift || 0) * scale;
   target.theatricalLift += (fx.theatricalLift || 0) * scale;
+  target.facilityUpkeepDisc += (fx.facilityUpkeepDisc || 0) * scale;
 }
 
 export function moonshotProductionModifiers(s, f = {}) {
@@ -921,6 +1023,7 @@ export function moonshotProductionModifiers(s, f = {}) {
     homeRevLift: 0,
     marketingLift: 0,
     theatricalLift: 0,
+    facilityUpkeepDisc: 0,
   };
 
   for (const spec of MOONSHOTS) {
@@ -929,6 +1032,13 @@ export function moonshotProductionModifiers(s, f = {}) {
     if (spec.requiresStreaming && !playerOwnsStreamingService(s)) continue;
     if (!moonshotUseApplies(spec, f)) continue;
     addEffects(totals, spec.effects);
+  }
+
+  for (const spec of MOONSHOTS) {
+    if (spec.kind !== "facility" || !spec.facilityUpkeepDisc) continue;
+    const assets = operationalMoonshotAssets(s, spec.facilityType);
+    const scale = assets.reduce((n, asset) => n + moonshotInternalShare(s, asset), 0);
+    if (scale > 0) totals.facilityUpkeepDisc += spec.facilityUpkeepDisc * Math.min(1, scale);
   }
 
   return {
@@ -943,6 +1053,7 @@ export function moonshotProductionModifiers(s, f = {}) {
     homeRevLift: Math.round(totals.homeRevLift * 1000) / 1000,
     marketingLift: Math.round(totals.marketingLift * 1000) / 1000,
     theatricalLift: Math.round(totals.theatricalLift * 1000) / 1000,
+    facilityUpkeepDisc: Math.round(totals.facilityUpkeepDisc * 1000) / 1000,
   };
 }
 
@@ -987,7 +1098,9 @@ export function recordMoonshotFilmUse(s, f) {
       s.trust = clamp((s.trust || 50) - (spec.controversy.trustHit || 0));
       news(
         s,
-        spec.name + " on " + (f.title || "a studio film") + " drew a public controversy.",
+        spec.controversy.news
+          ? spec.controversy.news + (f.title || "a studio film") + "."
+          : spec.name + " on " + (f.title || "a studio film") + " drew a public controversy.",
       );
       if (spec.controversy.flag) f[spec.controversy.flag] = true;
     }

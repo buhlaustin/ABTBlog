@@ -804,6 +804,7 @@ export function novuxProductionModifiers(s, f = {}) {
   homeRevLift += moon.homeRevLift || 0;
   marketingLift += moon.marketingLift || 0;
   theatricalLift += moon.theatricalLift || 0;
+  facilityUpkeepDisc += moon.facilityUpkeepDisc || 0;
 
   return {
     shootCostDisc: Math.min(0.45, Math.round(shootCostDisc * 1000) / 1000),
@@ -1112,6 +1113,7 @@ const EXHIBITOR_SCREEN_SHARE = {
   forensic_watermark: 0.03,
   accessibility_suite: 0.025,
   hologram_premieres: 0.018,
+  full_immersion_xr_venues: 0.02,
   haptic_cinema: 0.016,
   quantum_secure_distribution: 0.028,
 };

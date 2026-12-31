@@ -39,6 +39,7 @@ import {
   realEstateBonuses,
   realEstateBookValue,
   realEstateWeek,
+  realEstateWeeklyUpkeep,
 } from "../work/studio-empire/realestate.js";
 import { studioValuation, filmingCapacity } from "../work/studio-empire/production.js";
 import { currentEquityValuation } from "../work/studio-empire/ownership.js";
@@ -142,7 +143,7 @@ function sampleFilm() {
 }
 
 test("moonshot catalog matches the approved programs, costs, and scopes", () => {
-  assert.equal(MOONSHOTS.length, 24);
+  assert.equal(MOONSHOTS.length, 28);
   assert.equal(moonshotCatalogSize(), MOONSHOTS.length);
   assert.equal(MOONSHOT_MAP.atmosphere_dome.cost, 700000);
   assert.equal(MOONSHOT_MAP.atmosphere_dome.duration, 208);
@@ -192,8 +193,29 @@ test("moonshot catalog matches the approved programs, costs, and scopes", () => 
   assert.equal(MOONSHOT_MAP.hologram_flagship_theater.buildWeeks, 78);
   assert.equal(MOONSHOT_MAP.lights_out_post_campus.buildCost, 900000);
   assert.equal(MOONSHOT_MAP.lights_out_post_campus.buildWeeks, 104);
+  assert.equal(MOONSHOT_MAP.autonomous_story_engine.cost, 8000000);
+  assert.equal(MOONSHOT_MAP.autonomous_story_engine.duration, 260);
+  assert.equal(MOONSHOT_MAP.autonomous_story_engine.licensable, false);
+  assert.deepEqual(MOONSHOT_MAP.autonomous_story_engine.requiresMoonshots, [
+    "generative_pipeline",
+    "real_time_final_pixel",
+  ]);
+  assert.equal(MOONSHOT_MAP.full_immersion_xr_venues.cost, 9000000);
+  assert.equal(MOONSHOT_MAP.full_immersion_xr_venues.licenseScope, "exhibitor");
+  assert.equal(MOONSHOT_MAP.full_immersion_xr_venues.exhibitorLicensable, true);
+  assert.deepEqual(MOONSHOT_MAP.full_immersion_xr_venues.requiresMoonshots, ["haptic_cinema", "hologram_premieres"]);
+  assert.equal(MOONSHOT_MAP.orbital_studio_station.cost, 6000000);
+  assert.equal(MOONSHOT_MAP.orbital_studio_station.buildCost, 12000000);
+  assert.equal(MOONSHOT_MAP.orbital_studio_station.buildWeeks, 208);
+  assert.deepEqual(MOONSHOT_MAP.orbital_studio_station.requiresBuilt, ["zero_g_stage"]);
+  assert.equal(MOONSHOT_MAP.fusion_studio_campus.cost, 7000000);
+  assert.equal(MOONSHOT_MAP.fusion_studio_campus.buildCost, 10000000);
+  assert.equal(MOONSHOT_MAP.fusion_studio_campus.buildWeeks, 208);
+  assert.deepEqual(MOONSHOT_MAP.fusion_studio_campus.requiresBuilt, ["lights_out_post_campus"]);
   for (const spec of MOONSHOTS) {
-    assert.ok(spec.trancheCount === 3 || spec.trancheCount === 4, spec.id);
+    assert.ok(spec.trancheCount >= 3 && spec.trancheCount <= 8, spec.id);
+    assert.ok(trancheAmount(spec) >= 100000, spec.id + " tranche should stay at least $100M");
+    assert.ok(trancheAmount(spec) <= 1200000, spec.id + " tranche should stay at most $1.2B");
     if (spec.kind === "facility") assert.equal(spec.licensable, false);
     assert.equal(spec.unlockYear, undefined);
     assert.equal(spec.fromYear, undefined);
@@ -732,4 +754,138 @@ test("Hologram Flagship Theater lifts theatrical openings and leaves streaming r
   assert.equal(Math.round((streamLowAfter + streamHighAfter) / 2), Math.round((streamLowBefore + streamHighBefore) / 2));
   assert.equal(streamLowAfter, streamLowBefore);
   assert.equal(streamHighAfter, streamHighBefore);
+});
+
+test("endgame moonshots stay locked until their prerequisite chains are complete", () => {
+  const s = freshStudio();
+  s.year = 2055;
+  assert.throws(() => startMoonshotResearch(s, "autonomous_story_engine", pay, s.cash));
+  finishMoonshotResearch(s, "generative_pipeline");
+  assert.throws(() => startMoonshotResearch(s, "autonomous_story_engine", pay, s.cash));
+  finishMoonshotResearch(s, "real_time_final_pixel");
+  startMoonshotResearch(s, "autonomous_story_engine", pay, s.cash);
+  assert.equal(s.moonshots.projects.autonomous_story_engine.researching, true);
+  assert.equal(trancheAmount(MOONSHOT_MAP.autonomous_story_engine), 1000000);
+
+  const xr = freshStudio();
+  assert.throws(() => startMoonshotResearch(xr, "full_immersion_xr_venues", pay, xr.cash));
+  finishMoonshotResearch(xr, "haptic_cinema");
+  assert.throws(() => startMoonshotResearch(xr, "full_immersion_xr_venues", pay, xr.cash));
+  finishMoonshotResearch(xr, "hologram_premieres");
+  startMoonshotResearch(xr, "full_immersion_xr_venues", pay, xr.cash);
+
+  const orbital = freshStudio();
+  finishMoonshotResearch(orbital, "zero_g_stage");
+  assert.equal(moonshotPrereqStatus(orbital, MOONSHOT_MAP.orbital_studio_station).ok, false);
+  assert.throws(() => startMoonshotResearch(orbital, "orbital_studio_station", pay, orbital.cash));
+  const stage = constructRealEstate(orbital, "zero_g_stage", pay, orbital.cash);
+  stage.status = "Operational";
+  stage.buildLeft = 0;
+  startMoonshotResearch(orbital, "orbital_studio_station", pay, orbital.cash);
+
+  const fusion = freshStudio();
+  finishMoonshotResearch(fusion, "lights_out_post_campus");
+  assert.throws(() => startMoonshotResearch(fusion, "fusion_studio_campus", pay, fusion.cash));
+  const campus = constructRealEstate(fusion, "lights_out_post_campus", pay, fusion.cash);
+  campus.status = "Operational";
+  campus.buildLeft = 0;
+  startMoonshotResearch(fusion, "fusion_studio_campus", pay, fusion.cash);
+
+  const lockedHtml = novuxPanel(freshStudio(), helpers, { novuxTab: "moonshots", moonshotStatus: "locked" });
+  assert.match(lockedHtml, /Autonomous Story Engine/);
+  assert.match(lockedHtml, /Needs Generative Production Pipeline \+ Real-Time Final Pixel/);
+  assert.match(lockedHtml, /Needs Haptic Cinema \+ Hologram Premieres/);
+  assert.match(lockedHtml, /Needs a built Zero-G Stage/);
+  assert.match(lockedHtml, /Needs a built Lights-Out Post Campus/);
+  assert.doesNotMatch(lockedHtml, /2030|unlocks in/i);
+});
+
+test("Autonomous Story Engine rolls guild backlash and cuts production cost and time within caps", () => {
+  const s = freshStudio();
+  finishMoonshotResearch(s, "autonomous_story_engine");
+  const fx = novuxProductionModifiers(s);
+  assert.ok(fx.shootCostDisc >= 0.14);
+  assert.ok(fx.postCostDisc >= 0.14);
+  assert.ok(fx.shootWeekCut >= 2);
+  assert.ok(fx.shootCostDisc <= 0.45);
+  assert.ok(fx.postCostDisc <= 0.4);
+  assert.ok(fx.shootWeekCut <= 4);
+  assert.ok(fx.postWeekCut <= 2);
+
+  s.rep = 60;
+  s.trust = 60;
+  let hit = null;
+  let clean = null;
+  for (let id = 1; id <= 240; id++) {
+    const film = { id, title: "Engine Cut " + id, company: null, strategy: "Wide" };
+    const beforeRep = s.rep;
+    const beforeTrust = s.trust;
+    recordMoonshotFilmUse(s, film);
+    if (film.storyEngineBacklash) hit = { repDrop: beforeRep - s.rep, trustDrop: beforeTrust - s.trust };
+    else if (!clean) clean = film;
+    if (hit && clean) break;
+  }
+  assert.ok(clean, "some uses should pass without guild backlash");
+  assert.ok(hit, "some uses should trigger the guild backlash roll");
+  assert.ok(hit.repDrop > 0 && hit.repDrop <= 4);
+  assert.ok(hit.trustDrop > 0 && hit.trustDrop <= 5);
+});
+
+test("Full-Immersion XR Venues lift theatrical openings only and stay closed to theaters until proven", () => {
+  const s = freshStudio();
+  finishMoonshotResearch(s, "full_immersion_xr_venues");
+  assert.equal(canLicenseTechToExhibitors(s, "full_immersion_xr_venues"), false);
+  assert.equal(canLicenseTechToRivals(s, "full_immersion_xr_venues"), false);
+  assert.ok(novuxProductionModifiers(s, { strategy: "Wide" }).theatricalLift >= 0.08);
+  assert.equal(novuxProductionModifiers(s, { strategy: "Streaming" }).theatricalLift, 0);
+
+  const wide = { ...sampleFilm(), strategy: "Wide" };
+  const stream = { ...sampleFilm(), strategy: "Streaming" };
+  const before = freshStudio();
+  const [wideLowBefore, wideHighBefore] = openingRange(before, wide, 12);
+  const [streamLowBefore, streamHighBefore] = openingRange(before, stream, 12);
+  const [wideLowAfter, wideHighAfter] = openingRange(s, wide, 12);
+  const [streamLowAfter, streamHighAfter] = openingRange(s, stream, 12);
+  assert.ok(Math.round((wideLowAfter + wideHighAfter) / 2) > Math.round((wideLowBefore + wideHighBefore) / 2));
+  assert.equal(streamLowAfter, streamLowBefore);
+  assert.equal(streamHighAfter, streamHighBefore);
+
+  recordMoonshotFilmUse(s, { id: 44, title: "Venue Cut", company: null, strategy: "Wide" });
+  assert.equal(canLicenseTechToExhibitors(s, "full_immersion_xr_venues"), true);
+  const deal = signExhibitorContract(s, { techId: "full_immersion_xr_venues", termYears: 3 }, pay);
+  assert.ok((deal.upfrontFee || 0) + (deal.annualFee || 0) > 0);
+});
+
+test("endgame buildings lease at the 50% cap and fusion upkeep scales with the leased share", () => {
+  const s = freshStudio();
+  finishMoonshotResearch(s, "orbital_studio_station");
+  const orbital = constructRealEstate(s, "orbital_studio_station", pay, s.cash);
+  orbital.status = "Operational";
+  orbital.buildLeft = 0;
+  const orbitalFull = realEstateBonuses(s);
+  assert.ok(orbitalFull.filmingSlots >= 3);
+  assert.ok(orbitalFull.qualityBonus > 0);
+  leaseMoonshotCapacity(s, { assetId: orbital.id, share: 0.5, companyIndex: 0, termWeeks: 12 }, pay);
+  assert.equal(moonshotLeasedShare(s, orbital.id), 0.5);
+  assert.throws(() => leaseMoonshotCapacity(s, { assetId: orbital.id, share: 0.25, companyIndex: 1, termWeeks: 12 }, pay));
+  const orbitalLeased = realEstateBonuses(s);
+  assert.ok(orbitalLeased.filmingSlots < orbitalFull.filmingSlots || orbitalLeased.qualityBonus < orbitalFull.qualityBonus);
+
+  finishMoonshotResearch(s, "fusion_studio_campus");
+  const fusion = constructRealEstate(s, "fusion_studio_campus", pay, s.cash);
+  fusion.status = "Operational";
+  fusion.buildLeft = 0;
+  assert.ok(realEstateBonuses(s).postSlots >= 4);
+  const fullDisc = novuxProductionModifiers(s).facilityUpkeepDisc;
+  const fullUpkeep = realEstateWeeklyUpkeep(s);
+  assert.ok(fullDisc >= 0.12);
+  leaseMoonshotCapacity(s, { assetId: fusion.id, share: 0.5, companyIndex: 0, termWeeks: 12 }, pay);
+  assert.equal(moonshotLeasedShare(s, fusion.id), 0.5);
+  assert.throws(() => leaseMoonshotCapacity(s, { assetId: fusion.id, share: 0.25, companyIndex: 1, termWeeks: 12 }, pay));
+  const leasedDisc = novuxProductionModifiers(s).facilityUpkeepDisc;
+  const leasedUpkeep = realEstateWeeklyUpkeep(s);
+  assert.ok(leasedDisc < fullDisc, "leasing fusion capacity must shrink the upkeep cut");
+  assert.ok(Math.abs(leasedDisc - fullDisc * 0.5) < 0.011);
+  assert.ok(leasedUpkeep > fullUpkeep, "a smaller upkeep cut must raise weekly facility upkeep");
+  assert.equal(MOONSHOT_LEASE_CAP, 0.5);
 });
