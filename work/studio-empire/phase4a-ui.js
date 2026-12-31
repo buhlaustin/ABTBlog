@@ -2371,11 +2371,12 @@ function moonshotRowStatus(project, spec, prereq) {
   return "available";
 }
 
-function moonshotStatusLabel(project, spec) {
+function moonshotStatusLabel(project, spec, prereq) {
   if (project.unlocked) return spec.kind === "facility" ? "Researched · build in Real Estate" : "Researched";
   if (project.researching && project.awaitingTranche) return "Waiting on tranche " + (project.tranchesPaid + 1);
   if (project.researching && project.paused) return "Paused";
   if (project.researching) return "Researching · " + project.weeksLeft + " wks left";
+  if (prereq && !prereq.ok) return "Locked";
   return "Not started";
 }
 
@@ -2440,7 +2441,7 @@ export function moonshotPanel(s, h, ui = {}) {
     "<strong>" + h.esc(spec.name) + "</strong>",
     moonshotScopeLabel(spec),
     h.money(spec.cost) + " · " + Math.round(spec.duration / 52) + " yr",
-    moonshotStatusLabel(project, spec) + (!project.researching && !project.unlocked && !prereq.ok ? " · Needs " + moonshotPrereqLabel(spec) : ""),
+    moonshotStatusLabel(project, spec, prereq),
     moonshotActions(s, spec, project, prereq, h),
   ]);
 

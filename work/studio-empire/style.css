@@ -6367,6 +6367,16 @@ details.novux-partner-auto {
   overflow-wrap: anywhere;
   vertical-align: top;
 }
+.moonshot-table th:nth-child(1),
+.moonshot-table td:nth-child(1) { width: 24%; }
+.moonshot-table th:nth-child(2),
+.moonshot-table td:nth-child(2) { width: 18%; }
+.moonshot-table th:nth-child(3),
+.moonshot-table td:nth-child(3) { width: 14%; white-space: nowrap; }
+.moonshot-table th:nth-child(4),
+.moonshot-table td:nth-child(4) { width: 16%; }
+.moonshot-table th:nth-child(5),
+.moonshot-table td:nth-child(5) { width: 28%; }
 .moonshot-table td button,
 .moonshot-warn {
   max-width: 100%;

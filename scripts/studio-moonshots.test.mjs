@@ -544,6 +544,8 @@ test("new moonshots unlock only through prerequisites, never by calendar year", 
   startMoonshotResearch(freshStudio(), "drone_swarm_cinematography", pay, 20000000);
   const lockedHtml = novuxPanel(freshStudio(), helpers, { novuxTab: "moonshots" });
   assert.match(lockedHtml, /Needs Novux Render/);
+  assert.match(lockedHtml, />Locked</);
+  assert.doesNotMatch(lockedHtml, /Not started · Needs/);
 });
 
 test("new buildings research, build, and lease up to the 50% cap", () => {
@@ -707,4 +709,27 @@ test("new research moonshots change production or release math", () => {
   const html = novuxPanel(done, helpers, { novuxTab: "moonshots", moonshotGroup: "research", moonshotStatus: "complete" });
   assert.match(html, /Predictive Audience Model/);
   assert.doesNotMatch(html, /Atmosphere Dome/);
+});
+
+test("Hologram Flagship Theater lifts theatrical openings and leaves streaming releases unchanged", () => {
+  const s = freshStudio();
+  const wide = { ...sampleFilm(), strategy: "Wide" };
+  const stream = { ...sampleFilm(), strategy: "Streaming" };
+  const [wideLowBefore, wideHighBefore] = openingRange(s, wide, 12);
+  const [streamLowBefore, streamHighBefore] = openingRange(s, stream, 12);
+  finishMoonshotResearch(s, "hologram_flagship_theater");
+  const asset = constructRealEstate(s, "hologram_flagship_theater", pay, s.cash);
+  asset.status = "Operational";
+  asset.buildLeft = 0;
+  assert.ok((realEstateBonuses(s).theatricalLift || 0) >= 0.05);
+  assert.equal(realEstateBonuses(s, null, { strategy: "Streaming" }).theatricalLift || 0, 0);
+  const [wideLowAfter, wideHighAfter] = openingRange(s, wide, 12);
+  const [streamLowAfter, streamHighAfter] = openingRange(s, stream, 12);
+  assert.ok(
+    Math.round((wideLowAfter + wideHighAfter) / 2) > Math.round((wideLowBefore + wideHighBefore) / 2),
+    "theatrical openings should rise after the flagship theater opens",
+  );
+  assert.equal(Math.round((streamLowAfter + streamHighAfter) / 2), Math.round((streamLowBefore + streamHighBefore) / 2));
+  assert.equal(streamLowAfter, streamLowBefore);
+  assert.equal(streamHighAfter, streamHighBefore);
 });

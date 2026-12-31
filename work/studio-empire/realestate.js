@@ -1308,7 +1308,9 @@ export function projectFacilityModifiers(s, project = {}) {
     speedBonus += typeSpeed * moonShare;
     costDiscount += typeCostDiscount * moonShare;
     intlBoost += (spec.intlBoost || 0) * tierScale * secondSynergy * moonShare;
-    theatricalLift += (spec.theatricalLift || 0) * moonShare;
+    if ((project?.strategy || "Wide") !== "Streaming") {
+      theatricalLift += (spec.theatricalLift || 0) * moonShare;
+    }
     appliedTypes.push(type);
   }
 

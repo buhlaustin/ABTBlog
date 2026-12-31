@@ -750,7 +750,7 @@ function releasePower(s, f) {
   const ipMult = ipDemandModifier(s, { ipId: f.ipId, brandId: primaryBrandOf(f), universeId: filmUniverse(s, f), filmId: f.id });
   const novuxFx = novuxProductionModifiers(s, f);
   const deptFx = departmentOperationalEffects(s);
-  const reFx = projectFacilityModifiers(s, { genre: f.genre, phase: "release" });
+  const reFx = projectFacilityModifiers(s, { genre: f.genre, phase: "release", strategy: f.strategy });
   const multiFmt = calculateMultiFormatLift(
     s,
     f.strategy,
@@ -778,7 +778,7 @@ function releasePower(s, f) {
       era.marketMultiplier *
       eventStratMult *
       intlCampusAndSync *
-      (1 + (novuxFx.theatricalLift || 0) + (reFx.theatricalLift || 0)) *
+      (1 + (novuxFx.theatricalLift || 0) + (f.strategy === "Streaming" ? 0 : reFx.theatricalLift || 0)) *
       multiFmt.multiplier *
       (f.strategy === "Streaming" ? era.streamingShare : era.theatricalBoost) *
       season *
