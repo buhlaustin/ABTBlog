@@ -11,6 +11,7 @@ import { playerMarketingFraction } from "./corporate.js";
 import { canCollectChannel } from "./festival.js";
 import { canonicalAudience } from "./audience.js";
 import { processAutoLicensingWeek } from "./qol.js";
+import { isHomeEntertainmentChannel, novuxProductionModifiers } from "./novux.js";
 export const media = [
   "Teaser trailer",
   "Official trailer",
@@ -121,7 +122,23 @@ export function offers(s, f) {
           (1 + 0.07 * skill(s, "Distribution")) *
           (i === 0 ? 1.5 : i === 1 ? 0.8 : 0.25) *
           (85 + roll(s, 31))) /
-          100,
+          100 *
+          (i < 2
+            ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
+            : isHomeEntertainmentChannel(
+                  [
+                    "Exclusive streaming",
+                    "Shared streaming",
+                    "Digital rental",
+                    "Digital purchase",
+                    "Physical media",
+                    "International",
+                    "Merchandise",
+                    "Airline & hotel",
+                  ][i],
+                )
+              ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
+              : 1),
       ),
       royalty: i % 3 === 0 ? 0 : 4 + roll(s, 6),
     }))
@@ -253,7 +270,14 @@ export function commerceWeek(s, f, pay, opts = {}) {
           s,
           f,
           o.channel + " royalties",
-          Math.round((value(s, f) * o.royalty) / 400),
+          Math.round(
+            ((value(s, f) * o.royalty) / 400) *
+              (String(o.channel).includes("streaming")
+                ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
+                : isHomeEntertainmentChannel(o.channel)
+                  ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
+                  : 1),
+          ),
         );
     // Acquired subsidiary catalogs already earn "Subsidiary catalog" revenue quarterly.
     if (!opts.acquiredCatalog && (s.week - f.release) % 13 === 0)

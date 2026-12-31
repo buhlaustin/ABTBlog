@@ -13,6 +13,7 @@ import { studioIpAssetValue } from "./ip.js";
 import { tvValuation } from "./tv.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
+import { novuxProductionModifiers } from "./novux.js";
 import { operatingDivisionBenefits } from "./operating-division-benefits.js";
 
 export const MAX_FACILITY = 10;
@@ -1453,7 +1454,8 @@ export function facilityUpgradeCost(s, kind) {
 export function facilityWeeklyUpkeep(s) {
   const f = initFacilities(s);
   const crewUpkeep = Math.max(0, f.crews - 2) * 35;
-  return crewUpkeep;
+  const greenDisc = novuxProductionModifiers(s).facilityUpkeepDisc || 0;
+  return Math.max(0, Math.round(crewUpkeep * (1 - greenDisc)));
 }
 
 export function upgradeFacility(s, kind, pay, availableCash) {

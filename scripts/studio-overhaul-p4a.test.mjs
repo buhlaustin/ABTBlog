@@ -299,8 +299,8 @@ test("3. Studio Infrastructure & Real Estate: all 9 asset types, buy/construct/u
   assert.equal(computeBalanceSheet(s).reconciles, true);
 });
 
-test("4. Full 17-Technology Novux R&D Suite, Day-1 Novux Sphere (NO Week-1 licensing payout -> organic rival licensing), NovuxVision Marvel licensing, Novux VR & realistic multi-format cannibalization math", () => {
-  assert.equal(NOVUX_TECHS.length, 17, "Must define all 17 exact Novux technologies");
+test("4. Full 26-Technology Novux R&D Suite, Day-1 Novux Sphere (NO Week-1 licensing payout -> organic rival licensing), NovuxVision Marvel licensing, Novux VR & realistic multi-format cannibalization math", () => {
+  assert.equal(NOVUX_TECHS.length, 26, "Must define all 26 exact Novux technologies");
   // Verify exact costs ($K) and durations (weeks)
   const expectedSpecs = {
     novux_sphere: [25000, 52],
@@ -320,6 +320,15 @@ test("4. Full 17-Technology Novux R&D Suite, Day-1 Novux Sphere (NO Week-1 licen
     novux_vault: [10000, 26],
     novux_immersion: [100000, 104],
     novux_vr: [45000, 52],
+    previs_lab: [12000, 26],
+    digital_deaging: [40000, 52],
+    creature_shop: [18000, 30],
+    motion_control: [15000, 26],
+    forensic_watermark: [8000, 16],
+    biometric_screenings: [10000, 20],
+    cloud_dailies: [14000, 24],
+    green_stage: [20000, 40],
+    accessibility_suite: [6000, 12],
   };
   for (const [id, [cost, dur]] of Object.entries(expectedSpecs)) {
     assert.equal(NOVUX_TECH_MAP[id].cost, cost, id + " cost mismatch");

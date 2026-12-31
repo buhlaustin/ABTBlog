@@ -1588,7 +1588,8 @@ function novuxLicenseScopeLabel(tech) {
   if (tech.licenseScope === "exhibitor") return "Cinema chains";
   if (tech.licenseScope === "film" && tech.exhibitorLicensable) return "Film / format + theaters";
   if (tech.licenseScope === "enterprise" && tech.exhibitorLicensable) return "Studio-wide + theaters";
-  return tech.licenseScope === "film" ? "Film / format" : "Studio-wide";
+  if (tech.licenseScope === "film") return tech.isFormat ? "Film / format" : "Per film";
+  return "Studio-wide";
 }
 
 function novuxTable(h, cols, rows, extraClass = "") {
@@ -1750,7 +1751,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
           "techId",
           licensableTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1787,7 +1788,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
           "techId",
           licensableTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? " · Film / format" : " · Studio-wide"),
+            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1863,7 +1864,7 @@ export function novuxPanel(s, h, ui = {}) {
     "Novux Technology Portfolio",
     '<div class="novux-kpis">' +
       h.stats([
-        ["Unlocked Technologies", unlockedCount + " / 17"],
+        ["Unlocked Technologies", unlockedCount + " / " + NOVUX_TECHS.length],
         ["Active R&D Tracks", researchingCount],
         ["Novux Sphere Proven Films", n.sphereProvenFilms],
         ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
@@ -2003,7 +2004,7 @@ export function novuxPanel(s, h, ui = {}) {
     tabBar +
     h.panel(
       "Enterprise & Format Licensing",
-      "<p>Rival studios license film formats and studio tools. Cinema chains license theater installations such as Novux Immersion, NovuxVision, Novux Audio, and Novux VR. Day-to-day licensing stays manual unless you turn auto-licensing on.</p>" +
+      "<p>Rival studios license film formats and studio tools. Cinema chains license theater and release technologies such as Novux Immersion, NovuxVision, Novux Audio, Novux VR, Forensic Watermarking, and Accessibility Suite. Day-to-day licensing stays manual unless you turn auto-licensing on.</p>" +
         '<div class="novux-auto-banner' +
         (n.autoLicensing === true ? " is-on" : " is-off") +
         '">' +

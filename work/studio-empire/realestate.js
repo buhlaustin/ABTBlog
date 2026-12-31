@@ -1,6 +1,7 @@
 import { studioDisplayNameAt } from "./history.js";
 import { check, clamp, news, sum } from "./world.js";
 import { boostedFacilityLeaseIncome, discountedFacilityUpkeep } from "./operating-division-benefits.js";
+import { novuxProductionModifiers } from "./novux.js";
 
 export const REAL_ESTATE_CATALOG = {
   studio_lot: {
@@ -1088,7 +1089,9 @@ export function assetWeeklyUpkeep(asset) {
 
 export function realEstateWeeklyUpkeep(s) {
   const re = initRealEstate(s);
-  return discountedFacilityUpkeep(s, sum(re.assets, (a) => assetWeeklyUpkeep(a)));
+  const discounted = discountedFacilityUpkeep(s, sum(re.assets, (a) => assetWeeklyUpkeep(a)));
+  const greenDisc = novuxProductionModifiers(s).facilityUpkeepDisc || 0;
+  return Math.max(0, Math.round(discounted * (1 - greenDisc)));
 }
 
 // Determine whether a facility asset applies its project-scoped benefit to a given project.
