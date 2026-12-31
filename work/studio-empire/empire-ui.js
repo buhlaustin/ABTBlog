@@ -42,6 +42,7 @@ import {
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
   isSubsidiarySeatRole,
+  execSuiteLeadershipPayroll,
 } from "./executives-p4c.js";
 import { subsidiaryLeadershipPanel, executiveCompensationForm } from "./phase4c-ui.js";
 
@@ -844,11 +845,7 @@ export function office(
     };
 
     const filledCount = EXEC_ROLE_IDS.filter((id) => ex.seats[id]).length;
-    const totalAnnualPayroll = EXEC_ROLE_IDS.reduce((sumPay, id) => {
-      const seat = ex.seats[id];
-      if (!seat || seat.deferredComp) return sumPay;
-      return sumPay + (seat.baseSalary || 0);
-    }, 0);
+    const { annual: totalAnnualPayroll, weekly: totalWeeklyPayroll } = execSuiteLeadershipPayroll(s);
 
     const current = headForSeat(selectedSeat);
     const locked = selectedSeat.id === "Streaming" && !p;
@@ -991,7 +988,8 @@ export function office(
       }),
       ...(portfolioMode
         ? [rosterRow(PORTFOLIO_PRESIDENT_ROLE, "Portfolio Companies", ex.seats?.[PORTFOLIO_PRESIDENT_ROLE], PORTFOLIO_PRESIDENT_ROLE)]
-        : subsidiaryLeadershipRows(s).map((row) => rosterRow(row.label, row.kind || "Subsidiary", row.seat, row.roleId))),
+        : []),
+      ...subsidiaryLeadershipRows(s).map((row) => rosterRow(row.label, row.kind || "Subsidiary", row.seat, row.roleId)),
     ];
 
     const renegForm =
@@ -1115,7 +1113,7 @@ export function office(
       [
         ["Filled Seats", filledCount + " / " + EXEC_ROLE_IDS.length],
         ["Annual Payroll", money(totalAnnualPayroll)],
-        ["Weekly Payroll", money(totalAnnualPayroll / 52)],
+        ["Weekly Payroll", money(totalWeeklyPayroll)],
         ["CFO Efficiency", "-" + Math.round(eff.financeOverheadDiscount * 100) + "% Finance & Legal"],
         ["COO Efficiency", "-" + Math.round(eff.adminOverheadDiscount * 100) + "% Admin & Ops"],
         ["CTO Efficiency", "-" + Math.round(eff.techOverheadDiscount * 100) + "% Tech & R&D"],
