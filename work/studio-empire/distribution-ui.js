@@ -33,6 +33,7 @@ import {
   listBookings,
   listSelfDistributionBookings,
   optionActivationState,
+  soldFilmBuyerName,
 } from "./distribution.js";
 import { simDate } from "./history.js";
 import { money as formatMoney } from "./currency.js";
@@ -254,7 +255,11 @@ function bookingRows(s, bookings, h) {
       (b.domesticScreens == null ? String(b.screens || 0) : "");
     return [
       esc(film?.title || "Film " + b.filmId),
-      esc(a?.counterparty?.name || (b.legacy ? "Existing arrangement" : "Self-distribution")),
+      esc(
+        a?.counterparty?.name ||
+          soldFilmBuyerName(film) ||
+          (b.legacy ? "Existing arrangement" : "Self-distribution"),
+      ),
       date(s, b.releaseWeek),
       screens,
       esc((formats.length ? formats.join(" + ") : "Standard 2D") + (b.formatSummary ? " · " + b.formatSummary : "")),

@@ -385,6 +385,7 @@ export function initDistribution(s) {
       f.legacyDistribution = true;
     }
   }
+  dropSoldFilmLegacyBookings(s);
   reconcileDistributionAssignments(s);
   return s;
 }
@@ -417,6 +418,7 @@ export function migrateDistribution(s) {
     backfillAgreementEconomics(a);
     maybeFulfillAgreement(s, a);
   }
+  dropSoldFilmLegacyBookings(s);
   reconcileDistributionAssignments(s);
   s.distribution.version = DISTRIBUTION_MODEL_VERSION;
   return s;
@@ -452,6 +454,7 @@ function backfillFilmSchedule(f) {
 
 function backfillFilmDistribution(s, f) {
   if (!f || f.legacyDistribution === false) return;
+  if (!studioDistributesFilm(f)) return;
   const releasedOrBooked =
     f.release != null ||
     ["Scheduled", "In theaters", "Library", "Streaming"].includes(f.stage);
@@ -640,7 +643,7 @@ function partnerAgreementRaw(s, f) {
 }
 
 function filmCountsTowardSelfDistribution(s, f) {
-  return !partnerAgreementRaw(s, f);
+  return studioDistributesFilm(f) && !partnerAgreementRaw(s, f);
 }
 
 export function selfDistributionReach(s) {
@@ -1674,6 +1677,25 @@ export function isSoldDistributionFilm(f) {
   return isSoldStudioFilm(f);
 }
 
+export function studioDistributesFilm(f) {
+  return Boolean(f) && f.company == null && !isSoldStudioFilm(f);
+}
+
+export function soldFilmBuyerName(f) {
+  return f?.indieSale?.buyer || "";
+}
+
+function dropSoldFilmLegacyBookings(s) {
+  if (!s?.distribution) return s;
+  const filmsById = new Map((s.films || []).map((f) => [f?.id, f]));
+  s.distribution.bookings = (s.distribution.bookings || []).filter((b) => {
+    const film = filmsById.get(b.filmId);
+    if (!film || !isSoldStudioFilm(film)) return true;
+    return !(b.legacy && (b.agreementId == null || b.agreementId === ""));
+  });
+  return s;
+}
+
 export function filmDistributionAssignmentBlockReason(s, f) {
   if (!f) return "Choose a film";
   if (isSoldDistributionFilm(f)) return "This film was sold at the Indie Auction";
@@ -1870,6 +1892,7 @@ export function listSelfDistributionBookings(s) {
   initDistribution(s);
   return (s.distribution.bookings || []).filter((b) => {
     const film = (s.films || []).find((f) => f.id === b.filmId);
+    if (film && !studioDistributesFilm(film)) return false;
     if (film && partnerAgreementRaw(s, film)) return false;
     if (b.agreementId == null) return true;
     const a = agreementByIdRaw(s, b.agreementId);
@@ -2616,7 +2639,11 @@ export function distributionSummary(s) {
   const active = s.distribution.agreements.filter((a) => a.status === "Active");
   return {
     activeAgreements: active.length,
-    bookings: s.distribution.bookings.filter((b) => b.status === "Booked" || b.status === "Released").length,
+    bookings: s.distribution.bookings.filter((b) => {
+      if (b.status !== "Booked" && b.status !== "Released") return false;
+      const film = (s.films || []).find((f) => f.id === b.filmId);
+      return !film || studioDistributesFilm(film);
+    }).length,
     facilitiesDrawn: s.distribution.facilities.reduce((n, f) => n + (f.drawn || 0), 0),
     festivalRights: s.distribution.rights.length,
     subsidiaryAgreements: active.filter((a) => a.entityId != null).length,

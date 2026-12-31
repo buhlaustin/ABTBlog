@@ -9,6 +9,7 @@
 import { check, news, date, clamp } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
 import { resolveBuyer } from "./acquisition-buyers.js";
+import { isSoldStudioFilm } from "./sold-film.js";
 import { subsidiaryNameFor, filmDisplayLabel } from "./corporate.js";
 import { target, moveDate, planDate, future } from "./windows.js";
 import {
@@ -21,6 +22,7 @@ import {
   getBookingForFilm,
   updateBookingReleaseWeek,
   listAgreements,
+  soldFilmBuyerName,
 } from "./distribution.js";
 
 export const RELEASED_STAGES = ["In theaters", "Library", "Streaming"];
@@ -399,6 +401,7 @@ export function migrateReleaseSchedule(s) {
 }
 
 function partnerName(s, f) {
+  if (isSoldStudioFilm(f)) return soldFilmBuyerName(f);
   const a = attachedAgreement(s, f);
   if (a?.counterparty?.name) return a.counterparty.name;
   const booking = getBookingForFilm(s, f.id);
@@ -504,7 +507,12 @@ export function listCalendarEntries(s, filters = {}) {
         subsidiaryId: null,
         brandIds: [],
         franchise: "",
-        partner: "",
+        partner: x.indieAuctionFilmId != null
+          ? soldFilmBuyerName((s.films || []).find((f) => f.id === x.indieAuctionFilmId)) ||
+            (resolveBuyer(s, x.company)?.label
+              ? studioDisplayNameAt(s, resolveBuyer(s, x.company).label, x.release)
+              : "")
+          : "",
         partnerId: "",
         festival: false,
         kind: "rival",

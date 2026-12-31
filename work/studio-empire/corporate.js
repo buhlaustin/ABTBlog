@@ -1647,8 +1647,10 @@ function recentVenueWeek(s, week) {
   return (s.week || 0) - Number(week) <= SELF_DIST_VENUE_WINDOW_WEEKS;
 }
 
-function isSelfDistributedBooking(booking) {
-  return Boolean(booking) && (booking.agreementId == null || booking.agreementId === "");
+function isSelfDistributedBooking(s, booking) {
+  if (!booking || (booking.agreementId != null && booking.agreementId !== "")) return false;
+  const film = (s.films || []).find((f) => f && f.id === booking.filmId);
+  return !film || (!isSoldStudioFilm(film) && film.company == null);
 }
 
 function isOpenOrRecentBooking(s, booking) {
@@ -1689,7 +1691,7 @@ function collectPremiumFormats(target, formats) {
 function selfDistributionVenueSlice(s, signedFormats) {
   const filmsById = new Map((s.films || []).map((film) => [film.id, film]));
   const recentBookings = (s.distribution?.bookings || []).filter(
-    (booking) => isSelfDistributedBooking(booking) && isOpenOrRecentBooking(s, booking),
+    (booking) => isSelfDistributedBooking(s, booking) && isOpenOrRecentBooking(s, booking),
   );
   const recentFilms = (s.films || []).filter((film) => isRecentSelfDistributedFilm(s, film));
   const formats = new Set();
@@ -1836,9 +1838,11 @@ function gamingDivisionPool(s) {
 function distributionDivisionPool(s) {
   const active = liveAgreements(s);
   const screens = sum(active, (a) => Math.max(0, a.terms?.guaranteedScreens || 0));
-  const bookings = (s.distribution?.bookings || []).filter(
-    (b) => b && (b.status === "Booked" || b.status === "Released" || b.status === "Completed"),
-  ).length;
+  const bookings = (s.distribution?.bookings || []).filter((b) => {
+    if (!b || (b.status !== "Booked" && b.status !== "Released" && b.status !== "Completed")) return false;
+    const film = (s.films || []).find((f) => f && f.id === b.filmId);
+    return !film || (!isSoldStudioFilm(film) && film.company == null);
+  }).length;
   const theatricalFilms = (s.films || []).filter(
     (f) => f && !isSoldStudioFilm(f) && (f.stage === "In theaters" || f.stage === "Library") && f.strategy !== "Streaming",
   ).length;
