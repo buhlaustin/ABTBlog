@@ -6338,6 +6338,16 @@ details.novux-partner-auto {
   font-size: 12px;
   line-height: 1.25;
 }
+.moonshot-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.moonshot-filters button {
+  max-width: 100%;
+  white-space: normal;
+}
 .moonshot-table,
 .moonshot-tranche-table,
 .moonshot-table .scroll,

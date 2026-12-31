@@ -778,6 +778,7 @@ function releasePower(s, f) {
       era.marketMultiplier *
       eventStratMult *
       intlCampusAndSync *
+      (1 + (novuxFx.theatricalLift || 0) + (reFx.theatricalLift || 0)) *
       multiFmt.multiplier *
       (f.strategy === "Streaming" ? era.streamingShare : era.theatricalBoost) *
       season *

@@ -177,6 +177,323 @@ export const MOONSHOTS = [
     capability: "Viewer-specific streaming cuts for a studio that already runs its own service.",
     effects: { streamRevLift: 0.08 },
   },
+  {
+    id: "neural_scene_reconstruction",
+    name: "Neural Scene Reconstruction",
+    kind: "research",
+    cost: 900000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 3600,
+    requiresTechs: ["novux_render"],
+    requiresStreaming: false,
+    provenFirst: true,
+    capability: "Rebuilds sets and plates from captured footage, cutting VFX spend and lifting picture craft.",
+    effects: { postCostDisc: 0.08, qualityBonus: 3 },
+  },
+  {
+    id: "real_time_final_pixel",
+    name: "Real-Time Final Pixel",
+    kind: "research",
+    cost: 1200000,
+    duration: 208,
+    trancheCount: 4,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 4800,
+    requiresTechs: [],
+    requiresBuilt: ["studio_supercomputer"],
+    requiresStreaming: false,
+    provenFirst: true,
+    capability: "Finishes shots on the studio cluster as they are shot, shortening post and trimming finish costs.",
+    effects: { postWeekCut: 1, postCostDisc: 0.06 },
+  },
+  {
+    id: "emotion_adaptive_scoring",
+    name: "Emotion-Adaptive Scoring",
+    kind: "research",
+    cost: 350000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: true,
+    licenseScope: "film",
+    exhibitorLicensable: false,
+    baseLicenseFee: 1800,
+    requiresTechs: ["biometric_screenings"],
+    requiresStreaming: false,
+    provenFirst: true,
+    capability: "Scores that follow test-audience response, lifting the finished cut.",
+    effects: { qualityBonus: 3 },
+  },
+  {
+    id: "drone_swarm_cinematography",
+    name: "Drone Swarm Cinematography",
+    kind: "research",
+    cost: 400000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "Coordinated aerial units that shorten company moves and lower shoot cost. Internal use only.",
+    effects: { shootCostDisc: 0.07, shootWeekCut: 1 },
+  },
+  {
+    id: "neural_edit_suite",
+    name: "Neural Edit Suite",
+    kind: "research",
+    cost: 600000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "In-house assembly tools that cut editing time and post spend. Internal use only.",
+    effects: { postCostDisc: 0.08, postWeekCut: 1 },
+  },
+  {
+    id: "legacy_likeness_vault",
+    name: "Legacy Likeness Vault",
+    kind: "research",
+    cost: 700000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: true,
+    licenseScope: "film",
+    exhibitorLicensable: false,
+    baseLicenseFee: 2600,
+    requiresTechs: ["synthetic_performers"],
+    requiresStreaming: false,
+    provenFirst: true,
+    controversy: { chance: 24, repHit: 2, trustHit: 3, flag: "likenessControversy" },
+    capability: "Licensed likenesses of past performers. Each studio use can draw a modest public controversy.",
+    effects: { qualityBonus: 3 },
+  },
+  {
+    id: "dynamic_product_placement",
+    name: "Dynamic Product Placement",
+    kind: "research",
+    cost: 450000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 2000,
+    requiresTechs: [],
+    requiresStreaming: false,
+    provenFirst: true,
+    capability: "Swappable in-scene brands that offset shoot cost and lift campaign reach.",
+    effects: { shootCostDisc: 0.04, marketingLift: 0.05 },
+  },
+  {
+    id: "hologram_premieres",
+    name: "Hologram Premieres",
+    kind: "research",
+    cost: 500000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: true,
+    licenseScope: "exhibitor",
+    studioLicensable: false,
+    exhibitorLicensable: true,
+    baseLicenseFee: 2400,
+    requiresTechs: [],
+    requiresStreaming: false,
+    provenFirst: true,
+    useWhen: "theatrical",
+    capability: "Holographic premiere events that lift theatrical openings. Licensed to cinema chains.",
+    effects: { theatricalLift: 0.05 },
+  },
+  {
+    id: "quantum_secure_distribution",
+    name: "Quantum-Secure Distribution",
+    kind: "research",
+    cost: 350000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: true,
+    licenseScope: "enterprise",
+    exhibitorLicensable: true,
+    baseLicenseFee: 1700,
+    requiresTechs: ["forensic_watermark"],
+    requiresStreaming: false,
+    provenFirst: true,
+    capability: "Hardened delivery that raises streaming and home-entertainment receipts after release.",
+    effects: { streamRevLift: 0.05, homeRevLift: 0.04 },
+  },
+  {
+    id: "branching_streaming_films",
+    name: "Branching Streaming Films",
+    kind: "research",
+    cost: 400000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: true,
+    useWhen: "streaming",
+    capability: "Viewer-choice streaming films for a studio that already runs its own service.",
+    effects: { streamRevLift: 0.07 },
+  },
+  {
+    id: "satellite_location_twins",
+    name: "Satellite Location Twins",
+    kind: "research",
+    cost: 300000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresBuilt: ["digital_backlot"],
+    requiresStreaming: false,
+    capability: "Orbital location twins that cut location spend and widen international reach. Internal use only.",
+    effects: { shootCostDisc: 0.06, intlReachBoost: 0.05 },
+  },
+  {
+    id: "haptic_cinema",
+    name: "Haptic Cinema",
+    kind: "research",
+    cost: 550000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: true,
+    licenseScope: "exhibitor",
+    studioLicensable: false,
+    exhibitorLicensable: true,
+    baseLicenseFee: 2600,
+    requiresTechs: ["novux_immersion"],
+    requiresStreaming: false,
+    provenFirst: true,
+    useWhen: "theatrical",
+    capability: "Seat and auditorium haptics that lift theatrical play. Licensed to cinema chains.",
+    effects: { theatricalLift: 0.04, qualityBonus: 1 },
+  },
+  {
+    id: "volumetric_capture_arena",
+    name: "Volumetric Capture Arena",
+    kind: "facility",
+    facilityType: "volumetric_capture_arena",
+    category: "filming",
+    cost: 500000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "Full-volume capture arena. Research unlocks construction; the arena is built in Real Estate.",
+    buildCost: 700000,
+    buildWeeks: 78,
+    upkeepWeekly: 1500,
+    leaseWeekly: 1900,
+    filmingSlots: 2,
+    postSlots: 0,
+    qualityBonus: 5,
+    speedBonus: 0.05,
+    costDiscount: 0.07,
+    rentalRateWeekly: 1900,
+  },
+  {
+    id: "zero_g_stage",
+    name: "Zero-G Stage",
+    kind: "facility",
+    facilityType: "zero_g_stage",
+    category: "filming",
+    cost: 800000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "Wire-free weightless stage for spectacle work. Research unlocks construction in Real Estate.",
+    buildCost: 1000000,
+    buildWeeks: 104,
+    upkeepWeekly: 1700,
+    leaseWeekly: 2200,
+    filmingSlots: 2,
+    postSlots: 0,
+    qualityBonus: 5,
+    speedBonus: 0.04,
+    costDiscount: 0.06,
+    rentalRateWeekly: 2200,
+  },
+  {
+    id: "hologram_flagship_theater",
+    name: "Hologram Flagship Theater",
+    kind: "facility",
+    facilityType: "hologram_flagship_theater",
+    category: "exhibition",
+    cost: 400000,
+    duration: 104,
+    trancheCount: 3,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "Studio flagship house for holographic premieres. Research unlocks construction; theatrical lift applies after it opens.",
+    buildCost: 600000,
+    buildWeeks: 78,
+    upkeepWeekly: 1200,
+    leaseWeekly: 1600,
+    filmingSlots: 0,
+    postSlots: 1,
+    qualityBonus: 2,
+    speedBonus: 0.02,
+    costDiscount: 0.02,
+    theatricalLift: 0.05,
+    rentalRateWeekly: 1600,
+  },
+  {
+    id: "lights_out_post_campus",
+    name: "Lights-Out Post Campus",
+    kind: "facility",
+    facilityType: "lights_out_post_campus",
+    category: "post",
+    cost: 600000,
+    duration: 156,
+    trancheCount: 4,
+    licensable: false,
+    licenseScope: "enterprise",
+    exhibitorLicensable: false,
+    baseLicenseFee: 0,
+    requiresTechs: [],
+    requiresStreaming: false,
+    capability: "Unattended post campus with extra finishing slots. Research unlocks construction in Real Estate.",
+    buildCost: 900000,
+    buildWeeks: 104,
+    upkeepWeekly: 1600,
+    leaseWeekly: 2100,
+    filmingSlots: 0,
+    postSlots: 3,
+    qualityBonus: 4,
+    speedBonus: 0.08,
+    costDiscount: 0.09,
+    rentalRateWeekly: 2100,
+  },
 ];
 
 export const MOONSHOT_MAP = Object.fromEntries(MOONSHOTS.map((t) => [t.id, t]));
@@ -279,13 +596,34 @@ export function moonshotProvenCount(s, id) {
   return Math.max(0, initMoonshots(s).provenFilms[id] || 0);
 }
 
+export function moonshotHasBuiltFacility(s, type) {
+  return (s.realEstate?.assets || []).some(
+    (a) => a.type === type && a.ownership === "Owned" && a.status === "Operational",
+  );
+}
+
 export function moonshotPrereqStatus(s, spec) {
   const missing = [];
   for (const techId of spec.requiresTechs || []) {
     if (!s.novux?.techs?.[techId]?.unlocked) missing.push(techId);
   }
+  for (const moonId of spec.requiresMoonshots || []) {
+    if (!isMoonshotUnlocked(s, moonId)) missing.push(moonId);
+  }
+  for (const type of spec.requiresBuilt || []) {
+    if (!moonshotHasBuiltFacility(s, type)) missing.push("built:" + type);
+  }
   if (spec.requiresStreaming && !playerOwnsStreamingService(s)) missing.push("streaming_service");
   return { ok: missing.length === 0, missing };
+}
+
+export function moonshotCompletedCount(s) {
+  const m = initMoonshots(s);
+  return MOONSHOTS.filter((spec) => m.projects[spec.id]?.unlocked).length;
+}
+
+export function moonshotCatalogSize() {
+  return MOONSHOTS.length;
 }
 
 export function trancheAmount(spec) {
@@ -548,39 +886,63 @@ function facilityBenefitScale(s, type) {
   return assets.reduce((n, asset) => n + moonshotInternalShare(s, asset), 0);
 }
 
+function moonshotUseApplies(spec, f = {}) {
+  if (spec.useWhen === "theatrical") return (f.strategy || "Wide") !== "Streaming";
+  if (spec.useWhen === "streaming") return f.strategy === "Streaming" || Boolean(f.original);
+  return true;
+}
+
+function addEffects(target, fx = {}, scale = 1) {
+  if (!fx || scale <= 0) return;
+  target.shootCostDisc += (fx.shootCostDisc || 0) * scale;
+  target.shootWeekCut += (fx.shootWeekCut || 0) * scale;
+  target.postCostDisc += (fx.postCostDisc || 0) * scale;
+  target.postWeekCut += (fx.postWeekCut || 0) * scale;
+  target.qualityBonus += (fx.qualityBonus || 0) * scale;
+  target.intlReachBoost += (fx.intlReachBoost || 0) * scale;
+  target.forecastPrecision += (fx.forecastPrecision || 0) * scale;
+  target.streamRevLift += (fx.streamRevLift || 0) * scale;
+  target.homeRevLift += (fx.homeRevLift || 0) * scale;
+  target.marketingLift += (fx.marketingLift || 0) * scale;
+  target.theatricalLift += (fx.theatricalLift || 0) * scale;
+}
+
 export function moonshotProductionModifiers(s, f = {}) {
   initMoonshots(s);
-  let shootCostDisc = 0;
-  let shootWeekCut = 0;
-  let postCostDisc = 0;
-  let postWeekCut = 0;
-  let qualityBonus = 0;
-  let intlReachBoost = 0;
-  let forecastPrecision = 0;
-  let streamRevLift = 0;
+  const totals = {
+    shootCostDisc: 0,
+    shootWeekCut: 0,
+    postCostDisc: 0,
+    postWeekCut: 0,
+    qualityBonus: 0,
+    intlReachBoost: 0,
+    forecastPrecision: 0,
+    streamRevLift: 0,
+    homeRevLift: 0,
+    marketingLift: 0,
+    theatricalLift: 0,
+  };
 
-  if (isMoonshotUnlocked(s, "generative_pipeline")) {
-    shootCostDisc += 0.1;
-    postCostDisc += 0.12;
-    qualityBonus += 2;
-  }
-  if (isMoonshotUnlocked(s, "synthetic_performers")) qualityBonus += 4;
-  if (isMoonshotUnlocked(s, "universal_voice_dubbing")) intlReachBoost += 0.12;
-  if (isMoonshotUnlocked(s, "predictive_audience")) forecastPrecision += 0.28;
-  if (isMoonshotUnlocked(s, "personalized_streaming_cuts") && playerOwnsStreamingService(s)) {
-    streamRevLift += 0.08;
+  for (const spec of MOONSHOTS) {
+    if (spec.kind !== "research") continue;
+    if (!isMoonshotUnlocked(s, spec.id)) continue;
+    if (spec.requiresStreaming && !playerOwnsStreamingService(s)) continue;
+    if (!moonshotUseApplies(spec, f)) continue;
+    addEffects(totals, spec.effects);
   }
 
-  void f;
   return {
-    shootCostDisc: Math.round(shootCostDisc * 1000) / 1000,
-    shootWeekCut,
-    postCostDisc: Math.round(postCostDisc * 1000) / 1000,
-    postWeekCut,
-    qualityBonus: Math.round(qualityBonus * 10) / 10,
-    intlReachBoost: Math.round(intlReachBoost * 1000) / 1000,
-    forecastPrecision,
-    streamRevLift: Math.round(streamRevLift * 1000) / 1000,
+    shootCostDisc: Math.round(totals.shootCostDisc * 1000) / 1000,
+    shootWeekCut: Math.round(totals.shootWeekCut),
+    postCostDisc: Math.round(totals.postCostDisc * 1000) / 1000,
+    postWeekCut: Math.round(totals.postWeekCut),
+    qualityBonus: Math.round(totals.qualityBonus * 10) / 10,
+    intlReachBoost: Math.round(totals.intlReachBoost * 1000) / 1000,
+    forecastPrecision: totals.forecastPrecision,
+    streamRevLift: Math.round(totals.streamRevLift * 1000) / 1000,
+    homeRevLift: Math.round(totals.homeRevLift * 1000) / 1000,
+    marketingLift: Math.round(totals.marketingLift * 1000) / 1000,
+    theatricalLift: Math.round(totals.theatricalLift * 1000) / 1000,
   };
 }
 
@@ -588,9 +950,13 @@ export function recordMoonshotFilmUse(s, f) {
   const m = initMoonshots(s);
   if (!f || f.company != null) return;
   const used = [];
-  if (isMoonshotUnlocked(s, "generative_pipeline")) used.push("generative_pipeline");
-  if (isMoonshotUnlocked(s, "synthetic_performers")) used.push("synthetic_performers");
-  if (isMoonshotUnlocked(s, "universal_voice_dubbing")) used.push("universal_voice_dubbing");
+  for (const spec of MOONSHOTS) {
+    if (spec.kind !== "research") continue;
+    if (!isMoonshotUnlocked(s, spec.id)) continue;
+    if (spec.requiresStreaming && !playerOwnsStreamingService(s)) continue;
+    if (!moonshotUseApplies(spec, f)) continue;
+    used.push(spec.id);
+  }
   f.moonshotsUsed = used;
   for (const id of used) {
     m.provenFilms[id] = (m.provenFilms[id] || 0) + 1;
@@ -611,6 +977,19 @@ export function recordMoonshotFilmUse(s, f) {
       s.trust = clamp((s.trust || 50) - 5);
       news(s, "Synthetic performers on " + (f.title || "a studio film") + " drew a public controversy.");
       f.syntheticControversy = true;
+    }
+  }
+  for (const spec of MOONSHOTS) {
+    if (!spec.controversy || !used.includes(spec.id)) continue;
+    const roll = moonshotRoll(s, 160 + hashId(spec.id) + (f.id || 0), 100);
+    if (roll < (spec.controversy.chance || 0)) {
+      s.rep = clamp((s.rep || 0) - (spec.controversy.repHit || 0));
+      s.trust = clamp((s.trust || 50) - (spec.controversy.trustHit || 0));
+      news(
+        s,
+        spec.name + " on " + (f.title || "a studio film") + " drew a public controversy.",
+      );
+      if (spec.controversy.flag) f[spec.controversy.flag] = true;
     }
   }
 }
