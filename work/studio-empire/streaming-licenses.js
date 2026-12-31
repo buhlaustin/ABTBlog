@@ -26,6 +26,15 @@ export const LICENSE_PAYMENTS = ["upfront", "recurring", "revshare"];
 export const LICENSE_PACKAGES = ["title", "franchise", "studio", "pack"];
 export const MARKET_PAGE_SIZE = 12;
 export const MARKET_SORTS = ["recommended", "priceAsc", "priceDesc", "titles", "quality", "newest"];
+export const STREAMING_LICENSE_MIN_WEEKS = 52;
+export const STREAMING_LICENSE_MAX_WEEKS = 1040;
+export const STREAMING_LICENSE_DEFAULT_WEEKS = 52;
+
+export function clampLicenseWeeks(v) {
+  const n = Math.round(Number(v) || STREAMING_LICENSE_DEFAULT_WEEKS);
+  if (!Number.isFinite(n)) return STREAMING_LICENSE_DEFAULT_WEEKS;
+  return Math.max(STREAMING_LICENSE_MIN_WEEKS, Math.min(STREAMING_LICENSE_MAX_WEEKS, n));
+}
 
 const TERRITORY_MULT = { domestic: 0.58, international: 0.62, worldwide: 1 };
 const PACKAGE_DISCOUNT = { title: 1, franchise: 0.92, studio: 0.9, pack: 0.88 };
@@ -604,19 +613,20 @@ export function quoteStreamingLicense(s, spec = {}) {
   check(offer, "That title is not available to license");
   const exclusive = spec.exclusive === true || spec.exclusive === "Yes" || spec.exclusive === "exclusive";
   const territory = LICENSE_TERRITORIES.includes(spec.territory) ? spec.territory : "worldwide";
-  const weeks = clampWeeks(spec.weeks ?? spec.duration ?? 52);
+  const weeks = clampLicenseWeeks(spec.weeks ?? spec.duration ?? STREAMING_LICENSE_DEFAULT_WEEKS);
   const payment = LICENSE_PAYMENTS.includes(spec.payment) ? spec.payment : "upfront";
   const renewalOption = spec.renewalOption !== false && spec.renewalOption !== "No";
   const raw = packageAnnualFee(offer, simYear(s));
   const packageMult = PACKAGE_DISCOUNT[offer.packageType] || 1;
   const exclusiveMult = exclusive ? 1 : 0.62;
   const territoryMult = TERRITORY_MULT[territory] || 1;
-  const durationMult = weeks / 52;
+  const durationMult = weeks / STREAMING_LICENSE_MIN_WEEKS;
   let total = Math.max(50, Math.round(raw * packageMult * exclusiveMult * territoryMult * durationMult));
   if (spec.fee != null && spec.fee !== "") total = Math.max(1, Math.round(Number(spec.fee)));
+  if (!Number.isFinite(total) || total < 1) total = 50;
   const weekly = Math.max(1, Math.ceil(total / weeks));
   const upfront =
-    payment === "upfront" ? total : payment === "revshare" ? Math.round(total * 0.18) : 0;
+    payment === "upfront" ? total : payment === "revshare" ? Math.max(0, Math.round(total * 0.18)) : 0;
   const revShare = payment === "revshare" ? (exclusive ? 0.14 : 0.09) : 0;
   return {
     offer,
@@ -631,11 +641,6 @@ export function quoteStreamingLicense(s, spec = {}) {
     revShare,
     annualFee: raw,
   };
-}
-
-function clampWeeks(v) {
-  const n = Math.round(Number(v) || 52);
-  return Math.max(52, Math.min(260, n));
 }
 
 function territoryFlags(territory) {
@@ -749,6 +754,7 @@ export function signStreamingLicense(s, spec, pay) {
       exclusive: quote.exclusive,
       territory: quote.territory,
       payment: quote.payment,
+      weeks: quote.weeks,
       total: quote.total,
       weekly: quote.weekly,
       upfront: quote.upfront,
@@ -805,18 +811,27 @@ export function renewStreamingLicense(s, id, pay, extra = {}) {
   check(a && (a.status === "Active" || a.status === "Expired"), "Choose a streaming license to renew");
   const decision = rivalRenewalDecision(s, a);
   check(decision.ok, decision.reason);
-  const weeks = clampWeeks(extra.weeks ?? a.streaming?.weeks ?? 52);
-  const quoteFee =
+  const priorWeeks = clampLicenseWeeks(
+    a.streaming?.weeks ?? Math.max(STREAMING_LICENSE_MIN_WEEKS, (a.endWeek || 0) - (a.startWeek || 0)),
+  );
+  const weeks = clampLicenseWeeks(extra.weeks ?? priorWeeks);
+  let quoteFee =
     extra.fee != null && extra.fee !== ""
       ? Math.max(1, Math.round(Number(extra.fee)))
-      : Math.max(200, Math.round((a.streaming?.total || 1000) * (weeks / Math.max(52, a.endWeek - a.startWeek))));
+      : Math.max(
+          200,
+          Math.round((a.streaming?.total || 1000) * (weeks / Math.max(STREAMING_LICENSE_MIN_WEEKS, priorWeeks))),
+        );
+  if (!Number.isFinite(quoteFee) || quoteFee < 1) quoteFee = 200;
   a.endWeek = Math.max(a.endWeek, s.week) + weeks;
   a.status = "Active";
+  a.streaming.weeks = weeks;
   a.streaming.renewedWeek = s.week;
   a.history.push({ week: s.week, text: "Renewed through week " + a.endWeek });
   if ((a.streaming.payment || "upfront") === "upfront") {
     pay(s, null, "Streaming rights", -quoteFee);
     a.streaming.spend = (a.streaming.spend || 0) + quoteFee;
+    a.streaming.total = quoteFee;
   } else {
     a.streaming.weekly = Math.max(1, Math.ceil(quoteFee / weeks));
     a.streaming.total = quoteFee;
@@ -861,8 +876,8 @@ export function chargeStreamingLicenses(s, pay, weeklyIncome) {
   for (const a of activeStreamingLicenses(s)) {
     const st = a.streaming || {};
     let due = 0;
-    if (st.payment === "recurring") due = st.weekly || 0;
-    if (st.payment === "revshare") due = Math.round((weeklyIncome || 0) * (st.revShare || 0));
+    if (st.payment === "recurring") due = Math.max(0, st.weekly || 0);
+    if (st.payment === "revshare") due = Math.max(0, Math.round((weeklyIncome || 0) * (st.revShare || 0)));
     if (due > 0) {
       pay(s, null, st.payment === "revshare" ? "Streaming license revenue share" : "Streaming license payment", -due);
       st.spend = (st.spend || 0) + due;
@@ -1074,6 +1089,7 @@ export function migrateStreamingLicenses(s) {
           exclusive: true,
           territory: "worldwide",
           payment: "upfront",
+          weeks: STREAMING_LICENSE_DEFAULT_WEEKS,
           total: 0,
           weekly: 0,
           upfront: 0,
@@ -1097,6 +1113,16 @@ export function migrateStreamingLicenses(s) {
       });
     }
     syncServiceLeases(s);
+  }
+  for (const a of listStreamingLicenses(s)) {
+    if (!a.streaming) continue;
+    if (a.streaming.weeks == null) {
+      a.streaming.weeks = clampLicenseWeeks(
+        Math.max(STREAMING_LICENSE_MIN_WEEKS, (a.endWeek || 0) - (a.startWeek || 0)),
+      );
+    } else {
+      a.streaming.weeks = clampLicenseWeeks(a.streaming.weeks);
+    }
   }
   expireStreamingLicenses(s);
   return s;

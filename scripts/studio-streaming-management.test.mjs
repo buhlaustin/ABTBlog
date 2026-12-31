@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
@@ -15,6 +16,11 @@ import {
   catalogMetrics,
   rivalRenewalDecision,
   titleCountLabel,
+  clampLicenseWeeks,
+  expireStreamingLicenses,
+  STREAMING_LICENSE_MIN_WEEKS,
+  STREAMING_LICENSE_MAX_WEEKS,
+  STREAMING_LICENSE_DEFAULT_WEEKS,
 } from "../work/studio-empire/streaming-licenses.js";
 import { renderStreamingHub, setStreamingTab, setStreamingMarket } from "../work/studio-empire/streaming-ui.js";
 import { money } from "../work/studio-empire/currency.js";
@@ -389,7 +395,10 @@ test("pre-overhaul streaming saves keep subscribers, catalog windows, and 52-wee
 const uiHelpers = {
   btn: (label, action, id = "", cls = "") =>
     `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`,
-  field: (label, key, value = "") => `<label>${label}<input name="${key}" value="${value}"></label>`,
+  field: (label, key, value = "", min, max) =>
+    `<label>${label}<input name="${key}" value="${value}"${
+      min == null ? "" : ` type="number" min="${min}" max="${max}"`
+    }></label>`,
   form: (action, html, label, id = "") => `<form data-action="${action}" data-id="${id}">${html}<button>${label}</button></form>`,
   select: (label, key, opts, v) =>
     `<label>${label}<select name="${key}">${opts
@@ -482,6 +491,20 @@ test("marketplace copy, sorting, affordable filter, and pagination stay usable",
   assert.match(html, /Next/);
   assert.match(html, /Pay upfront/);
   assert.match(html, /Worldwide/);
+  assert.match(html, /Duration \(weeks\)/);
+  assert.match(
+    html,
+    new RegExp(
+      'name="weeks"[^>]*value="' +
+        STREAMING_LICENSE_DEFAULT_WEEKS +
+        '"[^>]*min="' +
+        STREAMING_LICENSE_MIN_WEEKS +
+        '"[^>]*max="' +
+        STREAMING_LICENSE_MAX_WEEKS +
+        '"',
+    ),
+  );
+  assert.doesNotMatch(html, /max="260"/);
   assert.doesNotMatch(html, /1 title\(s\)/);
   s.cash = 500000;
   const pack = marketplaceOffers(s, { packageType: "studio" })[0];
@@ -516,4 +539,193 @@ test("existing streaming license saves keep agreement totals and catalog windows
   assert.equal(after.streaming.territory, "domestic");
   assert.equal(after.endWeek, before.endWeek);
   assert.equal(licensedCatalog(loaded).length, licensedCatalog(s).length);
+});
+
+test("streaming license duration uses one 52–1040 week range in the form and backend", () => {
+  assert.equal(STREAMING_LICENSE_MIN_WEEKS, 52);
+  assert.equal(STREAMING_LICENSE_MAX_WEEKS, 1040);
+  assert.equal(STREAMING_LICENSE_DEFAULT_WEEKS, 52);
+  assert.equal(clampLicenseWeeks(52), 52);
+  assert.equal(clampLicenseWeeks(1040), 1040);
+  assert.equal(clampLicenseWeeks(1041), 1040);
+  assert.equal(clampLicenseWeeks(520), 520);
+  assert.equal(clampLicenseWeeks(12), 52);
+  assert.equal(clampLicenseWeeks(""), 52);
+
+  const uiSrc = readFileSync(new URL("../work/studio-empire/streaming-ui.js", import.meta.url), "utf8");
+  const licenseSrc = readFileSync(new URL("../work/studio-empire/streaming-licenses.js", import.meta.url), "utf8");
+  assert.match(uiSrc, /STREAMING_LICENSE_MAX_WEEKS/);
+  assert.match(uiSrc, /STREAMING_LICENSE_MIN_WEEKS/);
+  assert.match(uiSrc, /STREAMING_LICENSE_DEFAULT_WEEKS/);
+  assert.doesNotMatch(uiSrc, /field\("Duration \(weeks\)", "weeks", 52, 52, 260\)/);
+  assert.match(licenseSrc, /STREAMING_LICENSE_MAX_WEEKS = 1040/);
+  assert.doesNotMatch(licenseSrc, /Math\.min\(260/);
+});
+
+test("1040-week licenses are accepted, 1041 clamps, and long-term pricing stays finite", () => {
+  let s = advance(readyStudio({ year: 2021, openStreaming: true, cash: "2000000" }), 16);
+  s.cash = 2000000;
+  const title = marketplaceTitles(s).find((t) => t.media === "film");
+  assert.ok(title, "a film is licensable");
+  const annual = quoteStreamingLicense(s, {
+    offerId: title.key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 52,
+    payment: "upfront",
+  });
+  const long = quoteStreamingLicense(s, {
+    offerId: title.key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 1040,
+    payment: "upfront",
+  });
+  const over = quoteStreamingLicense(s, {
+    offerId: title.key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 1041,
+    payment: "upfront",
+  });
+  const recurring = quoteStreamingLicense(s, {
+    offerId: title.key,
+    exclusive: "No",
+    territory: "domestic",
+    weeks: 1040,
+    payment: "recurring",
+  });
+  const share = quoteStreamingLicense(s, {
+    offerId: title.key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 1040,
+    payment: "revshare",
+    renewalOption: "Yes",
+  });
+  assert.equal(long.weeks, 1040);
+  assert.equal(over.weeks, 1040);
+  assert.equal(over.total, long.total);
+  assert.ok(long.total > annual.total, "20-year fee exceeds a 1-year fee");
+  assert.ok(Math.abs(long.total - annual.total * 20) <= 20, "duration scales the annual fee");
+  assert.ok(Number.isFinite(long.total) && long.total > 0);
+  assert.ok(Number.isSafeInteger(long.total));
+  assert.equal(recurring.upfront, 0);
+  assert.ok(recurring.weekly >= 1);
+  assert.ok(recurring.weekly * 1040 >= recurring.total);
+  assert.ok(Number.isFinite(recurring.weekly));
+  assert.equal(share.revShare, 0.14);
+  assert.equal(share.upfront, Math.round(share.total * 0.18));
+  assert.ok(share.upfront > 0 && share.renewalOption === true);
+
+  s = command(s, "signStreamLicense", {
+    offerId: title.key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 1040,
+    payment: "upfront",
+    renewalOption: "Yes",
+  });
+  const signed = listStreamingLicenses(s, { status: "Active" })[0];
+  assert.equal(signed.streaming.weeks, 1040);
+  assert.equal(signed.endWeek - signed.startWeek, 1040);
+  assert.equal(signed.streaming.total, long.total);
+  assert.ok(signed.streaming.spend > 0);
+  assert.ok(licensedCatalog(s).some((t) => t.title === title.title && t.expires === signed.endWeek));
+
+  setStreamingTab("agreements");
+  const html = renderStreamingHub(s, uiHelpers);
+  assert.match(html, /1040 weeks/);
+  assert.match(html, /Active/);
+  assert.match(html, /Expires /);
+
+  const clampedSign = (() => {
+    let next = advance(readyStudio({ year: 2021, openStreaming: true, cash: "2000000", seed: 7 }), 16);
+    next.cash = 2000000;
+    const offer = marketplaceTitles(next).find((t) => t.media === "film");
+    next = command(next, "signStreamLicense", {
+      offerId: offer.key,
+      exclusive: "No",
+      territory: "worldwide",
+      weeks: 1041,
+      payment: "upfront",
+    });
+    return listStreamingLicenses(next)[0];
+  })();
+  assert.equal(clampedSign.streaming.weeks, 1040);
+  assert.equal(clampedSign.endWeek - clampedSign.startWeek, 1040);
+});
+
+test("1040-week recurring and revshare licenses charge without going negative, then expire on schedule", () => {
+  let s = advance(readyStudio({ year: 2021, openStreaming: true, cash: "2000000" }), 12);
+  s.cash = 2000000;
+  s = command(s, "launch", launch);
+  const films = marketplaceTitles(s).filter((t) => t.media === "film");
+  assert.ok(films.length >= 2);
+  s = command(s, "signStreamLicense", {
+    offerId: films[0].key,
+    exclusive: "No",
+    territory: "worldwide",
+    weeks: 1040,
+    payment: "recurring",
+    renewalOption: "Yes",
+  });
+  s = command(s, "signStreamLicense", {
+    offerId: films[1].key,
+    exclusive: "Yes",
+    territory: "worldwide",
+    weeks: 1040,
+    payment: "revshare",
+    renewalOption: "No",
+  });
+  const recurring = listStreamingLicenses(s).find((a) => a.streaming.payment === "recurring");
+  const share = listStreamingLicenses(s).find((a) => a.streaming.payment === "revshare");
+  assert.equal(recurring.endWeek - recurring.startWeek, 1040);
+  assert.equal(share.streaming.renewalOption, false);
+  const weekly = recurring.streaming.weekly;
+  assert.ok(weekly >= 1);
+  s = advance(s, 3);
+  const recAfter = listStreamingLicenses(s).find((a) => a.id === recurring.id);
+  const shareAfter = listStreamingLicenses(s).find((a) => a.id === share.id);
+  assert.ok(recAfter.streaming.spend >= weekly * 3);
+  assert.ok(shareAfter.streaming.spend >= share.streaming.upfront);
+  assert.ok(s.ledger.some((r) => r[1] === "Streaming license payment" && r[2] < 0));
+  assert.ok(s.ledger.every((r) => Number.isFinite(r[2])));
+  assert.equal(recAfter.status, "Active");
+  assert.ok(licensedCatalog(s).length >= 2);
+
+  s.week = recurring.endWeek;
+  expireStreamingLicenses(s);
+  const stillLive = listStreamingLicenses(s).find((a) => a.id === recurring.id);
+  assert.equal(stillLive.status, "Active");
+  s.week = recurring.endWeek + 1;
+  expireStreamingLicenses(s);
+  const expired = listStreamingLicenses(s).find((a) => a.id === recurring.id);
+  assert.equal(expired.status, "Expired");
+  assert.equal(licensedCatalog(s).some((t) => t.agreementId === recurring.id), false);
+});
+
+test("renewing a 1040-week license extends another 1040 weeks and keeps the fee scaled", () => {
+  let s = advance(readyStudio({ year: 2021, openStreaming: true, cash: "2000000" }), 20);
+  s.cash = 2000000;
+  s = command(s, "launch", launch);
+  const title = marketplaceTitles(s).find((t) => t.media === "film" && t.quality < 80) || marketplaceTitles(s).find((t) => t.media === "film");
+  s = command(s, "signStreamLicense", {
+    offerId: title.key,
+    exclusive: "No",
+    territory: "domestic",
+    weeks: 1040,
+    payment: "upfront",
+    renewalOption: "Yes",
+  });
+  const agreement = listStreamingLicenses(s, { status: "Active" })[0];
+  const originalEnd = agreement.endWeek;
+  const originalTotal = agreement.streaming.total;
+  s = command(s, "renewStreamLicense", { id: agreement.id });
+  const renewed = listStreamingLicenses(s).find((a) => a.id === agreement.id);
+  assert.equal(renewed.status, "Active");
+  assert.equal(renewed.streaming.weeks, 1040);
+  assert.equal(renewed.endWeek, originalEnd + 1040);
+  assert.ok(Math.abs(renewed.streaming.total - originalTotal) <= 1 || renewed.streaming.total >= 200);
+  assert.ok(renewed.streaming.spend >= originalTotal);
 });

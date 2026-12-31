@@ -17,6 +17,7 @@ import {
   recordLicenseViewership,
   renewStreamingLicense,
   signStreamingLicense,
+  STREAMING_LICENSE_DEFAULT_WEEKS,
   streamingPnL,
   syncServiceLeases,
 } from "./streaming-licenses.js";
@@ -195,7 +196,7 @@ export function networkAction(s, f, a, d, pay) {
           offerId,
           exclusive: d.exclusive ?? "Yes",
           territory: d.territory || "worldwide",
-          weeks: d.weeks || 52,
+          weeks: d.weeks || STREAMING_LICENSE_DEFAULT_WEEKS,
           payment: d.payment || "upfront",
           renewalOption: d.renewalOption ?? "Yes",
           fee: d.fee,
