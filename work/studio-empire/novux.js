@@ -7,6 +7,13 @@ import {
   boostedTechLicenseIncome,
   researchSpeedMultiplier,
 } from "./operating-division-benefits.js";
+import {
+  MOONSHOTS,
+  isMoonshotTech,
+  initMoonshots,
+  moonshotProductionModifiers,
+  moonshotProvenCount,
+} from "./moonshots.js";
 
 function novuxRoll(s, salt, max) {
   let h = ((s.seed || 1) ^ Math.imul((s.week || 0) + 7, 2246822519) ^ Math.imul(salt + 3, 2654435761)) >>> 0;
@@ -343,7 +350,8 @@ export const NOVUX_TECHS = [
   },
 ];
 
-export const NOVUX_TECH_MAP = Object.fromEntries(NOVUX_TECHS.map((t) => [t.id, t]));
+export const NOVUX_TECH_MAP = Object.fromEntries([...NOVUX_TECHS, ...MOONSHOTS].map((t) => [t.id, t]));
+export const STUDIO_LICENSE_TECHS = [...NOVUX_TECHS, ...MOONSHOTS.filter((t) => t.licensable)];
 export const ENTERPRISE_TERM_YEARS = [1, 2, 3, 5];
 export const EXHIBITOR_TERM_YEARS = ENTERPRISE_TERM_YEARS;
 export const FILM_LICENSE_TECH_IDS = NOVUX_TECHS.filter((t) => t.licenseScope === "film").map((t) => t.id);
@@ -610,6 +618,7 @@ export function initNovux(s) {
   if (typeof n.autoLicensing !== "boolean") n.autoLicensing = false;
   if (!n.autoLicensingByStudio || typeof n.autoLicensingByStudio !== "object") n.autoLicensingByStudio = {};
   if (!n.exhibitorCooldownUntil || typeof n.exhibitorCooldownUntil !== "object") n.exhibitorCooldownUntil = {};
+  initMoonshots(s);
   return n;
 }
 
@@ -621,6 +630,7 @@ export function startResearch(s, techId, pay, availableCash) {
   const n = initNovux(s);
   const spec = NOVUX_TECH_MAP[techId];
   check(spec, "Unknown Novux technology");
+  check(!isMoonshotTech(techId), "Moonshot research is funded from the Moonshots tab");
   const entry = n.techs[techId];
   check(!entry.researching, spec.name + " is already in R&D");
   if (techId === "novux_sphere") {
@@ -781,17 +791,27 @@ export function novuxProductionModifiers(s, f = {}) {
     streamRevLift += 0.04;
   }
 
+  const moon = moonshotProductionModifiers(s, f);
+  shootCostDisc += moon.shootCostDisc || 0;
+  shootWeekCut += moon.shootWeekCut || 0;
+  postCostDisc += moon.postCostDisc || 0;
+  postWeekCut += moon.postWeekCut || 0;
+  qualityBonus += moon.qualityBonus || 0;
+  intlReachBoost += moon.intlReachBoost || 0;
+  forecastPrecision += moon.forecastPrecision || 0;
+  streamRevLift += moon.streamRevLift || 0;
+
   return {
     shootCostDisc: Math.min(0.45, Math.round(shootCostDisc * 1000) / 1000),
     shootWeekCut: Math.min(4, shootWeekCut),
     postCostDisc: Math.min(0.4, Math.round(postCostDisc * 1000) / 1000),
     qualityBonus: Math.min(20, qualityBonus),
-    intlReachBoost: Math.min(0.25, Math.round(intlReachBoost * 1000) / 1000),
+    intlReachBoost: Math.min(0.32, Math.round(intlReachBoost * 1000) / 1000),
     marketingLift: Math.min(0.15, Math.round(marketingLift * 1000) / 1000),
-    forecastPrecision: Math.min(0.5, forecastPrecision),
+    forecastPrecision: Math.min(0.78, forecastPrecision),
     streamOpexDisc,
     vaultCostDisc,
-    streamRevLift: Math.min(0.2, Math.round(streamRevLift * 1000) / 1000),
+    streamRevLift: Math.min(0.28, Math.round(streamRevLift * 1000) / 1000),
     homeRevLift: Math.min(0.12, Math.round(homeRevLift * 1000) / 1000),
     preWeekCut: Math.min(2, preWeekCut),
     postWeekCut: Math.min(2, postWeekCut),
@@ -905,6 +925,9 @@ export function canLicenseTechToRivals(s, techId) {
   // Novux Sphere does NOT pay out immediately on Week 1 — must be proven first!
   if (techId === "novux_sphere") {
     return n.sphereProvenFilms >= 1 && n.sphereCredibility >= 20 && (s.week || 0) >= 4;
+  }
+  if (isMoonshotTech(techId)) {
+    return moonshotProvenCount(s, techId) >= 1;
   }
   return true;
 }
@@ -1390,7 +1413,9 @@ export function licenseTechToRival(
     canLicenseTechToRivals(s, techId),
     techId === "novux_sphere"
       ? "Prove Novux Sphere on at least one released film before competing studios will license it"
-      : "Unlock " + spec.name + " before licensing it to competing studios",
+      : isMoonshotTech(techId)
+        ? "Use " + spec.name + " on at least one of your own films before licensing it"
+        : "Unlock " + spec.name + " before licensing it to competing studios",
   );
   if (isEnterpriseLicenseTech(techId)) {
     return signEnterpriseContract(s, { techId, companyIndex, termYears }, pay);
@@ -1445,7 +1470,9 @@ export function signEnterpriseContract(s, { techId, companyIndex = null, termYea
     canLicenseTechToRivals(s, techId),
     techId === "novux_sphere"
       ? "Prove Novux Sphere on at least one released film before competing studios will license it"
-      : "Unlock " + spec.name + " before licensing it to competing studios",
+      : isMoonshotTech(techId)
+        ? "Use " + spec.name + " on at least one of your own films before licensing it"
+        : "Unlock " + spec.name + " before licensing it to competing studios",
   );
   const quote = quoteEnterpriseLicense(s, { techId, companyIndex, termYears });
   const base = quoteEnterpriseLicense(s, { techId, companyIndex, termYears, boosted: false });
@@ -1651,7 +1678,7 @@ function renewOrExpireExhibitor(s, n, pay) {
 }
 
 function autoLicenseFilmFormats(s, n, pay) {
-  const formatTechs = NOVUX_TECHS.filter((t) => isFilmLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
+  const formatTechs = STUDIO_LICENSE_TECHS.filter((t) => isFilmLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
   if (!formatTechs.length || !Array.isArray(s.competition)) return;
   const candidates = s.competition.filter((rf) => {
     if (!studioAutoLicensingEnabled(s, rf.company)) return false;
@@ -1687,7 +1714,7 @@ function studioEnterpriseCap(s, companyIndex) {
 }
 
 function autoLicenseEnterprise(s, n, pay) {
-  const prodTechs = NOVUX_TECHS.filter((t) => t.licensable && isEnterpriseLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
+  const prodTechs = STUDIO_LICENSE_TECHS.filter((t) => t.licensable && isEnterpriseLicenseTech(t.id) && canLicenseTechToRivals(s, t.id));
   if (!prodTechs.length || !(s.companies || []).length) return;
   if ((s.week || 0) <= 0 || (s.week || 0) % 8 !== 0) return;
 

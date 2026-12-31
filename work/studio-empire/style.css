@@ -6287,6 +6287,36 @@ details.novux-partner-auto {
   font-size: 12px;
   line-height: 1.25;
 }
+.moonshot-table,
+.moonshot-tranche-table,
+.moonshot-table .scroll,
+.moonshot-tranche-table .scroll {
+  overflow-x: hidden;
+}
+.moonshot-table table,
+.moonshot-tranche-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.moonshot-table th,
+.moonshot-table td,
+.moonshot-tranche-table th,
+.moonshot-tranche-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.moonshot-table td button,
+.moonshot-warn {
+  max-width: 100%;
+}
+.moonshot-warn {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(243, 196, 119, 0.55);
+  border-radius: 8px;
+  color: var(--gold);
+}
 .novux-enterprise-table th:nth-child(1),
 .novux-enterprise-table td:nth-child(1) { width: 22%; }
 .novux-enterprise-table th:nth-child(2),

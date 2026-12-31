@@ -2,6 +2,14 @@ import { studioDisplayNameAt } from "./history.js";
 import { check, clamp, news, sum } from "./world.js";
 import { boostedFacilityLeaseIncome, discountedFacilityUpkeep } from "./operating-division-benefits.js";
 import { novuxProductionModifiers } from "./novux.js";
+import {
+  MOONSHOTS,
+  isMoonshotFacilityType,
+  moonshotFacilityUnlocked,
+  moonshotBuildQuote,
+  moonshotInternalShare,
+  collectMoonshotLeaseIncome,
+} from "./moonshots.js";
 
 export const REAL_ESTATE_CATALOG = {
   studio_lot: {
@@ -320,7 +328,32 @@ export const REAL_ESTATE_CATALOG = {
   },
 };
 
-export const REAL_ESTATE_TYPES = Object.keys(REAL_ESTATE_CATALOG);
+for (const spec of MOONSHOTS.filter((t) => t.kind === "facility")) {
+  REAL_ESTATE_CATALOG[spec.facilityType] = {
+    type: spec.facilityType,
+    name: spec.name,
+    category: spec.facilityType === "studio_supercomputer" ? "post" : "filming",
+    buyCost: spec.buildCost,
+    buildCost: spec.buildCost,
+    buildWeeks: spec.buildWeeks,
+    leaseWeekly: spec.leaseWeekly,
+    upkeepWeekly: spec.upkeepWeekly,
+    filmingSlots: spec.filmingSlots,
+    postSlots: spec.postSlots,
+    qualityBonus: spec.qualityBonus,
+    speedBonus: spec.speedBonus,
+    costDiscount: spec.costDiscount,
+    intlBoost: 0,
+    rentalRateWeekly: spec.rentalRateWeekly,
+    moonshot: true,
+    researchId: spec.id,
+    description: spec.capability,
+  };
+}
+
+export const ALL_REAL_ESTATE_TYPES = Object.keys(REAL_ESTATE_CATALOG);
+export const REAL_ESTATE_TYPES = ALL_REAL_ESTATE_TYPES.filter((type) => !REAL_ESTATE_CATALOG[type]?.moonshot);
+export const MARKET_REAL_ESTATE_TYPES = REAL_ESTATE_TYPES;
 export const MAX_ASSET_TIER = 5;
 export const REAL_ESTATE_QTY_MIN = 1;
 export const REAL_ESTATE_QTY_MAX = 25;
@@ -533,6 +566,36 @@ export const REAL_ESTATE_NAME_POOLS = {
     "Village Roadshow Hub",
     "Ciudad de la Luz Campus",
   ],
+  atmosphere_dome: [
+    "Northlight Atmosphere Dome",
+    "Horizon Climate Dome",
+    "Clearwater Dome Stage",
+    "Skywell Production Dome",
+    "Glassridge Weather Dome",
+    "Stillwater Stage Dome",
+    "Highcourt Climate House",
+    "Lumenfield Dome Campus",
+  ],
+  studio_supercomputer: [
+    "Keystone Compute Hall",
+    "Redstone Simulation Center",
+    "Ironline Render Core",
+    "Northstar Compute House",
+    "Oakcircuit Compute Hall",
+    "Brightwell Simulation Lab",
+    "Fairmount Render Core",
+    "Lakeshore Compute House",
+  ],
+  digital_backlot: [
+    "Westbridge Capture Stages",
+    "Lantern Digital Backlot",
+    "Copperline Location Stages",
+    "Fieldhouse Capture Campus",
+    "Redmill Capture Stages",
+    "Southwharf Digital Backlot",
+    "Pinecourt Location Stages",
+    "Harborlight Capture Campus",
+  ],
 };
 
 export const REAL_ESTATE_NAME_SUFFIXES = [
@@ -688,7 +751,7 @@ export function normalizePortfolioFilters(raw = {}) {
     : "all";
   const categoryRaw = raw.category || raw.realEstateCategory || "all";
   const category =
-    REAL_ESTATE_CATEGORY_FILTERS.includes(categoryRaw) || REAL_ESTATE_TYPES.includes(categoryRaw)
+    REAL_ESTATE_CATEGORY_FILTERS.includes(categoryRaw) || ALL_REAL_ESTATE_TYPES.includes(categoryRaw)
       ? categoryRaw
       : "all";
   const status = REAL_ESTATE_STATUS_FILTERS.includes(raw.status || raw.realEstateStatus)
@@ -729,7 +792,7 @@ export function filterPortfolioAssets(assets, filters = {}) {
     if (f.ownership === "owned" && asset.ownership !== "Owned") return false;
     if (f.ownership === "leased" && asset.ownership !== "Leased") return false;
     if (f.category !== "all") {
-      if (REAL_ESTATE_TYPES.includes(f.category)) {
+      if (ALL_REAL_ESTATE_TYPES.includes(f.category)) {
         if (asset.type !== f.category) return false;
       } else if ((spec?.category || "") !== f.category) {
         return false;
@@ -767,7 +830,7 @@ export function sortPortfolioAssets(assets, sort = "default") {
 
 export function groupPortfolioAssets(assets, sort = "default") {
   const grouped = [];
-  for (const type of REAL_ESTATE_TYPES) {
+  for (const type of ALL_REAL_ESTATE_TYPES) {
     const members = sortPortfolioAssets(
       (assets || []).filter((a) => a.type === type),
       sort === "type" ? "name" : sort,
@@ -824,6 +887,18 @@ export function assetFilmingSlots(asset) {
   return spec.filmingSlots + Math.floor((t - 1) / 2);
 }
 
+export function assetInternalFilmingSlots(s, asset) {
+  const slots = assetFilmingSlots(asset);
+  if (!REAL_ESTATE_CATALOG[asset?.type]?.moonshot) return slots;
+  return Math.round(slots * moonshotInternalShare(s, asset));
+}
+
+export function assetInternalPostSlots(s, asset) {
+  const slots = assetPostSlots(asset);
+  if (!REAL_ESTATE_CATALOG[asset?.type]?.moonshot) return slots;
+  return Math.round(slots * moonshotInternalShare(s, asset));
+}
+
 export function assetPostSlots(asset) {
   if (!asset || asset.status !== "Operational") return 0;
   if (typeof asset.postSlotsOverride === "number") return Math.max(0, asset.postSlotsOverride);
@@ -857,6 +932,8 @@ export function initRealEstate(s) {
   if (typeof re.totalRentalIncome !== "number") re.totalRentalIncome = 0;
   if (typeof re.weeklyRentalLast !== "number") re.weeklyRentalLast = 0;
   if (!Array.isArray(re.activeRivalLeases)) re.activeRivalLeases = [];
+  if (!Array.isArray(re.moonshotLeases)) re.moonshotLeases = [];
+  if (typeof re.nextMoonshotLeaseId !== "number") re.nextMoonshotLeaseId = 1;
   const year = realEstateGameYear(s);
   for (const asset of re.assets) normalizeAssetAppreciation(asset, year);
   // Normalize legacy rival lease entries that lacked timed fields
@@ -893,7 +970,7 @@ export function totalOwnedFilmingSlots(s) {
   const re = initRealEstate(s);
   return sum(
     re.assets.filter((a) => a.status === "Operational" && a.ownership === "Owned"),
-    (a) => assetFilmingSlots(a),
+    (a) => assetInternalFilmingSlots(s, a),
   );
 }
 
@@ -901,7 +978,7 @@ export function totalOwnedPostSlots(s) {
   const re = initRealEstate(s);
   return sum(
     re.assets.filter((a) => a.status === "Operational" && a.ownership === "Owned"),
-    (a) => assetPostSlots(a),
+    (a) => assetInternalPostSlots(s, a),
   );
 }
 
@@ -1129,8 +1206,9 @@ export function projectFacilityModifiers(s, project = {}) {
   for (const a of ops) {
     const spec = REAL_ESTATE_CATALOG[a.type];
     if (!spec) continue;
-    filmingSlots += assetFilmingSlots(a);
-    postSlots += assetPostSlots(a);
+    const moonShare = spec.moonshot ? moonshotInternalShare(s, a) : 1;
+    filmingSlots += Math.round(assetFilmingSlots(a) * moonShare);
+    postSlots += Math.round(assetPostSlots(a) * moonShare);
     if (!byType.has(a.type)) byType.set(a.type, []);
     byType.get(a.type).push(a);
   }
@@ -1159,6 +1237,22 @@ export function projectFacilityModifiers(s, project = {}) {
     let typeCostDiscount = (best.migratedFromLegacy === "soundstages" || best.migratedFromLegacy === "postFacilities") ? 0 : spec.costDiscount * tierScale * secondSynergy;
     let typeQuality = spec.qualityBonus * tierScale * secondSynergy;
     let typeSpeed = spec.speedBonus * tierScale * secondSynergy;
+    if (type === "digital_backlot") {
+      const library = Math.min(52, Math.max(0, best.locationLibrary || 0));
+      const grown = 0.35 + 0.65 * (library / 52);
+      typeCostDiscount *= grown;
+      typeQuality *= grown;
+      typeSpeed *= grown;
+    }
+    if (type === "studio_supercomputer") {
+      let scale = 0;
+      sorted.forEach((asset, idx) => {
+        scale += moonshotInternalShare(s, asset) * Math.pow(0.5, idx);
+      });
+      typeCostDiscount = spec.costDiscount * scale;
+      typeQuality = spec.qualityBonus * scale;
+      typeSpeed = spec.speedBonus * scale;
+    }
     if (type === "virtual_production" && best.virtualStageTier) {
       const vt = best.virtualStageTier;
       typeCostDiscount = Math.max(typeCostDiscount, vt === 3 ? 0.22 : vt === 2 ? 0.15 : 0.08);
@@ -1166,10 +1260,11 @@ export function projectFacilityModifiers(s, project = {}) {
       typeSpeed = Math.max(typeSpeed, vt === 3 ? 0.24 : vt === 2 ? 0.16 : 0.08);
     }
 
-    qualityBonus += typeQuality;
-    speedBonus += typeSpeed;
-    costDiscount += typeCostDiscount;
-    intlBoost += (spec.intlBoost || 0) * tierScale * secondSynergy;
+    const moonShare = spec.moonshot && type !== "studio_supercomputer" ? moonshotInternalShare(s, best) : 1;
+    qualityBonus += typeQuality * moonShare;
+    speedBonus += typeSpeed * moonShare;
+    costDiscount += typeCostDiscount * moonShare;
+    intlBoost += (spec.intlBoost || 0) * tierScale * secondSynergy * moonShare;
     appliedTypes.push(type);
   }
 
@@ -1198,6 +1293,7 @@ export function buyRealEstate(s, type, pay, availableCash, customName = "", qty 
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
+  check(!spec.moonshot, spec.name + " cannot be bought. Research it, then build it.");
   const count = normalizeRealEstateQty(qty);
   const unitCost = spec.buyCost;
   const totalCost = unitCost * count;
@@ -1243,8 +1339,11 @@ export function constructRealEstate(s, type, pay, availableCash, customName = ""
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
-  const count = normalizeRealEstateQty(qty);
-  const unitCost = spec.buildCost;
+  if (spec.moonshot) {
+    check(moonshotFacilityUnlocked(s, type), "Research " + spec.name + " before building it");
+  }
+  const count = spec.moonshot ? 1 : normalizeRealEstateQty(qty);
+  const unitCost = spec.moonshot ? moonshotBuildQuote(s, type).cost : spec.buildCost;
   const totalCost = unitCost * count;
   if (!s.rules?.unlimited) {
     check(
@@ -1269,6 +1368,7 @@ export function constructRealEstate(s, type, pay, availableCash, customName = ""
       buildTotal: spec.buildWeeks,
       buildLeft: spec.buildWeeks,
       costBasis: unitCost,
+      locationLibrary: spec.moonshot && type === "digital_backlot" ? 0 : undefined,
     };
     stampAssetAppreciation(asset, s);
     re.assets.push(asset);
@@ -1288,6 +1388,7 @@ export function leaseRealEstate(s, type, pay, customName = "", qty = 1) {
   const re = initRealEstate(s);
   const spec = REAL_ESTATE_CATALOG[type];
   check(spec, "Choose a valid real-estate asset type");
+  check(!spec.moonshot, spec.name + " cannot be leased from the market. Build it after research.");
   const count = normalizeRealEstateQty(qty);
   const unitDeposit = spec.leaseWeekly * 4;
   const created = [];
@@ -1333,6 +1434,7 @@ export function upgradeRealEstate(s, assetId, pay, availableCash) {
   check(asset, "Real-estate asset not found");
   check(asset.ownership === "Owned", "Only owned properties can be upgraded");
   check(asset.status === "Operational", "Wait for construction to finish before upgrading");
+  check(!REAL_ESTATE_CATALOG[asset.type]?.moonshot, "Moonshot facilities are not upgraded by tier");
   check((asset.tier || 1) < MAX_ASSET_TIER, "Facility is already at maximum tier");
   const cost = realEstateUpgradeCost(asset);
   if (!s.rules?.unlimited) {
@@ -1645,8 +1747,8 @@ export function computeRivalLeaseDemand(s) {
 export function computeExcessCapacity(s) {
   const re = initRealEstate(s);
   const ops = re.assets.filter((a) => a.status === "Operational" && a.ownership === "Owned" && a.completedWeek !== (s.week || 0));
-  const ownedFilmingSlots = sum(ops, (a) => assetFilmingSlots(a));
-  const ownedPostSlots = sum(ops, (a) => assetPostSlots(a));
+  const ownedFilmingSlots = sum(ops, (a) => assetInternalFilmingSlots(s, a));
+  const ownedPostSlots = sum(ops, (a) => assetInternalPostSlots(s, a));
   const usedFilming = (s.films || []).filter((f) => f.stage === "Filming" && !f.hold).length;
   const usedPost = (s.films || []).filter((f) => f.stage === "Finishing" && !f.hold).length;
   const leasedFilming = reservedRivalFilmingSlots(s);
@@ -1742,6 +1844,7 @@ export function realEstateWeek(s, pay) {
     }
   }
   re.activeRivalLeases = stillActive;
+  collectMoonshotLeaseIncome(s, pay);
 
   // 4. Sign new demand-driven timed rival leases if excess leasing is enabled
   const demand = computeRivalLeaseDemand(s);
