@@ -35,7 +35,7 @@ function fresh(cash = 900000, seed = 91) {
 }
 
 test("every facility type has a curated name pool of 8–12 distinct names", () => {
-  assert.equal(REAL_ESTATE_TYPES.length, 17);
+  assert.equal(REAL_ESTATE_TYPES.length, 18);
   for (const type of REAL_ESTATE_TYPES) {
     const pool = REAL_ESTATE_NAME_POOLS[type];
     assert.ok(Array.isArray(pool), type + " missing name pool");
@@ -86,7 +86,7 @@ test("name pools never imply earlier numbered facilities", () => {
   }
 
   let s = fresh(900000, 101);
-  s.cash = 2000000;
+  s.cash = 5000000;
   for (const type of REAL_ESTATE_TYPES) {
     s = command(s, "buyRealEstate", { type });
     const first = s.realEstate.assets.find((a) => a.type === type);
@@ -99,12 +99,12 @@ test("name pools never imply earlier numbered facilities", () => {
 
 test("buy / build / lease assign unused creative names and honor custom overrides", () => {
   let s = fresh(900000, 91);
-  s.cash = 2000000;
+  s.cash = 5000000;
   for (const type of REAL_ESTATE_TYPES) {
     s = command(s, "buyRealEstate", { type });
   }
   const owned = s.realEstate.assets.filter((a) => a.ownership === "Owned");
-  assert.equal(owned.length, 17);
+  assert.equal(owned.length, 18);
   for (const asset of owned) {
     assert.equal(isGenericRealEstateName(asset), false, asset.name);
     assert.doesNotMatch(asset.name, /#\d+/);

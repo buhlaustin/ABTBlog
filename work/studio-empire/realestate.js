@@ -31,6 +31,24 @@ export const REAL_ESTATE_CATALOG = {
     rentalRateWeekly: 240,
     description: "Full backlot campus adding +2 filming slots, +1 post slot, and studio prestige.",
   },
+  hollywood_studios_lot: {
+    type: "hollywood_studios_lot",
+    name: "Hollywood Studios Lot",
+    category: "filming",
+    buyCost: 2500000,
+    buildCost: 1875000,
+    buildWeeks: 104,
+    leaseWeekly: 1300,
+    upkeepWeekly: 690,
+    filmingSlots: 14,
+    postSlots: 8,
+    qualityBonus: 6,
+    speedBonus: 0.12,
+    costDiscount: 0.1,
+    intlBoost: 0,
+    rentalRateWeekly: 1750,
+    description: "Flagship Hollywood campus adding +14 filming slots, +8 post slots, and studio prestige.",
+  },
   soundstage: {
     type: "soundstage",
     name: "Soundstage Complex",
@@ -374,6 +392,18 @@ export const REAL_ESTATE_NAME_POOLS = {
     "Harbor Lights Lot",
     "Palisades Studio Grounds",
     "Redlands Ranch Lot",
+  ],
+  hollywood_studios_lot: [
+    "Hollywood Boulevard Lot",
+    "Vine Street Campus",
+    "Melrose Gate Studios",
+    "Gower Gulch Campus",
+    "Bronson Canyon Lot",
+    "Highland Avenue Studios",
+    "Cahuenga Pass Campus",
+    "Wilcox Studio Grounds",
+    "Ivar Hollywood Lot",
+    "Argyle Gate Campus",
   ],
   soundstage: [
     "Burbank Soundstages",
@@ -987,7 +1017,7 @@ export function realEstateGameYear(s) {
   return (s?.year || 2026) + Math.floor(Math.max(0, s?.week || 0) / 52);
 }
 
-const LAND_HEAVY_TYPES = new Set(["studio_lot", "backlot_ranch", "intl_campus", "indie_micro_stage"]);
+const LAND_HEAVY_TYPES = new Set(["studio_lot", "hollywood_studios_lot", "backlot_ranch", "intl_campus", "indie_micro_stage"]);
 const INTERIOR_POST_TYPES = new Set([
   "post_facility",
   "color_di_suite",
