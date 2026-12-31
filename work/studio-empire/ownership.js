@@ -1074,18 +1074,21 @@ function simulateFloatIssue(totalShares, floatPct) {
   return { newShares, postTotal: totalShares + newShares };
 }
 
-function offerPriceAfterSplit(s, floatPct, postCap, ratio) {
+function offerPriceFromPreMoney(preMoney, shares) {
+  return roundPrice((preMoney * 1000) / Math.max(1, shares));
+}
+
+function offerPriceAfterSplit(s, preMoney, ratio) {
   const o = initOwnership(s);
   const splitShareList = allocateSplitShares(o.shareholders, ratio, {
     integer: Math.abs(ratio - 1) > 1e-12,
   });
   const sharesAfterSplit = sum(splitShareList, (n) => Math.max(0, n || 0));
-  const issued = simulateFloatIssue(sharesAfterSplit, floatPct);
-  return roundPrice((postCap * 1000) / Math.max(1, issued.postTotal));
+  return offerPriceFromPreMoney(preMoney, sharesAfterSplit);
 }
 
-function plannedPreIpoSplitRatio(s, floatPct, postCap, targetInfo, naturalPrice) {
-  if (!(targetInfo.target > 0) || !(postCap > 0)) return 1;
+function plannedPreIpoSplitRatio(s, preMoney, targetInfo, naturalPrice) {
+  if (!(targetInfo.target > 0) || !(preMoney > 0)) return 1;
   if (
     targetInfo.low != null &&
     targetInfo.high != null &&
@@ -1105,7 +1108,7 @@ function plannedPreIpoSplitRatio(s, floatPct, postCap, targetInfo, naturalPrice)
   let bestScore = Infinity;
   let bestInRange = false;
   for (const ratio of candidates) {
-    const price = offerPriceAfterSplit(s, floatPct, postCap, ratio);
+    const price = offerPriceAfterSplit(s, preMoney, ratio);
     if (!(price > 0)) continue;
     const inRange =
       targetInfo.low != null &&
@@ -1138,11 +1141,12 @@ export function previewIPO(s, d = {}) {
   const grossProceeds = Math.round((preMoney * floatPct) / (100 - floatPct));
   const underwritingFee = Math.round(grossProceeds * 0.05);
   const netProceeds = grossProceeds - underwritingFee;
-  const postCap = preMoney + netProceeds;
+  // Opening market cap is the IPO print: pre-money plus the gross raise.
+  // The 5% underwriting fee is a cash cost, not a markdown of existing shares.
+  const postCap = preMoney + grossProceeds;
   const targetInfo = ipoTargetPrice(d);
-  const naturalIssue = simulateFloatIssue(o.totalShares, floatPct);
-  const naturalPrice = roundPrice((postCap * 1000) / Math.max(1, naturalIssue.postTotal));
-  const splitRatio = plannedPreIpoSplitRatio(s, floatPct, postCap, targetInfo, naturalPrice);
+  const naturalPrice = offerPriceFromPreMoney(preMoney, o.totalShares);
+  const splitRatio = plannedPreIpoSplitRatio(s, preMoney, targetInfo, naturalPrice);
 
   const founderBefore = founderShareCount(o);
   const founderPctBefore = (founderBefore / Math.max(1, o.totalShares)) * 100;
@@ -1161,10 +1165,10 @@ export function previewIPO(s, d = {}) {
   );
   const founderStakeAfterSplit = Math.round(preMoney * (founderAfterSplit / Math.max(1, sharesAfterSplit)));
   const issued = simulateFloatIssue(sharesAfterSplit, floatPct);
-  const offerPrice = roundPrice((postCap * 1000) / Math.max(1, issued.postTotal));
+  const offerPrice = offerPriceFromPreMoney(preMoney, sharesAfterSplit);
   const founderSharesAfterIpo = founderAfterSplit;
   const founderPctAfter = (founderSharesAfterIpo / Math.max(1, issued.postTotal)) * 100;
-  const founderStakeAfterIpo = Math.round(postCap * (founderSharesAfterIpo / Math.max(1, issued.postTotal)));
+  const founderStakeAfterIpo = Math.round((offerPrice * founderSharesAfterIpo) / 1000);
 
   return {
     eligible: eligibility.eligible,
@@ -1233,7 +1237,7 @@ export function launchIPO(s, d, pay) {
 
   pay(s, null, "IPO Proceeds (" + plan.ticker + ")", plan.netProceeds);
 
-  const sharePrice = Math.round(((plan.postCap * 1000) / o.totalShares) * 100) / 100;
+  const sharePrice = plan.offerPrice;
   o.publicCompany = {
     isPublic: true,
     ticker: plan.ticker,
