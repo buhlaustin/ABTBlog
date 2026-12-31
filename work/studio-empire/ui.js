@@ -225,7 +225,7 @@ import { defaultSlateView, nextSlateSort, slateTableHtml, sortSlate } from "./sl
 let suite;
 let slateView = defaultSlateView();
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
-let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
+let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
@@ -3426,7 +3426,7 @@ function renderInner() {
     suite.views[2],
     suite.views[3],
     () => personalCareerPanel(s, p4aState, { panel, stats, table, select, btn, form, field, esc, money, filmLink }),
-    () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, esc, money }),
+    () => realEstatePanel(s, p4aState, { panel, stats, table, form, btn, field, select, esc, money }),
     () => ipPortfolioPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => televisionPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4bState),
     () => capTableAndStartupPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4dState),
@@ -3438,7 +3438,7 @@ function renderInner() {
     () =>
       panel(
         "Research & Development",
-        "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and theater technology to give your films and series a competitive edge, then license proven breakthroughs to rival studios and cinema chains.</p>",
+        "<p><strong>Novux</strong> is your studio's R&D arm. Invest in proprietary production, VFX, and theater technology to give your films and series a competitive edge, then license proven breakthroughs to rival studios and cinema chains. Moonshots are longer programs funded in tranches.</p>",
       ) + novuxPanel(s, { panel, stats, table, btn, form, field, select, esc, money }, p4aState),
     () => acquisitionsPanel(s, p4dState, { panel, stats, table, form, field, select, btn, esc, money }),
     () => suite.founderSettings(),
@@ -5031,7 +5031,14 @@ async function handle(a, d) {
             return;
           }
           if (a === "novuxTab") {
-            p4aState.novuxTab = ["rd", "licensing", "history"].includes(d.id) ? d.id : "rd";
+            p4aState.novuxTab = ["rd", "moonshots", "licensing", "history"].includes(d.id) ? d.id : "rd";
+            if (p4aState.novuxTab !== "moonshots") p4aState.moonshotFocus = "";
+            render();
+            return;
+          }
+          if (a === "moonshotFocus") {
+            p4aState.novuxTab = "moonshots";
+            p4aState.moonshotFocus = d.id || "";
             render();
             return;
           }
@@ -5090,6 +5097,9 @@ async function handle(a, d) {
           if (a === "toggleAutoUpgradeRealEstate") d = { ...d, enabled: d.id };
           if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
+          if (["startMoonshotResearch", "fundMoonshotTranche", "pauseMoonshotResearch", "resumeMoonshotResearch"].includes(a)) {
+            d = { ...d, techId: d.id };
+          }
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
           if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease", "counterTvRenewal"].includes(a)) {
             d = { ...d, seriesId: d.seriesId || d.id };

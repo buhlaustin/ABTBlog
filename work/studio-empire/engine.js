@@ -201,6 +201,7 @@ import {
   isActiveReRelease,
   tickReRelease,
 } from "./novux.js";
+import { initMoonshots, moonshotAction, moonshotWeek, recordMoonshotFilmUse } from "./moonshots.js";
 import { initIpPortfolio, ipAction, ipWeek, ipDemandModifier } from "./ip.js";
 import { initTelevision, tvAction, tvWeek, tvBoostForFilm } from "./tv.js";
 import { ownershipAction, ownershipWeek } from "./ownership.js";
@@ -1106,6 +1107,10 @@ function perform(state, action, d = {}) {
     return s;
   }
   if (novuxAction(s, f, action, d, pay, available(s))) {
+    restore();
+    return s;
+  }
+  if (moonshotAction(s, action, d, pay, available(s))) {
     restore();
     return s;
   }
@@ -2678,6 +2683,7 @@ function run(s, f) {
   recordStaffProducerCredits(s, f);
   settlePresidentFilmComp(s, f);
   recordNovuxSphereProof(s, f);
+  recordMoonshotFilmUse(s, f);
   updateBrands(s, f);
   f.license = s.week + 8;
   offers(s, f);
@@ -3052,6 +3058,7 @@ function advance(s, n) {
     corporateWeek(s, pay);
     realEstateWeek(s, pay);
     novuxWeek(s, pay);
+    moonshotWeek(s, pay);
     ipWeek(s, pay);
     tvWeek(s, pay);
     opexWeek(s, pay);

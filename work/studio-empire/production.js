@@ -2,6 +2,8 @@ import { eligibleHistoricalFilms } from "./history.js";
 import {
   assetFilmingSlots,
   assetPostSlots,
+  assetInternalFilmingSlots,
+  assetInternalPostSlots,
   initRealEstate,
   projectFacilityModifiers,
   realEstateBonuses,
@@ -1104,8 +1106,8 @@ export function syncUnifiedFacilities(s) {
 
   // Mirror unified inventory totals back onto s.facilities for backward compatibility
   const ops = re.assets.filter((a) => a.status === "Operational");
-  const totalFilm = sum(ops, (a) => assetFilmingSlots(a));
-  const totalPost = sum(ops, (a) => assetPostSlots(a));
+  const totalFilm = sum(ops, (a) => assetInternalFilmingSlots(s, a));
+  const totalPost = sum(ops, (a) => assetInternalPostSlots(s, a));
   const maxVpTier = ops
     .filter((a) => a.type === "virtual_production")
     .reduce((m, a) => Math.max(m, Math.min(VIRTUAL_STAGES.length - 1, a.virtualStageTier || a.tier || 1)), 0);
@@ -1298,7 +1300,7 @@ export function totalPhysicalFilmingSlots(s) {
   const re = initRealEstate(s);
   return sum(
     re.assets.filter((a) => a.status === "Operational"),
-    (a) => assetFilmingSlots(a),
+    (a) => assetInternalFilmingSlots(s, a),
   );
 }
 
@@ -1311,7 +1313,7 @@ export function totalPhysicalPostSlots(s) {
   const re = initRealEstate(s);
   return sum(
     re.assets.filter((a) => a.status === "Operational"),
-    (a) => assetPostSlots(a),
+    (a) => assetInternalPostSlots(s, a),
   );
 }
 

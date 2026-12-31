@@ -34,6 +34,7 @@ import { initIndustryEvents, evaluateMitigation, eventModifiers } from "./events
 import {
   REAL_ESTATE_CATALOG,
   REAL_ESTATE_TYPES,
+  MARKET_REAL_ESTATE_TYPES,
   MAX_ASSET_TIER,
   FACILITY_MODIFIER_CAPS,
   REAL_ESTATE_QTY_PRESETS,
@@ -49,6 +50,8 @@ import {
   earlyTerminationFee,
   realEstateBookValue,
   realEstateWeeklyUpkeep,
+  contractedWeeklyLeaseIncome,
+  moonshotLeaseOccupancyPct,
 } from "./realestate.js";
 import {
   boostedExhibitorLicenseIncome,
@@ -99,7 +102,21 @@ import {
   studioAutoLicensingEnabled,
   ENTERPRISE_TERM_YEARS,
   canLicenseTechToExhibitors,
+  STUDIO_LICENSE_TECHS,
+  NOVUX_TECH_MAP,
 } from "./novux.js";
+import {
+  MOONSHOTS,
+  MOONSHOT_MAP,
+  initMoonshots,
+  moonshotCatalogRows,
+  trancheAmount,
+  moonshotBuildQuote,
+  moonshotLeasedShare,
+  MOONSHOT_LEASE_CAP,
+  isMoonshotUnlocked,
+  moonshotProvenCount,
+} from "./moonshots.js";
 import { availableExhibitors } from "./distribution.js";
 import {
   initFacilities,
@@ -1032,7 +1049,19 @@ export function industryEventsPanel(s, h) {
   );
 }
 
-function realEstateQtyControls(type, spec, h, qtyByType = {}) {
+function realEstateQtyControls(type, spec, h, qtyByType = {}, s = null) {
+  if (spec.moonshot) {
+    const quote = s ? moonshotBuildQuote(s, type) : { cost: spec.buildCost, weeks: spec.buildWeeks, repeat: false };
+    return (
+      '<div class="re-qty-ctrl re-moonshot-build" data-re-type="' +
+      type +
+      '">' +
+      (quote.repeat ? '<div class="re-qty-totals"><span>Repeat build</span></div>' : "") +
+      '<div class="re-acquire-actions re-moonshot-actions">' +
+      h.btn("Build", "constructRealEstate", type + "|1", "gold") +
+      "</div></div>"
+    );
+  }
   const qty = normalizeRealEstateQty(qtyByType[type] ?? 1);
   const buyTotal = spec.buyCost * qty;
   const buildTotal = spec.buildCost * qty;
@@ -1163,7 +1192,7 @@ function portfolioToolbar(s, uiState, h, filters) {
     ["post", "Post"],
     ["virtual", "Virtual"],
     ["international", "International"],
-    ...REAL_ESTATE_TYPES.map((type) => [type, REAL_ESTATE_CATALOG[type].name]),
+    ...Object.keys(REAL_ESTATE_CATALOG).map((type) => [type, REAL_ESTATE_CATALOG[type].name]),
   ];
   return (
     '<div class="re-portfolio-toolbar">' +
@@ -1391,7 +1420,11 @@ export function realEstatePanel(s, uiState = {}, h) {
       ["Rival demand", d.marketLabel + " · " + d.demandIndex + "/100"],
       [
         "Lease revenue",
-        h.money(re.weeklyRentalLast) + "/wk · " + excess.occupancyPct + "% occ",
+        h.money(contractedWeeklyLeaseIncome(s)) +
+          "/wk · " +
+          (moonshotLeaseOccupancyPct(s) != null && (re.moonshotLeases || []).some((l) => (l.weeksRemaining ?? 1) > 0)
+            ? moonshotLeaseOccupancyPct(s) + "% moonshot"
+            : excess.occupancyPct + "% occ"),
       ],
     ]
       .map(
@@ -1456,8 +1489,13 @@ export function realEstatePanel(s, uiState = {}, h) {
       if (spec.category === "post") return "+" + spec.qualityBonus + " post craft";
       return "+" + spec.qualityBonus + " shoot craft";
     };
-    const catalogRows = REAL_ESTATE_TYPES.map((type) => {
+    const moonshotReady = MOONSHOTS.filter((m) => m.kind === "facility" && initMoonshots(s).projects[m.id]?.unlocked).map(
+      (m) => m.facilityType,
+    );
+    const catalogTypes = [...MARKET_REAL_ESTATE_TYPES, ...moonshotReady];
+    const catalogRows = catalogTypes.map((type) => {
       const spec = REAL_ESTATE_CATALOG[type];
+      const quote = spec.moonshot ? moonshotBuildQuote(s, type) : null;
       return [
         '<div class="re-asset-cell"><strong>' +
           h.esc(spec.name) +
@@ -1467,15 +1505,16 @@ export function realEstatePanel(s, uiState = {}, h) {
           spec.postSlots +
           "p · " +
           h.esc(scopeLabel(spec)) +
+          (spec.moonshot ? " · Build only · rival lease after it opens" : "") +
           "</div></div>",
-        h.money(spec.buyCost),
+        spec.moonshot ? "—" : h.money(spec.buyCost),
         '<div class="re-build-cell"><span>' +
-          h.money(spec.buildCost) +
+          h.money(quote ? quote.cost : spec.buildCost) +
           "</span><span>" +
           spec.buildWeeks +
           "w</span></div>",
-        h.money(spec.leaseWeekly) + "/wk",
-        realEstateQtyControls(type, spec, h, qtyByType),
+        spec.moonshot ? "—" : h.money(spec.leaseWeekly) + "/wk",
+        realEstateQtyControls(type, spec, h, qtyByType, s),
       ];
     });
     body =
@@ -1538,7 +1577,8 @@ export function realEstatePanel(s, uiState = {}, h) {
       "%.</p></div>" +
       (leaseRows.length
         ? h.table("Tenant|Reserved|Rent|Term|Early exit", leaseRows)
-        : '<p class="re-hint">No active rival leases. When leasing is on, rivals with productions can sign 4–12 week contracts that reserve your capacity until expiry or buyout. Quiet rival demand leaves excess space vacant.</p>');
+        : '<p class="re-hint">No active rival leases. When leasing is on, rivals with productions can sign 4–12 week contracts that reserve your capacity until expiry or buyout. Quiet rival demand leaves excess space vacant.</p>') +
+      moonshotLeaseSection(s, h);
   } else {
     const crewRows = [
       [
@@ -1647,14 +1687,19 @@ export function exhibitorLicenseQuoteHtml(s, h, { techId, exhibitorId, termYears
   }
 }
 
-function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
-  if (!licensableTechs.length && !exhibitorTechs.length) {
+function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs, blockedMoonshots = []) {
+  if (!licensableTechs.length && !exhibitorTechs.length && !blockedMoonshots.length) {
     return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before partners will sign licensing deals.</p>";
   }
   const partnerType = ui.novuxDealPartnerType === "exhibitor" && exhibitorTechs.length ? "exhibitor" : "studio";
   const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
   const chainOpts = availableExhibitors(s).map((c) => [c.id, c.name]);
-  const studioTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0]?.id;
+  const dealTechs = [
+    ...licensableTechs,
+    ...blockedMoonshots.filter((t) => !licensableTechs.some((ready) => ready.id === t.id)),
+  ];
+  const studioTech = dealTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : dealTechs[0]?.id;
+  const blockedSelected = blockedMoonshots.some((t) => t.id === studioTech);
   const exhibitorTech = exhibitorTechs.some((t) => t.id === ui.novuxDealExhibitorTech)
     ? ui.novuxDealExhibitorTech
     : exhibitorTechs[0]?.id;
@@ -1682,7 +1727,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
     "Partner Type",
     "partnerType",
     [
-      ...(licensableTechs.length ? [["studio", "Studio"]] : []),
+      ...(dealTechs.length ? [["studio", "Studio"]] : []),
       ...(exhibitorTechs.length ? [["exhibitor", "Cinema Chain / Exhibitor"]] : []),
     ],
     partnerType,
@@ -1723,6 +1768,28 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         "–" +
         limits.maxScreens.toLocaleString("en-US") +
         " screens</small></div>";
+    } else if (blockedSelected) {
+      const blocked = blockedMoonshots.find((t) => t.id === studioTech);
+      quoteHtml =
+        '<div class="novux-quote"><strong>Not ready to license</strong><p>Use ' +
+        h.esc(blocked?.name || "this moonshot") +
+        " on at least one of your own films before rival studios will license it.</p></div>";
+      fields += h.select(
+        "Technology / Format",
+        "techId",
+        dealTechs.map((t) => [
+          t.id,
+          t.name +
+            (blockedMoonshots.some((b) => b.id === t.id)
+              ? " · use on one of your films first"
+              : isFilmLicenseTech(t.id)
+                ? t.isFormat
+                  ? " · Film / format"
+                  : " · Per film"
+                : " · Studio-wide"),
+        ]),
+        studioTech,
+      );
     } else if (filmTech) {
       const quote = quoteFilmLicense(s, {
         techId: studioTech,
@@ -1749,9 +1816,16 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         h.select(
           "Technology / Format",
           "techId",
-          licensableTechs.map((t) => [
+          dealTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
+            t.name +
+              (blockedMoonshots.some((b) => b.id === t.id)
+                ? " · use on one of your films first"
+                : isFilmLicenseTech(t.id)
+                  ? t.isFormat
+                    ? " · Film / format"
+                    : " · Per film"
+                  : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1786,9 +1860,16 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         h.select(
           "Technology / Format",
           "techId",
-          licensableTechs.map((t) => [
+          dealTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
+            t.name +
+              (blockedMoonshots.some((b) => b.id === t.id)
+                ? " · use on one of your films first"
+                : isFilmLicenseTech(t.id)
+                  ? t.isFormat
+                    ? " · Film / format"
+                    : " · Per film"
+                  : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1807,14 +1888,19 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
   return (
     '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
     "<p><small>Use this to sign a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays manual unless auto-licensing is on.</small></p>" +
-    h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal") +
+    (partnerType === "studio" && blockedSelected
+      ? '<form data-action="licenseNovuxToRival" data-id="">' +
+        fields +
+        quoteHtml +
+        '<button class="gold" type="submit" disabled>Execute licensing deal</button></form>'
+      : h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal")) +
     "</details>"
   );
 }
 
 export function novuxPanel(s, h, ui = {}) {
   const n = initNovux(s);
-  const tab = ["rd", "licensing", "history"].includes(ui.novuxTab) ? ui.novuxTab : "rd";
+  const tab = ["rd", "moonshots", "licensing", "history"].includes(ui.novuxTab) ? ui.novuxTab : "rd";
   const unlockedCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.unlocked).length;
   const researchingCount = NOVUX_TECHS.filter((t) => n.techs[t.id]?.researching).length;
   const enterpriseActive = activeEnterpriseContracts(s);
@@ -1853,6 +1939,7 @@ export function novuxPanel(s, h, ui = {}) {
     '<div class="sub-tabs novux-tabs" role="tablist" aria-label="Novux views">' +
     [
       ["rd", "R&D Portfolio"],
+      ["moonshots", "Moonshots"],
       ["licensing", "Enterprise & Format Licensing"],
       ["history", "Licensing History"],
     ]
@@ -1865,6 +1952,7 @@ export function novuxPanel(s, h, ui = {}) {
     '<div class="novux-kpis">' +
       h.stats([
         ["Unlocked Technologies", unlockedCount + " / " + NOVUX_TECHS.length],
+        ["Moonshots completed", MOONSHOTS.filter((m) => initMoonshots(s).projects[m.id]?.unlocked).length + " / " + MOONSHOTS.length],
         ["Active R&D Tracks", researchingCount],
         ["Novux Sphere Proven Films", n.sphereProvenFilms],
         ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
@@ -1882,7 +1970,14 @@ export function novuxPanel(s, h, ui = {}) {
     return kpi + tabBar + h.panel("R&D Portfolio", novuxTable(h, "Technology|License Scope|R&D Cost|Duration|Status|Capability|Action", techRows, "novux-rd-table"));
   }
 
-  const licensableTechs = NOVUX_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  if (tab === "moonshots") {
+    return kpi + tabBar + moonshotPanel(s, h, ui);
+  }
+
+  const licensableTechs = STUDIO_LICENSE_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  const blockedMoonshots = MOONSHOTS.filter(
+    (t) => t.licensable && isMoonshotUnlocked(s, t.id) && moonshotProvenCount(s, t.id) < 1,
+  );
   const exhibitorTechs = NOVUX_TECHS.filter((t) => canLicenseTechToExhibitors(s, t.id));
   const filmDeals = [...n.licenses].reverse();
   const historyRows = [
@@ -2040,7 +2135,7 @@ export function novuxPanel(s, h, ui = {}) {
         (recentFilmRows.length
           ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
           : "<p>No film or format deals yet. Sign premium formats when rival tentpoles approach release, or turn on auto-licensing.</p>") +
-        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs),
+        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs, blockedMoonshots),
     )
   );
 }
@@ -2220,4 +2315,145 @@ export function reReleasePanel(s, f, h) {
       ) +
       historyHtml,
   );
+}
+
+function moonshotPrereqLabel(spec) {
+  const bits = [];
+  for (const id of spec.requiresTechs || []) bits.push(NOVUX_TECH_MAP[id]?.name || id);
+  if (spec.requiresStreaming) bits.push("your own streaming service");
+  return bits.length ? bits.join(" + ") : "None";
+}
+
+function moonshotStatusLabel(project, spec) {
+  if (project.unlocked) return spec.kind === "facility" ? "Researched · build in Real Estate" : "Researched";
+  if (project.researching && project.awaitingTranche) return "Waiting on tranche " + (project.tranchesPaid + 1);
+  if (project.researching && project.paused) return "Paused";
+  if (project.researching) return "Researching · " + project.weeksLeft + " wks left";
+  return "Not started";
+}
+
+function moonshotActions(s, spec, project, prereq, h) {
+  if (project.unlocked) {
+    if (spec.kind === "facility") return h.btn("Open Real Estate", "page", 26);
+    if (spec.licensable) return "License after a studio film uses it";
+    return "Active";
+  }
+  if (!project.researching) {
+    if (!prereq.ok) return "Needs " + moonshotPrereqLabel(spec);
+    return h.btn("Start · " + h.money(trancheAmount(spec)), "startMoonshotResearch", spec.id, "gold");
+  }
+  const bits = [];
+  if (project.awaitingTranche) {
+    bits.push(h.btn("Fund tranche " + (project.tranchesPaid + 1) + " · " + h.money(trancheAmount(spec)), "fundMoonshotTranche", spec.id, "gold"));
+  } else if (project.paused) {
+    bits.push(h.btn("Resume", "resumeMoonshotResearch", spec.id, "gold"));
+  } else {
+    bits.push(h.btn("Pause funding", "pauseMoonshotResearch", spec.id));
+  }
+  bits.push(h.btn("Details", "moonshotFocus", spec.id));
+  return bits.join(" ");
+}
+
+export function moonshotPanel(s, h, ui = {}) {
+  const rows = moonshotCatalogRows(s);
+  const focusId = MOONSHOT_MAP[ui.moonshotFocus] ? ui.moonshotFocus : "";
+  const listRows = rows.map(({ spec, project, prereq }) => [
+    "<strong>" + h.esc(spec.name) + "</strong>",
+    spec.kind === "facility" ? "Facility" : spec.licensable ? (spec.licenseScope === "film" ? "Licensable · film" : "Licensable · studio") : "Internal",
+    h.money(spec.cost) + " · " + Math.round(spec.duration / 52) + " yr",
+    moonshotStatusLabel(project, spec),
+    moonshotActions(s, spec, project, prereq, h),
+  ]);
+
+  let detail = "";
+  if (focusId) {
+    const spec = MOONSHOT_MAP[focusId];
+    const project = initMoonshots(s).projects[focusId];
+    const trancheRows = [];
+    for (let i = 1; i <= spec.trancheCount; i++) {
+      let state = "Upcoming";
+      if (project.tranchesPaid >= i) state = "Funded";
+      else if (project.awaitingTranche && project.tranchesPaid + 1 === i) state = "Due now";
+      trancheRows.push([
+        "Tranche " + i,
+        h.money(trancheAmount(spec)),
+        state,
+      ]);
+    }
+    const warn =
+      project.researching && (project.paused || project.awaitingTranche)
+        ? '<p class="moonshot-warn">Funding is stopped. Rival studios may poach the lead researchers, which sets the work back.</p>'
+        : project.researching
+          ? '<p class="re-hint">If you pause funding, rival studios may poach the lead researchers.</p>'
+          : "";
+    detail = h.panel(
+      spec.name,
+      "<p>" +
+        h.esc(spec.capability) +
+        "</p>" +
+        h.stats([
+          ["Research", h.money(spec.cost) + " · " + spec.duration + " wks"],
+          ["Tranches", project.tranchesPaid + " / " + spec.trancheCount],
+          ["Progress", project.unlocked ? "Complete" : project.weeksDone + " / " + project.totalWeeks + " wks"],
+          ["Last result", project.lastEvent || "—"],
+          ["Prerequisites", moonshotPrereqLabel(spec)],
+          ["Licensing", spec.licensable ? "After one of your films uses it" : spec.kind === "facility" ? "Facility lease only" : "Internal only"],
+        ]) +
+        warn +
+        novuxTable(h, "Tranche|Amount|Status", trancheRows, "moonshot-tranche-table") +
+        "<p>" +
+        moonshotActions(s, spec, project, moonshotCatalogRows(s).find((r) => r.spec.id === focusId).prereq, h) +
+        " " +
+        h.btn("Back to list", "moonshotFocus", "") +
+        "</p>",
+    );
+  }
+
+  return (
+    h.panel(
+      "Moonshot R&D",
+      "<p>Long-horizon programs funded in tranches. Facility moonshots unlock construction in Real Estate; they are not bought or leased from the market. Research itself cannot be bought or licensed.</p>" +
+        novuxTable(h, "Moonshot|Scope|Cost / time|Status|Action", listRows, "moonshot-table") +
+        (focusId ? "" : '<p class="re-hint">Open Details on a program to see its funding tranches.</p>'),
+    ) + detail
+  );
+}
+
+function moonshotLeaseSection(s, h) {
+  const re = initRealEstate(s);
+  const built = (re.assets || []).filter((a) => isMoonshotFacilityAsset(a) && a.status === "Operational" && a.ownership === "Owned");
+  const leases = re.moonshotLeases || [];
+  const leaseRows = leases.map((l) => [
+    h.esc(l.tenant),
+    h.esc((re.assets.find((a) => a.id === l.assetId) || {}).name || "Facility"),
+    Math.round((l.share || 0) * 100) + "%",
+    h.money(l.weeklyRent) + "/wk",
+    (l.weeksRemaining || 0) + " wks left",
+    h.btn("End lease", "terminateMoonshotLease", l.id),
+  ]);
+  const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
+  const assetOpts = built.map((a) => [String(a.id), a.name + " · " + Math.round(moonshotLeasedShare(s, a.id) * 100) + "% leased"]);
+  const form =
+    built.length && companyOpts.length
+      ? h.form(
+          "leaseMoonshotCapacity",
+          h.select("Facility", "assetId", assetOpts, assetOpts[0][0]) +
+            h.select("Rival studio", "companyIndex", companyOpts, "0") +
+            h.select("Share", "share", [["0.25", "25%"], ["0.5", "50% cap"]], "0.5") +
+            h.select("Term", "termWeeks", [["8", "8 weeks"], ["12", "12 weeks"], ["26", "26 weeks"]], "12"),
+          "Lease capacity",
+        )
+      : "<p class=\"re-hint\">Build a moonshot facility before leasing spare capacity to rival studios. Each facility can lease at most 50% of its capacity.</p>";
+  return (
+    "<h4>Moonshot facility capacity</h4>" +
+    "<p class=\"re-hint\">Lease up to " +
+    Math.round(MOONSHOT_LEASE_CAP * 100) +
+    "% of each built moonshot facility. The leased share reduces the studio's own benefit from that facility.</p>" +
+    (leaseRows.length ? h.table("Tenant|Facility|Share|Rent|Term|Action", leaseRows) : "") +
+    form
+  );
+}
+
+function isMoonshotFacilityAsset(asset) {
+  return Boolean(REAL_ESTATE_CATALOG[asset?.type]?.moonshot);
 }

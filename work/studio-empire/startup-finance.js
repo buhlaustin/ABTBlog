@@ -1491,7 +1491,7 @@ export function evaluateFinancingEligibility(s, rawPathId, d = {}) {
   const completedCount = completed?.count || 0;
   const week = s.week || 0;
 
-  const unlockedTechs = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked);
+  const unlockedTechs = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked && !String(t.id || "").match(/^(atmosphere_dome|studio_supercomputer|digital_backlot|generative_pipeline|synthetic_performers|universal_voice_dubbing|predictive_audience|personalized_streaming_cuts)$/));
   const unlockedTechCount = unlockedTechs.length;
   const activeFilms = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.stage !== "Cancelled" && f.stage !== "Shelved");
   const productionOrReleasedFilms = (s.films || []).filter((f) => PRODUCTION_ACTIVE_STAGES.has(f.stage));
@@ -1805,7 +1805,7 @@ export function evaluateFinancingOdds(s, rawPathId, d = {}) {
   const pathId = elig.pathId;
 
   const hasVirtualStageTech = isTechUnlocked(s, "novux_sphere");
-  const unlockedTechCount = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked).length;
+  const unlockedTechCount = Object.values(initNovux(s).techs || {}).filter((t) => t.unlocked && !["atmosphere_dome", "studio_supercomputer", "digital_backlot", "generative_pipeline", "synthetic_performers", "universal_voice_dubbing", "predictive_audience", "personalized_streaming_cuts"].includes(t.id)).length;
   const releasedFilms = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.release && f.release <= (s.week || 0)).length;
   const activeProjects = (s.films || []).filter((f) => !isSoldStudioFilm(f) && f.stage !== "Cancelled").length;
   const val = currentEquityValuation(s);
