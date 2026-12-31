@@ -1888,7 +1888,12 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs, block
   return (
     '<details class="novux-custom-deal"><summary>Make Custom Licensing Deal</summary>' +
     "<p><small>Use this to sign a specific partner, film, cinema chain, or contract term. Day-to-day licensing stays manual unless auto-licensing is on.</small></p>" +
-    h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal") +
+    (partnerType === "studio" && blockedSelected
+      ? '<form data-action="licenseNovuxToRival" data-id="">' +
+        fields +
+        quoteHtml +
+        '<button class="gold" type="submit" disabled>Execute licensing deal</button></form>'
+      : h.form("licenseNovuxToRival", fields + quoteHtml, "Execute licensing deal")) +
     "</details>"
   );
 }

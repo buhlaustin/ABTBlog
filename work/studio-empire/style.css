@@ -6243,8 +6243,13 @@ details.novux-partner-auto {
 }
 .novux-kpis .stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
+}
+.novux-custom-deal button.gold:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
 }
 .novux-table,
 .novux-table .scroll {

@@ -335,6 +335,7 @@ test("licensable moonshots use the Novux deal system and stay closed until a stu
   assert.match(blockedHtml, /Universal Voice Dubbing/);
   assert.match(blockedHtml, /use on one of your films first/);
   assert.match(blockedHtml, /Not ready to license/);
+  assert.match(blockedHtml, /<button class="gold" type="submit" disabled>Execute licensing deal<\/button>/);
   assert.throws(() =>
     licenseTechToRival(s, { techId: "universal_voice_dubbing", companyIndex: 0, filmTitle: "Rival Cut", expectedGross: 80000 }, pay),
   );
@@ -353,6 +354,7 @@ test("licensable moonshots use the Novux deal system and stay closed until a stu
   assert.match(licensingHtml, /Universal Voice Dubbing/);
   assert.doesNotMatch(licensingHtml, /Not ready to license/);
   assert.match(licensingHtml, /Quote preview/);
+  assert.doesNotMatch(licensingHtml, /disabled>Execute licensing deal/);
 });
 
 test("research spend is not an asset, built facilities count once as real estate, and license income counts once", () => {
@@ -400,6 +402,7 @@ test("Moonshots UI lists programs on a compact sub-tab", () => {
   assert.match(html, /Atmosphere Dome/);
   assert.match(html, /Predictive Audience Model/);
   assert.match(html, /Moonshots completed/);
+  assert.match(html, /novux-kpis/);
   assert.match(html, /0 \/ 8/);
   assert.doesNotMatch(html, /Light-Field/);
   startMoonshotResearch(s, "predictive_audience", pay, s.cash);
