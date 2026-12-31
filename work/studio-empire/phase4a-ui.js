@@ -50,6 +50,8 @@ import {
   earlyTerminationFee,
   realEstateBookValue,
   realEstateWeeklyUpkeep,
+  contractedWeeklyLeaseIncome,
+  moonshotLeaseOccupancyPct,
 } from "./realestate.js";
 import {
   boostedExhibitorLicenseIncome,
@@ -112,6 +114,8 @@ import {
   moonshotBuildQuote,
   moonshotLeasedShare,
   MOONSHOT_LEASE_CAP,
+  isMoonshotUnlocked,
+  moonshotProvenCount,
 } from "./moonshots.js";
 import { availableExhibitors } from "./distribution.js";
 import {
@@ -1049,17 +1053,11 @@ function realEstateQtyControls(type, spec, h, qtyByType = {}, s = null) {
   if (spec.moonshot) {
     const quote = s ? moonshotBuildQuote(s, type) : { cost: spec.buildCost, weeks: spec.buildWeeks, repeat: false };
     return (
-      '<div class="re-qty-ctrl" data-re-type="' +
+      '<div class="re-qty-ctrl re-moonshot-build" data-re-type="' +
       type +
       '">' +
-      '<div class="re-qty-totals"><span>Build ' +
-      h.money(quote.cost) +
-      " · " +
-      quote.weeks +
-      "w" +
-      (quote.repeat ? " · repeat build" : "") +
-      "</span></div>" +
-      '<div class="re-acquire-actions">' +
+      (quote.repeat ? '<div class="re-qty-totals"><span>Repeat build</span></div>' : "") +
+      '<div class="re-acquire-actions re-moonshot-actions">' +
       h.btn("Build", "constructRealEstate", type + "|1", "gold") +
       "</div></div>"
     );
@@ -1422,7 +1420,11 @@ export function realEstatePanel(s, uiState = {}, h) {
       ["Rival demand", d.marketLabel + " · " + d.demandIndex + "/100"],
       [
         "Lease revenue",
-        h.money(re.weeklyRentalLast) + "/wk · " + excess.occupancyPct + "% occ",
+        h.money(contractedWeeklyLeaseIncome(s)) +
+          "/wk · " +
+          (moonshotLeaseOccupancyPct(s) != null && (re.moonshotLeases || []).some((l) => (l.weeksRemaining ?? 1) > 0)
+            ? moonshotLeaseOccupancyPct(s) + "% moonshot"
+            : excess.occupancyPct + "% occ"),
       ],
     ]
       .map(
@@ -1503,7 +1505,7 @@ export function realEstatePanel(s, uiState = {}, h) {
           spec.postSlots +
           "p · " +
           h.esc(scopeLabel(spec)) +
-          (spec.moonshot ? " · researched, build only" : "") +
+          (spec.moonshot ? " · Build only · rival lease after it opens" : "") +
           "</div></div>",
         spec.moonshot ? "—" : h.money(spec.buyCost),
         '<div class="re-build-cell"><span>' +
@@ -1511,7 +1513,7 @@ export function realEstatePanel(s, uiState = {}, h) {
           "</span><span>" +
           spec.buildWeeks +
           "w</span></div>",
-        spec.moonshot ? "Rival lease after build" : h.money(spec.leaseWeekly) + "/wk",
+        spec.moonshot ? "—" : h.money(spec.leaseWeekly) + "/wk",
         realEstateQtyControls(type, spec, h, qtyByType, s),
       ];
     });
@@ -1685,14 +1687,19 @@ export function exhibitorLicenseQuoteHtml(s, h, { techId, exhibitorId, termYears
   }
 }
 
-function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
-  if (!licensableTechs.length && !exhibitorTechs.length) {
+function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs, blockedMoonshots = []) {
+  if (!licensableTechs.length && !exhibitorTechs.length && !blockedMoonshots.length) {
     return "<p>Prove Novux Sphere on at least 1 released film, or unlock another Novux technology, before partners will sign licensing deals.</p>";
   }
   const partnerType = ui.novuxDealPartnerType === "exhibitor" && exhibitorTechs.length ? "exhibitor" : "studio";
   const companyOpts = (s.companies || []).map((c, i) => [String(i), c.label]);
   const chainOpts = availableExhibitors(s).map((c) => [c.id, c.name]);
-  const studioTech = licensableTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : licensableTechs[0]?.id;
+  const dealTechs = [
+    ...licensableTechs,
+    ...blockedMoonshots.filter((t) => !licensableTechs.some((ready) => ready.id === t.id)),
+  ];
+  const studioTech = dealTechs.some((t) => t.id === ui.novuxDealTech) ? ui.novuxDealTech : dealTechs[0]?.id;
+  const blockedSelected = blockedMoonshots.some((t) => t.id === studioTech);
   const exhibitorTech = exhibitorTechs.some((t) => t.id === ui.novuxDealExhibitorTech)
     ? ui.novuxDealExhibitorTech
     : exhibitorTechs[0]?.id;
@@ -1720,7 +1727,7 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
     "Partner Type",
     "partnerType",
     [
-      ...(licensableTechs.length ? [["studio", "Studio"]] : []),
+      ...(dealTechs.length ? [["studio", "Studio"]] : []),
       ...(exhibitorTechs.length ? [["exhibitor", "Cinema Chain / Exhibitor"]] : []),
     ],
     partnerType,
@@ -1761,6 +1768,28 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         "–" +
         limits.maxScreens.toLocaleString("en-US") +
         " screens</small></div>";
+    } else if (blockedSelected) {
+      const blocked = blockedMoonshots.find((t) => t.id === studioTech);
+      quoteHtml =
+        '<div class="novux-quote"><strong>Not ready to license</strong><p>Use ' +
+        h.esc(blocked?.name || "this moonshot") +
+        " on at least one of your own films before rival studios will license it.</p></div>";
+      fields += h.select(
+        "Technology / Format",
+        "techId",
+        dealTechs.map((t) => [
+          t.id,
+          t.name +
+            (blockedMoonshots.some((b) => b.id === t.id)
+              ? " · use on one of your films first"
+              : isFilmLicenseTech(t.id)
+                ? t.isFormat
+                  ? " · Film / format"
+                  : " · Per film"
+                : " · Studio-wide"),
+        ]),
+        studioTech,
+      );
     } else if (filmTech) {
       const quote = quoteFilmLicense(s, {
         techId: studioTech,
@@ -1787,9 +1816,16 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         h.select(
           "Technology / Format",
           "techId",
-          licensableTechs.map((t) => [
+          dealTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
+            t.name +
+              (blockedMoonshots.some((b) => b.id === t.id)
+                ? " · use on one of your films first"
+                : isFilmLicenseTech(t.id)
+                  ? t.isFormat
+                    ? " · Film / format"
+                    : " · Per film"
+                  : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1824,9 +1860,16 @@ function novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs) {
         h.select(
           "Technology / Format",
           "techId",
-          licensableTechs.map((t) => [
+          dealTechs.map((t) => [
             t.id,
-            t.name + (isFilmLicenseTech(t.id) ? (t.isFormat ? " · Film / format" : " · Per film") : " · Studio-wide"),
+            t.name +
+              (blockedMoonshots.some((b) => b.id === t.id)
+                ? " · use on one of your films first"
+                : isFilmLicenseTech(t.id)
+                  ? t.isFormat
+                    ? " · Film / format"
+                    : " · Per film"
+                  : " · Studio-wide"),
           ]),
           studioTech,
         ) +
@@ -1904,6 +1947,7 @@ export function novuxPanel(s, h, ui = {}) {
     '<div class="novux-kpis">' +
       h.stats([
         ["Unlocked Technologies", unlockedCount + " / " + NOVUX_TECHS.length],
+        ["Moonshots completed", MOONSHOTS.filter((m) => initMoonshots(s).projects[m.id]?.unlocked).length + " / " + MOONSHOTS.length],
         ["Active R&D Tracks", researchingCount],
         ["Novux Sphere Proven Films", n.sphereProvenFilms],
         ["Novux Sphere Credibility", n.sphereCredibility + "/100"],
@@ -1926,6 +1970,9 @@ export function novuxPanel(s, h, ui = {}) {
   }
 
   const licensableTechs = STUDIO_LICENSE_TECHS.filter((t) => canLicenseTechToRivals(s, t.id));
+  const blockedMoonshots = MOONSHOTS.filter(
+    (t) => t.licensable && isMoonshotUnlocked(s, t.id) && moonshotProvenCount(s, t.id) < 1,
+  );
   const exhibitorTechs = NOVUX_TECHS.filter((t) => canLicenseTechToExhibitors(s, t.id));
   const filmDeals = [...n.licenses].reverse();
   const historyRows = [
@@ -2083,7 +2130,7 @@ export function novuxPanel(s, h, ui = {}) {
         (recentFilmRows.length
           ? novuxTable(h, "Week|Technology|Partner Studio|Film|Upfront|Royalty|Total Fee", recentFilmRows, "novux-film-table")
           : "<p>No film or format deals yet. Sign premium formats when rival tentpoles approach release, or turn on auto-licensing.</p>") +
-        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs),
+        novuxCustomDealBuilder(s, h, ui, licensableTechs, exhibitorTechs, blockedMoonshots),
     )
   );
 }

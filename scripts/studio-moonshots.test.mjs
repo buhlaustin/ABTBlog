@@ -291,6 +291,24 @@ test("leasing moonshot capacity is capped at 50% and scales the internal benefit
   assert.equal(filmingCapacity(s), Math.round(capBefore * 0.5));
   const html = realEstatePanel(s, { realEstateSubTab: "leasing" }, helpers);
   assert.match(html, /50%/);
+  const lease = s.realEstate.moonshotLeases[0];
+  assert.ok(lease.weeklyRent > 0);
+  const revenueHtml = realEstatePanel(s, { realEstateSubTab: "portfolio" }, helpers);
+  assert.match(revenueHtml, /Lease revenue/);
+  assert.match(revenueHtml, /50% moonshot/);
+  assert.doesNotMatch(revenueHtml, /\$0\/wk · 0% occ/);
+
+  const cashBefore = s.cash;
+  realEstateWeek(s, pay);
+  const paid = (s.ledger || []).filter((row) => String(row[1]).includes("Moonshot lease"));
+  assert.equal(paid.length, 1, "moonshot lease rent must post once per week");
+  assert.equal(paid[0][2], lease.weeklyRent);
+  const upkeep = (s.ledger || []).filter((row) => row[1] === "Real estate upkeep & leases").at(-1)?.[2] || 0;
+  assert.equal(s.cash - cashBefore, lease.weeklyRent + upkeep);
+  realEstateWeek(s, pay);
+  const paidTwice = (s.ledger || []).filter((row) => String(row[1]).includes("Moonshot lease"));
+  assert.equal(paidTwice.length, 2);
+  assert.equal(paidTwice[1][2], lease.weeklyRent);
 });
 
 test("Predictive Audience Model only narrows the forecast band", () => {
@@ -313,6 +331,10 @@ test("licensable moonshots use the Novux deal system and stay closed until a stu
   finishMoonshotResearch(s, "generative_pipeline");
   assert.equal(canLicenseTechToRivals(s, "universal_voice_dubbing"), false);
   assert.equal(canLicenseTechToRivals(s, "generative_pipeline"), false);
+  const blockedHtml = novuxPanel(s, helpers, { novuxTab: "licensing", novuxDealTech: "universal_voice_dubbing" });
+  assert.match(blockedHtml, /Universal Voice Dubbing/);
+  assert.match(blockedHtml, /use on one of your films first/);
+  assert.match(blockedHtml, /Not ready to license/);
   assert.throws(() =>
     licenseTechToRival(s, { techId: "universal_voice_dubbing", companyIndex: 0, filmTitle: "Rival Cut", expectedGross: 80000 }, pay),
   );
@@ -329,6 +351,8 @@ test("licensable moonshots use the Novux deal system and stay closed until a stu
   assert.ok(s.cash > cashBefore);
   const licensingHtml = novuxPanel(s, helpers, { novuxTab: "licensing", novuxDealTech: "universal_voice_dubbing" });
   assert.match(licensingHtml, /Universal Voice Dubbing/);
+  assert.doesNotMatch(licensingHtml, /Not ready to license/);
+  assert.match(licensingHtml, /Quote preview/);
 });
 
 test("research spend is not an asset, built facilities count once as real estate, and license income counts once", () => {
@@ -375,6 +399,8 @@ test("Moonshots UI lists programs on a compact sub-tab", () => {
   assert.match(html, /Moonshots/);
   assert.match(html, /Atmosphere Dome/);
   assert.match(html, /Predictive Audience Model/);
+  assert.match(html, /Moonshots completed/);
+  assert.match(html, /0 \/ 8/);
   assert.doesNotMatch(html, /Light-Field/);
   startMoonshotResearch(s, "predictive_audience", pay, s.cash);
   const detail = novuxPanel(s, helpers, { novuxTab: "moonshots", moonshotFocus: "predictive_audience" });

@@ -8,6 +8,7 @@ import {
   moonshotFacilityUnlocked,
   moonshotBuildQuote,
   moonshotInternalShare,
+  moonshotLeasedShare,
   collectMoonshotLeaseIncome,
 } from "./moonshots.js";
 
@@ -1792,8 +1793,32 @@ export function computeExcessCapacity(s) {
     occupancyPct,
     demand,
     potentialWeekly,
-    weeklyIncome: re.weeklyRentalLast || 0,
+    weeklyIncome: contractedWeeklyLeaseIncome(s),
+    moonshotOccupancyPct: moonshotLeaseOccupancyPct(s),
   };
+}
+
+export function contractedWeeklyLeaseIncome(s) {
+  const re = initRealEstate(s);
+  const slotRent = sum(
+    re.activeRivalLeases.filter((l) => (l.weeksRemaining ?? 1) > 0),
+    (l) => Math.max(0, Math.round(l.weeklyRent || 0)),
+  );
+  const moonRent = sum(
+    (re.moonshotLeases || []).filter((l) => (l.weeksRemaining ?? 1) > 0),
+    (l) => Math.max(0, Math.round(l.weeklyRent || 0)),
+  );
+  return slotRent + moonRent;
+}
+
+export function moonshotLeaseOccupancyPct(s) {
+  const re = initRealEstate(s);
+  const facilities = re.assets.filter(
+    (a) => a.status === "Operational" && a.ownership === "Owned" && REAL_ESTATE_CATALOG[a.type]?.moonshot,
+  );
+  if (!facilities.length) return null;
+  const leased = sum(facilities, (a) => moonshotLeasedShare(s, a.id));
+  return clamp(Math.round((leased / facilities.length) * 100), 0, 100);
 }
 
 export function realEstateWeek(s, pay) {
