@@ -130,8 +130,12 @@ test("IP licensing sub-tabs: four tabs, KPI strip, and persisted active tab acro
 
   state.ipSubTab = "contracts";
   const contracts = ipPortfolioPanel(s, helpers, state);
-  assert.match(contracts, /Active Licensing Contracts/);
-  assert.match(contracts, /Adaptation &amp; Licensing History|Adaptation & Licensing History/);
+  assert.match(contracts, /Active Contracts/);
+  assert.match(contracts, /Adaptations &amp; Releases|Adaptations & Releases/);
+  assert.match(contracts, /Activity Log/);
+  assert.match(contracts, /data-action="ipContractsTab" data-id="active"/);
+  assert.doesNotMatch(contracts, /Active Licensing Contracts/);
+  assert.doesNotMatch(contracts, /Adaptation &amp; Licensing History|Adaptation & Licensing History/);
 
   state.ipSubTab = "commission";
   const commission = ipPortfolioPanel(s, helpers, state);
@@ -238,6 +242,9 @@ test("ui.js wires IP sub-tab state and CSS covers portfolio wrapping / KPI row",
   const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
   assert.match(ui, /p4bState\s*=\s*\{\s*ipSubTab:\s*"portfolio"/);
   assert.match(ui, /case "ipSubTab"/);
+  assert.match(ui, /case "ipContractsTab"/);
+  assert.match(ui, /case "ipContractsPage"/);
+  assert.match(ui, /ipContractsIpFilter/);
   assert.match(ui, /case "licenseIpPrefill"/);
   assert.match(ui, /ipPortfolioPanel\(s, \{[\s\S]*?\}, p4bState\)/);
   assert.match(ui, /ipLicenseDealPreviewText/);

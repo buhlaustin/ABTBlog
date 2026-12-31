@@ -434,6 +434,42 @@ select[name="producer"] {
 .ip-sub-tabs {
   margin: 0;
 }
+.ip-contracts-sub-tabs {
+  margin: 0 0 12px;
+}
+.ip-contracts-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: end;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.ip-contracts-filter {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ip-contracts-filter select {
+  min-width: 0;
+  max-width: 100%;
+}
+.ip-contracts-pager,
+.ip-contracts-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ip-contracts-pager button {
+  margin: 0;
+}
 .ip-tab-lede {
   margin: 0 0 12px;
   color: var(--muted);
