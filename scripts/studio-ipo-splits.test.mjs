@@ -678,6 +678,40 @@ test("old public save does not jump on the first weekly tick", () => {
   assert.ok(next.ownership.publicCompany.investorPremium > 1.15);
 });
 
+function ipoGrossFromShares(preview) {
+  return (preview.sharesSold * preview.offerPrice) / 1000;
+}
+
+function assertIpoPrintHoldsValue(preview, label) {
+  const offerFromPreMoney = Math.round(((preview.preMoney * 1000) / preview.sharesAfterSplit) * 100) / 100;
+  assert.equal(preview.offerPrice, offerFromPreMoney, label + " offer price");
+  assert.equal(preview.postCap, preview.preMoney + preview.grossProceeds, label + " post-IPO market cap");
+  assert.equal(preview.netProceeds, preview.grossProceeds - preview.underwritingFee, label + " net proceeds");
+  const impliedGross = ipoGrossFromShares(preview);
+  assert.ok(
+    Math.abs(impliedGross - preview.grossProceeds) <= Math.max(2, preview.grossProceeds * 0.0005),
+    label + " shares sold × offer " + impliedGross + " vs gross " + preview.grossProceeds,
+  );
+  const impliedCap = (preview.offerPrice * preview.totalSharesAfter) / 1000;
+  assert.ok(
+    Math.abs(impliedCap - preview.postCap) <= Math.max(2, preview.postCap * 0.0005),
+    label + " offer × shares " + impliedCap + " vs post cap " + preview.postCap,
+  );
+  const stakeTol = Math.max(2, Math.round(preview.founderStakeBefore * 0.0005));
+  assert.ok(
+    Math.abs(preview.founderStakeAfterIpo - preview.founderStakeBefore) <= stakeTol,
+    label +
+      " founder stake before " +
+      preview.founderStakeBefore +
+      " vs after IPO " +
+      preview.founderStakeAfterIpo,
+  );
+  assert.ok(
+    Math.abs(preview.founderStakeAfterSplit - preview.founderStakeBefore) <= stakeTol,
+    label + " founder stake changed across the pre-IPO split",
+  );
+}
+
 function pctChange(before, after) {
   return ((after - before) / before) * 100;
 }
@@ -1196,6 +1230,53 @@ test("a legacy public save with many releases does not lurch in the first 26 wee
   const change = Math.abs(next.ownership.publicCompany.sharePrice - start) / start;
   assert.ok(change < 0.12, "legacy catalog lurched " + (change * 100).toFixed(2) + "%");
   console.log("legacy catalog price", start, "->", next.ownership.publicCompany.sharePrice, (change * 100).toFixed(2) + "%");
+});
+
+test("IPO offer price holds founder stake and matches gross proceeds", () => {
+  let s = create(
+    { studio: "Novu Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58701,
+  );
+  s.cash = 6_400_000;
+  const preview = previewIPO(s, { ticker: "NOVU", floatPct: 20 });
+  assert.equal(preview.splitRatio, 1);
+  assertIpoPrintHoldsValue(preview, "no split");
+
+  const cashBefore = s.cash;
+  s = command(s, "launchIPO", { ticker: "NOVU", floatPct: 20 });
+  assert.equal(s.cash - cashBefore, preview.netProceeds);
+  assert.equal(s.ownership.publicCompany.sharePrice, preview.offerPrice);
+  assert.equal(s.ownership.publicCompany.marketCap, preview.postCap);
+  assert.equal(s.ownership.publicCompany.ipoNetProceeds, preview.netProceeds);
+  const founder = capTable(s).rows.find((r) => r.category === "Founder");
+  const stakeTol = Math.max(2, Math.round(preview.founderStakeBefore * 0.0005));
+  assert.ok(Math.abs(founder.impliedValue - preview.founderStakeBefore) <= stakeTol);
+  assert.ok(
+    Math.abs(s.ownership.publicCompany.publicValueAnchor - (preview.preMoney + preview.netProceeds)) <=
+      Math.max(2, preview.underwritingFee),
+  );
+});
+
+test("pre-IPO split keeps founder stake and gross proceeds aligned with the offer", () => {
+  let s = create(
+    { studio: "Split Print Pictures", producer: "Austin", year: 2026, level: 1, startPreset: "conglomerate" },
+    58702,
+  );
+  s.cash = 6_400_000;
+  const d = { ticker: "SPLT", floatPct: 20, targetPriceLow: 18, targetPriceHigh: 28 };
+  const preview = previewIPO(s, d);
+  assert.notEqual(preview.splitRatio, 1);
+  assertIpoPrintHoldsValue(preview, "split");
+
+  const cashBefore = s.cash;
+  s = command(s, "launchIPO", d);
+  assert.equal(s.cash - cashBefore, preview.netProceeds);
+  assert.equal(s.ownership.publicCompany.sharePrice, preview.offerPrice);
+  assert.equal(s.ownership.publicCompany.marketCap, preview.postCap);
+  assert.equal(s.ownership.totalShares, preview.totalSharesAfter);
+  const founder = capTable(s).rows.find((r) => r.category === "Founder");
+  const stakeTol = Math.max(2, Math.round(preview.founderStakeBefore * 0.0005));
+  assert.ok(Math.abs(founder.impliedValue - preview.founderStakeBefore) <= stakeTol);
 });
 
 test("sandbox noPublicMarkets still blocks IPO and splits", () => {
