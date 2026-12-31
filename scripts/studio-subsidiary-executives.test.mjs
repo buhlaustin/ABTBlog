@@ -6,9 +6,11 @@ import { migrate } from "../work/studio-empire/calendar.js";
 import {
   initExecSuite,
   execSuiteWeeklyBaseSalary,
+  execSuiteLeadershipPayroll,
   subsidiarySeatRole,
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
+  EXEC_ROLE_IDS,
 } from "../work/studio-empire/executives-p4c.js";
 import { studioExecutive } from "../work/studio-empire/history.js";
 import { computeOpexBreakdown } from "../work/studio-empire/opex.js";
@@ -332,4 +334,66 @@ test("portfolio mode lets the player inspect a specific subsidiary and hire a ch
   html = leadershipHtml(s, other.roleId, "subsidiary");
   assert.match(html, /President, Sky Ranch Facilities · Imprint/);
   assert.match(html, /currently vacant/);
+});
+
+function paidSeatAnnual(seat) {
+  if (!seat || seat.status !== "Active" || seat.deferredComp) return 0;
+  return seat.baseSalary || 0;
+}
+
+function paidSeatWeekly(seat) {
+  const annual = paidSeatAnnual(seat);
+  return annual > 0 ? Math.max(1, Math.round(annual / 52)) : 0;
+}
+
+test("Executives header payroll includes portfolio and subsidiary president salaries", () => {
+  let s = fresh();
+  s = command(s, "setPresidentSalary", { baseSalary: 5000 });
+  s = command(s, "hireExecutive", {
+    candidateId: initExecSuite(s).candidates.find((c) => c.role === "CFO").id,
+    role: "CFO",
+    signingBonus: 0,
+  });
+  const names = ["North Label", "South Label", "East Label", "West Label", "Central Label", "Harbor Label"];
+  for (const name of names) s = command(s, "createSubsidiary", { name, kind: "Imprint" });
+  initExecSuite(s);
+  for (const sub of activeSubs(s)) {
+    s = hireInto(s, subsidiarySeatRole(sub.id), SUBSIDIARY_PRESIDENT_ROLE);
+  }
+  s = hireInto(s, PORTFOLIO_PRESIDENT_ROLE);
+
+  const seats = [
+    ...EXEC_ROLE_IDS.map((id) => s.execSuite.seats[id]),
+    s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE],
+    ...activeSubs(s).map((sub) => seatFor(s, sub)),
+  ];
+  const expectedAnnual = seats.reduce((n, seat) => n + paidSeatAnnual(seat), 0);
+  const expectedWeekly = seats.reduce((n, seat) => n + paidSeatWeekly(seat), 0);
+  const omittedAnnual = EXEC_ROLE_IDS.reduce((n, id) => n + paidSeatAnnual(s.execSuite.seats[id]), 0);
+  const subsidiaryAnnual =
+    paidSeatAnnual(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE]) +
+    activeSubs(s).reduce((n, sub) => n + paidSeatAnnual(seatFor(s, sub)), 0);
+
+  assert.equal(s.execSuite.seats.President.baseSalary, 5000);
+  assert.ok(subsidiaryAnnual > 0, "portfolio and subsidiary presidents have salaries");
+  assert.equal(expectedAnnual, omittedAnnual + subsidiaryAnnual);
+  assert.ok(expectedAnnual > omittedAnnual, "header total must grow once subsidiary leadership is counted");
+
+  const payroll = execSuiteLeadershipPayroll(s);
+  assert.equal(payroll.annual, expectedAnnual);
+  assert.equal(payroll.weekly, expectedWeekly);
+
+  const html = leadershipHtml(s);
+  const filled = EXEC_ROLE_IDS.filter((id) => s.execSuite.seats[id]).length;
+  assert.match(html, new RegExp("Filled Seats</small><b>" + filled + " / " + EXEC_ROLE_IDS.length + "</b>"));
+  assert.match(html, new RegExp("Annual Payroll</small><b>" + money(expectedAnnual).replace("$", "\\$") + "</b>"));
+  assert.match(html, new RegExp("Weekly Payroll</small><b>" + money(expectedWeekly).replace("$", "\\$") + "</b>"));
+  assert.doesNotMatch(html, new RegExp("Annual Payroll</small><b>" + money(omittedAnnual).replace("$", "\\$") + "</b>"));
+
+  const chargedWeekly = execSuiteWeeklyBaseSalary(s);
+  const opexWeekly = seats
+    .filter((seat) => seat && seat.payroll !== "empire")
+    .reduce((n, seat) => n + paidSeatWeekly(seat), 0);
+  assert.equal(chargedWeekly, opexWeekly, "weekly OpEx charge stays the existing paid-seat total");
+  assert.equal(computeOpexBreakdown(s).categories.execSuite, chargedWeekly);
 });

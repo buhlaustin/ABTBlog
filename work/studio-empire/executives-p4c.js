@@ -353,26 +353,49 @@ export function activeExecutives(s) {
   return [...core, ...extra];
 }
 
+function payrollSeatIsPaid(seat) {
+  if (!seat || seat.status !== "Active") return false;
+  if (seat.deferredComp) return false;
+  return (seat.baseSalary || 0) > 0;
+}
+
 function payrollSeatWeekly(seat) {
-  if (!seat || seat.status !== "Active") return 0;
+  if (!payrollSeatIsPaid(seat)) return 0;
   if (seat.payroll === "empire") return 0;
-  if (seat.deferredComp) return 0;
-  if ((seat.baseSalary || 0) > 0) return Math.max(1, Math.round(seat.baseSalary / 52));
-  return 0;
+  return Math.max(1, Math.round(seat.baseSalary / 52));
+}
+
+function leadershipPayrollSeats(ex) {
+  const seats = [];
+  for (const roleId of EXEC_ROLE_IDS) {
+    if (ex.seats[roleId]) seats.push(ex.seats[roleId]);
+  }
+  if (ex.seats[PORTFOLIO_PRESIDENT_ROLE]) seats.push(ex.seats[PORTFOLIO_PRESIDENT_ROLE]);
+  for (const seat of Object.values(ex.subsidiarySeats || {})) {
+    if (seat) seats.push(seat);
+  }
+  return seats;
+}
+
+// Display totals for the Executives header. Includes department heads already
+// shown on the tile, plus portfolio and subsidiary presidents. Weekly is the
+// sum of each paid seat's weekly amount so the tile cannot drift from the roster.
+export function execSuiteLeadershipPayroll(s) {
+  const ex = initExecSuite(s);
+  let annual = 0;
+  let weekly = 0;
+  for (const seat of leadershipPayrollSeats(ex)) {
+    if (!payrollSeatIsPaid(seat)) continue;
+    annual += seat.baseSalary || 0;
+    weekly += Math.max(1, Math.round(seat.baseSalary / 52));
+  }
+  return { annual, weekly };
 }
 
 // Weekly base salary sum for hired C-Suite execs (charged ONLY in opex.js -> zero double-counting)
 export function execSuiteWeeklyBaseSalary(s) {
   const ex = initExecSuite(s);
-  let total = 0;
-  for (const roleId of EXEC_ROLE_IDS) {
-    total += payrollSeatWeekly(ex.seats[roleId]);
-  }
-  total += payrollSeatWeekly(ex.seats[PORTFOLIO_PRESIDENT_ROLE]);
-  for (const seat of Object.values(ex.subsidiarySeats || {})) {
-    total += payrollSeatWeekly(seat);
-  }
-  return total;
+  return leadershipPayrollSeats(ex).reduce((total, seat) => total + payrollSeatWeekly(seat), 0);
 }
 
 // Efficiency modifiers fed directly into opex.js & operations

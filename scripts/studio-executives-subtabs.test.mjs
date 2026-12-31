@@ -313,3 +313,33 @@ test("Sandbox Creator actions still add pool candidates and appoint seats withou
   assert.equal(s.execSuite.subsidiarySeats[String(sub.id)].name, "Appointed Lab");
   assert.equal(s.execSuite.subsidiarySeats[String(sub.id)].baseSalary, 1400);
 });
+
+test("Full Roster in portfolio mode lists the portfolio president and every subsidiary president", () => {
+  let s = sandbox(8181);
+  const names = ["North Label", "South Label", "East Label", "West Label", "Central Label", "Harbor Label"];
+  for (const name of names) s = command(s, "createSubsidiary", { name, kind: "Imprint" });
+  initExecSuite(s);
+  const subs = (s.corporate.subsidiaries || []).filter((x) => x && x.active !== false);
+  assert.equal(subs.length, 6);
+
+  const hired = subs.slice(0, 5);
+  const vacant = subs[5];
+  for (const sub of hired) s = hireRole(s, subsidiarySeatRole(sub.id), SUBSIDIARY_PRESIDENT_ROLE);
+  s = hireRole(s, PORTFOLIO_PRESIDENT_ROLE);
+
+  const html = executivesHtml(s, { executivesSubTab: "roster" });
+  assert.match(html, /<h3>Executive Leadership Roster<\/h3>/);
+  assert.match(html, /President, Portfolio Companies/);
+  assert.match(html, new RegExp(s.execSuite.seats[PORTFOLIO_PRESIDENT_ROLE].name));
+  for (const sub of hired) {
+    const seat = s.execSuite.subsidiarySeats[String(sub.id)];
+    assert.match(html, new RegExp("President, " + sub.name));
+    assert.match(html, new RegExp(seat.name));
+    assert.match(html, new RegExp(money(seat.baseSalary).replace("$", "\\$") + "/yr"));
+    assert.match(html, new RegExp('data-action="terminateExecutive" data-role="' + subsidiarySeatRole(sub.id) + '"'));
+  }
+  assert.match(html, new RegExp("President, " + vacant.name));
+  const vacantRow = html.slice(html.indexOf("President, " + vacant.name));
+  assert.match(vacantRow.slice(0, 400), /Vacant/);
+  assert.match(html, /Vacate \/ Terminate/);
+});
