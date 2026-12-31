@@ -2871,6 +2871,52 @@ th[aria-sort="descending"] .fest-sort {
   letter-spacing: 0;
   line-height: 1;
 }
+.slate-sort-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0 0;
+}
+.slate-sort-bar .slate-sort-default {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.slate-table {
+  overflow-x: hidden;
+}
+.slate-table table {
+  width: 100%;
+  table-layout: auto;
+}
+.slate-table th,
+.slate-table td {
+  padding: 10px 6px;
+}
+.slate-table th .slate-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.slate-table th .slate-sort:hover,
+.slate-table th[aria-sort="ascending"] .slate-sort,
+.slate-table th[aria-sort="descending"] .slate-sort,
+.slate-table th .slate-sort.selected {
+  background: transparent;
+  color: var(--gold);
+}
+.slate-table progress {
+  width: 72px;
+}
 
 /* Unified Leadership Org Chart & Seat Inspector */
 .exec-president {

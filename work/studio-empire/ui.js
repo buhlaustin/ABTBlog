@@ -221,7 +221,9 @@ import { isSoldIndieFilm } from "./indie-auction.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-producers.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
+import { defaultSlateView, nextSlateSort, slateTableHtml, sortSlate } from "./slate-table.js";
 let suite;
+let slateView = defaultSlateView();
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
@@ -760,6 +762,9 @@ const list = (films) =>
     ]),
   );
 const slate = () => s.films.filter(active);
+const orderedSlate = () => sortSlate(slate(), slateView);
+const slateList = (films) =>
+  slateTableHtml(films, slateView, { btn, filmLink, esc });
 const actions = () =>
   btn("+ Original project", "original", "", "gold") + go(2, "Buy a script");
 const feed = (n) =>
@@ -1056,7 +1061,7 @@ function dashboard() {
       "Production slate",
       actions() +
         (slate().length
-          ? list(slate())
+          ? slateList(slate())
           : "<p>Start with a screenplay. Keep funds for talent, post-production and a release campaign.</p>"),
     ) +
     '<div class="grid">' +
@@ -3353,8 +3358,8 @@ function renderInner() {
     () =>
       original
         ? newFilm()
-        : panel("In development", actions() + list(slate())) +
-          bulkProductionPanel(s, slate(), { panel, table, select, btn, esc }) +
+        : panel("In development", actions() + slateList(slate())) +
+          bulkProductionPanel(s, orderedSlate(), { panel, table, select, btn, esc }) +
           (s.films.some((x) => x.stage === "Shelved")
             ? panel(
                 "Studio vault · shelved films",
@@ -4247,6 +4252,11 @@ async function handle(a, d) {
         const next = nextFestCircuitSort(p4dState.festSort || "week", p4dState.festDir || "asc", String(d.id || "week"));
         p4dState.festSort = next.sortBy;
         p4dState.festDir = next.sortDir;
+        render();
+        return;
+      }
+      case "slateSort": {
+        slateView = nextSlateSort(slateView, String(d.id || "default"));
         render();
         return;
       }
