@@ -18,13 +18,19 @@ import {
   recordMoonshotFilmUse,
   isMoonshotUnlocked,
   trancheAmount,
+  moonshotPrereqStatus,
+  moonshotCompletedCount,
+  moonshotCatalogSize,
+  MOONSHOT_LEASE_CAP,
 } from "../work/studio-empire/moonshots.js";
 import {
   initNovux,
   canLicenseTechToRivals,
+  canLicenseTechToExhibitors,
   startResearch,
   novuxProductionModifiers,
   licenseTechToRival,
+  signExhibitorContract,
 } from "../work/studio-empire/novux.js";
 import {
   buyRealEstate,
@@ -136,7 +142,8 @@ function sampleFilm() {
 }
 
 test("moonshot catalog matches the approved programs, costs, and scopes", () => {
-  assert.equal(MOONSHOTS.length, 8);
+  assert.equal(MOONSHOTS.length, 24);
+  assert.equal(moonshotCatalogSize(), MOONSHOTS.length);
   assert.equal(MOONSHOT_MAP.atmosphere_dome.cost, 700000);
   assert.equal(MOONSHOT_MAP.atmosphere_dome.duration, 208);
   assert.equal(MOONSHOT_MAP.atmosphere_dome.buildCost, 1200000);
@@ -154,9 +161,43 @@ test("moonshot catalog matches the approved programs, costs, and scopes", () => 
   assert.equal(MOONSHOT_MAP.predictive_audience.licensable, false);
   assert.equal(MOONSHOT_MAP.personalized_streaming_cuts.requiresStreaming, true);
   assert.equal(MOONSHOTS.some((m) => /light-field/i.test(m.name)), false);
+  assert.equal(MOONSHOT_MAP.neural_scene_reconstruction.cost, 900000);
+  assert.equal(MOONSHOT_MAP.neural_scene_reconstruction.duration, 156);
+  assert.deepEqual(MOONSHOT_MAP.neural_scene_reconstruction.requiresTechs, ["novux_render"]);
+  assert.equal(MOONSHOT_MAP.neural_scene_reconstruction.licenseScope, "enterprise");
+  assert.equal(MOONSHOT_MAP.real_time_final_pixel.cost, 1200000);
+  assert.deepEqual(MOONSHOT_MAP.real_time_final_pixel.requiresBuilt, ["studio_supercomputer"]);
+  assert.equal(MOONSHOT_MAP.emotion_adaptive_scoring.licenseScope, "film");
+  assert.deepEqual(MOONSHOT_MAP.emotion_adaptive_scoring.requiresTechs, ["biometric_screenings"]);
+  assert.equal(MOONSHOT_MAP.drone_swarm_cinematography.licensable, false);
+  assert.equal(MOONSHOT_MAP.neural_edit_suite.licensable, false);
+  assert.equal(MOONSHOT_MAP.legacy_likeness_vault.licenseScope, "film");
+  assert.deepEqual(MOONSHOT_MAP.legacy_likeness_vault.requiresTechs, ["synthetic_performers"]);
+  assert.equal(MOONSHOT_MAP.dynamic_product_placement.licenseScope, "enterprise");
+  assert.equal(MOONSHOT_MAP.hologram_premieres.licenseScope, "exhibitor");
+  assert.equal(MOONSHOT_MAP.hologram_premieres.exhibitorLicensable, true);
+  assert.equal(MOONSHOT_MAP.quantum_secure_distribution.licenseScope, "enterprise");
+  assert.equal(MOONSHOT_MAP.quantum_secure_distribution.exhibitorLicensable, true);
+  assert.deepEqual(MOONSHOT_MAP.quantum_secure_distribution.requiresTechs, ["forensic_watermark"]);
+  assert.equal(MOONSHOT_MAP.branching_streaming_films.requiresStreaming, true);
+  assert.equal(MOONSHOT_MAP.branching_streaming_films.licensable, false);
+  assert.deepEqual(MOONSHOT_MAP.satellite_location_twins.requiresBuilt, ["digital_backlot"]);
+  assert.equal(MOONSHOT_MAP.haptic_cinema.licenseScope, "exhibitor");
+  assert.deepEqual(MOONSHOT_MAP.haptic_cinema.requiresTechs, ["novux_immersion"]);
+  assert.equal(MOONSHOT_MAP.volumetric_capture_arena.buildCost, 700000);
+  assert.equal(MOONSHOT_MAP.volumetric_capture_arena.buildWeeks, 78);
+  assert.equal(MOONSHOT_MAP.zero_g_stage.buildCost, 1000000);
+  assert.equal(MOONSHOT_MAP.zero_g_stage.buildWeeks, 104);
+  assert.equal(MOONSHOT_MAP.hologram_flagship_theater.buildCost, 600000);
+  assert.equal(MOONSHOT_MAP.hologram_flagship_theater.buildWeeks, 78);
+  assert.equal(MOONSHOT_MAP.lights_out_post_campus.buildCost, 900000);
+  assert.equal(MOONSHOT_MAP.lights_out_post_campus.buildWeeks, 104);
   for (const spec of MOONSHOTS) {
     assert.ok(spec.trancheCount === 3 || spec.trancheCount === 4, spec.id);
     if (spec.kind === "facility") assert.equal(spec.licensable, false);
+    assert.equal(spec.unlockYear, undefined);
+    assert.equal(spec.fromYear, undefined);
+    assert.equal(spec.requiresYear, undefined);
   }
 });
 
@@ -165,9 +206,13 @@ test("old saves backfill moonshot state", () => {
   delete s.moonshots;
   migrate(s);
   const m = initMoonshots(s);
-  assert.equal(Object.keys(m.projects).length, 8);
+  assert.equal(Object.keys(m.projects).length, MOONSHOTS.length);
   assert.equal(m.projects.atmosphere_dome.unlocked, false);
+  assert.equal(m.projects.neural_scene_reconstruction.unlocked, false);
+  assert.equal(m.projects.volumetric_capture_arena.unlocked, false);
   assert.ok(s.novux.techs.generative_pipeline);
+  assert.ok(s.novux.techs.haptic_cinema);
+  assert.ok(s.novux.techs.lights_out_post_campus);
 });
 
 test("standard Novux research cannot start a moonshot, and moonshots cannot be bought or leased from the market", () => {
@@ -403,7 +448,11 @@ test("Moonshots UI lists programs on a compact sub-tab", () => {
   assert.match(html, /Predictive Audience Model/);
   assert.match(html, /Moonshots completed/);
   assert.match(html, /novux-kpis/);
-  assert.match(html, /0 \/ 8/);
+  assert.match(html, new RegExp("0 \\/ " + MOONSHOTS.length));
+  assert.match(html, /Neural Scene Reconstruction/);
+  assert.match(html, /Volumetric Capture Arena/);
+  assert.match(html, /Research/);
+  assert.match(html, /Buildings/);
   assert.doesNotMatch(html, /Light-Field/);
   startMoonshotResearch(s, "predictive_audience", pay, s.cash);
   const detail = novuxPanel(s, helpers, { novuxTab: "moonshots", moonshotFocus: "predictive_audience" });
@@ -427,4 +476,260 @@ test("command path starts moonshot research and Digital Backlot library grows af
   }
   assert.equal(asset.locationLibrary, 20);
   assert.ok(realEstateBonuses(s).costDiscount > early);
+});
+
+test("new moonshots unlock only through prerequisites, never by calendar year", () => {
+  const s = freshStudio();
+  s.year = 2026;
+  s.week = 0;
+  for (const spec of MOONSHOTS) {
+    const blob = JSON.stringify(spec);
+    assert.doesNotMatch(blob, /2030|unlocks in|fromYear|unlockYear/i);
+  }
+
+  assert.throws(() => startMoonshotResearch(s, "neural_scene_reconstruction", pay, s.cash));
+  unlockTech(s, "novux_render");
+  startMoonshotResearch(s, "neural_scene_reconstruction", pay, s.cash);
+  assert.equal(s.moonshots.projects.neural_scene_reconstruction.researching, true);
+
+  const later = freshStudio();
+  later.year = 2040;
+  later.week = 52 * 20;
+  unlockTech(later, "novux_render");
+  startMoonshotResearch(later, "neural_scene_reconstruction", pay, later.cash);
+  assert.equal(later.moonshots.projects.neural_scene_reconstruction.researching, true);
+
+  assert.throws(() => startMoonshotResearch(freshStudio(), "emotion_adaptive_scoring", pay, 20000000));
+  const bio = freshStudio();
+  unlockTech(bio, "biometric_screenings");
+  startMoonshotResearch(bio, "emotion_adaptive_scoring", pay, bio.cash);
+
+  assert.throws(() => startMoonshotResearch(freshStudio(), "legacy_likeness_vault", pay, 20000000));
+  const likeness = freshStudio();
+  finishMoonshotResearch(likeness, "synthetic_performers");
+  startMoonshotResearch(likeness, "legacy_likeness_vault", pay, likeness.cash);
+
+  assert.throws(() => startMoonshotResearch(freshStudio(), "quantum_secure_distribution", pay, 20000000));
+  const quantum = freshStudio();
+  unlockTech(quantum, "forensic_watermark");
+  startMoonshotResearch(quantum, "quantum_secure_distribution", pay, quantum.cash);
+
+  assert.throws(() => startMoonshotResearch(freshStudio(), "haptic_cinema", pay, 20000000));
+  const haptic = freshStudio();
+  unlockTech(haptic, "novux_immersion");
+  startMoonshotResearch(haptic, "haptic_cinema", pay, haptic.cash);
+
+  assert.throws(() => startMoonshotResearch(freshStudio(), "branching_streaming_films", pay, 20000000));
+  const stream = freshStudio();
+  stream.empire.service = { name: "Harbor Play", launch: 0, subs: 0 };
+  startMoonshotResearch(stream, "branching_streaming_films", pay, stream.cash);
+
+  const pixel = freshStudio();
+  finishMoonshotResearch(pixel, "studio_supercomputer");
+  assert.equal(moonshotPrereqStatus(pixel, MOONSHOT_MAP.real_time_final_pixel).ok, false);
+  assert.throws(() => startMoonshotResearch(pixel, "real_time_final_pixel", pay, pixel.cash));
+  const computer = constructRealEstate(pixel, "studio_supercomputer", pay, pixel.cash);
+  computer.status = "Operational";
+  computer.buildLeft = 0;
+  startMoonshotResearch(pixel, "real_time_final_pixel", pay, pixel.cash);
+
+  const twins = freshStudio();
+  finishMoonshotResearch(twins, "digital_backlot");
+  assert.throws(() => startMoonshotResearch(twins, "satellite_location_twins", pay, twins.cash));
+  const backlot = constructRealEstate(twins, "digital_backlot", pay, twins.cash);
+  backlot.status = "Operational";
+  backlot.buildLeft = 0;
+  startMoonshotResearch(twins, "satellite_location_twins", pay, twins.cash);
+
+  startMoonshotResearch(freshStudio(), "drone_swarm_cinematography", pay, 20000000);
+  const lockedHtml = novuxPanel(freshStudio(), helpers, { novuxTab: "moonshots" });
+  assert.match(lockedHtml, /Needs Novux Render/);
+  assert.match(lockedHtml, />Locked</);
+  assert.doesNotMatch(lockedHtml, /Not started · Needs/);
+});
+
+test("new buildings research, build, and lease up to the 50% cap", () => {
+  const s = freshStudio();
+  assert.equal(MOONSHOT_LEASE_CAP, 0.5);
+  for (const id of [
+    "volumetric_capture_arena",
+    "zero_g_stage",
+    "hologram_flagship_theater",
+    "lights_out_post_campus",
+  ]) {
+    const spec = MOONSHOT_MAP[id];
+    assert.equal(spec.kind, "facility");
+    assert.equal(spec.licensable, false);
+    assert.throws(() => constructRealEstate(s, spec.facilityType, pay, s.cash));
+    finishMoonshotResearch(s, id);
+    const before = realEstateBonuses(s);
+    const asset = constructRealEstate(s, spec.facilityType, pay, s.cash);
+    assert.equal(asset.status, "Constructing");
+    asset.status = "Operational";
+    asset.buildLeft = 0;
+    const built = realEstateBonuses(s);
+    assert.ok(
+      built.qualityBonus > before.qualityBonus ||
+        built.costDiscount > before.costDiscount ||
+        built.postSlots > before.postSlots ||
+        built.filmingSlots > before.filmingSlots ||
+        (built.theatricalLift || 0) > (before.theatricalLift || 0),
+      spec.name + " must change a facility modifier after it opens",
+    );
+    leaseMoonshotCapacity(s, { assetId: asset.id, share: 0.5, companyIndex: 0, termWeeks: 12 }, pay);
+    assert.equal(moonshotLeasedShare(s, asset.id), 0.5);
+    assert.equal(moonshotInternalShare(s, asset), 0.5);
+    assert.throws(() => leaseMoonshotCapacity(s, { assetId: asset.id, share: 0.25, companyIndex: 1, termWeeks: 12 }, pay));
+    const leased = realEstateBonuses(s);
+    assert.ok(
+      leased.qualityBonus < built.qualityBonus ||
+        leased.filmingSlots < built.filmingSlots ||
+        leased.postSlots < built.postSlots ||
+        (leased.theatricalLift || 0) < (built.theatricalLift || 0),
+      spec.name + " lease must reduce the studio's own benefit",
+    );
+  }
+  const acquire = realEstatePanel(s, { realEstateSubTab: "acquire" }, helpers);
+  assert.match(acquire, /Volumetric Capture Arena|Zero-G Stage|Hologram Flagship Theater|Lights-Out Post Campus/);
+  const leasing = realEstatePanel(s, { realEstateSubTab: "leasing" }, helpers);
+  assert.match(leasing, /50%/);
+  const portfolio = realEstatePanel(s, { realEstateSubTab: "portfolio" }, helpers);
+  assert.match(portfolio, /Lease revenue/);
+});
+
+test("new licensable moonshots keep studio, film, and theater scopes and stay closed until proven", () => {
+  const s = freshStudio();
+  finishMoonshotResearch(s, "neural_scene_reconstruction");
+  finishMoonshotResearch(s, "emotion_adaptive_scoring");
+  finishMoonshotResearch(s, "hologram_premieres");
+  finishMoonshotResearch(s, "quantum_secure_distribution");
+  assert.equal(canLicenseTechToRivals(s, "neural_scene_reconstruction"), false);
+  assert.equal(canLicenseTechToRivals(s, "emotion_adaptive_scoring"), false);
+  assert.equal(canLicenseTechToRivals(s, "hologram_premieres"), false);
+  assert.equal(canLicenseTechToExhibitors(s, "hologram_premieres"), false);
+  assert.equal(canLicenseTechToExhibitors(s, "quantum_secure_distribution"), false);
+  assert.throws(() =>
+    licenseTechToRival(s, { techId: "neural_scene_reconstruction", companyIndex: 0, termYears: 3 }, pay),
+  );
+  assert.throws(() =>
+    licenseTechToRival(
+      s,
+      { techId: "emotion_adaptive_scoring", companyIndex: 0, filmTitle: "Rival Cut", expectedGross: 80000 },
+      pay,
+    ),
+  );
+  assert.throws(() => signExhibitorContract(s, { techId: "hologram_premieres", exhibitorId: null, termYears: 3 }, pay));
+
+  recordMoonshotFilmUse(s, { id: 21, title: "Studio Cut", company: null, strategy: "Wide" });
+  assert.equal(canLicenseTechToRivals(s, "neural_scene_reconstruction"), true);
+  assert.equal(canLicenseTechToRivals(s, "emotion_adaptive_scoring"), true);
+  assert.equal(canLicenseTechToExhibitors(s, "hologram_premieres"), true);
+  assert.equal(canLicenseTechToRivals(s, "quantum_secure_distribution"), true);
+  assert.equal(canLicenseTechToExhibitors(s, "quantum_secure_distribution"), true);
+
+  const studioDeal = licenseTechToRival(s, { techId: "neural_scene_reconstruction", companyIndex: 0, termYears: 3 }, pay);
+  assert.ok(studioDeal.upfrontFee > 0 || studioDeal.annualFee > 0);
+  const filmDeal = licenseTechToRival(
+    s,
+    { techId: "emotion_adaptive_scoring", companyIndex: 0, filmTitle: "Rival Cut", expectedGross: 80000 },
+    pay,
+  );
+  assert.ok(filmDeal.totalFee > 0);
+  const theaterDeal = signExhibitorContract(s, { techId: "hologram_premieres", termYears: 3 }, pay);
+  assert.ok((theaterDeal.upfrontFee || 0) + (theaterDeal.annualFee || 0) > 0);
+
+  const blocked = novuxPanel(freshStudio(), helpers, { novuxTab: "licensing" });
+  void blocked;
+  const provenStudio = freshStudio();
+  finishMoonshotResearch(provenStudio, "neural_scene_reconstruction");
+  const blockedHtml = novuxPanel(provenStudio, helpers, {
+    novuxTab: "licensing",
+    novuxDealTech: "neural_scene_reconstruction",
+  });
+  assert.match(blockedHtml, /use on one of your films first/);
+  assert.match(blockedHtml, /disabled>Execute licensing deal/);
+});
+
+test("Legacy Likeness Vault rolls a modest controversy when a studio film uses it", () => {
+  const s = freshStudio();
+  finishMoonshotResearch(s, "synthetic_performers");
+  finishMoonshotResearch(s, "legacy_likeness_vault");
+  s.rep = 60;
+  s.trust = 60;
+  let hit = null;
+  let clean = null;
+  for (let id = 1; id <= 240; id++) {
+    const film = { id, title: "Likeness Cut " + id, company: null, strategy: "Wide" };
+    const beforeRep = s.rep;
+    const beforeTrust = s.trust;
+    recordMoonshotFilmUse(s, film);
+    if (film.likenessControversy) {
+      hit = { film, repDrop: beforeRep - s.rep, trustDrop: beforeTrust - s.trust };
+    } else if (!clean) {
+      clean = film;
+    }
+    if (hit && clean) break;
+  }
+  assert.ok(clean, "some uses should pass without controversy");
+  assert.ok(hit, "some uses should trigger the controversy roll");
+  assert.ok(hit.repDrop > 0 && hit.repDrop <= 3);
+  assert.ok(hit.trustDrop > 0 && hit.trustDrop <= 4);
+  assert.ok(s.moonshots.provenFilms.legacy_likeness_vault >= 1);
+});
+
+test("new research moonshots change production or release math", () => {
+  const drone = freshStudio();
+  const beforeShoot = novuxProductionModifiers(drone).shootCostDisc;
+  finishMoonshotResearch(drone, "drone_swarm_cinematography");
+  assert.ok(novuxProductionModifiers(drone).shootCostDisc > beforeShoot);
+  assert.ok(novuxProductionModifiers(drone).shootWeekCut >= 1);
+
+  const edit = freshStudio();
+  finishMoonshotResearch(edit, "neural_edit_suite");
+  assert.ok(novuxProductionModifiers(edit).postCostDisc > 0);
+  assert.ok(novuxProductionModifiers(edit).postWeekCut >= 1);
+
+  const place = freshStudio();
+  finishMoonshotResearch(place, "dynamic_product_placement");
+  assert.ok(novuxProductionModifiers(place).marketingLift >= 0.05);
+
+  const holo = freshStudio();
+  finishMoonshotResearch(holo, "hologram_premieres");
+  assert.ok(novuxProductionModifiers(holo, { strategy: "Wide" }).theatricalLift >= 0.05);
+  assert.equal(novuxProductionModifiers(holo, { strategy: "Streaming" }).theatricalLift, 0);
+
+  const branch = freshStudio();
+  branch.empire.service = { name: "Harbor Play", launch: 0, subs: 0 };
+  finishMoonshotResearch(branch, "branching_streaming_films");
+  assert.ok(novuxProductionModifiers(branch, { strategy: "Streaming" }).streamRevLift >= 0.07);
+
+  const done = freshStudio();
+  finishMoonshotResearch(done, "predictive_audience");
+  assert.equal(moonshotCompletedCount(done), 1);
+  const html = novuxPanel(done, helpers, { novuxTab: "moonshots", moonshotGroup: "research", moonshotStatus: "complete" });
+  assert.match(html, /Predictive Audience Model/);
+  assert.doesNotMatch(html, /Atmosphere Dome/);
+});
+
+test("Hologram Flagship Theater lifts theatrical openings and leaves streaming releases unchanged", () => {
+  const s = freshStudio();
+  const wide = { ...sampleFilm(), strategy: "Wide" };
+  const stream = { ...sampleFilm(), strategy: "Streaming" };
+  const [wideLowBefore, wideHighBefore] = openingRange(s, wide, 12);
+  const [streamLowBefore, streamHighBefore] = openingRange(s, stream, 12);
+  finishMoonshotResearch(s, "hologram_flagship_theater");
+  const asset = constructRealEstate(s, "hologram_flagship_theater", pay, s.cash);
+  asset.status = "Operational";
+  asset.buildLeft = 0;
+  assert.ok((realEstateBonuses(s).theatricalLift || 0) >= 0.05);
+  assert.equal(realEstateBonuses(s, null, { strategy: "Streaming" }).theatricalLift || 0, 0);
+  const [wideLowAfter, wideHighAfter] = openingRange(s, wide, 12);
+  const [streamLowAfter, streamHighAfter] = openingRange(s, stream, 12);
+  assert.ok(
+    Math.round((wideLowAfter + wideHighAfter) / 2) > Math.round((wideLowBefore + wideHighBefore) / 2),
+    "theatrical openings should rise after the flagship theater opens",
+  );
+  assert.equal(Math.round((streamLowAfter + streamHighAfter) / 2), Math.round((streamLowBefore + streamHighBefore) / 2));
+  assert.equal(streamLowAfter, streamLowBefore);
+  assert.equal(streamHighAfter, streamHighBefore);
 });

@@ -702,6 +702,7 @@ export function novuxProductionModifiers(s, f = {}) {
   let vaultCostDisc = 0;
   let streamRevLift = 0;
   let homeRevLift = 0;
+  let theatricalLift = 0;
   let preWeekCut = 0;
   let postWeekCut = 0;
   let overrunRiskCut = 0;
@@ -800,6 +801,9 @@ export function novuxProductionModifiers(s, f = {}) {
   intlReachBoost += moon.intlReachBoost || 0;
   forecastPrecision += moon.forecastPrecision || 0;
   streamRevLift += moon.streamRevLift || 0;
+  homeRevLift += moon.homeRevLift || 0;
+  marketingLift += moon.marketingLift || 0;
+  theatricalLift += moon.theatricalLift || 0;
 
   return {
     shootCostDisc: Math.min(0.45, Math.round(shootCostDisc * 1000) / 1000),
@@ -812,7 +816,8 @@ export function novuxProductionModifiers(s, f = {}) {
     streamOpexDisc,
     vaultCostDisc,
     streamRevLift: Math.min(0.28, Math.round(streamRevLift * 1000) / 1000),
-    homeRevLift: Math.min(0.12, Math.round(homeRevLift * 1000) / 1000),
+    homeRevLift: Math.min(0.16, Math.round(homeRevLift * 1000) / 1000),
+    theatricalLift: Math.min(0.16, Math.round(theatricalLift * 1000) / 1000),
     preWeekCut: Math.min(2, preWeekCut),
     postWeekCut: Math.min(2, postWeekCut),
     overrunRiskCut: Math.min(0.25, Math.round(overrunRiskCut * 1000) / 1000),
@@ -936,7 +941,9 @@ export function canLicenseTechToExhibitors(s, techId) {
   const n = initNovux(s);
   const spec = NOVUX_TECH_MAP[techId];
   if (!spec || !spec.exhibitorLicensable) return false;
-  return Boolean(n.techs[techId]?.unlocked);
+  if (!n.techs[techId]?.unlocked) return false;
+  if (isMoonshotTech(techId)) return moonshotProvenCount(s, techId) >= 1;
+  return true;
 }
 
 export function rivalFilmGross(rf) {
@@ -1104,6 +1111,9 @@ const EXHIBITOR_SCREEN_SHARE = {
   novux_audio: 0.07,
   forensic_watermark: 0.03,
   accessibility_suite: 0.025,
+  hologram_premieres: 0.018,
+  haptic_cinema: 0.016,
+  quantum_secure_distribution: 0.028,
 };
 
 export function exhibitorLicensedScreens(chain, techId) {
@@ -1297,7 +1307,9 @@ export function signExhibitorContract(
   check(spec && spec.exhibitorLicensable, "Cinema chains only license theater and exhibition technologies");
   check(
     canLicenseTechToExhibitors(s, techId),
-    "Unlock " + spec.name + " before licensing it to cinema chains",
+    isMoonshotTech(techId)
+      ? "Use " + spec.name + " on at least one of your own films before licensing it to cinema chains"
+      : "Unlock " + spec.name + " before licensing it to cinema chains",
   );
   const quote = quoteExhibitorLicense(s, { techId, exhibitorId, termYears, licensedScreens });
   const base = quoteExhibitorLicense(s, { techId, exhibitorId, termYears, licensedScreens, boosted: false });
@@ -1736,7 +1748,7 @@ function autoLicenseEnterprise(s, n, pay) {
 }
 
 function autoLicenseExhibitors(s, n, pay) {
-  const techs = NOVUX_TECHS.filter((t) => t.exhibitorLicensable && canLicenseTechToExhibitors(s, t.id));
+  const techs = [...NOVUX_TECHS, ...MOONSHOTS].filter((t) => t.exhibitorLicensable && canLicenseTechToExhibitors(s, t.id));
   if (!techs.length) return;
   if ((s.week || 0) <= 0 || (s.week || 0) % 8 !== 0) return;
   const live = activeExhibitorContracts(s);

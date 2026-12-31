@@ -351,7 +351,8 @@ for (const spec of MOONSHOTS.filter((t) => t.kind === "facility")) {
   REAL_ESTATE_CATALOG[spec.facilityType] = {
     type: spec.facilityType,
     name: spec.name,
-    category: spec.facilityType === "studio_supercomputer" ? "post" : "filming",
+    category: spec.category || (spec.facilityType === "studio_supercomputer" ? "post" : "filming"),
+    theatricalLift: spec.theatricalLift || 0,
     buyCost: spec.buildCost,
     buildCost: spec.buildCost,
     buildWeeks: spec.buildWeeks,
@@ -626,6 +627,46 @@ export const REAL_ESTATE_NAME_POOLS = {
     "Southwharf Digital Backlot",
     "Pinecourt Location Stages",
     "Harborlight Capture Campus",
+  ],
+  volumetric_capture_arena: [
+    "Helios Volume Arena",
+    "Northline Capture Arena",
+    "Glasshouse Volume Stage",
+    "Orbit Capture Arena",
+    "Redcedar Volume House",
+    "Lumenfield Capture Arena",
+    "Westmere Volume Campus",
+    "Ironwood Capture Arena",
+  ],
+  zero_g_stage: [
+    "Aether Weightless Stage",
+    "Kepler Zero-G House",
+    "Nimbus Flight Stage",
+    "Vantage Zero-G Stage",
+    "Halo Weightless Bay",
+    "Summit Flight Stage",
+    "Polaris Zero-G House",
+    "Cascade Weightless Stage",
+  ],
+  hologram_flagship_theater: [
+    "Marquee Hologram House",
+    "Rialto Flagship Theater",
+    "Lumen Premiere House",
+    "Crown Hologram Theater",
+    "Harbor Flagship House",
+    "Atlas Premiere Theater",
+    "Gilded Hologram House",
+    "Empire Flagship Theater",
+  ],
+  lights_out_post_campus: [
+    "Nightshift Post Campus",
+    "Quietlight Finishing House",
+    "Afterhours Post Campus",
+    "Darkroom Finishing Yard",
+    "Lowlight Post House",
+    "Stillwater Finishing Campus",
+    "Moonwell Post Yard",
+    "Northgate Finishing Campus",
   ],
 };
 
@@ -1209,8 +1250,8 @@ function facilityAppliesToProject(spec, asset, project) {
   const cat = spec.category || "filming";
 
   // Phase gating when explicitly requested
-  if (phase === "filming" && cat === "post") return false;
-  if (phase === "post" && cat === "filming") return false;
+  if (phase === "filming" && (cat === "post" || cat === "exhibition")) return false;
+  if (phase === "post" && (cat === "filming" || cat === "exhibition")) return false;
 
   // Genre-specific facilities only apply to matching genres (when a genre is known)
   if (Array.isArray(spec.genres) && spec.genres.length > 0 && genre) {
@@ -1219,7 +1260,7 @@ function facilityAppliesToProject(spec, asset, project) {
   }
 
   // International campus intlBoost only applies when international context is relevant
-  if (phase === "release" && cat !== "international") return false;
+  if (phase === "release" && cat !== "international" && cat !== "exhibition") return false;
 
   return true;
 }
@@ -1248,6 +1289,7 @@ export function projectFacilityModifiers(s, project = {}) {
   let speedBonus = 0;
   let costDiscount = 0;
   let intlBoost = 0;
+  let theatricalLift = 0;
   const appliedTypes = [];
 
   for (const [type, list] of byType.entries()) {
@@ -1296,6 +1338,9 @@ export function projectFacilityModifiers(s, project = {}) {
     speedBonus += typeSpeed * moonShare;
     costDiscount += typeCostDiscount * moonShare;
     intlBoost += (spec.intlBoost || 0) * tierScale * secondSynergy * moonShare;
+    if ((project?.strategy || "Wide") !== "Streaming") {
+      theatricalLift += (spec.theatricalLift || 0) * moonShare;
+    }
     appliedTypes.push(type);
   }
 
@@ -1308,6 +1353,7 @@ export function projectFacilityModifiers(s, project = {}) {
     speedBonus: Math.min(FACILITY_MODIFIER_CAPS.speedBonus, Math.round(speedBonus * 1000) / 1000),
     costDiscount: Math.min(FACILITY_MODIFIER_CAPS.costDiscount, Math.round(costDiscount * 1000) / 1000),
     intlBoost: Math.min(FACILITY_MODIFIER_CAPS.intlBoost, Math.round(intlBoost * 1000) / 1000),
+    theatricalLift: Math.min(0.12, Math.round(theatricalLift * 1000) / 1000),
     appliedTypes,
     operationalCount: ops.length,
     ownedCount: re.assets.filter((a) => a.ownership === "Owned").length,
