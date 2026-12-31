@@ -25,6 +25,9 @@ import {
   territoryLabel,
   MARKET_PAGE_SIZE,
   blendedArpu,
+  STREAMING_LICENSE_MIN_WEEKS,
+  STREAMING_LICENSE_MAX_WEEKS,
+  STREAMING_LICENSE_DEFAULT_WEEKS,
 } from "./streaming-licenses.js";
 import { studioValuation } from "./production.js";
 
@@ -428,7 +431,7 @@ export function renderStreamingHub(s, h) {
         offerId: offer.id,
         exclusive: "Yes",
         territory: "worldwide",
-        weeks: 52,
+        weeks: STREAMING_LICENSE_DEFAULT_WEEKS,
         payment: "upfront",
       });
     } catch {
@@ -533,7 +536,13 @@ export function renderStreamingHub(s, h) {
                         ],
                         "worldwide",
                       ) +
-                      field("Duration (weeks)", "weeks", 52, 52, 260) +
+                      field(
+                        "Duration (weeks)",
+                        "weeks",
+                        STREAMING_LICENSE_DEFAULT_WEEKS,
+                        STREAMING_LICENSE_MIN_WEEKS,
+                        STREAMING_LICENSE_MAX_WEEKS,
+                      ) +
                       select(
                         "Payment",
                         "payment",
@@ -749,7 +758,9 @@ export function renderStreamingHub(s, h) {
                 money(st.total || 0) +
                 (st.payment === "recurring" ? " · " + money(st.weekly || 0) + " / week" : "") +
                 (st.payment === "revshare" ? " · " + Math.round((st.revShare || 0) * 100) + "% of subscription revenue" : "") +
-                "</p><p>Expires " +
+                "</p><p>" +
+                Math.max(0, (a.endWeek || 0) - (a.startWeek || 0)) +
+                " weeks · Expires " +
                 date(s, a.endWeek) +
                 "</p>" +
                 (a.status === "Active" || a.status === "Expired"
