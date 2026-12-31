@@ -283,8 +283,8 @@ const esc = (x) =>
 const btn = (label, action, id = "", cls = "") =>
   `<button type="button" class="${cls}" data-action="${action}" data-id="${id}">${label}</button>`;
 const go = (i, label = pages[i]) => btn(label, "page", i);
-const field = (label, key, value = "", min, max = 100000, step) =>
-  `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="150"' : 'type="number" min="' + min + '" max="' + max + '"' + (step != null && step !== "" ? ' step="' + step + '"' : "")}></label>`;
+const field = (label, key, value = "", min, max = 100000, step, maxlength = 150) =>
+  `<label>${label}<input required name="${key}" value="${esc(value)}" ${min == null ? 'maxlength="' + maxlength + '"' : 'type="number" min="' + min + '" max="' + max + '"' + (step != null && step !== "" ? ' step="' + step + '"' : "")}></label>`;
 const optField = (label, key, value = "") =>
   `<label>${label}<input name="${key}" value="${esc(value)}" maxlength="150"></label>`;
 const select = (label, key, opts, v) =>
@@ -1087,7 +1087,7 @@ function newFilm() {
       field("Working title", "title") +
         select("Genre", "genre", genres) +
         select("Secondary", "secondary", ["", ...genres]) +
-        field("Premise", "premise") +
+        field("Premise", "premise", "", undefined, undefined, undefined, 1000) +
         select("Audience", "audience", AUDIENCES, "Adults") +
         select("Rating", "rating", ["G", "PG", "PG-13", "R"], "PG-13") +
         field(

@@ -378,7 +378,7 @@ export function edit(s, f, a, d, pay) {
           genres.includes(d.genre),
       );
       f.title = name(d.title);
-      f.premise = name(d.premise);
+      f.premise = name(d.premise, 1000);
       f.genre = d.genre;
       f.anticipation = num(d.anticipation, 0, 100);
       if (d.brand !== "keep") {
