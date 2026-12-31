@@ -196,7 +196,8 @@ test("IP arm boosts non-game licenses and gaming division boosts only video game
   s = command(s, "licenseIpDeal", { ipId: ip.id, category: "merchandise", termWeeks: 104 });
   assert.equal(s.cash - cashBefore, merchBoosted.upfrontFee);
   const deal = initIpPortfolio(s).entries[0].licenses.at(-1);
-  assert.equal(deal.upfrontFee, merchBase.upfrontFee, "stored terms stay unboosted");
+  assert.equal(deal.upfrontFee, merchBoosted.upfrontFee, "stored upfront matches cash paid");
+  assert.equal(deal.baseUpfrontFee, merchBase.upfrontFee, "base upfront stays unboosted");
 
   s = found(s, "Play Co", GAMING_KIND);
   s = found(s, "Play Co Two", GAMING_KIND);

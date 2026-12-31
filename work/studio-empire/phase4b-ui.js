@@ -39,6 +39,14 @@ export const IP_LICENSING_TABS = [
   ["commission", "Commission Original IP"],
 ];
 
+export const IP_CONTRACTS_TABS = [
+  ["active", "Active Contracts"],
+  ["adaptations", "Adaptations & Releases"],
+  ["activity", "Activity Log"],
+];
+
+export const IP_CONTRACTS_PAGE_SIZE = 10;
+
 function optList(pairs, esc) {
   return pairs
     .map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + "</option>")
@@ -165,6 +173,95 @@ function linkSelects(s, esc, show, draft = null) {
 
 function normalizeIpSubTab(id) {
   return IP_LICENSING_TABS.some(([tab]) => tab === id) ? id : "portfolio";
+}
+
+function normalizeIpContractsTab(id) {
+  return IP_CONTRACTS_TABS.some(([tab]) => tab === id) ? id : "active";
+}
+
+function ipContractsPageMap(uiState) {
+  const src = uiState?.ipContractsPage && typeof uiState.ipContractsPage === "object" ? uiState.ipContractsPage : {};
+  const pageOf = (key) => Math.max(1, Math.trunc(+src[key] || 1) || 1);
+  return {
+    active: pageOf("active"),
+    adaptations: pageOf("adaptations"),
+    activity: pageOf("activity"),
+  };
+}
+
+function isInHouseAdaptation(s, adaptation) {
+  if (!adaptation) return false;
+  if (adaptation.category === "film" || String(adaptation.id || "").startsWith("ad_film_")) return true;
+  return Boolean(s?.studio && adaptation.partner && adaptation.partner === s.studio);
+}
+
+function activityEventLabel(kind) {
+  const key = String(kind || "event").toLowerCase();
+  if (key === "license") return "License";
+  if (key === "reversion") return "Reversion";
+  if (key === "hit") return "Hit";
+  if (key === "flop") return "Flop";
+  if (key === "commission") return "Commission";
+  return kind || "Event";
+}
+
+function paginateRows(rows, page, size = IP_CONTRACTS_PAGE_SIZE) {
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / size) || 1);
+  const current = Math.min(Math.max(1, page), pages);
+  const start = (current - 1) * size;
+  return {
+    rows: rows.slice(start, start + size),
+    page: current,
+    pages,
+    total,
+    start,
+    end: Math.min(total, start + size),
+  };
+}
+
+function ipContractsPagerHtml(tab, pageInfo, btn) {
+  if (pageInfo.total <= IP_CONTRACTS_PAGE_SIZE) {
+    return pageInfo.total
+      ? '<p class="ip-contracts-count">' + pageInfo.total + (pageInfo.total === 1 ? " record" : " records") + "</p>"
+      : "";
+  }
+  return (
+    '<div class="ip-contracts-pager">' +
+    "<span>" +
+    (pageInfo.start + 1) +
+    "–" +
+    pageInfo.end +
+    " of " +
+    pageInfo.total +
+    "</span>" +
+    (pageInfo.page > 1 ? btn("Previous", "ipContractsPage", tab + ":" + (pageInfo.page - 1)) : "") +
+    (pageInfo.page < pageInfo.pages ? btn("Next", "ipContractsPage", tab + ":" + (pageInfo.page + 1)) : "") +
+    "</div>"
+  );
+}
+
+function ipContractsFilterHtml(ips, selectedId, esc) {
+  const current = selectedId && ips.some((ip) => String(ip.id) === String(selectedId)) ? String(selectedId) : "all";
+  return (
+    '<label class="ip-contracts-filter">IP<select name="ipContractsIpFilter">' +
+    '<option value="all"' +
+    (current === "all" ? " selected" : "") +
+    ">All IPs</option>" +
+    ips
+      .map(
+        (ip) =>
+          '<option value="' +
+          esc(ip.id) +
+          '"' +
+          (current === String(ip.id) ? " selected" : "") +
+          ">" +
+          esc(ip.title) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
 }
 
 function eligibilityLabel(s, ip, week) {
@@ -354,83 +451,120 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
   }
 
   if (activeSub === "contracts") {
-    const allLicenses = p.entries.flatMap((ip) =>
-      (ip.licenses || []).map((l) => ({ ipTitle: ip.title, ...l })),
-    );
-    allLicenses.sort((a, b) => (b.startWeek || 0) - (a.startWeek || 0));
-    const activeLicenses = allLicenses.filter((l) => l.active);
-    const pastLicenses = allLicenses.filter((l) => !l.active);
+    const contractsTab = normalizeIpContractsTab(uiState.ipContractsTab);
+    const pages = ipContractsPageMap(uiState);
+    const filterId =
+      uiState.ipContractsIpFilter && visible.some((ip) => String(ip.id) === String(uiState.ipContractsIpFilter))
+        ? String(uiState.ipContractsIpFilter)
+        : "all";
+    const matchesIp = (ipId) => filterId === "all" || String(ipId) === filterId;
 
-    const activeRows = activeLicenses.map((l) => [
-      esc(l.ipTitle),
-      esc(l.categoryLabel),
-      esc(l.partner),
-      esc(l.territory) + (l.exclusive ? " · Exclusive" : " · Non-Excl"),
-      "Active · reverts wk " + l.endWeek,
-      l.quality != null ? "Q" + l.quality + " · " + esc(l.reception) : "In Dev (Wk " + l.releaseWeek + ")",
-      money(l.upfrontFee || 0),
-      money(l.totalRoyalties || 0),
-    ]);
+    const tabBarInner =
+      '<div class="sub-tabs ip-contracts-sub-tabs" role="tablist" aria-label="Contracts and history views">' +
+      IP_CONTRACTS_TABS.map(
+        ([id, label]) =>
+          '<button type="button" role="tab" aria-selected="' +
+          (contractsTab === id) +
+          '" class="' +
+          (contractsTab === id ? "selected" : "") +
+          '" data-action="ipContractsTab" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      ).join("") +
+      "</div>";
 
-    const historyRows = (p.history || [])
-      .slice()
-      .reverse()
-      .slice(0, 40)
-      .map((hEntry) => [
-        "Wk " + (hEntry.week || 0),
-        '<span class="badge-muted">' + esc(hEntry.kind || "event") + "</span>",
-        esc(hEntry.summary || ""),
+    const tools = '<div class="ip-contracts-tools">' + ipContractsFilterHtml(visible, filterId, esc) + "</div>";
+
+    let body = "";
+    if (contractsTab === "active") {
+      const activeLicenses = p.entries
+        .flatMap((ip) =>
+          (ip.licenses || [])
+            .filter((l) => l && l.active && (l.endWeek == null || week < l.endWeek) && matchesIp(ip.id))
+            .map((l) => ({ ipTitle: ip.title, ipId: ip.id, ...l })),
+        )
+        .sort((a, b) => (b.startWeek || 0) - (a.startWeek || 0));
+      const pageInfo = paginateRows(activeLicenses, pages.active);
+      const activeRows = pageInfo.rows.map((l) => [
+        esc(l.ipTitle),
+        esc(l.categoryLabel),
+        esc(l.partner),
+        esc(l.territory) + (l.exclusive ? " · Exclusive" : " · Non-Excl"),
+        "Active · reverts wk " + l.endWeek,
+        l.quality != null ? "Q" + l.quality + " · " + esc(l.reception) : "In Dev (Wk " + l.releaseWeek + ")",
+        money(l.upfrontFee || 0),
+        money(l.totalRoyalties || 0),
       ]);
-
-    const adaptationRows = p.entries
-      .flatMap((ip) =>
-        (ip.adaptations || []).map((a) => ({
-          ipTitle: ip.title,
-          ...a,
-        })),
-      )
-      .sort((a, b) => (b.releaseWeek || 0) - (a.releaseWeek || 0))
-      .slice(0, 30)
-      .map((a) => [
-        esc(a.ipTitle),
-        esc(a.categoryLabel || a.category || "—"),
-        esc(a.partner || "—"),
-        "Wk " + (a.releaseWeek || a.startWeek || 0),
-        a.quality != null ? "Q" + a.quality : "—",
-        esc(a.reception || "—"),
-        money(a.upfrontFee || 0),
-        money(a.totalRoyalties || 0),
-      ]);
-
-    const pastNote = pastLicenses.length
-      ? "<p class=\"ip-tab-lede\">" + pastLicenses.length + " expired / reverted contract" + (pastLicenses.length === 1 ? "" : "s") + " on file.</p>"
-      : "";
-
-    return (
-      header +
-      panel(
-        "Active Licensing Contracts",
-        activeRows.length
+      body =
+        (activeRows.length
           ? '<div class="ip-contracts-table">' +
             table("IP|Category|Partner|Rights|Status|Reception|Upfront|Royalties", activeRows) +
             "</div>"
-          : "<p>No active licensing deals. Sign a deal from the Sign Licensing Deal tab.</p>",
-      ) +
-      panel(
-        "Adaptation & Licensing History",
-        pastNote +
-          (adaptationRows.length
-            ? '<div class="ip-contracts-table">' +
-              table("IP|Category|Partner|Released|Quality|Reception|Upfront|Royalties", adaptationRows) +
-              "</div>"
-            : "") +
-          (historyRows.length
-            ? '<div class="ip-contracts-table" style="margin-top:12px">' +
-              table("Week|Event|Summary", historyRows) +
-              "</div>"
-            : "<p>No adaptation or licensing history yet.</p>"),
-      )
-    );
+          : "<p>" +
+            (filterId === "all"
+              ? "No active licensing deals. Sign a deal from the Sign Licensing Deal tab."
+              : "No active licensing deals for this IP.") +
+            "</p>") + ipContractsPagerHtml("active", pageInfo, btn);
+    } else if (contractsTab === "adaptations") {
+      const adaptations = p.entries
+        .flatMap((ip) =>
+          (ip.adaptations || [])
+            .filter((a) => a && matchesIp(ip.id))
+            .map((a) => ({
+              ipTitle: ip.title,
+              ipId: ip.id,
+              ...a,
+            })),
+        )
+        .sort((a, b) => (b.releaseWeek || 0) - (a.releaseWeek || 0));
+      const pageInfo = paginateRows(adaptations, pages.adaptations);
+      const adaptationRows = pageInfo.rows.map((a) => {
+        const inHouse = isInHouseAdaptation(s, a);
+        return [
+          esc(a.ipTitle),
+          esc(a.categoryLabel || a.category || "—"),
+          esc(a.partner || "—"),
+          "Wk " + (a.releaseWeek || a.startWeek || 0),
+          a.quality != null ? "Q" + a.quality : "—",
+          esc(a.reception || "—"),
+          money(a.upfrontFee || 0),
+          (inHouse ? "Gross " : "Royalties ") + money(a.totalRoyalties || 0),
+        ];
+      });
+      body =
+        (adaptationRows.length
+          ? '<div class="ip-contracts-table">' +
+            table("IP|Category|Partner|Released|Quality|Reception|Upfront|Royalties / Gross", adaptationRows) +
+            "</div>"
+          : "<p>" +
+            (filterId === "all"
+              ? "No adaptations or releases yet. Licensed products and in-house films appear here after they come out."
+              : "No adaptations or releases for this IP.") +
+            "</p>") + ipContractsPagerHtml("adaptations", pageInfo, btn);
+    } else {
+      const history = (p.history || [])
+        .filter((hEntry) => matchesIp(hEntry.ipId))
+        .slice()
+        .reverse();
+      const pageInfo = paginateRows(history, pages.activity);
+      const historyRows = pageInfo.rows.map((hEntry) => [
+        "Wk " + (hEntry.week || 0),
+        '<span class="badge-muted">' + esc(activityEventLabel(hEntry.kind)) + "</span>",
+        esc(hEntry.summary || ""),
+      ]);
+      body =
+        (historyRows.length
+          ? '<div class="ip-contracts-table">' + table("Week|Event|Summary", historyRows) + "</div>"
+          : "<p>" +
+            (filterId === "all"
+              ? "No licensing activity yet. Signed deals, releases, expirations, and reversions show up here."
+              : "No licensing activity for this IP.") +
+            "</p>") + ipContractsPagerHtml("activity", pageInfo, btn);
+    }
+
+    return header + panel("Contracts & History", tabBarInner + tools + body);
   }
 
   // Commission Original IP

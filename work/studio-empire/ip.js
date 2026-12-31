@@ -111,6 +111,113 @@ export function initIpPortfolio(s) {
   }
   if (typeof p.totalLicensingRevenue !== "number") p.totalLicensingRevenue = 0;
   if (!Array.isArray(p.history)) p.history = [];
+  migrateIpLicensePayments(s);
+  return p;
+}
+
+function ipLicenseUpfrontLabel(ip, deal) {
+  const catLabel = deal?.categoryLabel || IP_CATEGORIES[deal?.category]?.label || "";
+  return "IP License Upfront · " + (ip?.title || "") + " (" + catLabel + ")";
+}
+
+function ipRoyaltyLabel(ip, deal) {
+  const catLabel = deal?.categoryLabel || IP_CATEGORIES[deal?.category]?.label || "";
+  return "IP Royalties · " + (ip?.title || "") + " (" + catLabel + ")";
+}
+
+function royaltyEstimateBase(deal) {
+  if (deal?.baseQuarterlyRoyaltyEst != null && Number.isFinite(+deal.baseQuarterlyRoyaltyEst)) {
+    return Math.round(+deal.baseQuarterlyRoyaltyEst);
+  }
+  return Math.round(+deal?.quarterlyRoyaltyEst || 0);
+}
+
+function syncLicensedAdaptationFees(ip, deal) {
+  if (!ip || !deal) return;
+  const ad = (ip.adaptations || []).find((a) => a && a.id === "ad_" + deal.id);
+  if (!ad) return;
+  ad.upfrontFee = deal.upfrontFee;
+  ad.totalRoyalties = deal.totalRoyalties;
+}
+
+// Correct stored license fees so tables match cash actually paid.
+// Prefer the matching ledger row; otherwise apply the current income boost
+// only when the stored amount is still the unboosted base.
+export function migrateIpLicensePayments(s) {
+  const p = s?.ipPortfolio;
+  if (!p || !Array.isArray(p.entries)) return p;
+  const ledger = Array.isArray(s.ledger) ? s.ledger : [];
+  const usedUpfront = new Set();
+
+  for (const ip of p.entries) {
+    if (!ip) continue;
+    const deals = Array.isArray(ip.licenses) ? ip.licenses : [];
+    for (const deal of deals) {
+      if (!deal) continue;
+      if (deal.baseUpfrontFee == null || !Number.isFinite(+deal.baseUpfrontFee)) {
+        deal.baseUpfrontFee = Math.round(+deal.upfrontFee || 0);
+      } else {
+        deal.baseUpfrontFee = Math.round(+deal.baseUpfrontFee);
+      }
+      if (deal.baseQuarterlyRoyaltyEst == null || !Number.isFinite(+deal.baseQuarterlyRoyaltyEst)) {
+        deal.baseQuarterlyRoyaltyEst = Math.round(+deal.quarterlyRoyaltyEst || 0);
+      } else {
+        deal.baseQuarterlyRoyaltyEst = Math.round(+deal.baseQuarterlyRoyaltyEst);
+      }
+
+      const label = ipLicenseUpfrontLabel(ip, deal);
+      let ledgerAmt = null;
+      for (let i = 0; i < ledger.length; i++) {
+        if (usedUpfront.has(i)) continue;
+        const row = ledger[i];
+        if (!row || (row[0] || 0) !== (deal.startWeek || 0) || row[1] !== label) continue;
+        ledgerAmt = Math.round(+row[2] || 0);
+        usedUpfront.add(i);
+        break;
+      }
+
+      const stored = Math.round(+deal.upfrontFee || 0);
+      if (ledgerAmt != null && stored !== ledgerAmt) {
+        deal.upfrontFee = ledgerAmt;
+      } else if (ledgerAmt == null) {
+        const boosted = boostedIpLicenseIncome(s, deal.category, deal.baseUpfrontFee);
+        if (stored === deal.baseUpfrontFee && stored !== boosted) deal.upfrontFee = boosted;
+      }
+
+      const storedEst = Math.round(+deal.quarterlyRoyaltyEst || 0);
+      const boostedEst = boostedIpLicenseIncome(s, deal.category, deal.baseQuarterlyRoyaltyEst);
+      if (storedEst === deal.baseQuarterlyRoyaltyEst && storedEst !== boostedEst) {
+        deal.quarterlyRoyaltyEst = boostedEst;
+      }
+    }
+
+    const dealsByRoyaltyLabel = new Map();
+    for (const deal of deals) {
+      if (!deal) continue;
+      const label = ipRoyaltyLabel(ip, deal);
+      if (!dealsByRoyaltyLabel.has(label)) dealsByRoyaltyLabel.set(label, []);
+      dealsByRoyaltyLabel.get(label).push(deal);
+    }
+    for (const [label, group] of dealsByRoyaltyLabel) {
+      if (group.length !== 1) continue;
+      const deal = group[0];
+      let paid = 0;
+      let found = false;
+      for (const row of ledger) {
+        if (!row || row[1] !== label) continue;
+        const wk = row[0] || 0;
+        if (wk < (deal.releaseWeek || 0)) continue;
+        if (deal.endWeek != null && wk > deal.endWeek) continue;
+        paid += Math.round(+row[2] || 0);
+        found = true;
+      }
+      if (found && Math.round(+deal.totalRoyalties || 0) !== paid) {
+        deal.totalRoyalties = paid;
+      }
+    }
+
+    for (const deal of deals) syncLicensedAdaptationFees(ip, deal);
+  }
   return p;
 }
 
@@ -915,9 +1022,11 @@ export function licenseIpDeal(s, d, pay) {
     territory,
     exclusive,
     creativeApproval,
-    upfrontFee: quote.upfrontFee,
+    upfrontFee: paidUpfront,
+    baseUpfrontFee: quote.upfrontFee,
     royaltyRate: quote.royaltyRate,
-    quarterlyRoyaltyEst: quote.quarterlyRoyaltyEst,
+    quarterlyRoyaltyEst: boostedIpLicenseIncome(s, cat.id, quote.quarterlyRoyaltyEst),
+    baseQuarterlyRoyaltyEst: quote.quarterlyRoyaltyEst,
     startWeek,
     releaseWeek,
     endWeek,
@@ -1233,7 +1342,7 @@ function licenseResidualValue(s, ip) {
   for (const lic of activeLicensesFor(ip, week)) {
     const remainingQuarters = Math.max(0, Math.ceil((lic.endWeek - week) / 13));
     const qFactor = lic.quality != null ? clamp(lic.quality / 65, 0.35, 1.65) : 0.85;
-    total += Math.round((lic.quarterlyRoyaltyEst || 0) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
+    total += Math.round(royaltyEstimateBase(lic) * Math.min(8, remainingQuarters) * 0.5 * qFactor);
   }
   return total;
 }
@@ -1293,7 +1402,7 @@ export function ipWeek(s, pay) {
         const royalty = boostedIpLicenseIncome(
           s,
           deal.category,
-          Math.max(15, Math.round((deal.quarterlyRoyaltyEst || 50) * qualityMult * recMult)),
+          Math.max(15, Math.round((royaltyEstimateBase(deal) || 50) * qualityMult * recMult)),
         );
         deal.totalRoyalties += royalty;
         ip.totalLicensingIncome += royalty;
