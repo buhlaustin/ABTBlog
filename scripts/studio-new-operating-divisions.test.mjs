@@ -17,6 +17,7 @@ import { interest, computeCreditProfile } from "../work/studio-empire/finance.js
 import { financeAcquisition, initOwnership } from "../work/studio-empire/ownership.js";
 import { theatricalStudioShare } from "../work/studio-empire/distribution.js";
 import { actorAvailability } from "../work/studio-empire/production.js";
+import { computeCurrentDepartmentDemand } from "../work/studio-empire/staffing.js";
 import {
   MARKETING_AGENCY_KIND,
   MUSIC_LABEL_KIND,
@@ -529,8 +530,21 @@ test("Film finance arm lowers production and acquisition interest without going 
   assert.ok(profile.cardApr >= 0);
 
   const id = s.corporate.subsidiaries[0].id;
+  const demandWhileOpen = computeCurrentDepartmentDemand(s).finance_accounting.currentUnits;
   s = command(s, "foldSubsidiary", { subsidiaryId: id });
-  assert.equal(interest(s), baseInterest);
+  assert.equal(operatingDivisionBenefits(s).financeRateCut, 0);
+  assert.ok(interest(s) > cheaper, "folding removes the finance-arm rate cut");
+  // Founding a subsidiary snaps finance staffing load up immediately. #313 keeps
+  // that smoothed load until later weeks, so same-week interest stays above the
+  // pre-founding snapshot even after the arm is folded.
+  assert.ok(
+    computeCurrentDepartmentDemand(s).finance_accounting.currentUnits < demandWhileOpen,
+    "folding drops the arm's current finance demand",
+  );
+  assert.ok(interest(s) > baseInterest, "smoothed finance load keeps interest above the pre-founding week");
+  const stillOpen = JSON.parse(JSON.stringify(s));
+  stillOpen.corporate.subsidiaries[0].active = true;
+  assert.ok(interest(stillOpen) < interest(s), "reactivating the arm still cuts interest on the folded state");
   void baseBond;
 });
 

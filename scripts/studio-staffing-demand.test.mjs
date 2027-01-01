@@ -20,9 +20,15 @@ import {
 import {
   DISTRIBUTION_ARM_KIND,
   FACILITIES_KIND,
+  FILM_FINANCE_KIND,
   GAMING_KIND,
+  HOME_ENTERTAINMENT_KIND,
+  INTERNATIONAL_SALES_KIND,
   IP_ARM_KIND,
+  MARKETING_AGENCY_KIND,
+  MUSIC_LABEL_KIND,
   POST_HOUSE_KIND,
+  TALENT_AGENCY_KIND,
   TECH_KIND,
   TV_STUDIO_KIND,
   VENUES_KIND,
@@ -76,6 +82,12 @@ test("division-kind demand adds steady load for each operating division and film
     [VENUES_KIND, "marketing", "distribution"],
     [FACILITIES_KIND, "tech_ops", "corporate_admin"],
     [GAMING_KIND, "legal_compliance", "tech_ops"],
+    [MARKETING_AGENCY_KIND, "marketing", "corporate_admin"],
+    [MUSIC_LABEL_KIND, "marketing", "legal_compliance"],
+    [HOME_ENTERTAINMENT_KIND, "distribution", "marketing"],
+    [INTERNATIONAL_SALES_KIND, "distribution", "legal_compliance"],
+    [TALENT_AGENCY_KIND, "legal_compliance", "production"],
+    [FILM_FINANCE_KIND, "finance_accounting", "legal_compliance"],
   ];
 
   for (const kind of Object.keys(DIVISION_STAFFING_DEMAND)) {
