@@ -1,7 +1,7 @@
 // IP Marketplace: deal-card grid with featured franchises, category pills,
 // filters, sorting, pagination and a rights portfolio.
 import { date, genres as gameGenres } from "./world.js";
-import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill } from "./empire.js";
+import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill, franchiseSaleValue, franchiseSaleHint } from "./empire.js";
 import { isPublicDomainRight, rosterFor, franchisePotentialLabel } from "./ip-market.js";
 
 export const IP_MARKET_PAGE_SIZE = 24;
@@ -349,16 +349,19 @@ function renderIpMarketplaceUncached(s, h) {
     panel("IP Marketplace", body) +
     panel(
       "Sell a franchise",
-      sellable
-        .map((b) =>
-          btn(
-            "Sell " + esc(b.title) + " · " +
-              money(Math.floor(Math.min(e.ips.find((x) => x.brand === b.id)?.price ?? Infinity, 500 + b.recognition * 50) * 0.7)),
+      (sellable
+        .map((b) => {
+          const sale = franchiseSaleValue(s, b.id);
+          return btn(
+            "Sell " + esc(b.title) + " · " + money(sale.proceeds),
             "sellBrand",
             b.id,
-          ),
-        )
-        .join("") || "No owned franchises.",
+          ).replace("<button ", '<button title="' + esc(franchiseSaleHint(sale, money)) + '" ');
+        })
+        .join("") || "No owned franchises.") +
+        (sellable.length
+          ? '<p class="panel-hint">Sale prices follow recent earnings, catalog value, and purchased rights. Hover a franchise for the breakdown.</p>'
+          : ""),
     )
   );
 }

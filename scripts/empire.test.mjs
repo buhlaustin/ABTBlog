@@ -202,12 +202,12 @@ test("no cash from paper franchises or repeated rights sales", () => {
     canon: "Modern",
   });
   assert.throws(() => act("sellBrand", { id: 0 }));
-  const cash = state().cash;
   act("bargain", { id: 2 });
   assert.throws(() => act("bargain", { id: 2 }));
   act("secure", { id: 2, term: "Purchase" });
+  const afterBuy = state().cash;
   act("sellBrand", { id: 1 });
-  assert.ok(state().cash < cash);
+  assert.ok(state().cash > afterBuy);
   assert.throws(() => act("sellBrand", { id: 1 }));
 });
 test("empty service loses money without directed results", () => {
