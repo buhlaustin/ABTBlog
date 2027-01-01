@@ -323,6 +323,7 @@ export function initOwnership(s) {
   if (!Array.isArray(o.secondarySales)) o.secondarySales = [];
   if (!Array.isArray(o.placements)) o.placements = [];
   repairFundingRoundLabels(s, o);
+  repairDuplicateExecutiveHolders(o);
   if (!o.publicCompany) {
     o.publicCompany = {
       isPublic: false,
@@ -574,6 +575,98 @@ export function debtCapacityValuation(s) {
   return fundamentalEquityValue(s);
 }
 
+const EMPLOYEE_OPTION_POOL_NAME = "Employee Option Pool";
+
+function shareholderBaseName(name) {
+  return String(name || "")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim();
+}
+
+function shareholderNamesMatch(a, b) {
+  const left = shareholderBaseName(a).toLowerCase();
+  const right = shareholderBaseName(b).toLowerCase();
+  return Boolean(left) && left === right;
+}
+
+function isEmployeeOptionPoolName(name) {
+  return String(name || "").trim() === EMPLOYEE_OPTION_POOL_NAME;
+}
+
+function isNamedGrantHolder(holder) {
+  if (!holder) return false;
+  if (holder.category === "Executive") return true;
+  return holder.category === "Employee" && !isEmployeeOptionPoolName(holder.name);
+}
+
+function namedGrantHoldersMatch(existing, incoming) {
+  if (!isNamedGrantHolder(existing) || !incoming) return false;
+  if (existing.category !== incoming.category) return false;
+  if (incoming.category === "Employee" && isEmployeeOptionPoolName(incoming.name)) return false;
+  if (existing.role && incoming.role) {
+    return String(existing.role) === String(incoming.role) && shareholderNamesMatch(existing.name, incoming.name);
+  }
+  return shareholderNamesMatch(existing.name, incoming.name);
+}
+
+function findExistingGrantHolder(shareholders, spec) {
+  if (spec.category === "PublicFloat") {
+    return shareholders.find((h) => h.category === "PublicFloat") || null;
+  }
+  if (spec.category !== "Executive" && !(spec.category === "Employee" && !isEmployeeOptionPoolName(spec.name))) {
+    return null;
+  }
+  return shareholders.find((h) => namedGrantHoldersMatch(h, spec)) || null;
+}
+
+function repairDuplicateExecutiveHolders(o) {
+  const holders = Array.isArray(o.shareholders) ? o.shareholders : [];
+  const execIndexes = [];
+  holders.forEach((h, i) => {
+    if (h?.category === "Executive") execIndexes.push(i);
+  });
+  if (execIndexes.length < 2) return;
+
+  const parent = execIndexes.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const union = (a, b) => {
+    const pa = find(a);
+    const pb = find(b);
+    if (pa !== pb) parent[pb] = pa;
+  };
+
+  for (let i = 0; i < execIndexes.length; i++) {
+    for (let j = i + 1; j < execIndexes.length; j++) {
+      if (namedGrantHoldersMatch(holders[execIndexes[i]], holders[execIndexes[j]])) union(i, j);
+    }
+  }
+
+  const groups = new Map();
+  for (let i = 0; i < execIndexes.length; i++) {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(execIndexes[i]);
+  }
+
+  const drop = new Set();
+  for (const indexes of groups.values()) {
+    if (indexes.length < 2) continue;
+    indexes.sort((a, b) => a - b);
+    const keeper = holders[indexes[0]];
+    for (let k = 1; k < indexes.length; k++) {
+      const extra = holders[indexes[k]];
+      keeper.shares = (keeper.shares || 0) + (extra.shares || 0);
+      keeper.investedAmount = (keeper.investedAmount || 0) + (extra.investedAmount || 0);
+      keeper.dividendsPaid = (keeper.dividendsPaid || 0) + (extra.dividendsPaid || 0);
+      if (!keeper.role && extra.role) keeper.role = extra.role;
+      drop.add(indexes[k]);
+    }
+    const plain = shareholderBaseName(keeper.name);
+    if (plain) keeper.name = plain;
+  }
+  if (drop.size) o.shareholders = holders.filter((_, i) => !drop.has(i));
+}
+
 // Issue newly created shares so the recipient holds targetPct% post-money, diluting all existing holders proportionally.
 export function issueNewShares(s, { name, category, targetPct, investedAmount = 0, round = "Issuance", role = null }) {
   const o = initOwnership(s);
@@ -582,14 +675,14 @@ export function issueNewShares(s, { name, category, targetPct, investedAmount = 
   const newShares = Math.max(1, Math.round((o.totalShares * pct) / (100 - pct)));
   o.totalShares += newShares;
 
-  // Merge into PublicFloat or same-name Executive/Employee grant if applicable, else add new row
-  let holder =
-    category === "PublicFloat"
-      ? o.shareholders.find((h) => h.category === "PublicFloat")
-      : null;
+  // Merge into PublicFloat or an existing Executive/named-Employee grant, else add new row
+  let holder = findExistingGrantHolder(o.shareholders, { name, category, role });
   if (holder) {
     holder.shares += newShares;
     holder.investedAmount = (holder.investedAmount || 0) + investedAmount;
+    if (role && !holder.role) holder.role = role;
+    const plain = shareholderBaseName(holder.name);
+    if (plain && holder.category === "Executive") holder.name = plain;
   } else {
     holder = {
       id: ++o.seq,
