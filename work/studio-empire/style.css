@@ -2534,13 +2534,16 @@ form > .form-actions {
 .catalog-badge-licensed { background: #3a2f16; color: #f3c477; }
 .catalog-badge-original { background: #1d3b2a; color: #b7e4c7; }
 .streaming-market-tools,
-.streaming-catalog-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; align-items: end; }
+.streaming-catalog-tools,
+.streaming-windows-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; align-items: end; max-width: 100%; }
 .streaming-market-tools label,
 .streaming-catalog-tools label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 140px; }
+.streaming-windows-tools label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; width: min(280px, 100%); }
 .streaming-market-tools input,
 .streaming-market-tools select,
 .streaming-catalog-tools input,
-.streaming-catalog-tools select { width: 100%; min-width: 0; }
+.streaming-catalog-tools select,
+.streaming-windows-tools input { width: 100%; min-width: 0; }
 .stream-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 10px 0 14px; }
 .stream-kpi { background: linear-gradient(180deg, #16243a, #0f1a2b); border: 1px solid #2b3d57; border-top: 2px solid var(--gold); border-radius: 10px; padding: 10px 12px; min-width: 0; }
 .stream-kpi small { display: block; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
@@ -2555,7 +2558,8 @@ form > .form-actions {
 .stream-pill.selected { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 600; }
 .streaming-market-tools label.stream-afford { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 8px; color: #f6f2e8; min-width: 160px; }
 .streaming-market-tools label.stream-afford input { width: auto; }
-.stream-card-grid, .stream-tier-grid, .stream-rank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.stream-card-grid, .stream-tier-grid, .stream-rank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; max-width: 100%; min-width: 0; }
+.streaming-windows-grid { overflow-x: hidden; }
 .stream-card, .stream-rank-card { display: flex; flex-direction: column; gap: 6px; background: linear-gradient(180deg, #14213a 0%, #0e1829 100%); border: 1px solid #2a3c58; border-radius: 12px; padding: 12px; min-width: 0; }
 .stream-card header, .stream-rank-card header {
   display: flex;

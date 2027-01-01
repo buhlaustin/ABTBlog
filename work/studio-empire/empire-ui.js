@@ -64,11 +64,13 @@ import {
   setStreamingMarket,
   setCatalogView,
   setAgreementsPage,
+  setWindowsQuery,
   getStreamingMarket,
   getCatalogView,
+  getWindowsQuery,
 } from "./streaming-ui.js";
 
-export { setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView };
+export { setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, setWindowsQuery, getStreamingMarket, getCatalogView, getWindowsQuery };
 
 let annualReportYear = null;
 let annualReportTab = "scorecard";

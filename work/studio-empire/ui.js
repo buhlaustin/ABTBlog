@@ -199,7 +199,7 @@ import {
   applySlateBuilderField,
   refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
-import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
+import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, setWindowsQuery, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
 import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
@@ -5916,6 +5916,16 @@ app.addEventListener("input", (e) => {
     setCatalogView({ query: e.target.value });
     render();
     const again = app.querySelector('[name="catalogQuery"]');
+    if (again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+    return;
+  }
+  if (e.target.name === "windowsQuery" && e.target.closest(".streaming-windows-tools")) {
+    setWindowsQuery(e.target.value);
+    render();
+    const again = app.querySelector('[name="windowsQuery"]');
     if (again) {
       again.focus();
       again.setSelectionRange(again.value.length, again.value.length);
