@@ -28,6 +28,9 @@ import {
   snapshotYearEndBalanceSheet,
   studioNameAt,
   isPlayerStudioName,
+  closedYearLedgerStamp,
+  closedYearFinancialsCacheValid,
+  CLOSED_YEAR_CACHE_VERSION,
 } from "./corporate.js";
 
 export const BACKLOT_TOPICS = [
@@ -599,15 +602,45 @@ function closedYearReportNeedsRepair(s, report, auth, endWeek) {
   return false;
 }
 
-export function repairClosedAnnualReports(s) {
-  if (!s?.empire) return s;
-  initArchives(s);
-  s.empire.reports ??= [];
-  for (const report of s.empire.reports) {
-    const { afterWeek, endWeek } = fiscalYearBoundsForYear(s, report.year);
-    if (!(endWeek <= (s.week || 0))) continue;
-    const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
-    if (!closedYearReportNeedsRepair(s, report, auth, endWeek)) continue;
+const closedYearViewSheets = new WeakMap();
+
+function stampClosedYearFinancials(s, report, afterWeek, endWeek, extras = {}) {
+  report.financials ??= {};
+  report.financials.afterWeek = afterWeek;
+  report.financials.endWeek = endWeek;
+  report.financials.stamp = closedYearLedgerStamp(s, endWeek);
+  report.financials.cacheVersion = CLOSED_YEAR_CACHE_VERSION;
+  if (extras.incomeStatement) report.financials.incomeStatement = extras.incomeStatement;
+  if (extras.cashFlow) report.financials.cashFlow = extras.cashFlow;
+  if (extras.balanceSheet) report.financials.balanceSheet = extras.balanceSheet;
+}
+
+function rememberClosedYearView(report, viewBalanceSheet) {
+  if (report && viewBalanceSheet) closedYearViewSheets.set(report, viewBalanceSheet);
+  return viewBalanceSheet;
+}
+
+export function closedYearViewBalanceSheet(report) {
+  return report ? closedYearViewSheets.get(report) || null : null;
+}
+
+export function ensureClosedYearFinancials(s, report, { allowOpenYear = false } = {}) {
+  if (!s?.empire || !report) return report?.financials || null;
+  const { afterWeek, endWeek } = fiscalYearBoundsForYear(s, report.year);
+  if (!(endWeek <= (s.week || 0)) && !allowOpenYear) return report.financials || null;
+  if (closedYearFinancialsCacheValid(s, report, afterWeek, endWeek)) {
+    if (!closedYearViewSheets.has(report)) {
+      rememberClosedYearView(
+        report,
+        reconstructClosedYearBalanceSheet(s, endWeek, report.financials.balanceSheet),
+      );
+    }
+    return report.financials;
+  }
+
+  const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
+  const needsRepair = closedYearReportNeedsRepair(s, report, auth, endWeek);
+  if (needsRepair) {
     report.values ??= {};
     report.values.Revenue = auth.incomeStatement.totalRevenue;
     report.values.Expenses = auth.incomeStatement.totalExpenses;
@@ -615,21 +648,30 @@ export function repairClosedAnnualReports(s) {
     report.values["Financing cash flow"] = auth.cashFlow.financingCashFlow;
     report.values["Investing cash flow"] = auth.cashFlow.investingCashFlow;
     report.values.Cash = auth.cashFlow.closingCash ?? auth.cashFlow.endingCash;
-    const balanceSheet = reconstructClosedYearBalanceSheet(
-      s,
-      endWeek,
-      report.financials?.balanceSheet,
-    );
-    report.financials = {
-      afterWeek,
-      endWeek,
-      incomeStatement: auth.incomeStatement,
-      cashFlow: auth.cashFlow,
-      balanceSheet,
-    };
-    if (s.archives?.years?.[report.year]) {
-      s.archives.years[report.year] = buildSnapshotForYear(s, Number(report.year));
-    }
+  }
+  const balanceSheet = reconstructClosedYearBalanceSheet(
+    s,
+    endWeek,
+    report.financials?.balanceSheet,
+  );
+  stampClosedYearFinancials(s, report, afterWeek, endWeek, {
+    incomeStatement: auth.incomeStatement,
+    cashFlow: auth.cashFlow,
+    balanceSheet: needsRepair ? balanceSheet : report.financials?.balanceSheet || balanceSheet,
+  });
+  rememberClosedYearView(report, balanceSheet);
+  if (needsRepair && s.archives?.years?.[report.year]) {
+    s.archives.years[report.year] = buildSnapshotForYear(s, Number(report.year));
+  }
+  return report.financials;
+}
+
+export function repairClosedAnnualReports(s) {
+  if (!s?.empire) return s;
+  initArchives(s);
+  s.empire.reports ??= [];
+  for (const report of s.empire.reports) {
+    ensureClosedYearFinancials(s, report);
   }
   return s;
 }

@@ -2432,6 +2432,48 @@ export function ledgerCashAt(s, week) {
   return cash;
 }
 
+// Bump when closed-year income, cash-flow, or balance-sheet rules change so
+// stamped figures are rebuilt instead of reused.
+export const CLOSED_YEAR_CACHE_VERSION = 1;
+
+// Cheap fingerprint of every ledger row that can affect a closed fiscal year
+// ending at endWeek. Opening cash depends on earlier rows, so the hash covers
+// the ledger through year-end rather than the year window alone.
+export function closedYearLedgerStamp(s, endWeek) {
+  let h = 2166136261;
+  const mix = (n) => {
+    h ^= Number(n) >>> 0;
+    h = Math.imul(h, 16777619);
+  };
+  const ledger = s?.ledger || [];
+  mix(endWeek || 0);
+  mix(CLOSED_YEAR_CACHE_VERSION);
+  let counted = 0;
+  for (let i = 0; i < ledger.length; i++) {
+    const row = ledger[i];
+    const week = Number(row?.[0]) || 0;
+    if (week > endWeek) continue;
+    counted += 1;
+    mix(week);
+    mix(Math.round(Number(row?.[2]) || 0));
+    mix(Number(row?.[3]) || 0);
+    const type = String(row?.[1] || "");
+    mix(type.length);
+    for (let c = 0; c < type.length; c++) mix(type.charCodeAt(c));
+  }
+  mix(counted);
+  return h >>> 0;
+}
+
+export function closedYearFinancialsCacheValid(s, report, afterWeek, endWeek) {
+  const fin = report?.financials;
+  if (!fin?.incomeStatement || !fin?.cashFlow || !fin?.balanceSheet) return false;
+  if (fin.cacheVersion !== CLOSED_YEAR_CACHE_VERSION) return false;
+  if (fin.stamp == null) return false;
+  if (Number(fin.afterWeek) !== Number(afterWeek) || Number(fin.endWeek) !== Number(endWeek)) return false;
+  return fin.stamp === closedYearLedgerStamp(s, endWeek);
+}
+
 export function lifetimeLedgerCash(s) {
   return (s.ledger || []).reduce((n, row) => n + (Number(row?.[2]) || 0), 0);
 }
