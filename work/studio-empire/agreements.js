@@ -120,7 +120,7 @@ export function matchingRole(s, a, p, slot, preferredRole) {
       (s.rules?.relaxDeals || a.types.includes("Writer"))
       ? "Writer"
       : null;
-  if (slot === 0)
+  if (slot === 0 || slot === -2)
     return hasRole(p, "Director", s) &&
       (s.rules?.relaxDeals || a.types.includes("Director"))
       ? "Director"

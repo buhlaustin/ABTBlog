@@ -295,6 +295,7 @@ const select = (label, key, opts, v) =>
   [
     "writer",
     "director",
+    "coDirector",
     "lead",
     "support",
     "actor",
@@ -2565,6 +2566,28 @@ function controls(f) {
             ],
             filmFounderRoles(f).includes("Director") ? "PLAYER" : (assigned(0) ?? pool("Director", 0)[0]?.[0] ?? "PLAYER"),
           ) +
+            (f.series
+              ? ""
+              : select(
+                  "Co-Director (optional)",
+                  "coDirector",
+                  [
+                    ["", "— None —"],
+                    ...(!filmFounderRoles(f).includes("Director")
+                      ? [["PLAYER", (s.producer || "President") + " (President · You)"]]
+                      : []),
+                    ...pool("Director", -2).filter(
+                      ([id]) =>
+                        String(id) !==
+                        String(
+                          filmFounderRoles(f).includes("Director")
+                            ? "PLAYER"
+                            : (assigned(0) ?? pool("Director", 0)[0]?.[0] ?? "PLAYER"),
+                        ),
+                    ),
+                  ],
+                  f.coDirector ?? "",
+                )) +
             select(
               "Producer (optional)",
               "producer",
@@ -3661,7 +3684,17 @@ function syncContractForm(form, f) {
       filled.push({
         slot: 0,
         label: "Director",
-        p: s.people[+dirEl.value],
+        p: dirEl.value === "PLAYER" ? null : s.people[+dirEl.value],
+        role: "Director",
+        characterId: null,
+      });
+    }
+    const coEl = form.elements.coDirector;
+    if (coEl && coEl.value !== "") {
+      filled.push({
+        slot: -2,
+        label: "Co-Director",
+        p: coEl.value === "PLAYER" ? null : s.people[+coEl.value],
         role: "Director",
         characterId: null,
       });
@@ -3936,6 +3969,16 @@ function preview(form) {
       return;
     }
     if (form.dataset.action === "shoot") {
+      const dirVal = form.elements.director?.value;
+      const coSel = form.elements.coDirector;
+      if (coSel) {
+        for (const opt of coSel.options) {
+          if (!opt.value) continue;
+          opt.hidden = String(opt.value) === String(dirVal);
+          opt.disabled = String(opt.value) === String(dirVal);
+        }
+        if (coSel.value && String(coSel.value) === String(dirVal)) coSel.value = "";
+      }
       const q = quote(s, d);
       out.textContent =
         "Shoot & fees " +

@@ -30,13 +30,18 @@ export const studio = (s, f) =>
     ? studioDisplayNameAt(s, resolveBuyer(s, f.company).label, f.release ?? s.week)
     : s.studio;
 export const participants = (f) =>
-  (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number" || id === "PLAYER");
+  (f.crew || [f.writer, f.coWriter, ...(f.cast || []), f.coDirector]).filter((id) => typeof id === "number" || id === "PLAYER");
 export function awardPersonName(s, id) {
   if (id === "PLAYER") return s?.producer || "President";
   return id != null ? s?.people?.[id]?.name || null : null;
 }
 function founderDirected(f) {
-  return f?.cast?.[0] === "PLAYER" || f?.directorIsPlayer || filmFounderRoles(f).includes("Director");
+  return (
+    f?.cast?.[0] === "PLAYER" ||
+    f?.coDirector === "PLAYER" ||
+    f?.directorIsPlayer ||
+    filmFounderRoles(f).includes("Director")
+  );
 }
 function founderWrote(f) {
   return (
@@ -512,6 +517,18 @@ function honor(s, c, cat, n, win) {
     if (win && !bad) p.pop = clamp(p.pop + 2);
     p.fee = Math.max(20, Math.round(p.fee * (1 + delta * 0.02)));
   }
+  const coDirectorId =
+    cat.includes("Director") && f?.coDirector != null && f.coDirector !== n.person
+      ? f.coDirector
+      : null;
+  const coDirectorPerson =
+    coDirectorId != null && coDirectorId !== "PLAYER" ? s.people[coDirectorId] : null;
+  if (coDirectorPerson) {
+    (coDirectorPerson.awards ??= []).push(item);
+    coDirectorPerson.rep = clamp(coDirectorPerson.rep + delta);
+    if (win && !bad) coDirectorPerson.pop = clamp(coDirectorPerson.pop + 2);
+    coDirectorPerson.fee = Math.max(20, Math.round(coDirectorPerson.fee * (1 + delta * 0.02)));
+  }
   if (studio === s) {
     if (!bad) {
       recordFounderAward(s, {
@@ -522,6 +539,16 @@ function honor(s, c, cat, n, win) {
         week: c.week,
         person: n.person,
       });
+      if (coDirectorId === "PLAYER") {
+        recordFounderAward(s, {
+          film: f,
+          show: c.label,
+          category: cat,
+          won: win,
+          week: c.week,
+          person: "PLAYER",
+        });
+      }
     }
     s.rep = clamp(s.rep + delta);
     if (s.prestige != null) s.prestige = clamp(s.prestige + delta);

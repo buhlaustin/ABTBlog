@@ -376,6 +376,7 @@ export function filmRolesForPerson(f, personId) {
     if (f.cast[0] === personId) found.push("Director");
     if (f.cast.slice(1).includes(personId)) found.push("Actor");
   }
+  if (f.coDirector === personId && !found.includes("Director")) found.push("Director");
   if (Array.isArray(f.crew)) {
     if (f.crew[0] === personId && !found.includes("Writer")) found.push("Writer");
     if (f.crew[1] === personId && !found.includes("Director")) found.push("Director");
@@ -540,7 +541,7 @@ export function rebaseTalent(s) {
   }
   for (const f of s.films)
     if (f.stage === "Library")
-      record([f.writer, ...(f.cast || [])].filter((id) => typeof id === "number"), releaseDelta(f));
+      record([f.writer, f.coWriter, ...(f.cast || []), f.coDirector].filter((id) => typeof id === "number"), releaseDelta(f));
   for (const f of s.competition)
     if (f.done && f.crew) record(f.crew, f.power > 6500 ? 4 : -1);
   for (const p of s.people) {

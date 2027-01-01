@@ -257,6 +257,9 @@ export function setFounderRoles(s, f, rolesInput) {
   if (Array.isArray(f.cast) && f.cast.length > 0) {
     if (roles.includes("Director") && f.cast[0] == null) f.cast[0] = "PLAYER";
   }
+  if (!roles.includes("Director") && f.coDirector === "PLAYER") {
+    delete f.coDirector;
+  }
 
   if (roles.includes("Actor") || roles.includes("Cameo")) {
     f.founderCastEntry = {

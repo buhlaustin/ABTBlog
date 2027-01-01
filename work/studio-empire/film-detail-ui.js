@@ -20,6 +20,7 @@ import {
 import { filmRuntimeLabel } from "./runtime.js";
 import { resolveBuyer } from "./acquisition-buyers.js";
 import { staffProducerCreditsHtml } from "./staff-producers.js";
+import { directedByText, filmDirectorIds } from "./directors.js";
 import { filmDisplayLabel } from "./corporate.js";
 import { filmDistributorChipText } from "./distribution.js";
 
@@ -99,6 +100,9 @@ export function filmDetailHeaderHtml(s, f, h) {
     (pills ? '<div class="film-pill-row">' + pills + "</div>" : "") +
     (f.premise
       ? '<p class="film-detail-logline">' + esc(f.premise) + "</p>"
+      : "") +
+    (directedByText(s, f)
+      ? '<p class="film-detail-directed">' + esc(directedByText(s, f)) + "</p>"
       : "") +
     (f.release != null && f.release <= s.week
       ? '<p class="film-detail-released">Released · ' +
@@ -192,7 +196,8 @@ export function filmCreditsHtml(s, f, h) {
       "</div>"
     );
   })();
-  const directorId = f.cast?.[0];
+  const directorIds = filmDirectorIds(f);
+  const directorLine = directedByText(s, f);
   const producerName =
     f.producer != null
       ? findProducer(s, f.producer)?.name || "Producer"
@@ -240,8 +245,13 @@ export function filmCreditsHtml(s, f, h) {
     writerBlock +
     "</div>" +
     '<div class="film-credit-card"><small>Director</small>' +
-    (directorId != null
-      ? '<div class="film-credit-person">' + person(directorId) + "</div>"
+    (directorIds.length
+      ? '<div class="film-credit-person">' +
+        directorIds.map((id) => person(id)).join(" &amp; ") +
+        "</div>" +
+        (directorLine
+          ? '<div class="film-credit-note">' + esc(directorLine) + "</div>"
+          : "")
       : '<p class="film-credit-empty">Director not assigned yet.</p>') +
     "</div>" +
     '<div class="film-credit-card"><small>Producer</small>' +

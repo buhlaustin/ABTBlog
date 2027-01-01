@@ -131,7 +131,8 @@ function valid(s, i) {
       Array.isArray(f.weekly) &&
       Array.isArray(f.contracts) &&
       (f.writer == null || f.writer === "PLAYER" || s.people[f.writer]) &&
-      (!f.cast || f.cast.every((id) => id === "PLAYER" || s.people[id])),
+      (!f.cast || f.cast.every((id) => id === "PLAYER" || s.people[id])) &&
+      (f.coDirector == null || f.coDirector === "PLAYER" || s.people[f.coDirector]),
   );
 }
 // Only the on-disk representation uses references. Keep every transaction

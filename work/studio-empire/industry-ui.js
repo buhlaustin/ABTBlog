@@ -633,6 +633,7 @@ export function screens(s, h) {
         "</p>" +
         "<p>Directed by " +
         person(x.cast[0]) +
+        (x.coDirector != null ? " &amp; " + person(x.coDirector) : "") +
         " · " +
         shown.join(", ") +
         (actors.length > 3 ? " +" + (actors.length - 3) + " more" : "") +
@@ -711,7 +712,7 @@ export function screens(s, h) {
         "</p></section>" +
         '<section class="fest-acq-section"><h4>Director, cast, and talent</h4>' +
         stats([
-          ["Director", person(x.cast?.[0])],
+          ["Director", person(x.cast?.[0]) + (x.coDirector != null ? " & " + person(x.coDirector) : "")],
           ["Writer", person(x.writer)],
           ["Lead", person(x.cast?.[1])],
           ["Supporting", person(x.cast?.[2])],
@@ -1035,8 +1036,12 @@ export function screens(s, h) {
     function nominee(id, cat, personId) {
       const f = films.get(id);
       const pid = personId !== undefined ? personId : credit(f, cat);
+      const co =
+        cat.includes("Director") && f?.coDirector != null && f.coDirector !== pid
+          ? " & " + person(f.coDirector)
+          : "";
       return (
-        (pid != null ? person(pid) + " · " : "") +
+        (pid != null ? person(pid) + co + " · " : "") +
         filmTitle(f) +
         " (" +
         esc(studio(s, f)) +

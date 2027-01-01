@@ -16,7 +16,7 @@ const studio = (s, f) =>
 const gross = (f) => f.dom + f.int;
 const title = (f) => "“" + f.title + "”";
 const films = (s) => [...s.films, ...s.competition];
-const credits = (f) => (f.crew || [f.writer, ...(f.cast || [])]).filter((id) => typeof id === "number" || id === "PLAYER");
+const credits = (f) => (f.crew || [f.writer, f.coWriter, ...(f.cast || []), f.coDirector]).filter((id) => typeof id === "number" || id === "PLAYER");
 function refs(s, f) {
   const keys = [
     "f" + f.id,
@@ -1397,7 +1397,19 @@ function productionCoverage(s, prior, action, d) {
           character.name;
       }
     }
-    const director = f.cast[0] === "PLAYER" ? { name: s.producer || "President", rep: s.rep || 55, pop: 60 } : s.people[f.cast[0]];
+    const leadDirector = f.cast[0] === "PLAYER" ? { name: s.producer || "President", rep: s.rep || 55, pop: 60 } : s.people[f.cast[0]];
+    const coDirectorName =
+      f.coDirector == null
+        ? ""
+        : f.coDirector === "PLAYER"
+          ? s.producer || "President"
+          : s.people[f.coDirector]?.name || "";
+    const director = leadDirector
+      ? {
+          ...leadDirector,
+          name: coDirectorName ? leadDirector.name + " & " + coDirectorName : leadDirector.name,
+        }
+      : leadDirector;
     const actors = f.cast.slice(1).map((i) => s.people[i]).filter(Boolean);
     const lead = actors[0];
     const castNames =

@@ -129,8 +129,20 @@ test("credits render as a structured block with role badges", () => {
   assert.match(html, /President credits/);
   assert.match(html, /Executive Producer/);
   assert.doesNotMatch(html, /Written by/);
-  assert.doesNotMatch(html, /Directed by/);
+  assert.match(html, /Directed by/);
   assert.doesNotMatch(html, /Cast \(2\):/);
+});
+
+test("co-directed films credit both directors", () => {
+  const { s, film } = world();
+  const co = s.people.find((p) => p.role === "Director" && p.id !== film.cast[0]) || s.people[4];
+  film.coDirector = co.id;
+  const html = filmCreditsHtml(s, film, helpers);
+  const header = filmDetailHeaderHtml(s, film, helpers);
+  assert.match(html, /Directed by/);
+  assert.match(html, /&amp;/);
+  assert.match(header, /Directed by/);
+  assert.match(header, new RegExp(co.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
 test("financial and release metrics use card grids", () => {
