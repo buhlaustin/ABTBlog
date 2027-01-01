@@ -3673,7 +3673,7 @@ form.corp-card-form > button {
 }
 .dept-staffing-table th { letter-spacing: 0.05em; font-size: 10.5px; }
 .dept-staffing-table th:nth-child(1) { width: auto; }
-.dept-staffing-table th:nth-child(2) { width: 124px; }
+.dept-staffing-table th:nth-child(2) { width: 136px; }
 .dept-staffing-table th:nth-child(3) { width: 118px; }
 .dept-staffing-table th:nth-child(4) { width: 15%; }
 .dept-staffing-table th:nth-child(5) { width: 13%; }
@@ -3837,6 +3837,12 @@ form.corp-card-form > button {
 }
 .opex-restructure-grid > .action-card:first-child { grid-column: 1 / -1; }
 .opex-restructure-grid > .action-card:last-child:nth-child(2) { grid-column: 1 / -1; }
+.opex-restructure-grid > .opex-office-card { grid-column: 1 / -1; min-width: 0; }
+.opex-office-card select[name="targetTier"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
 .opex-restructure-grid .action-bar { margin: 4px 0 0; }
 .opex-max-level-pill,
 button.opex-max-level-pill:disabled {

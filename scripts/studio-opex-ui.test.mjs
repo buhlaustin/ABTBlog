@@ -92,11 +92,16 @@ test("Max Level (L3) automation control replaces Deploy Automation (L3 → L3)",
   const mid = opexAndRestructuringPanel(s, helpers, { opexSubTab: "restructuring" });
   assert.match(mid, /Deploy Automation \(L2 → L3\)/);
   assert.doesNotMatch(mid, /Max Level \(L3\)/);
+  assert.match(mid, /Worldwide Headquarters/);
+  assert.match(mid, /10,000 seats/);
+  assert.match(mid, /opex-office-card/);
 });
 
 test("Departments tab keeps Suspend on a single line and ui.js persists the active sub-tab", () => {
   const s = fresh();
   const html = opexAndRestructuringPanel(s, helpers, { opexSubTab: "departments" });
+  assert.match(html, /Headcount \(0–1000\)/);
+  assert.match(html, /max="1000"/);
   assert.match(html, /class="dept-suspend-btn"[^>]*>Suspend</);
   assert.match(html, /dept-status-cell/);
 

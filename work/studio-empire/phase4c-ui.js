@@ -1713,7 +1713,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     "</tbody></table></div>";
 
   const officeCard =
-    '<div class="action-card">' +
+    '<div class="action-card opex-office-card">' +
     "<h4>Office Footprint</h4>" +
     '<p class="action-card-desc">Upgrade headquarters seating capacity as on-site headcount grows, use Hybrid/Remote arrangements to save seats, or downsize to cut weekly lease overhead.</p>' +
     cardForm(
@@ -1723,7 +1723,12 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
         "targetTier",
         OFFICE_TIER_ORDER.map((id) => [
           id,
-          OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk · " + OFFICE_TIERS[id].maxHeadcount + " seats)",
+          OFFICE_TIERS[id].label +
+            " (" +
+            money(OFFICE_TIERS[id].weeklyCost) +
+            "/wk · " +
+            OFFICE_TIERS[id].maxHeadcount.toLocaleString("en-US") +
+            " seats)",
         ]),
         op.officeTier,
       ),

@@ -203,6 +203,9 @@ test("company-scale floor lifts large studios and stays low for startups", () =>
   major.startup.lifecycle = { highestStageRank: 4, stage: "conglomerate" };
   const majorDemand = computeCurrentDepartmentDemand(major);
   assert.equal(studioScaleRank(major), 4);
+  major.opex.officeTier = "worldwide_hq";
+  delete major.startup.lifecycle;
+  assert.equal(studioScaleRank(major), 4, "Worldwide Headquarters stays at the capped scale rank");
   assert.equal(sourceAmount(majorDemand.marketing, "Scale floor"), SCALE_FLOOR_BY_RANK[4].marketing);
   assert.ok(majorDemand.marketing.currentUnits > startupDemand.marketing.currentUnits);
   assert.ok(majorDemand.distribution.currentUnits > startupDemand.distribution.currentUnits);

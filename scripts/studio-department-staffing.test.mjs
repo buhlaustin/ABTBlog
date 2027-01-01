@@ -6,6 +6,8 @@ import {
   MAX_DEPT_HEADCOUNT,
   AUTO_VP_THRESHOLD,
   DEPARTMENT_SPECS,
+  OFFICE_TIERS,
+  OFFICE_TIER_ORDER,
   initOpex,
   workforceSummary,
   computeOpexBreakdown,
@@ -20,6 +22,12 @@ import { captureAnnualArchive } from "../work/studio-empire/archives.js";
 import { interest } from "../work/studio-empire/finance.js";
 import { startResearch, licenseTechToRival } from "../work/studio-empire/novux.js";
 import { networkWeek } from "../work/studio-empire/network.js";
+import { serializeSaveFile, parseSaveFile } from "../work/studio-empire/saves.js";
+import { migrate } from "../work/studio-empire/calendar.js";
+import { studioScaleRank } from "../work/studio-empire/staffing-demand.js";
+import { getVenueAndHrModifiers } from "../work/studio-empire/corporate-life.js";
+import { opexAndRestructuringPanel } from "../work/studio-empire/phase4c-ui.js";
+import { money } from "../work/studio-empire/currency.js";
 
 function makeStudio(opts = {}, seed = 9001) {
   return create(
@@ -57,7 +65,7 @@ test("1. Solo $0 bootstrapped founder starts with 0 dept staff, 0 VPs, 1 total e
   assert.equal(workforceSummary(s).totalEmployees, 1);
 });
 
-test("2. Flexible headcount controls (+1/-1, direct numeric entry, 500 cap) and L0-L4 save migration", () => {
+test("2. Flexible headcount controls (+1/-1, direct numeric entry, 1000 cap) and L0-L4 save migration", () => {
   let s = makeStudio({}, 9102);
 
   // Individual +1 and -1 adjustments
@@ -67,14 +75,15 @@ test("2. Flexible headcount controls (+1/-1, direct numeric entry, 500 cap) and 
   s = command(s, "adjustDepartmentHeadcount", { departmentId: "production", delta: -1 });
   assert.equal(s.opex.departments.production.headcount, beforeProd);
 
-  // Direct numeric entry up to 500 cap
+  // Direct numeric entry up to 1000 cap
   s = command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: 150 });
   assert.equal(s.opex.departments.marketing.headcount, 150);
   s = command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: MAX_DEPT_HEADCOUNT });
-  assert.equal(s.opex.departments.marketing.headcount, 500);
+  assert.equal(s.opex.departments.marketing.headcount, 1000);
+  assert.equal(MAX_DEPT_HEADCOUNT, 1000);
 
-  // Rejects values above 500 or below 0
-  assert.throws(() => command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: 501 }));
+  // Rejects values above 1000 or below 0
+  assert.throws(() => command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: 1001 }));
   assert.throws(() => command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: -1 }));
 
   // Clean L0-L4 legacy save migration preserving exact headcount
@@ -113,6 +122,7 @@ test("3. Automatic VP threshold (>4 staff adds paid VP; <=4 removes VP with VP-t
     [5, 1, 6],
     [100, 1, 101],
     [500, 1, 501],
+    [1000, 1, 1001],
   ];
 
   for (const [staff, expectedVp, expectedDeptEmp] of cases) {
@@ -343,4 +353,91 @@ test("6. Outsourcing trade-offs, work arrangements (office capacity), and depart
   assert.equal(departmentOperationalEffects(s).byDept.marketing.effectivenessPct, 0);
   assert.ok(computeOpexBreakdown(s).departmentRows.find((d) => d.id === "marketing").weeklyCost < outCost);
   assert.throws(() => command(s, "updateDepartment", { departmentId: "corporate_admin", mode: "suspend" }));
+});
+
+const opexHelpers = {
+  panel: (t, b) => "<section><h3>" + t + "</h3>" + b + "</section>",
+  stats: (rows) =>
+    '<div class="stats">' +
+    rows.map(([k, v]) => "<div><small>" + k + "</small><b>" + v + "</b></div>").join("") +
+    "</div>",
+  table: (h, rows) =>
+    "<table>" + rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</table>",
+  btn: (l) => "<button>" + l + "</button>",
+  form: (_a, b, l) => "<form>" + b + l + "</form>",
+  field: (l) => "<label>" + l + "</label>",
+  select: (l, k, opts = []) =>
+    "<label>" +
+    l +
+    '<select name="' +
+    k +
+    '">' +
+    opts
+      .map((o) => {
+        const [id, t] = Array.isArray(o) ? o : [o, o];
+        return '<option value="' + id + '">' + t + "</option>";
+      })
+      .join("") +
+    "</select></label>",
+  esc: (x) => String(x ?? ""),
+  money,
+};
+
+test("7. Worldwide Headquarters upgrades from Global Campus, seats 10,000, and existing saves still load", () => {
+  assert.equal(OFFICE_TIER_ORDER.at(-1), "worldwide_hq");
+  assert.equal(OFFICE_TIERS.worldwide_hq.label, "Worldwide Headquarters");
+  assert.equal(OFFICE_TIERS.worldwide_hq.maxHeadcount, 10000);
+  assert.equal(OFFICE_TIERS.worldwide_hq.weeklyCost, 1000);
+  assert.equal(OFFICE_TIERS.worldwide_hq.upgradeCost, 15000);
+
+  let s = makeStudio({ cash: 250000 }, 9111);
+  s = command(s, "setOfficeTier", { targetTier: "global_campus" });
+  assert.equal(s.opex.officeTier, "global_campus");
+  assert.equal(workforceSummary(s).officeCapacity, 3000);
+
+  const cashBefore = s.cash;
+  s = command(s, "setOfficeTier", { targetTier: "worldwide_hq" });
+  assert.equal(s.opex.officeTier, "worldwide_hq");
+  assert.equal(workforceSummary(s).officeCapacity, 10000);
+  assert.equal(workforceSummary(s).officeLabel, "Worldwide Headquarters");
+  assert.ok(s.cash < cashBefore, "Worldwide Headquarters upgrade charges the move-in cost");
+  assert.ok(
+    s.ledger.some((row) => String(row[1]).includes("Office Upgrade · Worldwide Headquarters")),
+    "ledger records the Worldwide Headquarters upgrade",
+  );
+
+  s.startup = s.startup || {};
+  delete s.startup.lifecycle;
+  assert.equal(studioScaleRank(s), 4, "Worldwide Headquarters uses the capped conglomerate scale rank");
+  assert.equal(getVenueAndHrModifiers(s).campusVenueDiscount, 0.45);
+
+  const deptHtml = opexAndRestructuringPanel(s, opexHelpers, { opexSubTab: "departments" });
+  assert.match(deptHtml, /Headcount \(0–1000\)/);
+  assert.match(deptHtml, /max="1000"/);
+  const officeHtml = opexAndRestructuringPanel(s, opexHelpers, { opexSubTab: "restructuring" });
+  assert.match(officeHtml, /Worldwide Headquarters/);
+  assert.match(officeHtml, /10,000 seats/);
+  assert.match(officeHtml, /opex-office-card/);
+
+  const savedWorldwide = migrate(parseSaveFile(serializeSaveFile(s, 0), 0).state);
+  assert.equal(savedWorldwide.opex.officeTier, "worldwide_hq");
+  assert.equal(workforceSummary(savedWorldwide).officeCapacity, 10000);
+
+  // Existing Global Campus saves keep their office and prior 500-person departments.
+  let legacy = makeStudio({ cash: 250000 }, 9112);
+  legacy = command(legacy, "setOfficeTier", { targetTier: "global_campus" });
+  legacy = command(legacy, "setDepartmentStaffing", { departmentId: "marketing", headcount: 500 });
+  const loadedLegacy = migrate(parseSaveFile(serializeSaveFile(legacy, 0), 0).state);
+  assert.equal(loadedLegacy.opex.officeTier, "global_campus");
+  assert.equal(loadedLegacy.opex.departments.marketing.headcount, 500);
+  assert.equal(workforceSummary(loadedLegacy).officeCapacity, 3000);
+
+  // Consolidation from Worldwide Headquarters back to Global Campus still works.
+  s = command(s, "setOfficeTier", { targetTier: "global_campus" });
+  assert.equal(s.opex.officeTier, "global_campus");
+  assert.equal(workforceSummary(s).officeCapacity, 3000);
+  assert.ok(
+    s.ledger.some((row) => String(row[1]).includes("Office Consolidation Exit Fee · Global Conglomerate Campus")),
+    "downgrade from Worldwide Headquarters records a consolidation exit fee",
+  );
 });
