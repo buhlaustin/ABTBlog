@@ -4,7 +4,7 @@ import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { money } from "../work/studio-empire/currency.js";
-import { quoteIP } from "../work/studio-empire/empire.js";
+import { quoteIP, franchiseSaleValue } from "../work/studio-empire/empire.js";
 import { isPublicDomainRight } from "../work/studio-empire/ip-market.js";
 import { journal } from "../work/studio-empire/press-ui.js";
 import {
@@ -172,9 +172,12 @@ test("brand sale articles include the sale price", () => {
   s = command(s, "secure", { id: ip.id, term: "Purchase" });
   const brand = s.empire.ips[2].brand;
   s = waitOutCooldown(s);
+  const sale = franchiseSaleValue(s, brand);
+  const proceeds = sale.proceeds;
   s = command(s, "sellBrand", { id: brand });
   const sold = s.empire.ips.find((x) => x.brand === brand);
-  const proceeds = Math.floor(sold.price * 0.7);
+  assert.equal(sold.price, sale.value);
+  assert.equal(proceeds, Math.floor(sale.value * 0.95));
   assert.ok(proceeds > 0);
   const article = s.press.items.find((a) =>
     (a.body || []).some((p) => /distribution of completed titles/.test(p)),
