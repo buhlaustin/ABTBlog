@@ -370,7 +370,7 @@ function agreementDetailHtml(s, a, h) {
   const guaranteedUsed = guaranteedSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
   const optionsUsed = optionSlots.filter((slot) => slot.filmId || ["exercised", "fulfilled", "option-open"].includes(slot.status)).length;
   const extraUsed = extraSlots.filter((slot) => slot.filmId || slot.status === "fulfilled").length;
-  const fee = effectiveDistributionFee(s, terms.distributionFee || 0);
+  const fee = effectiveDistributionFee(s, terms.distributionFee || 0, a);
   const studioNote = fee
     ? "Net studio share after the exhibitor split and distributor fee"
     : "Net studio share after the exhibitor split";
@@ -960,7 +960,12 @@ function partnerCapacityHtml(kind, selection = {}) {
     Math.round((terms.studioShare || 0) * 100) +
     "%</dd></div>" +
     "<div><dt>Distributor fee</dt><dd>" +
-    Math.round(effectiveDistributionFee(previewStudio, terms.distributionFee || 0) * 100) +
+    Math.round(
+      effectiveDistributionFee(previewStudio, terms.distributionFee || 0, {
+        territories: { international: Boolean(terms.international !== false && (snap.internationalScreens || 0) > 0) },
+        terms,
+      }) * 100,
+    ) +
     "%</dd></div>" +
     "<div><dt>Booking notice</dt><dd>" +
     (terms.bookingNoticeWeeks || 0) +

@@ -161,6 +161,11 @@ import {
 } from "./corporate.js";
 import {
   discountedPostSpend,
+  discountedSoundPostSpend,
+  discountedMarketingSpend,
+  discountedTalentQuote,
+  boostedInternationalGross,
+  talentAvailableWeek,
   operatingDivisionBenefits,
   POST_HOUSE_DISCOUNT_KEYS,
   recordPostHouseFilmFinished,
@@ -276,7 +281,7 @@ export const free = (s, p) =>
   (!p.retired &&
     !(p.debutWeek > s.week) &&
     (!p.rivalDeal?.left || s.rules?.relaxDeals) &&
-    (s.rules?.parallel || (p.until <= s.week && !p.job)));
+    (s.rules?.parallel || (talentAvailableWeek(s, p.until) <= s.week && !p.job)));
 export const freeForFilm = (s, p, filmId = null) => {
   if (!p) return false;
   if (free(s, p)) return true;
@@ -636,7 +641,7 @@ export function quote(s, d) {
           (p.loyalty || 0) / 600 -
           Math.min(0.1, Number(d.backend || 0) * 0.02)),
     );
-    return cultureAdjustedTalentFee(s, p, slotRole, film, quoted);
+    return discountedTalentQuote(s, cultureAdjustedTalentFee(s, p, slotRole, film, quoted));
   });
   const producers = initProducers(s);
   const producer =
@@ -846,7 +851,10 @@ export function forecast(s, f, d) {
   const mktDeptFx = departmentOperationalEffects(s);
   const adsPaid = s.rules?.freeAds
     ? 0
-    : Math.round(ads * playerMarketingFraction(f) * mktShare * (1 - (mktDeptFx.marketingCostDiscount || 0)));
+    : discountedMarketingSpend(
+        s,
+        Math.round(ads * playerMarketingFraction(f) * mktShare * (1 - (mktDeptFx.marketingCostDiscount || 0))),
+      );
   return {
     ads,
     release,
@@ -1798,7 +1806,7 @@ function perform(state, action, d = {}) {
       const roleScale = meta?.role === "Cameo" ? 0.45 : 1;
       const price = s.rules?.freeCast
         ? 0
-        : (r?.x.price ?? Math.ceil(fee(p) * roleScale));
+        : discountedTalentQuote(s, r?.x.price ?? Math.ceil(fee(p) * roleScale));
       hire(s, f, p, false, price, 0, r);
       signTerms(
         s,
@@ -1860,7 +1868,9 @@ function perform(state, action, d = {}) {
         f.directorIsPlayer = false;
       }
       const r = booking(s, f, p, 0, { commit: true });
-      const price = s.rules?.freeCast ? 0 : (r?.x.price ?? cultureAdjustedTalentFee(s, p, "Director", f, fee(p, "Director")));
+      const price = s.rules?.freeCast
+        ? 0
+        : discountedTalentQuote(s, r?.x.price ?? cultureAdjustedTalentFee(s, p, "Director", f, fee(p, "Director")));
       hire(s, f, p, false, price, 0, r);
       signTerms(
         s,
@@ -2003,6 +2013,7 @@ function perform(state, action, d = {}) {
           postDiscount && POST_HOUSE_DISCOUNT_KEYS.includes(key)
             ? discountedPostSpend(n, postDiscount)
             : n;
+        if (key === "sound") charged = discountedSoundPostSpend(s, charged);
         if (novuxPostDisc && ["editing", "effects", "sound"].includes(key))
           charged = Math.max(0, Math.round(charged * (1 - novuxPostDisc)));
         pay(s, f, key, -charged);
@@ -2234,7 +2245,12 @@ function perform(state, action, d = {}) {
       }
       const mktFrac = playerMarketingFraction(f) * marketingCostShare(s, f);
       const mktDeptFx = departmentOperationalEffects(s);
-      f.adsPaid = s.rules?.freeAds ? 0 : Math.round(f.ads * mktFrac * (1 - (mktDeptFx.marketingCostDiscount || 0)));
+      f.adsPaid = s.rules?.freeAds
+        ? 0
+        : discountedMarketingSpend(
+            s,
+            Math.round(f.ads * mktFrac * (1 - (mktDeptFx.marketingCostDiscount || 0))),
+          );
       const distPaid = Math.round(f.distribution * mktFrac * (1 - (mktDeptFx.distributionOpsDiscount || 0) * 0.5));
       pay(s, f, "Marketing", -f.adsPaid);
       pay(s, f, "Distribution", -distPaid);
@@ -2304,20 +2320,22 @@ function updateBrands(s, f) {
   }
   updateUniverseOnRelease(s, f);
 }
-function record(f, n) {
+function record(s, f, n) {
   const domesticShare =
     f.historicalDomRatio != null
       ? f.historicalDomRatio
       : 0.46 - 0.16 * Math.min(1, (f.budget || 0) / 180000);
   const dom = Math.round(n * domesticShare),
+    intl = f.company == null ? boostedInternationalGross(s, n - dom) : n - dom,
+    worldwide = dom + intl,
     prev = f.weekly.at(-1)?.total;
   f.dom += dom;
-  f.int += n - dom;
+  f.int += intl;
   f.weekly.push({
     dom,
-    int: n - dom,
-    total: n,
-    change: prev ? Math.round((n / prev - 1) * 100) : 0,
+    int: intl,
+    total: worldwide,
+    change: prev ? Math.round((worldwide / prev - 1) * 100) : 0,
   });
 }
 function careers(s, f, ids, delta) {
@@ -2419,7 +2437,7 @@ function rivalsTick(s) {
       x.power * rivalEv.theatricalMult * legsCompMult * (x.retention ?? 0.57) ** x.weekly.length,
     ),
       c = resolveBuyer(s, x.company);
-    record(x, n);
+    record(s, x, n);
     c.gross += n;
     const netShare = Math.round(n * 0.45);
     x.revenue += netShare;
@@ -2636,7 +2654,7 @@ function run(s, f) {
             : Math.min(left, n);
       }
     }
-    record(f, n);
+    record(s, f, n);
     if (!prev) news(s, f.title + " opens to " + money(n) + " worldwide");
     const rentalLift = departmentOperationalEffects(s).theatricalRentalLift || 0;
     const booked = attachedAgreement(s, f);

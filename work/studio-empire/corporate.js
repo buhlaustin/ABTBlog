@@ -34,8 +34,19 @@ import {
   DISTRIBUTION_ARM_KIND,
   POST_HOUSE_KIND,
   POST_HOUSE_LEDGER_LABEL,
+  MARKETING_AGENCY_KIND,
+  MUSIC_LABEL_KIND,
+  HOME_ENTERTAINMENT_KIND,
+  INTERNATIONAL_SALES_KIND,
+  TALENT_AGENCY_KIND,
+  FILM_FINANCE_KIND,
+  MARKETING_AGENCY_LEDGER_LABEL,
+  MARKETING_AGENCY_COST_LABEL,
+  SOUNDTRACK_LEDGER_LABEL,
   ensurePostHouseState,
   postHouseWeeklyQuote,
+  marketingAgencyWeeklyQuote,
+  soundtrackRoyaltyTotal,
   tickOperatingDivisionBenefits,
 } from "./operating-division-benefits.js";
 
@@ -1308,6 +1319,12 @@ export const OPERATING_DIVISION_SUBSIDIARY_KINDS = [
   "Studio Facilities & Lots Division",
   "Interactive & Gaming Division",
   POST_HOUSE_KIND,
+  MARKETING_AGENCY_KIND,
+  MUSIC_LABEL_KIND,
+  HOME_ENTERTAINMENT_KIND,
+  INTERNATIONAL_SALES_KIND,
+  TALENT_AGENCY_KIND,
+  FILM_FINANCE_KIND,
 ];
 export const FOUNDED_SUBSIDIARY_KINDS = [
   ...FILM_LABEL_SUBSIDIARY_KINDS,
@@ -2033,7 +2050,74 @@ export function operatingDivisionMechanics(s, kind) {
   if (kind === "Interactive & Gaming Division") return gamingDivisionPool(s);
   if (kind === "Distribution Arm") return distributionDivisionPool(s);
   if (kind === POST_HOUSE_KIND) return postHouseDivisionPool(s);
+  if (kind === MARKETING_AGENCY_KIND) return marketingAgencyDivisionPool(s);
+  if (kind === MUSIC_LABEL_KIND) return musicLabelDivisionPool(s);
+  if (kind === HOME_ENTERTAINMENT_KIND) return homeEntertainmentDivisionPool(s);
+  if (kind === INTERNATIONAL_SALES_KIND) return internationalSalesDivisionPool(s);
+  if (kind === TALENT_AGENCY_KIND) return talentAgencyDivisionPool(s);
+  if (kind === FILM_FINANCE_KIND) return filmFinanceDivisionPool(s);
   return { attributed: 0, driver: "" };
+}
+
+function marketingAgencyDivisionPool(s) {
+  const quote = marketingAgencyWeeklyQuote(s);
+  const agency = s.corporate?.marketingAgency || {};
+  const attributed = Math.round(quote.net * 52 * 3.5) + Math.round(Math.max(0, agency.totalOutsideRevenue || 0) * 0.2);
+  const driver =
+    "Outside client fees " +
+    money(quote.net) +
+    "/wk · " +
+    quote.films +
+    (quote.films === 1 ? " released film" : " released films");
+  return { attributed, driver, weeklyNet: quote.net, films: quote.films };
+}
+
+function musicLabelDivisionPool(s) {
+  const weekly = soundtrackRoyaltyTotal(s);
+  const earned = ledgerInflows(s, /^Music label · soundtrack royalties/i);
+  const attributed = Math.round(weekly * 52 * 3.5) + Math.round(earned * 0.25);
+  const driver = "Soundtrack royalties " + money(weekly) + "/wk · collected " + money(earned);
+  return { attributed, driver, weeklyNet: weekly, earned };
+}
+
+function homeEntertainmentDivisionPool(s) {
+  const earned = ledgerInflows(s, /^(Digital rental|Digital purchase|Physical media)/i);
+  const attributed = Math.round(earned * 0.35);
+  const driver = "Home video and digital receipts " + money(earned);
+  return { attributed, driver, earned };
+}
+
+function internationalSalesDivisionPool(s) {
+  const intl = sum(
+    (s.films || []).filter((f) => f && f.company == null),
+    (f) => Math.max(0, f.int || 0),
+  );
+  const attributed = Math.round(intl * 0.04);
+  const driver = "International box office " + money(intl);
+  return { attributed, driver, internationalGross: intl };
+}
+
+function talentAgencyDivisionPool(s) {
+  const paid = Math.abs(
+    sum(
+      (s.ledger || []).filter((row) => (row?.[2] || 0) < 0 && /^(Actor|Director|Contract)/i.test(String(row?.[1] || ""))),
+      (row) => row[2] || 0,
+    ),
+  );
+  const attributed = Math.round(paid * 0.2);
+  const driver = "Talent fees placed " + money(paid);
+  return { attributed, driver, talentFees: paid };
+}
+
+function filmFinanceDivisionPool(s) {
+  const debt = Math.max(0, Number(s.debt) || 0) + Math.max(0, Number(s.drawn) || 0);
+  const bonds = sum(
+    (s.ownership?.bonds || []).filter((b) => b && b.status === "Active"),
+    (b) => Math.max(0, b.remainingPrincipal || 0),
+  );
+  const attributed = Math.round((debt + bonds) * 0.08);
+  const driver = "Production and acquisition debt " + money(debt + bonds);
+  return { attributed, driver, financed: debt + bonds };
 }
 
 function filmLabelValuation(sub, playerSubRevenue, playerSubTvRevenue) {
@@ -2855,6 +2939,12 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     if (t === POST_HOUSE_LEDGER_LABEL || /^Post-production house · outside client work/i.test(t)) {
       return { section: "operatingRevenue", bucket: "postHouseClients", amount: n };
     }
+    if (t === MARKETING_AGENCY_LEDGER_LABEL || /^Marketing agency · outside client fees/i.test(t)) {
+      return { section: "operatingRevenue", bucket: "grantsAndOther", amount: n };
+    }
+    if (t === SOUNDTRACK_LEDGER_LABEL || /^Music label · soundtrack royalties/i.test(t)) {
+      return { section: "operatingRevenue", bucket: "thirdPartyLicensing", amount: n };
+    }
     if (/^Subscriptions$|^Streaming advertising$/i.test(t)) {
       return { section: "operatingRevenue", bucket: "streamingSubscriptions", amount: n };
     }
@@ -2887,6 +2977,9 @@ export function classifyLedgerEntry(typeRaw, amount = 0) {
     }
     if (/^Post-production house · client work costs/i.test(t)) {
       return { section: "operatingExpense", bucket: "production", amount: abs };
+    }
+    if (t === MARKETING_AGENCY_COST_LABEL || /^Marketing agency · client work costs/i.test(t)) {
+      return { section: "operatingExpense", bucket: "marketing", amount: abs };
     }
     if (/Marketing|Distribution|Public relations|trailer|TV advertising|Super Bowl|Press tour|Festival|For your consideration|Convention|Comic-Con|FYC/i.test(t)) {
       return { section: "operatingExpense", bucket: "marketing", amount: abs };

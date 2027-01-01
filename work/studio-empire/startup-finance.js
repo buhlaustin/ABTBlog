@@ -17,6 +17,7 @@ import { studioValuation } from "./production.js";
 import { money } from "./currency.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { publish } from "./editor.js";
+import { financeArmAdjustedRate } from "./operating-division-benefits.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
@@ -2069,17 +2070,17 @@ export function applyForFinancing(s, rawPathId, d = {}, pay) {
     const termYears = path.termYears || 5;
     let couponRate;
     if (pathId === "inst_corporate_bonds") {
-      couponRate = Math.round(clampNum(4.6 + leverage * 1.8 - (s.rep || 0) * 0.012, 4.2, 7.8) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(4.6 + leverage * 1.8 - (s.rep || 0) * 0.012, 4.2, 7.8) * 10) / 1000, { floor: 0.042, cap: 0.078 });
     } else if (pathId === "micro_bridge_line") {
-      couponRate = Math.round(clampNum(8.2 + leverage * 1.2 - (s.rep || 0) * 0.015, 6.8, 10.5) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(8.2 + leverage * 1.2 - (s.rep || 0) * 0.015, 6.8, 10.5) * 10) / 1000, { floor: 0.068, cap: 0.105 });
     } else if (pathId === "gap_completion_financing") {
-      couponRate = Math.round(clampNum(7.0 + leverage * 1.6 - (s.rep || 0) * 0.012, 5.8, 9.5) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(7.0 + leverage * 1.6 - (s.rep || 0) * 0.012, 5.8, 9.5) * 10) / 1000, { floor: 0.058, cap: 0.095 });
     } else if (pathId === "library_revolving_credit") {
-      couponRate = Math.round(clampNum(5.2 + leverage * 1.4 - (s.rep || 0) * 0.012, 4.4, 8.0) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(5.2 + leverage * 1.4 - (s.rep || 0) * 0.012, 4.4, 8.0) * 10) / 1000, { floor: 0.044, cap: 0.08 });
     } else if (pathId === "slate_debt_facility") {
-      couponRate = Math.round(clampNum(5.6 + leverage * 1.6 - (s.rep || 0) * 0.012, 4.8, 8.4) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(5.6 + leverage * 1.6 - (s.rep || 0) * 0.012, 4.8, 8.4) * 10) / 1000, { floor: 0.048, cap: 0.084 });
     } else {
-      couponRate = Math.round(clampNum(5.0 + leverage * 2.0 - (s.rep || 0) * 0.012, 4.5, 8.8) * 10) / 1000;
+      couponRate = financeArmAdjustedRate(s, Math.round(clampNum(5.0 + leverage * 2.0 - (s.rep || 0) * 0.012, 4.5, 8.8) * 10) / 1000, { floor: 0.045, cap: 0.088 });
     }
     const bond = {
       id: ++o.seq,

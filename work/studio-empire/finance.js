@@ -2,6 +2,7 @@ import { check, num, sum, news } from "./world.js";
 import { studioValuation, activeBondPrincipalOf } from "./production.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { money } from "./currency.js";
+import { financeArmAdjustedRate, financeArmAdjustedInterest } from "./operating-division-benefits.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
@@ -318,8 +319,8 @@ export function computeCreditProfile(s) {
   const disc = departmentOperationalEffects(s).interestRateDiscount || 0;
   const riskAdj = (55 - creditScore) * 0.0008 + (distressed ? 0.035 : 0) + (utilizationPct > 75 ? 0.015 : 0);
   const pgDiscount = cp.personalGuarantee && effectiveValuation < 10_000 ? -0.01 : 0;
-  const cardApr = Math.round(clampNum((tier.baseCardApr + riskAdj + pgDiscount) * (1 - disc * 0.5), 0.075, 0.299) * 1000) / 1000;
-  const revolverApr = Math.round(clampNum((tier.baseRevolverApr + riskAdj * 0.7 + pgDiscount * 0.5) * (1 - disc), 0.035, 0.165) * 1000) / 1000;
+  const cardApr = Math.round(financeArmAdjustedRate(s, clampNum((tier.baseCardApr + riskAdj + pgDiscount) * (1 - disc * 0.5), 0.075, 0.299), { floor: 0.075, cap: 0.299 }) * 1000) / 1000;
+  const revolverApr = Math.round(financeArmAdjustedRate(s, clampNum((tier.baseRevolverApr + riskAdj * 0.7 + pgDiscount * 0.5) * (1 - disc), 0.035, 0.165), { floor: 0.035, cap: 0.165 }) * 1000) / 1000;
 
   // Personal Guarantee release eligibility
   const debtToVal = effectiveValuation > 0 ? totalDebt / effectiveValuation : totalDebt > 0 ? 99 : 0;
@@ -519,7 +520,9 @@ export const interest = (s) => {
   const raw = Math.ceil((nonCardDebt * (2 + s.level) + (s.drawn || 0)) / 1000);
   if (raw <= 0) return 0;
   const disc = departmentOperationalEffects(s).interestRateDiscount || 0;
-  return Math.max(1, Math.round(raw * (1 - disc)));
+  const charged = Math.max(1, Math.round(raw * (1 - disc)));
+  const impliedApr = ((2 + (s.level || 0)) / 1000) * 52;
+  return Math.max(0, financeArmAdjustedInterest(s, charged, impliedApr));
 };
 
 export function serviceDebt(s, pay) {

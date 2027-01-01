@@ -2336,7 +2336,7 @@ export function theatricalStudioShare(s, f, rentalLift = 0) {
   if (a.kind === "self") return 0.45 + (rentalLift || 0);
   const studio = clampShare(a.terms.studioShare ?? 0.45);
   const storedFee = clampShare(a.terms.distributionFee || 0);
-  const fee = clampShare(effectiveDistributionFee(s, storedFee));
+  const fee = clampShare(effectiveDistributionFee(s, storedFee, a));
   if (a.kind === "third-party" || a.kind === "co-distribution") {
     if (studio > 0 && storedFee > 0 && storedFee < 1 && fee !== storedFee) {
       return clampShare((studio * (1 - fee)) / (1 - storedFee));
@@ -2515,7 +2515,7 @@ export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift =
   }
   remit(s, f, "Theatrical rentals", receipts);
   if (a && a.terms.distributionFee > 0) {
-    const fee = Math.round(weeklyGross * effectiveDistributionFee(s, a.terms.distributionFee));
+    const fee = Math.round(weeklyGross * effectiveDistributionFee(s, a.terms.distributionFee, a));
     if (fee > 0) {
       s.distribution.settlements.push({
         id: s.distribution.nextSettlementId++,

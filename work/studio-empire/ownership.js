@@ -4,6 +4,7 @@ import { recordPersonalEarning, recordPersonalShareSale } from "./career.js";
 import { initCorporate } from "./corporate.js";
 import { money } from "./currency.js";
 import { publish } from "./editor.js";
+import { financeArmAdjustedRate } from "./operating-division-benefits.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const floatNum = (x, lo, hi) => {
@@ -931,7 +932,11 @@ export function issueCorporateBond(s, d, pay) {
   const couponRate =
     d.couponRate != null && d.couponRate !== ""
       ? floatNum(d.couponRate, 3, 15) / 100
-      : Math.round(clampNum(5.2 + leverage * 2.5 - (s.rep || 0) * 0.015, 4.5, 11.5) * 10) / 1000;
+      : financeArmAdjustedRate(
+          s,
+          Math.round(clampNum(5.2 + leverage * 2.5 - (s.rep || 0) * 0.015, 4.5, 11.5) * 10) / 1000,
+          { floor: 0.045, cap: 0.115 },
+        );
 
   const bond = {
     id: ++o.seq,
@@ -1002,7 +1007,7 @@ export function financeAcquisition(s, { targetName, price, cashPct = 50, debtPct
       label: "Acquisition Debt · " + targetName,
       principal: debtPart,
       remainingPrincipal: debtPart,
-      couponRate: 0.068,
+      couponRate: financeArmAdjustedRate(s, 0.068, { floor: 0, cap: 0.14 }),
       issuedWeek: s.week || 0,
       maturityWeek: (s.week || 0) + 260,
       couponPaidTotal: 0,
