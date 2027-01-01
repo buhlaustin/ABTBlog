@@ -654,6 +654,7 @@ export function processAutoLicensingWeek(s, f, pay) {
   const c = initCorporate(s);
   if (!filmAutoLicenseEnabled(s, f)) return null;
   if (s.week < (f.license || 0) || s.week < (f.legacyUntil || 0)) return null;
+  if (f.offers?.length) f.offers = unblockedOffers(s, f);
   if (!openLicensingChannels(s, f).length) return null;
 
   const renewed = [];
