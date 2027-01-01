@@ -31,6 +31,7 @@ import {
   findDatabaseFilm,
 } from "./film-database.js";
 import { money } from "./currency.js";
+import { ownedMarketplaceIpForPublisher } from "./ma-owned-ip.js";
 
 const CORE_STRATEGIC_STUDIOS = new Set([
   "Walt Disney Pictures",
@@ -294,6 +295,7 @@ function buildRivalStudioDueDiligence(s, companyIndex) {
         equityFloorAdjustment,
       // Legacy component keys retained for older consumers (sum to enterprise value).
       ipAndFranchises: dyn.franchiseValue + dyn.conglomerateValue,
+      ownedIpValue: dyn.ownedIpValue || 0,
       filmLibrary: dyn.catalogValue,
       facilitiesAndRealEstate: 0,
       workingCapital,
@@ -575,6 +577,7 @@ function buildPublisherDueDiligence(s, catalogId) {
   const { year } = simDate(s);
   const valScale = historicalValuationScale(year);
   const price = effectiveIpCatalogPrice(s, cat);
+  const ownedIp = ownedMarketplaceIpForPublisher(s, cat);
   const annualCatalogRevenue = Math.max(
     100,
     roundK(cat.annualCatalogRevenue * valScale, 20),
@@ -609,6 +612,7 @@ function buildPublisherDueDiligence(s, catalogId) {
     historicalValuationScale: valScale,
     valuationBreakdown: {
       ipAndFranchises: ipValue,
+      ownedIpValue: ownedIp.totalK,
       filmLibrary: libraryValue,
       facilitiesAndRealEstate: facilitiesValue,
       workingCapital,
