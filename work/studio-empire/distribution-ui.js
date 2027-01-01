@@ -1104,11 +1104,22 @@ function commitmentFieldsHtml(s, h, terms, { sandbox = false, kind = "exhibition
   );
 }
 
+// When a film can use agreements signed by different entities (its lead label, co-labels, or the
+// parent studio), name the signing entity on each choice so they can be told apart.
+export function agreementEntitySuffix(s, applicable, a) {
+  const entities = new Set((applicable || []).map((x) => String(x.entityId ?? "")));
+  if (entities.size < 2) return "";
+  if (a.entityId == null || a.entityId === "") return " · Parent";
+  const sub = (s.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(a.entityId));
+  return sub?.name ? " · " + sub.name : "";
+}
+
 export function filmDistributionChoices(s, f) {
   const attached = attachedAgreement(s, f);
   const rows = [["", "Default Self-Distribution"]];
-  for (const a of agreementsForFilm(s, f)) {
-    rows.push([String(a.id), a.title + " · " + (a.counterparty?.name || "Partner")]);
+  const applicable = agreementsForFilm(s, f);
+  for (const a of applicable) {
+    rows.push([String(a.id), a.title + " · " + (a.counterparty?.name || "Partner") + agreementEntitySuffix(s, applicable, a)]);
   }
   if (attached && !rows.some(([id]) => id === String(attached.id))) {
     rows.push([String(attached.id), attached.title + " · " + (attached.counterparty?.name || "Partner")]);

@@ -5965,6 +5965,36 @@ input:disabled {
 .film-label-claim button {
   margin: 0;
 }
+.film-colabels {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+}
+.film-colabels > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  white-space: nowrap;
+  list-style-position: inside;
+}
+.film-colabel-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  max-width: min(100%, 32rem);
+}
+.film-label-edit .film-colabel-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+}
+.film-colabel-empty {
+  opacity: 0.7;
+}
 .film-detail-logline {
   margin: 12px 0 0;
   color: #d5dee4;

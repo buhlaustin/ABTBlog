@@ -1685,16 +1685,55 @@ function filmEntityId(f) {
   return f?.subsidiaryId ?? null;
 }
 
+const isParentEntityId = (id) => id == null || id === "";
+
+// Other internal labels that co-produced the film (film.coLabels), lead excluded.
+function filmCoLabelIdsLocal(f) {
+  if (!f || !Array.isArray(f.coLabels)) return [];
+  const out = [];
+  for (const id of f.coLabels) {
+    if (isParentEntityId(id)) continue;
+    if (!isParentEntityId(f.subsidiaryId) && String(id) === String(f.subsidiaryId)) continue;
+    if (out.some((x) => String(x) === String(id))) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+// Agreements signed by the parent studio are open to every film. Otherwise the agreement must
+// belong to the film's lead label or one of its co-labels.
+export function agreementAppliesToFilm(a, f) {
+  if (!a) return false;
+  if (isParentEntityId(a.entityId)) return true;
+  const entity = String(a.entityId);
+  if (!isParentEntityId(f?.subsidiaryId) && String(f.subsidiaryId) === entity) return true;
+  return filmCoLabelIdsLocal(f).some((id) => String(id) === entity);
+}
+
+// Sort rank: lead label's agreements, then co-labels' (in co-label order), then parent.
+// When the lead is the Main Studio, the parent is the lead and its agreements come first.
+function agreementRankForFilm(a, f) {
+  const co = filmCoLabelIdsLocal(f);
+  const leadIsParent = isParentEntityId(f?.subsidiaryId);
+  if (isParentEntityId(a.entityId)) return leadIsParent ? 0 : 2 + co.length;
+  if (!leadIsParent && String(a.entityId) === String(f.subsidiaryId)) return 0;
+  const idx = co.findIndex((id) => String(id) === String(a.entityId));
+  return idx >= 0 ? 1 + idx : 99;
+}
+
 export function agreementsForFilm(s, f) {
   initDistribution(s);
-  const entity = filmEntityId(f);
-  return s.distribution.agreements.filter(
-    (a) =>
-      !isStreamingLicenseAgreement(a) &&
-      a.status === "Active" &&
-      String(a.entityId ?? "") === String(entity ?? "") &&
-      s.week <= a.endWeek,
-  );
+  return s.distribution.agreements
+    .filter(
+      (a) =>
+        !isStreamingLicenseAgreement(a) &&
+        a.status === "Active" &&
+        agreementAppliesToFilm(a, f) &&
+        s.week <= a.endWeek,
+    )
+    .map((a, i) => [a, i])
+    .sort((x, y) => agreementRankForFilm(x[0], f) - agreementRankForFilm(y[0], f) || x[1] - y[1])
+    .map(([a]) => a);
 }
 
 const RELEASED_DISTRIBUTION_STAGES = ["Cancelled", "Library", "Streaming", "In theaters"];
@@ -2105,7 +2144,7 @@ export function attachFilmToAgreement(s, agreementId, filmId) {
   check(a && a.status === "Active" && !isStreamingLicenseAgreement(a), "Choose an active distribution agreement");
   check(f, "Choose a film");
   check(
-    String(a.entityId ?? "") === String(filmEntityId(f) ?? ""),
+    agreementAppliesToFilm(a, f),
     "This agreement belongs to a different studio label",
   );
   const blocked = filmDistributionAssignmentBlockReason(s, f);
@@ -2249,7 +2288,7 @@ export function checkCommitmentConflicts(s, f, releaseWeek) {
     if (isStreamingLicenseAgreement(other)) continue;
     if (!a || other.id === a.id || other.status !== "Active") continue;
     if (other.terms.exclusivity !== "term") continue;
-    if (String(other.entityId ?? "") !== String(filmEntityId(f) ?? "")) continue;
+    if (!agreementAppliesToFilm(other, f)) continue;
     if (releaseWeek == null) {
       conflicts.push(other.counterparty.name + " holds exclusive theatrical rights during this agreement");
       continue;

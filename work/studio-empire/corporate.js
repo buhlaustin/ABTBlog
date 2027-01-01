@@ -1424,6 +1424,7 @@ function rollSubsidiaryTitlesToParent(s, sub) {
       if (filmHasReleased(s, film)) stampFilmReleaseLabel(s, film);
       delete film.subsidiaryId;
     }
+    removeLabelFromFilmCoLabels(film, id);
   }
   for (const show of s.television?.series || []) {
     if (show && show.subsidiaryId != null && String(show.subsidiaryId) === id) show.subsidiaryId = null;
@@ -1493,6 +1494,113 @@ export function subsidiaryNameFor(s, subsidiaryId) {
   const sub = subsidiaryFor(s, subsidiaryId);
   if (!sub) return null;
   return sub.name + (sub.active === false ? (sub.foldedWeek != null ? " (folded)" : " (divested)") : "");
+}
+
+// Multiple internal production labels: film.subsidiaryId is the lead label (null/undefined =
+// Main Studio) and film.coLabels lists the other internal labels that co-produced the film.
+const hasLabelId = (v) => v != null && v !== "";
+
+export function filmCoLabelIds(f) {
+  if (!f || !Array.isArray(f.coLabels)) return [];
+  const out = [];
+  for (const id of f.coLabels) {
+    if (!hasLabelId(id)) continue;
+    if (hasLabelId(f.subsidiaryId) && String(id) === String(f.subsidiaryId)) continue;
+    if (out.some((x) => String(x) === String(id))) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+// Lead label first, then co-labels. Main Studio (null lead) is not listed.
+export function filmLabelIds(f) {
+  const lead = hasLabelId(f?.subsidiaryId) ? [f.subsidiaryId] : [];
+  return [...lead, ...filmCoLabelIds(f)];
+}
+
+export function filmHasLabel(f, subsidiaryId) {
+  if (!hasLabelId(subsidiaryId)) return false;
+  return filmLabelIds(f).some((id) => String(id) === String(subsidiaryId));
+}
+
+// Entities the film's results are split across: the lead (null = Main Studio) plus co-labels.
+export function filmAttributionEntities(f) {
+  return [hasLabelId(f?.subsidiaryId) ? f.subsidiaryId : null, ...filmCoLabelIds(f)];
+}
+
+// Share (0..1) of the film attributed to one entity. subsidiaryId null/"" = Main Studio.
+export function filmLabelShare(f, subsidiaryId) {
+  const entities = filmAttributionEntities(f);
+  const wantParent = !hasLabelId(subsidiaryId);
+  const hit = entities.some((id) => (wantParent ? id == null : id != null && String(id) === String(subsidiaryId)));
+  return hit ? 1 / entities.length : 0;
+}
+
+export function filmMatchesLabelFilter(f, filter) {
+  if (!filter || filter === "all") return true;
+  if (filter === "parent") return !hasLabelId(f?.subsidiaryId);
+  return filmHasLabel(f, filter);
+}
+
+// Display names of every label on the film, lead first ("Lead / Co-label").
+export function filmLabelNames(s, f, leadName) {
+  const lead = leadName ?? (hasLabelId(f?.subsidiaryId) ? subsidiaryNameFor(s, f.subsidiaryId) : null) ?? s?.studio ?? "";
+  const names = [lead];
+  for (const id of filmCoLabelIds(f)) {
+    const name = subsidiaryNameFor(s, id);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+export function filmLabelsText(s, f, leadName) {
+  return filmLabelNames(s, f, leadName).join(" / ");
+}
+
+function coLabelEligible(s, id) {
+  const sub = subsidiaryFor(s, id);
+  if (!sub || sub.active === false) return false;
+  stampSubsidiaryLabelFlags(sub);
+  return subsidiaryCanBeFilmLabel(sub);
+}
+
+// Replace the co-labels on a film. Keeps only eligible internal film labels, never the lead.
+export function setFilmCoLabels(s, f, ids) {
+  check(f, "Select a film");
+  const list = Array.isArray(ids) ? ids : ids == null || ids === "" ? [] : [ids];
+  const out = [];
+  for (const raw of list) {
+    if (!hasLabelId(raw) || raw === "parent") continue;
+    const sub = subsidiaryFor(s, raw);
+    check(sub, "Invalid co-label");
+    if (hasLabelId(f.subsidiaryId) && String(sub.id) === String(f.subsidiaryId)) continue;
+    check(sub.active !== false, "That subsidiary has been divested");
+    stampSubsidiaryLabelFlags(sub);
+    check(subsidiaryCanBeFilmLabel(sub), "That subsidiary is an operating division, not a film release label");
+    if (!out.some((x) => String(x) === String(sub.id))) out.push(sub.id);
+  }
+  f.coLabels = out;
+  return f;
+}
+
+// A removed label (folded, divested, or missing) leaves every film's co-labels. If it was the
+// lead, the film returns to the Main Studio lead, matching the existing lead-removal behavior;
+// its remaining co-labels stay.
+export function removeLabelFromFilmCoLabels(f, subsidiaryId) {
+  if (!f || !Array.isArray(f.coLabels)) return;
+  f.coLabels = f.coLabels.filter((id) => String(id) !== String(subsidiaryId));
+}
+
+export function normalizeFilmCoLabels(s, f) {
+  if (!f) return;
+  // Old saves have no coLabels; readers treat that as none, so leave the field absent
+  // rather than rewriting every film.
+  if (f.coLabels === undefined) return;
+  if (!Array.isArray(f.coLabels)) {
+    f.coLabels = [];
+    return;
+  }
+  f.coLabels = filmCoLabelIds(f).filter((id) => coLabelEligible(s, id));
 }
 
 function resolveSubsidiaryTarget(s, raw, { filmLabel = false, tvLabel = false } = {}) {
@@ -1605,12 +1713,26 @@ export function eligibleFilmLabelSubsidiaries(s) {
   return subsidiaryChoices(s).filter((sub) => subsidiaryCanBeFilmLabel(sub));
 }
 
-export function assignFilmSubsidiary(s, f, subsidiaryId) {
+// The film label form posts one checkbox per co-label (coLabel_<id>) plus a hidden
+// coLabelsPresent marker, so an empty selection clears the co-labels. Callers that do not
+// send the marker (or send a coLabels array) leave or set them explicitly.
+export function coLabelsFromForm(d) {
+  if (!d) return undefined;
+  if (d.coLabels !== undefined) return d.coLabels;
+  if (d.coLabelsPresent !== "1" && d.coLabelsPresent !== 1 && d.coLabelsPresent !== true) return undefined;
+  return Object.keys(d)
+    .filter((k) => k.startsWith("coLabel_") && d[k] && d[k] !== "false" && d[k] !== "0")
+    .map((k) => k.slice("coLabel_".length));
+}
+
+export function assignFilmSubsidiary(s, f, subsidiaryId, coLabels) {
   check(f, "Select a film");
   check(canEditFilmReleaseLabel(s, f), "The release label locks when the film is released");
   const id = resolveSubsidiaryTarget(s, subsidiaryId, { filmLabel: true });
   if (id == null) delete f.subsidiaryId;
   else f.subsidiaryId = id;
+  if (coLabels !== undefined) setFilmCoLabels(s, f, coLabels);
+  else if (Array.isArray(f.coLabels)) f.coLabels = filmCoLabelIds(f);
   return f;
 }
 
@@ -1621,6 +1743,7 @@ export function claimFilmRelease(s, f, subsidiaryId) {
   const id = resolveSubsidiaryTarget(s, subsidiaryId, { filmLabel: true });
   if (id == null) delete f.subsidiaryId;
   else f.subsidiaryId = id;
+  if (Array.isArray(f.coLabels)) f.coLabels = filmCoLabelIds(f);
   f.releaseLabel = liveFilmLabelName(s, f);
   return f;
 }
@@ -1668,11 +1791,12 @@ export function sanitizeSubsidiaryTags(s) {
   }
   const ids = new Set((s.corporate?.subsidiaries || []).filter(Boolean).map((x) => String(x.id)));
   for (const f of s.films || []) {
-    if (!f || f.subsidiaryId == null) continue;
-    if (!ids.has(String(f.subsidiaryId))) {
+    if (!f) continue;
+    if (f.subsidiaryId != null && !ids.has(String(f.subsidiaryId))) {
       if (filmHasReleased(s, f)) stampFilmReleaseLabel(s, f);
       delete f.subsidiaryId;
     }
+    normalizeFilmCoLabels(s, f);
   }
   for (const sh of s.television?.series || []) {
     if (!sh) continue;
@@ -2136,18 +2260,18 @@ export function subsidiarySummary(s, sub) {
   const catalogFilms = (s.competition || []).filter(
     (x) => x.subsidiaryId === sub.id || (sub.companyIndex != null && x.company === sub.companyIndex),
   );
-  const playerSubFilms = (s.films || []).filter((f) => f.subsidiaryId != null && String(f.subsidiaryId) === String(sub.id));
+  const playerSubFilms = (s.films || []).filter((f) => filmHasLabel(f, sub.id));
   const playerSubTv = (s.television?.series || []).filter((sh) => sh && sh.subsidiaryId != null && String(sh.subsidiaryId) === String(sub.id));
   const playerSubTvRevenue = sum(playerSubTv, (sh) => sh.totalRevenue || 0);
   const activeSlate = playerSubFilms.filter(
     (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "Shelved"].includes(f.stage),
   );
-  const playerSubGross = sum(playerSubFilms, (f) => (f.dom || 0) + (f.int || 0));
+  const playerSubGross = sum(playerSubFilms, (f) => ((f.dom || 0) + (f.int || 0)) * filmLabelShare(f, sub.id));
   const historicalCatalogGross = sum(
     catalogFilms,
     (x) => (x.dom || 0) + (x.int || 0),
   );
-  const playerSubRevenue = sum(playerSubFilms, (f) => f.revenue || 0);
+  const playerSubRevenue = sum(playerSubFilms, (f) => (f.revenue || 0) * filmLabelShare(f, sub.id));
   const canBeFilmLabel = subsidiaryCanBeFilmLabel(sub);
   const canBeTvLabel = subsidiaryCanBeTvLabel(sub);
   const isOperatingDivision = !canBeFilmLabel && !canBeTvLabel;
@@ -3118,11 +3242,28 @@ export function resolveReportingWindow(s, opts = {}) {
   };
 }
 
+// Film lookup for ledger attribution, keyed by String(id). Player films win over acquired-library
+// records with the same id, matching the previous map overwrite order.
+export function ledgerFilmIndex(s) {
+  const map = new Map();
+  for (const f of s.films || []) if (f) map.set(String(f.id), f);
+  for (const f of s.corporate?.acquiredLibrary || []) if (f && f.id != null && f.subsidiaryId != null) map.set(String(f.id), f);
+  return map;
+}
+
+// Entities a film's ledger lines are attributed to: [{ id, share }]. id null = Main Studio.
+// Films with no co-labels keep the previous single-entity attribution exactly.
+export function filmLedgerAttribution(f) {
+  const co = filmCoLabelIds(f);
+  if (!co.length) return [{ id: f?.subsidiaryId ? f.subsidiaryId : null, share: 1 }];
+  const entities = filmAttributionEntities(f);
+  return entities.map((id) => ({ id, share: 1 / entities.length }));
+}
+
 function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   const corp = initCorporate(s);
   const subs = corp.subsidiaries || [];
-  const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
-  for (const f of s.corporate?.acquiredLibrary || []) if (f?.subsidiaryId != null) subFilmMap.set(f.id, f.subsidiaryId);
+  const filmIndex = ledgerFilmIndex(s);
   const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
 
   const rev = {
@@ -3173,42 +3314,55 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     const cls = classifyLedgerEntry(t, amt);
 
     // Determine entity ownership of this ledger entry (zero double-counting!)
-    let entrySubId = null;
+    let attribution;
     if (/^Subsidiary catalog · /i.test(t)) {
       const matched = subsidiaryForName(s, t.replace(/^Subsidiary catalog · /i, "").trim());
-      if (matched) entrySubId = matched.id;
-    } else if (filmId && subFilmMap.has(filmId)) {
-      entrySubId = subFilmMap.get(filmId);
-    } else if (!filmId) {
-      entrySubId = tvSubsidiaryIdForLedgerType(s, t);
+      attribution = [{ id: matched ? matched.id : null, share: 1 }];
+    } else if (filmId && filmIndex.has(String(filmId)) && (filmIndex.get(String(filmId)).subsidiaryId || filmCoLabelIds(filmIndex.get(String(filmId))).length)) {
+      attribution = filmLedgerAttribution(filmIndex.get(String(filmId)));
+    } else if (filmId) {
+      attribution = [{ id: null, share: 1 }];
+    } else {
+      attribution = [{ id: tvSubsidiaryIdForLedgerType(s, t), share: 1 }];
     }
 
     // Track entity-level operating totals for consolidated breakdown
-    if (cls.section === "operatingRevenue") {
-      if (entrySubId) perSubRevenue.set(entrySubId, (perSubRevenue.get(entrySubId) || 0) + cls.amount);
-      else parentOnlyRevenue += cls.amount;
-    } else if (cls.section === "operatingExpense") {
-      if (entrySubId) perSubExpenses.set(entrySubId, (perSubExpenses.get(entrySubId) || 0) + cls.amount);
-      else parentOnlyExpenses += cls.amount;
+    if (cls.section === "operatingRevenue" || cls.section === "operatingExpense") {
+      for (const part of attribution) {
+        const portion = attribution.length === 1 ? cls.amount : cls.amount * part.share;
+        if (cls.section === "operatingRevenue") {
+          if (part.id) perSubRevenue.set(part.id, (perSubRevenue.get(part.id) || 0) + portion);
+          else parentOnlyRevenue += portion;
+        } else if (part.id) perSubExpenses.set(part.id, (perSubExpenses.get(part.id) || 0) + portion);
+        else parentOnlyExpenses += portion;
+      }
     }
 
-    // Scope filtering
-    if (scope === "parent" && entrySubId) continue;
-    if (targetSubId && String(entrySubId ?? '') !== String(targetSubId)) continue;
+    // Scope filtering. Consolidated always counts the whole entry once.
+    let scopeFactor = 1;
+    if (scope !== "consolidated") {
+      scopeFactor = 0;
+      for (const part of attribution) {
+        if (scope === "parent" && !part.id) scopeFactor += part.share;
+        if (targetSubId && part.id != null && String(part.id) === String(targetSubId)) scopeFactor += part.share;
+      }
+      if (scopeFactor <= 0) continue;
+    }
+    const scopedCls = scopeFactor === 1 ? cls : { ...cls, amount: cls.amount * scopeFactor };
 
     if (cls.section === "financing") {
-      fin[cls.bucket] = (fin[cls.bucket] || 0) + cls.amount;
+      fin[cls.bucket] = (fin[cls.bucket] || 0) + scopedCls.amount;
     } else if (cls.section === "investing") {
-      investingCashFlow += cls.amount;
-      if (cls.amount >= 0) investingInflows += cls.amount;
-      else investingOutflows += -cls.amount;
+      investingCashFlow += scopedCls.amount;
+      if (scopedCls.amount >= 0) investingInflows += scopedCls.amount;
+      else investingOutflows += -scopedCls.amount;
     } else if (cls.section === "operatingRevenue") {
-      rev[cls.bucket] += cls.amount;
+      rev[cls.bucket] += scopedCls.amount;
       if (cls.bucket === "streamingSubscriptions" || cls.bucket === "thirdPartyLicensing") {
-        rev.streamingAndLicensing += cls.amount;
+        rev.streamingAndLicensing += scopedCls.amount;
       }
     } else if (cls.section === "operatingExpense") {
-      exp[cls.bucket] += cls.amount;
+      exp[cls.bucket] += scopedCls.amount;
     }
   }
 
@@ -3905,7 +4059,7 @@ export function corporateAction(s, f, a, d, pay) {
       renameSubsidiary(s, d.subsidiaryId ?? d.id, d.name ?? d.newName);
       return true;
     case "assignFilmSubsidiary":
-      assignFilmSubsidiary(s, f, d.subsidiaryId);
+      assignFilmSubsidiary(s, f, d.subsidiaryId, coLabelsFromForm(d));
       return true;
     case "claimFilmRelease":
       claimFilmRelease(s, f, d.subsidiaryId);

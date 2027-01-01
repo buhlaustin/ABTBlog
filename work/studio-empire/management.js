@@ -10,7 +10,7 @@ import {
   updateDepartment,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType, isPlayerStudioName, subsidiaryForName } from "./corporate.js";
+import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType, isPlayerStudioName, subsidiaryForName, filmHasLabel, filmLabelShare, filmCoLabelIds, ledgerFilmIndex, filmLedgerAttribution } from "./corporate.js";
 import { filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { computeExcessCapacity, realEstateBookValue, realEstateWeeklyUpkeep } from "./realestate.js";
 import { computeCareerStats } from "./career.js";
@@ -750,7 +750,7 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
   const bucketCount = span <= 13 ? Math.min(Math.max(4, span), 8) : Math.min(8, Math.max(4, Math.ceil(span / 13)));
   const bucketSize = Math.max(1, Math.ceil(span / bucketCount));
 
-  const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
+  const filmIndex = ledgerFilmIndex(s);
   const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
 
   const buckets = [];
@@ -788,22 +788,33 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
     const t = String(typeRaw || "");
     const cls = classifyLedgerEntry(t, amt);
 
-    let entrySubId = null;
+    let attribution;
+    const film = filmId ? filmIndex.get(String(filmId)) : null;
     if (/^Subsidiary catalog · /i.test(t)) {
       const matched = subsidiaryForName(s, t.replace(/^Subsidiary catalog · /i, "").trim());
-      if (matched) entrySubId = matched.id;
-    } else if (filmId && subFilmMap.has(filmId)) {
-      entrySubId = subFilmMap.get(filmId);
-    } else if (!filmId) {
-      entrySubId = tvSubsidiaryIdForLedgerType(s, t);
+      attribution = [{ id: matched ? matched.id : null, share: 1 }];
+    } else if (film && (film.subsidiaryId || filmCoLabelIds(film).length)) {
+      attribution = filmLedgerAttribution(film);
+    } else if (filmId) {
+      attribution = [{ id: null, share: 1 }];
+    } else {
+      attribution = [{ id: tvSubsidiaryIdForLedgerType(s, t), share: 1 }];
     }
 
-    if (scope === "parent" && entrySubId) continue;
-    if (targetSubId && String(entrySubId ?? '') !== String(targetSubId)) continue;
+    let scopeFactor = 1;
+    if (scope !== "consolidated") {
+      scopeFactor = 0;
+      for (const part of attribution) {
+        if (scope === "parent" && !part.id) scopeFactor += part.share;
+        if (targetSubId && part.id != null && String(part.id) === String(targetSubId)) scopeFactor += part.share;
+      }
+      if (scopeFactor <= 0) continue;
+    }
+    const scopedAmt = scopeFactor === 1 ? amt : amt * scopeFactor;
 
-    b.cashDelta += amt;
-    if (cls.section === "operatingRevenue") b.revenue += cls.amount;
-    else if (cls.section === "operatingExpense") b.expenses += cls.amount;
+    b.cashDelta += scopedAmt;
+    if (cls.section === "operatingRevenue") b.revenue += scopeFactor === 1 ? cls.amount : cls.amount * scopeFactor;
+    else if (cls.section === "operatingExpense") b.expenses += scopeFactor === 1 ? cls.amount : cls.amount * scopeFactor;
     b.netIncome = b.revenue - b.expenses;
   }
 
@@ -853,14 +864,17 @@ export function buildExecutiveOverviewData(s, { period = "trailing_52w", scope =
   const scopedFilms = (s.films || []).filter((f) => {
     if (f.stage === "Cancelled") return false;
     if (header.scope === "parent") return !f.subsidiaryId;
-    if (targetSubId) return String(f.subsidiaryId ?? '') === String(targetSubId);
+    if (targetSubId) return filmHasLabel(f, targetSubId);
     return true;
   });
   const releasedFilms = scopedFilms.filter((f) => f.release != null && f.release <= (s.week || 0));
   const activePipeline = scopedFilms.filter((f) => !isSoldStudioFilm(f) && !["Library", "Shelved", "Cancelled"].includes(f.stage));
-  const totalWwGross = releasedFilms.reduce((a, f) => a + (f.dom || 0) + (f.int || 0), 0);
-  const totalStudioReceipts = releasedFilms.reduce((a, f) => a + (f.revenue || 0), 0);
-  const totalFilmCost = releasedFilms.reduce((a, f) => a + (f.cost || 0), 0);
+  // Per-label scopes split a film co-produced by several internal labels evenly across them.
+  const scopeShare = (f) =>
+    header.scope === "parent" ? filmLabelShare(f, null) : targetSubId ? filmLabelShare(f, targetSubId) : 1;
+  const totalWwGross = releasedFilms.reduce((a, f) => a + ((f.dom || 0) + (f.int || 0)) * scopeShare(f), 0);
+  const totalStudioReceipts = releasedFilms.reduce((a, f) => a + (f.revenue || 0) * scopeShare(f), 0);
+  const totalFilmCost = releasedFilms.reduce((a, f) => a + (f.cost || 0) * scopeShare(f), 0);
   const roiPct = totalFilmCost > 0 ? Number((((totalStudioReceipts - totalFilmCost) / totalFilmCost) * 100).toFixed(1)) : 0;
 
   // Film Database ratings for player films

@@ -11,6 +11,7 @@ import {
   subsidiaryCanBeTvLabel,
   filmHasReleased,
   stampFilmReleaseLabel,
+  removeLabelFromFilmCoLabels,
 } from "./corporate.js";
 import { initOwnership } from "./ownership.js";
 import { money } from "./currency.js";
@@ -694,6 +695,7 @@ export function divestSubsidiary(s, { subsidiaryId }, pay) {
       if (filmHasReleased(s, film)) stampFilmReleaseLabel(s, film);
       delete film.subsidiaryId;
     }
+    if (film) removeLabelFromFilmCoLabels(film, sub.id);
   }
   for (const show of s.television?.series || []) {
     if (show && show.subsidiaryId != null && String(show.subsidiaryId) === String(sub.id)) show.subsidiaryId = null;

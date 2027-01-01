@@ -3,7 +3,7 @@ import { check, news, sum, date, monthIndex } from "./world.js";
 import { loans, interest, installment, due } from "./finance.js";
 import { facilityWeeklyUpkeep, filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { skill } from "./empire.js";
-import { initCorporate, autoLicenseFlag, filmAutoLicenseEnabled } from "./corporate.js";
+import { initCorporate, autoLicenseFlag, filmAutoLicenseEnabled, filmMatchesLabelFilter } from "./corporate.js";
 import {
   listCalendarEntries,
   unscheduledCompletedFilms,
@@ -308,9 +308,7 @@ export function buildVisualReleaseCalendar(s, opts = {}) {
   const unscheduled = unscheduledCompletedFilms(s).filter((f) => {
     if (filters.genre && filters.genre !== "all" && f.genre !== filters.genre) return false;
     if (filters.subsidiary && filters.subsidiary !== "all") {
-      if (filters.subsidiary === "parent" && f.subsidiaryId != null) return false;
-      if (filters.subsidiary !== "parent" && String(f.subsidiaryId ?? "") !== String(filters.subsidiary))
-        return false;
+      if (!filmMatchesLabelFilter(f, filters.subsidiary)) return false;
     }
     if (filters.status && !["all", "unscheduled"].includes(filters.status)) return false;
     if (filters.studio === "rivals") return false;
