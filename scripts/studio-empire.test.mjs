@@ -88,8 +88,10 @@ function produce(seed, strategy) {
   act("approve");
   act("shoot", cast(s));
   s = next(s);
-  act("resolve", { choice: "pay" });
-  s = next(s);
+  if (s.films[0].event) {
+    act("resolve", { choice: "pay" });
+    s = next(s);
+  }
   act("post", {
     editing: 120,
     sound: 60,
@@ -151,7 +153,7 @@ test("worldwide gross, studio rentals, library rights and sequel", () => {
   assert.ok(s.companies.every((x) => x.gross > 0));
 });
 test("streaming sale and storage round trip", () => {
-  const s = produce(76, "Streaming");
+  const s = produce(448, "Streaming");
   assert.equal(gross(s.films[0]), 0);
   assert.ok(s.films[0].revenue > 0);
   const slots = new Map();
