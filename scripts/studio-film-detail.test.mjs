@@ -114,6 +114,7 @@ test("film header renders title, status, pills, and logline", () => {
   assert.match(html, /Quartz/);
   assert.match(html, /A harbor town uncovers a buried secret/);
   assert.doesNotMatch(html, /Written by/);
+  assert.doesNotMatch(html, /Directed by/);
 });
 
 test("credits render as a structured block with role badges", () => {
@@ -129,7 +130,7 @@ test("credits render as a structured block with role badges", () => {
   assert.match(html, /President credits/);
   assert.match(html, /Executive Producer/);
   assert.doesNotMatch(html, /Written by/);
-  assert.match(html, /Directed by/);
+  assert.doesNotMatch(html, /Directed by/);
   assert.doesNotMatch(html, /Cast \(2\):/);
 });
 
@@ -139,7 +140,7 @@ test("co-directed films credit both directors", () => {
   film.coDirector = co.id;
   const html = filmCreditsHtml(s, film, helpers);
   const header = filmDetailHeaderHtml(s, film, helpers);
-  assert.match(html, /Directed by/);
+  assert.doesNotMatch(html, /Directed by/);
   assert.match(html, /&amp;/);
   assert.match(header, /Directed by/);
   assert.match(header, new RegExp(co.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));

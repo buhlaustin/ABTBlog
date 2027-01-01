@@ -101,7 +101,7 @@ export function filmDetailHeaderHtml(s, f, h) {
     (f.premise
       ? '<p class="film-detail-logline">' + esc(f.premise) + "</p>"
       : "") +
-    (directedByText(s, f)
+    (filmDirectorIds(f).length > 1 && directedByText(s, f)
       ? '<p class="film-detail-directed">' + esc(directedByText(s, f)) + "</p>"
       : "") +
     (f.release != null && f.release <= s.week
@@ -197,7 +197,6 @@ export function filmCreditsHtml(s, f, h) {
     );
   })();
   const directorIds = filmDirectorIds(f);
-  const directorLine = directedByText(s, f);
   const producerName =
     f.producer != null
       ? findProducer(s, f.producer)?.name || "Producer"
@@ -248,10 +247,7 @@ export function filmCreditsHtml(s, f, h) {
     (directorIds.length
       ? '<div class="film-credit-person">' +
         directorIds.map((id) => person(id)).join(" &amp; ") +
-        "</div>" +
-        (directorLine
-          ? '<div class="film-credit-note">' + esc(directorLine) + "</div>"
-          : "")
+        "</div>"
       : '<p class="film-credit-empty">Director not assigned yet.</p>') +
     "</div>" +
     '<div class="film-credit-card"><small>Producer</small>' +

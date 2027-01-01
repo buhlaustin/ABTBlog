@@ -227,7 +227,8 @@ test("both directors appear in filmographies and career credits", () => {
 
   const html = filmCreditsHtml(s, film, helpers);
   const header = filmDetailHeaderHtml(s, film, helpers);
-  assert.match(html, /Directed by/);
+  assert.doesNotMatch(html, /Directed by/);
+  assert.match(html, /&amp;/);
   assert.match(header, /Directed by/);
   assert.match(header, new RegExp(dirs[0].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(header, new RegExp(dirs[1].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
