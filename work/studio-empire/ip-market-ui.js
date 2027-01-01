@@ -1,7 +1,7 @@
 // IP Marketplace: deal-card grid with featured franchises, category pills,
 // filters, sorting, pagination and a rights portfolio.
 import { date, genres as gameGenres } from "./world.js";
-import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill, franchiseSaleValue, franchiseSaleHint } from "./empire.js";
+import { quoteIP, rightsScopes, defaultScopeFor, withCachedQuoteSkill, franchiseSaleValue, franchiseSaleHint, indexFranchiseSaleLedger } from "./empire.js";
 import { isPublicDomainRight, rosterFor, franchisePotentialLabel } from "./ip-market.js";
 
 export const IP_MARKET_PAGE_SIZE = 24;
@@ -345,13 +345,14 @@ function renderIpMarketplaceUncached(s, h) {
         s.films.some((f) => f.stage === "Library" && f.brands.includes(b.id))) &&
       !e.ips.some((x) => x.brand === b.id && x.deal !== "Purchase"),
   );
+  const saleIndex = sellable.length ? indexFranchiseSaleLedger(s) : null;
   return (
     panel("IP Marketplace", body) +
     panel(
       "Sell a franchise",
       (sellable
         .map((b) => {
-          const sale = franchiseSaleValue(s, b.id);
+          const sale = franchiseSaleValue(s, b.id, saleIndex);
           return btn(
             "Sell " + esc(b.title) + " · " + money(sale.proceeds),
             "sellBrand",

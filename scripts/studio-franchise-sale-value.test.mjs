@@ -184,6 +184,84 @@ test("public-domain franchises still sell for $0", () => {
   assert.equal(s.empire.ips.find((x) => x.brand === held.brand).price, 0);
 });
 
+test("TV ledger rows match the exact show title, not a longer sibling title", () => {
+  const s = studio();
+  s.week = 80;
+  const shortBrand = addBrand(s, { title: "Legacy", recognition: 40, momentum: 50, fatigue: 0 });
+  const longBrand = addBrand(s, { title: "Legacy Rising", recognition: 40, momentum: 50, fatigue: 0 });
+  addLibraryFilm(s, {
+    title: "Legacy",
+    brands: [shortBrand.id],
+    revenue: 1_000,
+    release: 60,
+    ledger: false,
+  });
+  addLibraryFilm(s, {
+    title: "Legacy Rising",
+    brands: [longBrand.id],
+    revenue: 1_000,
+    release: 60,
+    ledger: false,
+  });
+  s.television ??= { series: [] };
+  s.television.series.push(
+    {
+      id: "tv_legacy",
+      title: "Legacy",
+      brandId: shortBrand.id,
+      totalRevenue: 12_000,
+      seasons: [{ seasonNumber: 1, stage: "Completed", completedWeek: 70, revenue: 12_000 }],
+    },
+    {
+      id: "tv_legacy_rising",
+      title: "Legacy Rising",
+      brandId: longBrand.id,
+      totalRevenue: 80_000,
+      seasons: [{ seasonNumber: 1, stage: "Completed", completedWeek: 72, revenue: 80_000 }],
+    },
+  );
+  s.ledger.push([70, "TV Broadcast/License · Legacy S1", 12_000, 0]);
+  s.ledger.push([72, "TV Broadcast/License · Legacy Rising S1", 80_000, 0]);
+  s.ledger.push([72, "TV Syndication · Legacy Rising", 5_000, 0]);
+
+  const shortSale = franchiseSaleValue(s, shortBrand.id);
+  const longSale = franchiseSaleValue(s, longBrand.id);
+  assert.equal(shortSale.breakdown.runRate, Math.round((1_000 + 12_000) * (52 / 80)));
+  assert.equal(longSale.breakdown.runRate, Math.round((1_000 + 85_000) * (52 / 80)));
+  assert.ok(
+    longSale.breakdown.runRate > shortSale.breakdown.runRate * 3,
+    "Legacy Rising receipts should stay with Legacy Rising",
+  );
+});
+
+test("Sell panel render stays fast with a large ledger and many franchises", () => {
+  const s = studio();
+  s.week = 200;
+  for (let i = 0; i < 40; i++) {
+    const brand = addBrand(s, {
+      title: "Cycle " + (i + 1),
+      recognition: 30 + (i % 20),
+      momentum: 40,
+      fatigue: 5,
+    });
+    addLibraryFilm(s, {
+      title: "Cycle " + (i + 1),
+      brands: [brand.id],
+      revenue: 20_000 + i * 100,
+      release: 180,
+    });
+  }
+  for (let i = 0; i < 100_000; i++) {
+    s.ledger.push([i % 200, "Overhead", -10, 0]);
+  }
+  const started = Date.now();
+  const html = renderSellPanel(s);
+  const elapsed = Date.now() - started;
+  assert.match(html, /Sell Cycle 1 · /);
+  assert.match(html, /Sell Cycle 40 · /);
+  assert.ok(elapsed < 2000, "Sell panel render took " + elapsed + "ms");
+});
+
 test("the sell button label matches the proceeds paid by sellBrand", () => {
   let s = studio();
   s.week = 160;

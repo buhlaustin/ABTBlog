@@ -306,14 +306,62 @@ const titleAgeDecay = (week, stamp) => {
   return 1 / (1 + ageYears / 8);
 };
 
-const ledgerReceipts = (s, match, fromWeek = 0) => {
-  let total = 0;
-  for (const row of s.ledger || []) {
-    if (!row || !(row[2] > 0) || (row[0] || 0) < fromWeek) continue;
-    if (match(row)) total += row[2];
+const bumpLedgerBucket = (map, key, amount, recent) => {
+  let slot = map.get(key);
+  if (!slot) {
+    slot = { lifetime: 0, recent: 0 };
+    map.set(key, slot);
   }
-  return total;
+  slot.lifetime += amount;
+  if (recent) slot.recent += amount;
 };
+
+// Ledger labels store the title after " · " and end at a season marker,
+// a parenthetical, or the end of the line, so "Legacy" never matches "Legacy Rising".
+const titleTokenFromLedgerLabel = (label, prefix) => {
+  if (!label.startsWith(prefix)) return null;
+  const sep = label.indexOf(" · ");
+  if (sep < 0) return null;
+  let rest = label.slice(sep + 3);
+  const season = rest.search(/ S\d/);
+  if (season >= 0) rest = rest.slice(0, season);
+  else {
+    const paren = rest.lastIndexOf(" (");
+    if (paren >= 0 && rest.endsWith(")")) rest = rest.slice(0, paren);
+  }
+  return rest || null;
+};
+
+const tvTitleFromLedgerLabel = (label) =>
+  label.startsWith("TV ") ? titleTokenFromLedgerLabel(label, "TV ") : null;
+
+const ipTitleFromLedgerLabel = (label) => {
+  if (label.startsWith("IP License Upfront · ") || label.startsWith("IP Royalties · ")) {
+    return titleTokenFromLedgerLabel(label, label.startsWith("IP Royalties · ") ? "IP Royalties · " : "IP License Upfront · ");
+  }
+  return null;
+};
+
+// One pass over the ledger for every franchise sale quote in a render or sale.
+export function indexFranchiseSaleLedger(s) {
+  const week = s.week || 0;
+  const fromWeek = Math.max(0, week - RECENT_SALE_WEEKS);
+  const films = new Map();
+  const tv = new Map();
+  const ip = new Map();
+  for (const row of s.ledger || []) {
+    if (!row || !(row[2] > 0)) continue;
+    const recent = (row[0] || 0) >= fromWeek;
+    const amount = row[2];
+    if (row[3]) bumpLedgerBucket(films, row[3], amount, recent);
+    const label = String(row[1] || "");
+    const tvTitle = tvTitleFromLedgerLabel(label);
+    if (tvTitle) bumpLedgerBucket(tv, tvTitle, amount, recent);
+    const ipTitle = ipTitleFromLedgerLabel(label);
+    if (ipTitle) bumpLedgerBucket(ip, ipTitle, amount, recent);
+  }
+  return { films, tv, ip, fromWeek, week };
+}
 
 const franchiseLicensingIncome = (s, brandId) => {
   let total = 0;
@@ -330,15 +378,15 @@ const franchiseSaleMultiple = (brand) => {
   return clamp(4 + recognition * 3.5 + momentum * 2.5 - fatigue * 3, 4, 10);
 };
 
-const recentFranchiseReceipts = (s, brandId, stats) => {
+const recentFranchiseReceipts = (s, brandId, stats, ledgerIndex) => {
   const week = s.week || 0;
   const fromWeek = Math.max(0, week - RECENT_SALE_WEEKS);
   let recent = 0;
 
   for (const film of stats.films || franchiseListedFilms(s, brandId)) {
-    const lifetimeLedger = ledgerReceipts(s, (row) => row[3] === film.id);
-    if (lifetimeLedger > 0) {
-      recent += ledgerReceipts(s, (row) => row[3] === film.id, fromWeek);
+    const slot = ledgerIndex.films.get(film.id);
+    if (slot?.lifetime > 0) {
+      recent += slot.recent;
     } else if (film.release != null && film.release >= fromWeek) {
       recent += film.revenue || 0;
     }
@@ -346,10 +394,9 @@ const recentFranchiseReceipts = (s, brandId, stats) => {
 
   for (const show of stats.tvSeries || franchiseTvSeries(s, brandId)) {
     const title = String(show.title || "");
-    const match = (row) => title && String(row[1] || "").includes(title);
-    const lifetimeLedger = ledgerReceipts(s, match);
-    if (lifetimeLedger > 0) {
-      recent += ledgerReceipts(s, match, fromWeek);
+    const slot = title ? ledgerIndex.tv.get(title) : null;
+    if (slot?.lifetime > 0) {
+      recent += slot.recent;
     } else {
       for (const season of show.seasons || []) {
         const stamp = season.completedWeek ?? season.startWeek ?? show.createdWeek;
@@ -361,15 +408,8 @@ const recentFranchiseReceipts = (s, brandId, stats) => {
   const brand = s.brands?.[brandId];
   const ipTitle = String(brand?.title || "");
   if (ipTitle) {
-    const match = (row) => {
-      const label = String(row[1] || "");
-      return (
-        (label.startsWith("IP License Upfront · ") || label.startsWith("IP Royalties · ")) &&
-        label.includes(ipTitle)
-      );
-    };
-    const lifetimeLedger = ledgerReceipts(s, match);
-    if (lifetimeLedger > 0) recent += ledgerReceipts(s, match, fromWeek);
+    const slot = ledgerIndex.ip.get(ipTitle);
+    if (slot?.lifetime > 0) recent += slot.recent;
     else if (week <= RECENT_SALE_WEEKS) recent += franchiseLicensingIncome(s, brandId);
   }
 
@@ -395,7 +435,7 @@ const catalogFranchiseValue = (s, brandId, stats) => {
 };
 
 // Shared sale quote for the sellBrand action and the IP Marketplace button.
-export function franchiseSaleValue(s, brandId) {
+export function franchiseSaleValue(s, brandId, ledgerIndex) {
   const id = +brandId;
   const brand = s.brands?.[id];
   const held = heldFranchiseRights(s, id);
@@ -416,9 +456,10 @@ export function franchiseSaleValue(s, brandId) {
   if (isZeroPriceFranchise(held)) return empty;
 
   const stats = franchiseStats(s, id);
+  const index = ledgerIndex || indexFranchiseSaleLedger(s);
   const licensing = franchiseLicensingIncome(s, id);
   const lifetime = Math.max(0, (stats.revenue || 0) + (stats.tvRevenue || 0) + licensing);
-  const recent = recentFranchiseReceipts(s, id, stats);
+  const recent = recentFranchiseReceipts(s, id, stats, index);
   const weeksCovered = Math.min(RECENT_SALE_WEEKS, Math.max(1, s.week || 1));
   const runRate = recent * (52 / weeksCovered);
   const multiple = franchiseSaleMultiple(brand);
