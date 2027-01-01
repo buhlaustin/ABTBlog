@@ -228,7 +228,7 @@ let slateView = defaultSlateView();
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", moonshotGroup: "all", moonshotStatus: "all", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
-let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
+let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", deptDemandOpen: null, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
   "Dashboard",
   "Productions",
@@ -3502,6 +3502,41 @@ function renderInner() {
   applyPersonalWealthFilters();
   applyFestivalMarketFilters();
   syncDistributionDealForms(app);
+  positionDeptDemandPop();
+}
+
+function positionDeptDemandPop() {
+  const pop = app.querySelector(".dept-demand-pop");
+  const btn = app.querySelector('button[data-dept-why][aria-expanded="true"]');
+  if (!pop || !btn) return;
+  const cell = pop.closest(".dept-demand-cell");
+  if (!cell) return;
+  const btnRect = btn.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  pop.style.left = btnRect.left - cellRect.left + "px";
+  pop.style.top = btnRect.bottom - cellRect.top + 4 + "px";
+  pop.style.right = "auto";
+  pop.style.bottom = "auto";
+  let popRect = pop.getBoundingClientRect();
+  if (popRect.right > window.innerWidth - 8) {
+    pop.style.left = "auto";
+    pop.style.right = Math.max(0, cellRect.right - btnRect.right) + "px";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.left < 8) {
+    pop.style.left = 8 - cellRect.left + "px";
+    pop.style.right = "auto";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.bottom > window.innerHeight - 8) {
+    pop.style.top = "auto";
+    pop.style.bottom = cellRect.bottom - btnRect.top + 4 + "px";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.top < 8) {
+    pop.style.top = 8 - cellRect.top + "px";
+    pop.style.bottom = "auto";
+  }
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -5615,6 +5650,17 @@ const applyPersonalWealthFilters = () => {
   if (empty) empty.hidden = shown > 0;
 };
 app.onclick = (e) => {
+  if (
+    p4dState.deptDemandOpen &&
+    e.target instanceof Element &&
+    !e.target.closest(".dept-demand-pop") &&
+    !e.target.closest("button[data-dept-why]")
+  ) {
+    p4dState.deptDemandOpen = null;
+    app.querySelector(".dept-demand-pop")?.remove();
+    const openWhy = app.querySelector('button[data-dept-why][aria-expanded="true"]');
+    if (openWhy) openWhy.setAttribute("aria-expanded", "false");
+  }
   const fillBtn = e.target instanceof Element ? e.target.closest("[data-pc-fill]") : null;
   if (fillBtn) {
     const root = fillBtn.closest(".pc-loan-actions, form");
@@ -5677,6 +5723,13 @@ app.onclick = (e) => {
       ipmState.page += ipmBtn.dataset.ipmPage === "next" ? 1 : -1;
     }
     applyIpMarketFilters();
+    return;
+  }
+  const whyBtn = e.target.closest("button[data-dept-why]");
+  if (whyBtn) {
+    const id = whyBtn.dataset.deptWhy;
+    p4dState.deptDemandOpen = p4dState.deptDemandOpen === id ? null : id;
+    render();
     return;
   }
   const stepBtn = e.target.closest("button[data-dept-step]");
@@ -6762,6 +6815,12 @@ await refreshSlots();
 render();
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && p4dState.deptDemandOpen) {
+    e.preventDefault();
+    p4dState.deptDemandOpen = null;
+    render();
+    return;
+  }
   if (e.key === "Escape" && p4dState.festAcqDetailId != null) {
     e.preventDefault();
     p4dState.festAcqDetailId = null;

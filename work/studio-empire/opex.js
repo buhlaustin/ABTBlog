@@ -30,6 +30,7 @@ import {
   ensureOpexState,
   workforceSummary,
   computeDepartmentWorkloads,
+  updateSmoothedDepartmentDemand,
   departmentOperationalEffects,
   computeDepartmentWeeklyCost,
   computeStaffingTransition,
@@ -47,6 +48,7 @@ export {
   DEPARTMENT_MAP,
   workforceSummary,
   computeDepartmentWorkloads,
+  updateSmoothedDepartmentDemand,
   departmentOperationalEffects,
 };
 
@@ -151,8 +153,11 @@ export function computeOpexBreakdown(s) {
       suspended,
       status: suspended ? "Suspended" : cost.headcount === 0 ? "Lean" : "Active",
       workloadUnits: fxRow.workloadUnits,
+      currentUnits: fxRow.currentUnits,
+      smoothedUnits: fxRow.smoothedUnits,
       recommendedStaff: fxRow.recommendedStaff,
       workloadLabel: fxRow.workloadLabel,
+      demandSources: fxRow.demandSources,
       effectiveness: fxRow.effectiveness,
       effectivenessPct: fxRow.effectivenessPct,
       bonusSummary: fxRow.bonusSummary,
@@ -706,6 +711,7 @@ export function divestSubsidiary(s, { subsidiaryId }, pay) {
 export function opexWeek(s, pay) {
   const op = initOpex(s);
   initExecSuite(s);
+  updateSmoothedDepartmentDemand(s);
   const breakdown = computeOpexBreakdown(s);
   op.lastWeeklyBreakdown = breakdown;
 
