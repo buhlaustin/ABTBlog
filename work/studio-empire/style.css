@@ -2687,6 +2687,110 @@ tbody tr:last-child td {
 .tv-sub-tabs {
   margin-top: 4px;
 }
+.tv-shows-tabs {
+  margin: 0 0 12px;
+}
+.tv-edit-panel {
+  display: grid;
+  gap: 10px;
+}
+.tv-edit-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tv-edit-top p,
+.tv-revive-preview p,
+.tv-edit-locked {
+  margin: 0;
+}
+.tv-edit-release,
+.tv-edit-label form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: end;
+}
+.tv-edit-release label,
+.tv-edit-label label {
+  margin: 0;
+  min-width: 0;
+}
+.tv-edit-release select,
+.tv-edit-label select {
+  max-width: 100%;
+}
+.tv-link-form {
+  display: none;
+}
+.tv-links-table {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.tv-links-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.tv-links-table th,
+.tv-links-table td {
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.tv-links-table th:nth-child(1),
+.tv-links-table td:nth-child(1) { width: 42%; }
+.tv-links-table th:nth-child(2),
+.tv-links-table td:nth-child(2) { width: 42%; }
+.tv-links-table th:nth-child(3),
+.tv-links-table td:nth-child(3) { width: 16%; }
+.tv-links-table select {
+  width: 100%;
+  max-width: 100%;
+}
+.tv-links-table button {
+  width: auto;
+  white-space: nowrap;
+}
+.tv-links-group td {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding-top: 12px;
+}
+.tv-earnings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+.tv-earnings-table table {
+  width: 100%;
+}
+.tv-earnings-table th:nth-child(n + 3),
+.tv-earnings-table td:nth-child(n + 3),
+.tv-commit-table th:nth-child(n + 2),
+.tv-commit-table td:nth-child(n + 2) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tv-earnings-table .tv-num,
+.tv-commit-table .tv-num {
+  font-variant-numeric: tabular-nums;
+}
+.tv-earn-season td:first-child {
+  padding-left: 1.4rem;
+  color: var(--muted);
+}
+.tv-earn-toggle {
+  width: auto;
+  margin-right: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
 .tv-slate-table .scroll,
 .tv-earnings-table .scroll,
 .tv-timeline-table .scroll {

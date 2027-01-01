@@ -1117,6 +1117,63 @@ function activeTvSeason(show) {
   return (show?.seasons || []).find((x) => !["Completed", "Cancelled"].includes(x.stage)) || null;
 }
 
+function tvSeasonIsLicensed(distribution) {
+  return distribution === "Third-Party License" || distribution === "Broadcast/Cable";
+}
+
+function tvSeasonLicenseUpfront(season) {
+  return Math.round((season?.totalBudget || 0) * (season?.distribution === "Third-Party License" ? 0.55 : 0.45));
+}
+
+export function tvReleaseSettingsEditable(show) {
+  if (!show || show.status === "Cancelled") return false;
+  const season = activeTvSeason(show);
+  return Boolean(season && !["Airing", "Completed", "Cancelled"].includes(season.stage));
+}
+
+function lastTvSeasonTerms(show) {
+  const prev = (show?.seasons || [])[show.seasons.length - 1] || {};
+  return {
+    episodes: prev.episodes,
+    budgetPerEpisode: prev.budgetPerEpisode,
+    releaseCadence: prev.releaseCadence,
+    distribution: prev.distribution,
+    partner: prev.partner,
+    showrunnerId: prev.showrunnerId,
+    castIds: prev.castIds,
+    writersRoomIds: prev.writersRoomIds,
+    founderRoles: prev.founderRoles,
+  };
+}
+
+export function tvRevivePreview(s, d = {}) {
+  const show = getTvSeries(s, d.seriesId ?? d.id);
+  check(show, "TV series not found");
+  check(show.status === "Cancelled", "Only a cancelled series can be revived");
+  const terms = lastTvSeasonTerms(show);
+  const nextSeason = buildSeason(s, show, terms, (show.seasons.length || 0) + 1);
+  const deposit = Math.max(100, Math.round(nextSeason.totalBudget * 0.15));
+  const depositDue = tvStudioProductionCharge(s, show, deposit);
+  const licenseFee = tvSeasonIsLicensed(nextSeason.distribution) ? tvSeasonLicenseUpfront(nextSeason) : 0;
+  return {
+    show,
+    nextSeasonNumber: nextSeason.seasonNumber,
+    terms: {
+      episodes: nextSeason.episodes,
+      budgetPerEpisode: nextSeason.budgetPerEpisode,
+      releaseCadence: nextSeason.releaseCadence,
+      distribution: nextSeason.distribution,
+      partner: nextSeason.partner,
+    },
+    totalCost: nextSeason.totalBudget,
+    deposit,
+    depositDue,
+    remainingCost: Math.max(0, nextSeason.totalBudget - deposit),
+    licenseFee,
+    netDue: Math.max(0, depositDue - licenseFee),
+  };
+}
+
 function premiereTvSeason(s, show, season, pay) {
   const week = s.week || 0;
   season.stage = "Airing";
@@ -1256,6 +1313,112 @@ export function cancelTvSeries(s, d) {
       (fanBacklash ? " amid fan backlash" : ""),
   );
   return show;
+}
+
+export function reviveTvSeries(s, d, pay, availableCash) {
+  const tv = initTelevision(s);
+  const preview = tvRevivePreview(s, d || {});
+  const show = preview.show;
+  check(!activeTvSeason(show), "This series still has a season in progress");
+
+  const nextNum = preview.nextSeasonNumber;
+  const nextSeason = buildSeason(s, show, lastTvSeasonTerms(show), nextNum);
+  const depositPaid = preview.depositDue;
+  check(
+    s.rules?.unlimited || (availableCash ?? s.cash) >= depositPaid,
+    "Insufficient cash for Season " + nextNum + " greenlight deposit (" + money(depositPaid) + ")",
+  );
+
+  pay(s, null, "TV Revival · " + show.title + " S" + nextNum, -depositPaid);
+  nextSeason.spent += preview.deposit;
+  show.totalCost += preview.deposit;
+  tv.totalCost += preview.deposit;
+
+  if (tvSeasonIsLicensed(nextSeason.distribution) && preview.licenseFee > 0) {
+    pay(s, null, "TV Revival License · " + show.title + " S" + nextNum + " (" + nextSeason.partner + ")", preview.licenseFee);
+    nextSeason.revenue += preview.licenseFee;
+    nextSeason.licenseFee = preview.licenseFee;
+    nextSeason.licensePaid = true;
+    show.totalRevenue += preview.licenseFee;
+    tv.totalRevenue += preview.licenseFee;
+  }
+
+  show.seasons.push(nextSeason);
+  show.status = "In Production";
+  show.renewalTalk = null;
+  news(
+    s,
+    s.studio + " revives '" + show.title + "' for Season " + nextNum + " (" + money(preview.totalCost) + " season cost)",
+  );
+  return nextSeason;
+}
+
+export function updateTvReleaseSettings(s, d, pay) {
+  const tv = initTelevision(s);
+  const show = getTvSeries(s, d?.seriesId ?? d?.id);
+  check(show, "TV series not found");
+  check(show.status !== "Cancelled", "Revive this series before changing its release settings");
+  const season = activeTvSeason(show);
+  check(season, "No upcoming season to update");
+  check(!["Airing", "Completed", "Cancelled"].includes(season.stage), "Release settings lock once this season starts airing");
+
+  if (d?.releaseCadence != null && d.releaseCadence !== "") {
+    check(TV_CADENCES.includes(d.releaseCadence), "Choose Weekly or Binge");
+    season.releaseCadence = d.releaseCadence;
+  }
+
+  let distribution = season.distribution;
+  if (d?.distribution != null && d.distribution !== "") {
+    check(TV_DISTRIBUTIONS.includes(d.distribution), "Choose a valid distribution");
+    distribution = d.distribution;
+  }
+  if (distribution === "Own Streaming") {
+    check(s.empire?.service, "Own Streaming needs a studio streaming service");
+  }
+
+  const options = tvPartnerOptions(s, distribution);
+  let partner = season.partner;
+  if (d?.partner != null && String(d.partner).trim() !== "") {
+    partner = String(d.partner).trim();
+    check(options.includes(partner), "Choose a network or platform that matches this distribution");
+  } else if (!options.includes(partner)) {
+    partner = resolveTvPartner(s, distribution, partner);
+  }
+  if (distribution === "Own Streaming") partner = s.empire.service.name;
+  check(partner, "Choose a network or platform");
+
+  season.distribution = distribution;
+  season.partner = partner;
+
+  if (tvSeasonIsLicensed(distribution)) {
+    if (!season.licensePaid) {
+      const upfront = tvSeasonLicenseUpfront(season);
+      if (upfront > 0) {
+        pay(s, null, "TV License Upfront · " + show.title + " S" + season.seasonNumber + " (" + partner + ")", upfront);
+        season.revenue += upfront;
+        season.licenseFee = upfront;
+        season.licensePaid = true;
+        show.totalRevenue += upfront;
+        tv.totalRevenue += upfront;
+      }
+    }
+  } else if (!season.licensePaid) {
+    season.licenseFee = 0;
+  }
+
+  news(
+    s,
+    "'" +
+      show.title +
+      "' Season " +
+      season.seasonNumber +
+      " will release " +
+      season.releaseCadence.toLowerCase() +
+      " on " +
+      season.partner +
+      ".",
+  );
+  return season;
 }
 
 function defaultSyndicationPartner(s) {
@@ -1949,6 +2112,8 @@ export function tvEarningsReport(s, period = "quarter") {
     const row = {
       id: show.id,
       title: show.title,
+      status: show.status,
+      cancelled: show.status === "Cancelled",
       ...emptyEarn(),
       seasons: {},
       subImpact: 0,
@@ -2080,6 +2245,12 @@ export function tvAction(s, action, d, pay, availableCash) {
       return true;
     case "cancelTvSeries":
       cancelTvSeries(s, d);
+      return true;
+    case "reviveTvSeries":
+      reviveTvSeries(s, d, pay, availableCash);
+      return true;
+    case "updateTvReleaseSettings":
+      updateTvReleaseSettings(s, d, pay);
       return true;
     case "syndicateTvSeries":
       syndicateTvSeries(s, d, pay);
