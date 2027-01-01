@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { create } from "../work/studio-empire/world.js";
 import { command } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
@@ -270,6 +271,7 @@ test("department demand breakdown stays behind Why? and does not add table colum
   assert.match(closed, /aria-label="Why this demand for R&amp;D"|aria-label="Why this demand for R&D"/);
   assert.match(closed, />\?</);
   assert.match(closed, /Idle \/ Baseline/);
+  assert.match(closed, /dept-demand-label/);
   assert.doesNotMatch(closed, /dept-demand-pop/);
   assert.equal((closed.match(/<th>/g) || []).length, 7);
 
@@ -278,4 +280,9 @@ test("department demand breakdown stays behind Why? and does not add table colum
   assert.match(open, /Tech &amp; R&amp;D Division|Tech & R&D Division/);
   assert.match(open, /smoothed/);
   assert.equal((open.match(/<th>/g) || []).length, 7);
+
+  const css = readFileSync(new URL("../work/studio-empire/style.css", import.meta.url), "utf8");
+  assert.match(css, /\.dept-demand-pop \{[^}]*position: absolute;/);
+  assert.match(css, /\.dept-demand-pop \{[^}]*min-width: 220px;/);
+  assert.match(css, /\.dept-demand-label \{[^}]*max-width: 100%;/);
 });

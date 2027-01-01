@@ -3499,6 +3499,41 @@ function renderInner() {
   applyPersonalWealthFilters();
   applyFestivalMarketFilters();
   syncDistributionDealForms(app);
+  positionDeptDemandPop();
+}
+
+function positionDeptDemandPop() {
+  const pop = app.querySelector(".dept-demand-pop");
+  const btn = app.querySelector('button[data-dept-why][aria-expanded="true"]');
+  if (!pop || !btn) return;
+  const cell = pop.closest(".dept-demand-cell");
+  if (!cell) return;
+  const btnRect = btn.getBoundingClientRect();
+  const cellRect = cell.getBoundingClientRect();
+  pop.style.left = btnRect.left - cellRect.left + "px";
+  pop.style.top = btnRect.bottom - cellRect.top + 4 + "px";
+  pop.style.right = "auto";
+  pop.style.bottom = "auto";
+  let popRect = pop.getBoundingClientRect();
+  if (popRect.right > window.innerWidth - 8) {
+    pop.style.left = "auto";
+    pop.style.right = Math.max(0, cellRect.right - btnRect.right) + "px";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.left < 8) {
+    pop.style.left = 8 - cellRect.left + "px";
+    pop.style.right = "auto";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.bottom > window.innerHeight - 8) {
+    pop.style.top = "auto";
+    pop.style.bottom = cellRect.bottom - btnRect.top + 4 + "px";
+  }
+  popRect = pop.getBoundingClientRect();
+  if (popRect.top < 8) {
+    pop.style.top = 8 - cellRect.top + "px";
+    pop.style.bottom = "auto";
+  }
 }
 const data = (form) => {
   const fd = Object.fromEntries(new FormData(form));
@@ -5612,6 +5647,17 @@ const applyPersonalWealthFilters = () => {
   if (empty) empty.hidden = shown > 0;
 };
 app.onclick = (e) => {
+  if (
+    p4dState.deptDemandOpen &&
+    e.target instanceof Element &&
+    !e.target.closest(".dept-demand-pop") &&
+    !e.target.closest("button[data-dept-why]")
+  ) {
+    p4dState.deptDemandOpen = null;
+    app.querySelector(".dept-demand-pop")?.remove();
+    const openWhy = app.querySelector('button[data-dept-why][aria-expanded="true"]');
+    if (openWhy) openWhy.setAttribute("aria-expanded", "false");
+  }
   const fillBtn = e.target instanceof Element ? e.target.closest("[data-pc-fill]") : null;
   if (fillBtn) {
     const root = fillBtn.closest(".pc-loan-actions, form");
@@ -6766,6 +6812,12 @@ await refreshSlots();
 render();
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && p4dState.deptDemandOpen) {
+    e.preventDefault();
+    p4dState.deptDemandOpen = null;
+    render();
+    return;
+  }
   if (e.key === "Escape" && p4dState.festAcqDetailId != null) {
     e.preventDefault();
     p4dState.festAcqDetailId = null;

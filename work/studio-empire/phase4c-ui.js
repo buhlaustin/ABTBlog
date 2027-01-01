@@ -1697,8 +1697,8 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
           '<div class="dept-sub">' + esc(staffDetail) + "</div>" +
           "</td>" +
           '<td><div class="dept-selects">' + modelSelect + arrSelect + "</div></td>" +
-          '<td class="dept-demand-cell"><div>' + esc(d.workloadLabel) +
-          ' <button type="button" class="dept-why-btn" data-dept-why="' + d.id + '" aria-label="Why this demand for ' + esc(d.name) + '" aria-expanded="' + (uiState.deptDemandOpen === d.id ? "true" : "false") + '" title="Why this demand?">?</button></div>' +
+          '<td class="dept-demand-cell"><div class="dept-demand-label"><span class="dept-demand-text" title="' + esc(d.workloadLabel) + '">' + esc(d.workloadLabel) +
+          '</span><button type="button" class="dept-why-btn" data-dept-why="' + d.id + '" aria-label="Why this demand for ' + esc(d.name) + '" aria-expanded="' + (uiState.deptDemandOpen === d.id ? "true" : "false") + '" title="Why this demand?">?</button></div>' +
           '<div class="dept-sub">' + (d.recommendedStaff > 0 ? "Target ~" + d.recommendedStaff + " staff" : "Solo / no staff required") + "</div>" +
           (uiState.deptDemandOpen === d.id ? demandBreakdownHtml(d, esc) : "") +
           "</td>" +
