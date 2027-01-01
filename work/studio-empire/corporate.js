@@ -20,7 +20,7 @@ import { loans, interest, installment } from "./finance.js";
 import { commitment } from "./agreements.js";
 import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
-import { initDistribution, agreementFormatTerms, selfDistributionReach } from "./distribution.js";
+import { initDistribution, agreementFormatTerms, selfDistributionReach, isStreamingLicenseAgreement } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
@@ -1554,7 +1554,7 @@ function liveOwnedBrands(s) {
 
 function liveAgreements(s) {
   return (s.distribution?.agreements || []).filter(
-    (a) => a && a.status === "Active" && a.kind !== "streaming-license",
+    (a) => a && a.status === "Active" && !isStreamingLicenseAgreement(a),
   );
 }
 
@@ -1669,7 +1669,7 @@ function filmHasPartnerDistribution(s, film) {
   const agreement = (s.distribution?.agreements || []).find(
     (row) => row && row.id === +film.distributionAgreementId,
   );
-  return Boolean(agreement && agreement.kind !== "self" && agreement.kind !== "streaming-license");
+  return Boolean(agreement && agreement.kind !== "self" && !isStreamingLicenseAgreement(agreement));
 }
 
 function isRecentSelfDistributedFilm(s, film) {

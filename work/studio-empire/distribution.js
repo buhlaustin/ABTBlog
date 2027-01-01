@@ -72,13 +72,23 @@ export {
 
 export const DISTRIBUTION_MODEL_VERSION = 2;
 
+export const STREAMING_LICENSE_KIND = "streaming-license";
+
 export const AGREEMENT_KINDS = [
   "self",
   "third-party",
   "exhibition",
   "co-distribution",
-  "streaming-license",
+  STREAMING_LICENSE_KIND,
 ];
+
+export function isStreamingLicenseAgreement(agreement) {
+  return Boolean(agreement) && agreement.kind === STREAMING_LICENSE_KIND;
+}
+
+function theatricalAgreement(agreement) {
+  return agreement && !isStreamingLicenseAgreement(agreement) ? agreement : null;
+}
 
 export const THEATRICAL_AGREEMENT_KINDS = [
   "exhibition",
@@ -431,6 +441,10 @@ function backfillAgreementRecord(a) {
   if (!Array.isArray(a.fulfillment)) a.fulfillment = [];
   if (!a.terms || typeof a.terms !== "object") a.terms = {};
   if (!Array.isArray(a.performanceOptions)) a.performanceOptions = [];
+  if (isStreamingLicenseAgreement(a)) {
+    if (!Array.isArray(a.slots)) a.slots = [];
+    return a;
+  }
   const guaranteed = Math.max(0, int(a.guaranteedFilms, 0));
   const options = Math.max(0, int(a.optionFilms, 0));
   const optional = Math.max(0, int(a.optionalFilms, 0));
@@ -483,7 +497,7 @@ function backfillFilmDistribution(s, f) {
 export function listAgreements(s, filter = {}) {
   initDistribution(s);
   return s.distribution.agreements.filter((a) => {
-    if (!filter.kind && !filter.includeStreamingLicenses && a.kind === "streaming-license") return false;
+    if (!filter.kind && !filter.includeStreamingLicenses && isStreamingLicenseAgreement(a)) return false;
     if (filter.status && a.status !== filter.status) return false;
     if (filter.kind && a.kind !== filter.kind) return false;
     if (filter.entityId !== undefined && String(a.entityId ?? "") !== String(filter.entityId ?? ""))
@@ -627,12 +641,12 @@ function assignedAgreementRaw(s, f) {
   if (!f) return null;
   const agreements = s?.distribution?.agreements || [];
   if (f.distributionAgreementId != null && f.distributionAgreementId !== "") {
-    const byId = agreementByIdRaw(s, f.distributionAgreementId);
-    if (byId && byId.kind !== "streaming-license") return byId;
+    const byId = theatricalAgreement(agreementByIdRaw(s, f.distributionAgreementId));
+    if (byId) return byId;
   }
   return (
     agreements.find(
-      (a) => a.kind !== "streaming-license" && (a.filmIds || []).includes(f.id),
+      (a) => !isStreamingLicenseAgreement(a) && (a.filmIds || []).includes(f.id),
     ) || null
   );
 }
@@ -1241,6 +1255,7 @@ export function agreementHasRemainingSlots(a) {
 export function maybeFulfillAgreement(s, agreement) {
   const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
   if (!a || a.status !== "Active") return a;
+  if (isStreamingLicenseAgreement(a)) return a;
   backfillAgreementRecord(a);
   if (agreementHasRemainingSlots(a)) return a;
   a.status = "Fulfilled";
@@ -1320,6 +1335,7 @@ export function createAgreement(s, spec, pay, { sign = false } = {}) {
 export function signAgreement(s, id, pay) {
   const a = getAgreement(s, id);
   check(a, "Agreement not found");
+  check(!isStreamingLicenseAgreement(a), "Streaming licenses are signed from the streaming catalog.");
   check(a.status === "Draft" || a.status === "Active", "This agreement cannot be signed");
   if (a.status === "Active") return a;
   a.status = "Active";
@@ -1342,6 +1358,8 @@ function openUnusedOptionSlots(a) {
 export function optionActivationState(s, agreement) {
   const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
   if (!a) return { ok: false, remaining: 0, openUnused: 0, reason: "Choose a distribution agreement." };
+  if (isStreamingLicenseAgreement(a))
+    return { ok: false, remaining: 0, openUnused: 0, reason: "Streaming licenses do not use theatrical options." };
   backfillAgreementRecord(a);
   const remaining = lockedOptionSlots(a).length;
   const openUnused = openUnusedOptionSlots(a).length;
@@ -1394,6 +1412,7 @@ export function optionActivationState(s, agreement) {
 export function exerciseAgreementOption(s, id, pay) {
   const a = getAgreement(s, id);
   check(a, "Agreement not found");
+  check(!isStreamingLicenseAgreement(a), "Streaming licenses do not use theatrical options.");
   backfillAgreementRecord(a);
   const state = optionActivationState(s, a);
   check(state.ok, state.reason);
@@ -1444,6 +1463,8 @@ function addRenewalCommitment(a) {
 export function renewalDecision(s, agreement) {
   const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
   if (!a) return { ok: false, declined: true, reason: "Choose an agreement to renew." };
+  if (isStreamingLicenseAgreement(a))
+    return { ok: false, declined: true, reason: "Streaming licenses renew from the streaming catalog." };
   backfillAgreementRecord(a);
   if (!(a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled")) {
     return { ok: false, declined: true, reason: "This agreement cannot be renewed." };
@@ -1470,6 +1491,7 @@ export function renewalDecision(s, agreement) {
 export function renewAgreement(s, id, extraWeeks, pay) {
   const a = getAgreement(s, id);
   check(a && (a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled"), "Choose an agreement to renew");
+  check(!isStreamingLicenseAgreement(a), "Streaming licenses renew from the streaming catalog.");
   backfillAgreementRecord(a);
   const decision = renewalDecision(s, a);
   const outlook = decision.outlook || agreementOutlook(s, a);
@@ -1553,7 +1575,7 @@ function agreementChainIds(a) {
 
 export function renewalNegotiationDraft(s, agreement) {
   const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
-  if (!a) return null;
+  if (!a || isStreamingLicenseAgreement(a)) return null;
   backfillAgreementRecord(a);
   const outlook = agreementOutlook(s, a);
   const offer = outlook.renewalOffer || {};
@@ -1602,6 +1624,7 @@ export function renewalNegotiationDraft(s, agreement) {
 export function beginRenewalNegotiation(s, id) {
   const a = getAgreement(s, id);
   check(a && (a.status === "Active" || a.status === "Expired" || a.status === "Fulfilled"), "Choose an agreement to renew");
+  check(!isStreamingLicenseAgreement(a), "Streaming licenses renew from the streaming catalog.");
   backfillAgreementRecord(a);
   const decision = renewalDecision(s, a);
   const outlook = decision.outlook || agreementOutlook(s, a);
@@ -1650,6 +1673,7 @@ function archiveRenewedAgreement(s, previous, next) {
 export function terminateAgreement(s, id) {
   const a = getAgreement(s, id);
   check(a && a.status === "Active", "Choose an active agreement");
+  check(!isStreamingLicenseAgreement(a), "Streaming licenses are managed from the streaming catalog.");
   a.status = "Terminated";
   a.history.push({ week: s.week, text: "Terminated" });
   news(s, a.title + " ended");
@@ -1665,6 +1689,7 @@ export function agreementsForFilm(s, f) {
   const entity = filmEntityId(f);
   return s.distribution.agreements.filter(
     (a) =>
+      !isStreamingLicenseAgreement(a) &&
       a.status === "Active" &&
       String(a.entityId ?? "") === String(entity ?? "") &&
       s.week <= a.endWeek,
@@ -1725,9 +1750,9 @@ export function attachedAgreement(s, f) {
   initDistribution(s);
   const assigned = assignedAgreementRaw(s, f);
   if (assigned) return assigned;
-  if (f.distributionAgreementId) return getAgreement(s, f.distributionAgreementId);
+  if (f.distributionAgreementId) return theatricalAgreement(getAgreement(s, f.distributionAgreementId));
   const booking = getBookingForFilm(s, f.id);
-  if (booking?.agreementId) return getAgreement(s, booking.agreementId);
+  if (booking?.agreementId) return theatricalAgreement(getAgreement(s, booking.agreementId));
   return null;
 }
 
@@ -1736,7 +1761,7 @@ export function resolveFilmAgreement(s, f) {
   if (Object.prototype.hasOwnProperty.call(f, "previewAgreement")) {
     const id = f.previewAgreement;
     if (id == null || id === "" || id === "self" || id === "default-self") return null;
-    return getAgreement(s, id);
+    return theatricalAgreement(getAgreement(s, id));
   }
   return attachedAgreement(s, f);
 }
@@ -1951,7 +1976,7 @@ function reconcileDistributionAssignments(s) {
 export function attachFilmToAgreement(s, agreementId, filmId) {
   const a = getAgreement(s, agreementId);
   const f = (s.films || []).find((x) => x.id === +filmId);
-  check(a && a.status === "Active", "Choose an active distribution agreement");
+  check(a && a.status === "Active" && !isStreamingLicenseAgreement(a), "Choose an active distribution agreement");
   check(f, "Choose a film");
   check(
     String(a.entityId ?? "") === String(filmEntityId(f) ?? ""),
@@ -2033,10 +2058,12 @@ export function assignFilmDistribution(s, filmId, agreementId) {
 }
 
 export function requiredAgreementForFilm(s, f) {
-  const attached = attachedAgreement(s, f);
+  const attached = theatricalAgreement(attachedAgreement(s, f));
   if (attached) return attached;
   if (f?.preferSelfDistribution) return null;
-  const candidates = agreementsForFilm(s, f).filter((a) => remainingSlots(a).length);
+  const candidates = agreementsForFilm(s, f).filter(
+    (a) => !isStreamingLicenseAgreement(a) && remainingSlots(a).length,
+  );
   const exclusiveFirst = candidates.find(
     (a) => a.terms.exclusivity === "first-release" && filmsReleasedOn(a) === 0,
   );
@@ -2046,7 +2073,7 @@ export function requiredAgreementForFilm(s, f) {
 }
 
 export function checkBookingNotice(s, f, releaseWeek) {
-  const a = attachedAgreement(s, f) || requiredAgreementForFilm(s, f);
+  const a = theatricalAgreement(attachedAgreement(s, f) || requiredAgreementForFilm(s, f));
   if (!a || a.legacy) return { ok: true, weeks: 0, agreement: a };
   if (releaseWeek == null)
     return { ok: true, weeks: a.terms.bookingNoticeWeeks || 0, wait: null, agreement: a, message: "" };
@@ -2066,7 +2093,7 @@ export function checkBookingNotice(s, f, releaseWeek) {
 
 export function checkCommitmentConflicts(s, f, releaseWeek) {
   const conflicts = [];
-  const a = attachedAgreement(s, f) || requiredAgreementForFilm(s, f);
+  const a = theatricalAgreement(attachedAgreement(s, f) || requiredAgreementForFilm(s, f));
   if (a) {
     if (releaseWeek == null) {
       conflicts.push(
@@ -2093,6 +2120,7 @@ export function checkCommitmentConflicts(s, f, releaseWeek) {
       conflicts.push(a.title + " has no remaining film slots");
   }
   for (const other of s.distribution?.agreements || []) {
+    if (isStreamingLicenseAgreement(other)) continue;
     if (!a || other.id === a.id || other.status !== "Active") continue;
     if (other.terms.exclusivity !== "term") continue;
     if (String(other.entityId ?? "") !== String(filmEntityId(f) ?? "")) continue;
@@ -2401,7 +2429,7 @@ export function settleTheatricalWeek(s, f, weeklyGross, pay, remit, rentalLift =
 
 export function evaluatePerformanceOptions(s, agreement, film) {
   const a = typeof agreement === "object" ? agreement : getAgreement(s, agreement);
-  if (!a) return [];
+  if (!a || isStreamingLicenseAgreement(a)) return [];
   const activated = [];
   const released = (a.filmIds || [])
     .map((id) => (s.films || []).find((f) => f.id === id))
@@ -2541,6 +2569,7 @@ export function repayDistributionCredit(s, facilityId, amount, pay) {
 export function distributionWeek(s, pay) {
   initDistribution(s);
   for (const a of s.distribution.agreements) {
+    if (isStreamingLicenseAgreement(a)) continue;
     if (a.status === "Active") maybeFulfillAgreement(s, a);
     if (a.status !== "Active") continue;
     if (s.week > a.endWeek) {
@@ -2636,7 +2665,9 @@ export function negotiateOffers(s, film = null) {
 
 export function distributionSummary(s) {
   initDistribution(s);
-  const active = s.distribution.agreements.filter((a) => a.status === "Active");
+  const active = s.distribution.agreements.filter(
+    (a) => a.status === "Active" && !isStreamingLicenseAgreement(a),
+  );
   return {
     activeAgreements: active.length,
     bookings: s.distribution.bookings.filter((b) => {

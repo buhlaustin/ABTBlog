@@ -5,7 +5,7 @@
 // Dollar amounts are $K ($1M = 1_000, $1B = 1_000_000).
 
 import { check, num } from "./world.js";
-import { initDistribution } from "./distribution.js";
+import { initDistribution, STREAMING_LICENSE_KIND } from "./distribution.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
 import { platformForStudio } from "./streamers.js";
 import { eligibleHistoricalFilms } from "./history.js";
@@ -20,7 +20,7 @@ import {
   uniqueByTitleYear,
 } from "./streaming-catalog.js";
 
-export const STREAMING_LICENSE_KIND = "streaming-license";
+export { STREAMING_LICENSE_KIND };
 export const LICENSE_TERRITORIES = ["domestic", "international", "worldwide"];
 export const LICENSE_PAYMENTS = ["upfront", "recurring", "revshare"];
 export const LICENSE_PACKAGES = ["title", "franchise", "studio", "pack"];
