@@ -1017,7 +1017,7 @@ export function createCustomExecutive(s, d = {}) {
     };
     if (equityPct > 0) {
       initOwnership(s);
-      grantEquityShares(s, { name: execName + " (" + roleLabel + ")", targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
+      grantEquityShares(s, { name: execName, targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
     }
     setManagedSeat(ex, roleId, seat);
     computeExecEffectiveness(s, seat);
