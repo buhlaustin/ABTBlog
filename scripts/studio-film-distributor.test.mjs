@@ -274,9 +274,10 @@ test("renaming a Distribution Arm updates the distributor chip from the subsidia
   const arm = s.corporate.subsidiaries[0];
   const film = marketingFilm(s, { title: "Rename Watch" });
   assignFilmDistribution(s, film.id, "self");
-  arm.name = "Summit Releasing";
-  assert.equal(resolveFilmDistributor(s, film).name, "Summit Releasing");
-  assert.equal(filmDistributorChipText(s, film), "Summit Releasing (dist.)");
+  s = command(s, "renameSubsidiary", { subsidiaryId: arm.id, name: "Summit Releasing" });
+  const renamed = s.films.find((f) => f.id === film.id);
+  assert.equal(resolveFilmDistributor(s, renamed).name, "Summit Releasing");
+  assert.equal(filmDistributorChipText(s, renamed), "Summit Releasing (dist.)");
 });
 
 test("Distribution Arm is excluded from film and TV label pickers", () => {
