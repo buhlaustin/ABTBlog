@@ -156,7 +156,7 @@ export function normalizeRivalBrands(s) {
     const out = [];
     for (const b of c.brands) {
       if (!b || !b.title) { out.push(b); continue; }
-      b.title = normalizeFranchiseName(b.title);
+      if (!b.renamed) b.title = normalizeFranchiseName(b.title);
       const k = franchiseKey(b.title);
       const prev = seen.get(k);
       if (prev) {
@@ -222,7 +222,7 @@ export function migrateAcquiredFranchises(s) {
   normalizeRivalBrands(s);
   for (const b of s.brands) fillBrandProfileDefaults(b);
   for (const b of s.brands) {
-    if (!b || b.deleted || !isAcquiredBrand(b) || !b.title) continue;
+    if (!b || b.deleted || b.renamed || !isAcquiredBrand(b) || !b.title) continue;
     const target = normalizeFranchiseName(b.title);
     if (!target || franchiseKey(target) === franchiseKey(b.title)) continue;
     const keeper = s.brands.find(

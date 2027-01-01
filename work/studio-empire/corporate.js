@@ -1205,7 +1205,7 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
   ];
   const transferred = new Set();
   for (const raw of allRivalBrands) {
-    const rb = { ...raw, title: normalizeFranchiseName(raw.title) };
+    const rb = { ...raw, title: raw.renamed ? raw.title : normalizeFranchiseName(raw.title) };
     const familyKey = franchiseKey(rb.title);
     if (!rb.title || transferred.has(familyKey)) continue;
     transferred.add(familyKey);

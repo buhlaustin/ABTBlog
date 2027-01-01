@@ -5,7 +5,51 @@
 // reference franchises by their index in s.brands (s.brands[id]). Never splice
 // an element out of s.brands. Deletion only flags b.deleted = true.
 
+import { news } from "./world.js";
+import { syncIpPortfolio } from "./ip.js";
+
 const sameId = (a, b) => a != null && a !== "" && Number(a) === Number(b);
+
+export const BRAND_NAME_MAX = 80;
+
+const titleKey = (t) => String(t ?? "").trim().toLowerCase();
+
+function retargetSlateItems(items, id, next) {
+  if (!Array.isArray(items)) return;
+  for (const it of items) {
+    if (it && sameId(it.brandId, id)) it.brandTitle = next;
+  }
+}
+
+// Cached franchise titles live on IP market rows, portfolio entries, slate
+// drafts/snapshots, and occasional film.franchiseName copies. Live screens
+// read b.title; these copies would otherwise keep the old name.
+function retargetBrandTitleCaches(s, id, from, to) {
+  const fromKey = titleKey(from);
+  const lists = [s?.empire?.ips, s?.ips, s?.empire?.rights];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const x of list) {
+      if (x && sameId(x.brand, id) && titleKey(x.title) === fromKey) x.title = to;
+    }
+  }
+  for (const e of s?.ipPortfolio?.entries || []) {
+    if (e && sameId(e.brandId, id) && (e.origin === "Franchise" || titleKey(e.title) === fromKey)) {
+      e.title = to;
+    }
+  }
+  for (const snap of s?.slatePresentations || []) {
+    retargetSlateItems(snap?.items, id, to);
+    retargetSlateItems(snap?.spec?.items, id, to);
+  }
+  if (s?.slateDrafts && typeof s.slateDrafts === "object") {
+    for (const draft of Object.values(s.slateDrafts)) retargetSlateItems(draft?.items, id, to);
+  }
+  for (const f of s?.films || []) {
+    if (f && filmRefsBrand(f, id) && titleKey(f.franchiseName) === fromKey) f.franchiseName = to;
+  }
+  syncIpPortfolio(s);
+}
 
 export const isDeletedBrand = (b) => Boolean(b && b.deleted);
 export const isArchivedBrand = (b) => Boolean(b && b.archived && !b.deleted);
@@ -160,12 +204,33 @@ export function restoreBrand(s, id) {
   return b;
 }
 
+export function renameBrand(s, id, nameInput) {
+  const b = s?.brands?.[+id];
+  checkBrand(b, "Select a valid franchise");
+  checkBrand(!b.deleted, "That franchise was deleted.");
+  const next = String(nameInput ?? "").trim();
+  checkBrand(next, "Enter a franchise name");
+  checkBrand(next.length <= BRAND_NAME_MAX, "Franchise name must be " + BRAND_NAME_MAX + " characters or fewer");
+  if (next === b.title) return b;
+  const taken = (s.brands || []).some(
+    (o) => o && !sameId(o.id, b.id) && !o.deleted && titleKey(o.title) === titleKey(next),
+  );
+  checkBrand(!taken, "That franchise name is already in use");
+  const from = b.title;
+  b.title = next;
+  b.renamed = true;
+  retargetBrandTitleCaches(s, b.id ?? +id, from, next);
+  news(s, s.studio + " renamed " + from + " to " + next);
+  return b;
+}
+
 // Older saves have no flags; treat missing as false.
 export function normalizeBrandFlags(s) {
   for (const b of s?.brands || []) {
     if (!b) continue;
     b.deleted = Boolean(b.deleted);
     b.archived = Boolean(b.archived) && !b.deleted;
+    b.renamed = Boolean(b.renamed);
   }
   return s;
 }

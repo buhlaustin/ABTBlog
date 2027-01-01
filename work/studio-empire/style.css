@@ -4994,6 +4994,45 @@ form.franchise-tv-launch button {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.franchise-action-bar .franchise-lifecycle:has(.franchise-rename-form) {
+  flex: 1 1 100%;
+  width: 100%;
+}
+.franchise-rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: 100%;
+}
+.franchise-rename-form input[name="name"] {
+  flex: 1 1 220px;
+  min-width: min(100%, 220px);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #0f1820;
+  color: #f6f2e8;
+}
+.franchise-rename-form button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.franchise-rename-error {
+  margin: 0;
+  flex-basis: 100%;
+  color: #f0b4b4;
+  overflow-wrap: break-word;
 }
 .franchise-action-bar form.franchise-inline-form {
   display: inline-flex;

@@ -4,6 +4,7 @@ import {
   archiveBrand,
   deleteBrand,
   isDeletedBrand,
+  renameBrand,
   restoreBrand,
 } from "./franchises.js";
 import { isSoldStudioFilm } from "./sold-film.js";
@@ -1164,6 +1165,10 @@ export function universeAction(s, f, a, d, pay) {
     case "restoreBrand": {
       const b = restoreBrand(s, d.brand ?? d.id);
       news(s, b.title + " franchise restored from archive");
+      return true;
+    }
+    case "renameBrand": {
+      renameBrand(s, d.brand ?? d.id, d.name ?? d.title);
       return true;
     }
     default:
