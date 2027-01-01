@@ -20,6 +20,7 @@ import {
   readAttributedStreamingSignups,
   STREAMING_SIGNUPS_KEY,
   LEGACY_STREAMING_SIGNUPS_KEY,
+  withClosedYearStampBatch,
 } from "./corporate.js";
 import { repairClosedAnnualReports, ensureClosedYearFinancials, closedYearViewBalanceSheet } from "./archives.js";
 import { free } from "./engine.js";
@@ -1165,6 +1166,12 @@ export function office(
     );
   }
   function reports() {
+    const stampEnds = (s.empire?.reports || []).map(
+      (r) => fiscalYearBounds(s, r.year).endWeek,
+    );
+    return withClosedYearStampBatch(s, stampEnds, () => reportsBody());
+  }
+  function reportsBody() {
     repairClosedAnnualReports(s);
     const yoyBadge = (cur, prev) => {
       if (prev == null || prev === 0) return '<span class="badge-muted annual-yoy">—</span>';

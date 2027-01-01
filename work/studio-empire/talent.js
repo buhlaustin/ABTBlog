@@ -390,7 +390,43 @@ export function filmRolesForPerson(f, personId) {
 // Unified career history for any NPC in s.people: combines start-year-bounded
 // pre-start historical records with simulated in-game productions without
 // double-counting multi-role films in aggregate box office or credits.
-export function computePersonCareer(s, p) {
+// Index of simulated films (player + rival) by every person id credited on them,
+// so a leaderboard over thousands of people doesn't rescan every film per person.
+// Candidates are a superset of the ids filmRolesForPerson can match; the exact
+// role check below filters them, and films keep their original order.
+export function indexPersonCareerFilms(s) {
+  const player = new Map();
+  const rival = new Map();
+  const addTo = (map, id, f) => {
+    if (id == null || typeof id === "object") return;
+    let list = map.get(id);
+    if (!list) {
+      list = [];
+      map.set(id, list);
+    }
+    if (list.length && list[list.length - 1] === f) return;
+    list.push(f);
+  };
+  const indexFilm = (map, f) => {
+    if (!f) return;
+    if (Array.isArray(f.historicalCredits)) {
+      for (const c of f.historicalCredits) if (c) addTo(map, c.personId, f);
+      return;
+    }
+    addTo(map, f.writer, f);
+    addTo(map, f.coWriter, f);
+    if (Array.isArray(f.cast)) for (const id of f.cast) addTo(map, id, f);
+    addTo(map, f.coDirector, f);
+    if (Array.isArray(f.crew)) for (const id of f.crew) addTo(map, id, f);
+    addTo(map, f.producerId, f);
+    addTo(map, f.showrunner, f);
+  };
+  for (const f of s.films || []) indexFilm(player, f);
+  for (const f of s.competition || []) indexFilm(rival, f);
+  return { player, rival };
+}
+
+export function computePersonCareer(s, p, filmIndex = null, { includeAwardsList = true } = {}) {
   ensurePersonRoles(s, p);
   const cutoff = historicalCutoffYear(s);
   const histSummary = historicalSummaryAsOf(p.name, cutoff, "All");
@@ -430,8 +466,13 @@ export function computePersonCareer(s, p) {
     });
   };
 
-  for (const f of s.films || []) addSimFilm(f, false);
-  for (const f of s.competition || []) addSimFilm(f, true);
+  if (filmIndex) {
+    for (const f of filmIndex.player.get(p.id) || []) addSimFilm(f, false);
+    for (const f of filmIndex.rival.get(p.id) || []) addSimFilm(f, true);
+  } else {
+    for (const f of s.films || []) addSimFilm(f, false);
+    for (const f of s.competition || []) addSimFilm(f, true);
+  }
 
   const simulatedEntries = [...simMap.values()].sort((a, b) => b.year - a.year || (b.week || 0) - (a.week || 0));
   const simTitleYears = new Set(
@@ -483,8 +524,10 @@ export function computePersonCareer(s, p) {
     };
   }
 
-  // Combined awards list (simulated + dated historical awards)
+  // Combined awards list (simulated + dated historical awards). Callers that
+  // only need the totals (the career leaderboard) can skip building it.
   const awardsList = [];
+  if (includeAwardsList) {
   for (const a of p.awards || []) {
     const film = (s.films || []).find((f) => f.id === a.film) || (s.competition || []).find((f) => f.id === a.film);
     awardsList.push({
@@ -508,6 +551,7 @@ export function computePersonCareer(s, p) {
         detail: h.wins + " win(s) · " + h.nominations + " nomination(s)",
       });
     }
+  }
   }
   awardsList.sort((a, b) => b.year - a.year);
 

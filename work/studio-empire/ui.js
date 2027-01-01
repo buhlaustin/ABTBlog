@@ -1,4 +1,5 @@
 import { franchiseDisplay } from "./franchise-names.js";
+import { beginRenderCache, endRenderCache } from "./render-cache.js";
 import { BRAND_NAME_MAX, brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
 import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
@@ -3231,7 +3232,12 @@ function render() {
   const reQtyCaret = reQtyActive ? document.activeElement.selectionStart : null;
   const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   captureTvDrafts();
-  renderInner();
+  beginRenderCache();
+  try {
+    renderInner();
+  } finally {
+    endRenderCache();
+  }
   if (typeof window !== "undefined" && savedScrollY > 0) {
     window.scrollTo(0, savedScrollY);
   }
