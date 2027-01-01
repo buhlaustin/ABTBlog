@@ -1,5 +1,5 @@
 import { franchiseDisplay } from "./franchise-names.js";
-import { brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
+import { BRAND_NAME_MAX, brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
 import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
 import { buildBiographyPdf } from "./retrospective-pdf.js";
@@ -229,6 +229,7 @@ let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overvi
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", moonshotGroup: "all", moonshotStatus: "all", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvShowsTab: "active", tvEditSeriesId: "", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter", tvEarningsShowAll: false, tvEarningsOpen: [] };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", deptDemandOpen: null, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
+let franchiseRename = { id: null, draft: "", error: "" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -1854,11 +1855,39 @@ function tvLinkActions(scope, id, defaultFormat) {
   return '<div class="tv-link-actions' + (scope === "brand" ? " franchise-tv-actions" : " action-grid") + '">' + launch + link + "</div>";
 }
 
+function franchiseRenameForm(b) {
+  const renaming = String(franchiseRename.id ?? "") === String(b.id);
+  const draft = renaming && franchiseRename.draft != null && franchiseRename.draft !== ""
+    ? franchiseRename.draft
+    : b.title;
+  if (!renaming) {
+    return btn("Rename", "promptRenameBrand", b.id, "franchise-btn-secondary franchise-rename-btn");
+  }
+  const error = franchiseRename.error
+    ? '<p class="franchise-rename-error" role="alert">' + esc(franchiseRename.error) + "</p>"
+    : "";
+  return (
+    '<form class="franchise-rename-form" data-action="renameBrand" data-id="' +
+    esc(String(b.id)) +
+    '"><input type="hidden" name="brand" value="' +
+    b.id +
+    '"><input name="name" maxlength="' +
+    BRAND_NAME_MAX +
+    '" value="' +
+    esc(draft) +
+    '" aria-label="Franchise name"><button class="gold" type="submit">Save</button>' +
+    btn("Cancel", "cancelRenameBrand", b.id, "franchise-btn-secondary franchise-cancel-rename") +
+    "</form>" +
+    error
+  );
+}
 function franchiseLifecycleControls(b) {
   const hidden = '<input type="hidden" name="brand" value="' + b.id + '">';
+  const rename = franchiseRenameForm(b);
   if (b.archived) {
     return (
       '<div class="franchise-lifecycle">' +
+      rename +
       '<form data-action="restoreBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Restore</button></form>' +
       "</div>"
     );
@@ -1867,6 +1896,7 @@ function franchiseLifecycleControls(b) {
   const blockers = franchiseDeleteBlockers(s, b.id);
   return (
     '<div class="franchise-lifecycle">' +
+    rename +
     '<form data-action="archiveBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Archive</button></form>' +
     (deletable
       ? '<form data-action="deleteBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-danger">Delete</button></form>'
@@ -5067,6 +5097,25 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "promptRenameBrand") {
+            franchiseRename.id = d.id != null && d.id !== "" ? d.id : null;
+            franchiseRename.error = "";
+            franchiseRename.draft = "";
+            render();
+            const input = app.querySelector(".franchise-rename-form input[name=name]");
+            if (input) {
+              input.focus();
+              input.select();
+            }
+            return;
+          }
+          if (a === "cancelRenameBrand") {
+            franchiseRename.id = null;
+            franchiseRename.error = "";
+            franchiseRename.draft = "";
+            render();
+            return;
+          }
           if (a === "promptRenameSubsidiary") {
             p4dState.subsidiaryRenameId = d.id != null && d.id !== "" ? d.id : null;
             p4dState.subsidiaryRenameError = "";
@@ -5206,6 +5255,10 @@ async function handle(a, d) {
           if (a === "renameSubsidiary") {
             d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id, name: d.name ?? d.newName };
             p4dState.subsidiaryRenameDraft = d.name ?? "";
+          }
+          if (a === "renameBrand") {
+            d = { ...d, brand: d.brand ?? d.id, name: d.name ?? d.title };
+            franchiseRename.draft = d.name ?? "";
           }
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (["startMoonshotResearch", "fundMoonshotTranche", "pauseMoonshotResearch", "resumeMoonshotResearch"].includes(a)) {
@@ -5470,6 +5523,13 @@ async function handle(a, d) {
             const renamed = (s.corporate?.subsidiaries || []).find((sub) => String(sub.id) === String(d.subsidiaryId ?? d.id));
             notify("Subsidiary renamed to " + (renamed?.name || d.name || ""));
           }
+          if (a === "renameBrand") {
+            franchiseRename.id = null;
+            franchiseRename.error = "";
+            franchiseRename.draft = "";
+            const renamed = s.brands?.[+(d.brand ?? d.id)];
+            notify("Franchise renamed to " + (renamed?.title || d.name || ""));
+          }
           if (a === "claimFilmRelease" || a === "assignFilmSubsidiary") claimReleaseFilmId = null;
           if (a === "foldSubsidiary") {
             clearSubsidiaryDetail();
@@ -5561,6 +5621,15 @@ async function handle(a, d) {
       p4dState.subsidiaryRenameDraft = d.name ?? d.newName ?? "";
       render();
       const input = app.querySelector(".sub-rename-form input[name=name]");
+      if (input) input.focus();
+      return;
+    }
+    if (a === "renameBrand") {
+      franchiseRename.id = d.brand ?? d.id ?? franchiseRename.id;
+      franchiseRename.error = e.message;
+      franchiseRename.draft = d.name ?? d.title ?? "";
+      render();
+      const input = app.querySelector(".franchise-rename-form input[name=name]");
       if (input) input.focus();
       return;
     }
