@@ -539,6 +539,13 @@ export const MULTI_ROLE_CATALOG = {
       { role: "Producer", since: 2010, skill: 84 },
     ],
   },
+  "Tobey Maguire": {
+    bio: "Leading actor known for dramatic roles and the original Spider-Man films, who also produces.",
+    roles: [
+      { role: "Actor", since: 1989, skill: 83 },
+      { role: "Producer", since: 2002, skill: 78 },
+    ],
+  },
 };
 
 // Curated dated historical filmography & awards records.
@@ -941,6 +948,28 @@ export const HISTORICAL_CAREER_RECORDS = {
       { title: "Inception", year: 2010, roles: ["Actor"], gross: 836848, critics: 87, audience: 91, wins: 0, nominations: 0 },
       { title: "Dunkirk", year: 2017, roles: ["Actor"], gross: 527016, critics: 92, audience: 81, wins: 0, nominations: 0 },
       { title: "Oppenheimer", year: 2023, roles: ["Actor"], gross: 975594, critics: 93, audience: 91, wins: 1, nominations: 1 },
+    ],
+  },
+  "Tobey Maguire": {
+    roles: ["Actor", "Producer"],
+    reputation: 85,
+    films: [
+      { title: "Babylon", year: 2022, roles: ["Actor", "Producer"], gross: 28551 },
+      { title: "Spider-Man: No Way Home", year: 2021, roles: ["Actor"], gross: 1910983 },
+      { title: "Pawn Sacrifice", year: 2014, roles: ["Actor", "Producer"], gross: 5579 },
+      { title: "The Great Gatsby", year: 2013, roles: ["Actor"], gross: 351040 },
+      { title: "Brothers", year: 2009, roles: ["Actor"], gross: 43475 },
+      { title: "Spider-Man 3", year: 2007, roles: ["Actor"], gross: 894860 },
+      { title: "The Good German", year: 2006, roles: ["Actor"], gross: 5915 },
+      { title: "Spider-Man 2", year: 2004, roles: ["Actor"], gross: 795111 },
+      { title: "Seabiscuit", year: 2003, roles: ["Actor", "Producer"], gross: 148300 },
+      { title: "Spider-Man", year: 2002, roles: ["Actor"], gross: 821706 },
+      { title: "Wonder Boys", year: 2000, roles: ["Actor"], gross: 33427 },
+      { title: "The Cider House Rules", year: 1999, roles: ["Actor"], gross: 88500 },
+      { title: "Ride with the Devil", year: 1999, roles: ["Actor"], gross: 635 },
+      { title: "Pleasantville", year: 1998, roles: ["Actor"], gross: 49805 },
+      { title: "Deconstructing Harry", year: 1997, roles: ["Actor"], gross: 10687 },
+      { title: "The Ice Storm", year: 1997, roles: ["Actor"], gross: 8038 },
     ],
   },
 };

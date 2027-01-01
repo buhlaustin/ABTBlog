@@ -77,13 +77,13 @@ function produce(seed) {
   return s;
 }
 test("Career can beat Avatar through normal production and keep playing", () => {
-  // Seed 21 still beats Avatar after festival buyers shifted from a fixed Disney pickup.
-  const s = produce(21);
+  // Seed 6 still beats Avatar after Tobey Maguire joined the actor pool.
+  const s = produce(6);
   assert.equal(board(s)[0].title, "Blue Horizon");
   assert.ok(s.legacy.wins["World record"] < s.week);
   assert.equal(s.legacy.history[0].title, "Avatar");
   assert.equal(s.legacy.history.at(-1).title, "Blue Horizon");
-  // Seed 7 now clears Avatar after the actor-pool expansion; seed 8 still leaves Avatar on top.
+  // Seed 8 still leaves Avatar on top after the actor-pool expansion.
   assert.equal(board(produce(8))[0].title, "Avatar");
 });
 test("historical releases, foundation, fictional and old saves", () => {

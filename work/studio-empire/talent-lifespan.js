@@ -2397,4 +2397,5 @@ export const TALENT_LIFESPAN = {
   "Hari Nef": {b:1992},
   "Olivia DeJonge": {b:1998},
   "Cameron Monaghan": {b:1993},
+  "Tobey Maguire": {b:1975},
 };
