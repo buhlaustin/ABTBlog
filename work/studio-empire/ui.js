@@ -1672,6 +1672,9 @@ function clearSubsidiaryDetail() {
   p4dState.subsidiaryFilmOffset = 0;
   p4dState.subsidiaryFoldConfirm = false;
   p4dState.subsidiaryShowId = null;
+  p4dState.subsidiaryRenameId = null;
+  p4dState.subsidiaryRenameError = "";
+  p4dState.subsidiaryRenameDraft = "";
 }
 function rememberSubsidiaryReturn() {
   if (p4dState.subsidiaryDetailId == null || p4dState.subsidiaryDetailId === "") return;
@@ -4975,6 +4978,9 @@ async function handle(a, d) {
             p4dState.subsidiaryFilmOffset = 0;
             p4dState.subsidiaryFoldConfirm = false;
             p4dState.subsidiaryShowId = null;
+            p4dState.subsidiaryRenameId = null;
+            p4dState.subsidiaryRenameError = "";
+            p4dState.subsidiaryRenameDraft = "";
             window.scrollTo(0, 0);
             render();
             return;
@@ -4999,8 +5005,31 @@ async function handle(a, d) {
             render();
             return;
           }
+          if (a === "promptRenameSubsidiary") {
+            p4dState.subsidiaryRenameId = d.id != null && d.id !== "" ? d.id : null;
+            p4dState.subsidiaryRenameError = "";
+            p4dState.subsidiaryRenameDraft = "";
+            p4dState.subsidiaryFoldConfirm = false;
+            render();
+            const input = app.querySelector(".sub-rename-form input[name=name]");
+            if (input) {
+              input.focus();
+              input.select();
+            }
+            return;
+          }
+          if (a === "cancelRenameSubsidiary") {
+            p4dState.subsidiaryRenameId = null;
+            p4dState.subsidiaryRenameError = "";
+            p4dState.subsidiaryRenameDraft = "";
+            render();
+            return;
+          }
           if (a === "requestFoldSubsidiary") {
             p4dState.subsidiaryFoldConfirm = true;
+            p4dState.subsidiaryRenameId = null;
+            p4dState.subsidiaryRenameError = "";
+            p4dState.subsidiaryRenameDraft = "";
             render();
             return;
           }
@@ -5112,6 +5141,10 @@ async function handle(a, d) {
           if (a === "upgradeAllRealEstate") d = { ...d, mode: d.id === "max" ? "max" : "step" };
           if (a === "toggleAutoUpgradeRealEstate") d = { ...d, enabled: d.id };
           if (a === "renameRealEstate") p4aState.realEstateRenameId = null;
+          if (a === "renameSubsidiary") {
+            d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id, name: d.name ?? d.newName };
+            p4dState.subsidiaryRenameDraft = d.name ?? "";
+          }
           if (a === "startNovuxResearch") d = { ...d, techId: d.id };
           if (["startMoonshotResearch", "fundMoonshotTranche", "pauseMoonshotResearch", "resumeMoonshotResearch"].includes(a)) {
             d = { ...d, techId: d.id };
@@ -5355,6 +5388,13 @@ async function handle(a, d) {
           if (a === "present") filters.conHistory = 0;
           if (a === "saveConvention") notify("Convention draft updated");
           if (a === "renameStudio") notify("Studio renamed to " + s.studio);
+          if (a === "renameSubsidiary") {
+            p4dState.subsidiaryRenameId = null;
+            p4dState.subsidiaryRenameError = "";
+            p4dState.subsidiaryRenameDraft = "";
+            const renamed = (s.corporate?.subsidiaries || []).find((sub) => String(sub.id) === String(d.subsidiaryId ?? d.id));
+            notify("Subsidiary renamed to " + (renamed?.name || d.name || ""));
+          }
           if (a === "claimFilmRelease" || a === "assignFilmSubsidiary") claimReleaseFilmId = null;
           if (a === "foldSubsidiary") {
             clearSubsidiaryDetail();
@@ -5440,6 +5480,15 @@ async function handle(a, d) {
         : "Sequel";
     }
   } catch (e) {
+    if (a === "renameSubsidiary") {
+      p4dState.subsidiaryRenameId = d.subsidiaryId ?? d.id ?? p4dState.subsidiaryDetailId;
+      p4dState.subsidiaryRenameError = e.message;
+      p4dState.subsidiaryRenameDraft = d.name ?? d.newName ?? "";
+      render();
+      const input = app.querySelector(".sub-rename-form input[name=name]");
+      if (input) input.focus();
+      return;
+    }
     notify(e.message);
   }
 }

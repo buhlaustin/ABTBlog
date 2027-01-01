@@ -1,7 +1,7 @@
 // Ledger page presentation. Reads ledger rows; never writes amounts, types, or film ids.
 import { date, monthIndex } from "./world.js";
 import { exact as formatExact } from "./currency.js";
-import { classifyLedgerEntry, resolveReportingWindow } from "./corporate.js";
+import { classifyLedgerEntry, resolveReportingWindow, subsidiaryForName } from "./corporate.js";
 import { acquiredLibraryFilm } from "./acquired-library.js";
 import { VIRTUAL_STAGES } from "./production.js";
 
@@ -346,14 +346,8 @@ function resolveIpProject(s, raw) {
 
 function resolveSubsidiaryProject(s, raw) {
   const text = String(raw || "").trim();
-  const subs = [...(s?.corporate?.subsidiaries || [])].sort(
-    (a, b) => String(b?.name || "").length - String(a?.name || "").length,
-  );
-  for (const sub of subs) {
-    const name = String(sub?.name || "").trim();
-    if (!name) continue;
-    if (text === name || text === name + " (divested)" || text === name + " (folded)") return name;
-  }
+  const matched = subsidiaryForName(s, text);
+  if (matched?.name) return matched.name;
   return text.replace(/\s+\((?:divested|folded)\)\s*$/i, "").trim() || text;
 }
 

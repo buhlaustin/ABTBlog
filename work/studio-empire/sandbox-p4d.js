@@ -377,7 +377,14 @@ export function establishSubsidiaryLink(s, opts = {}) {
 
   if (parent.toLowerCase() === s.studio.toLowerCase()) {
     s.corporate.subsidiaries ??= [];
-    if (!s.corporate.subsidiaries.some((sub) => sub.name.toLowerCase() === child.toLowerCase())) {
+    const childKey = child.toLowerCase();
+    const alreadyOwned = s.corporate.subsidiaries.some((sub) => {
+      if (String(sub.name || "").toLowerCase() === childKey) return true;
+      return (sub.nameHistory || []).some(
+        (row) => String(row?.from || "").toLowerCase() === childKey || String(row?.to || "").toLowerCase() === childKey,
+      );
+    });
+    if (!alreadyOwned) {
       s.corporate.subsidiaries.push({
         id: "sub-" + (s.corporate.subsidiaries.length + 1),
         name: child,
@@ -387,6 +394,7 @@ export function establishSubsidiaryLink(s, opts = {}) {
         revenue: 0,
         costs: 0,
         custom: true,
+        nameHistory: [],
       });
     }
   }

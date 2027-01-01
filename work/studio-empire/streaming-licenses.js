@@ -96,6 +96,10 @@ function playerOwnedStudios(s) {
   for (const sub of s.corporate?.subsidiaries || []) {
     if (!sub || sub.active === false) continue;
     names.add(sub.name);
+    for (const row of sub.nameHistory || []) {
+      if (row?.from) names.add(row.from);
+      if (row?.to) names.add(row.to);
+    }
     const c = s.companies?.[sub.companyIndex];
     if (c?.label) names.add(c.label);
   }
