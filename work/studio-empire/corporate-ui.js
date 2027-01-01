@@ -26,6 +26,8 @@ import {
   canEditFilmReleaseLabel,
   canClaimFilmRelease,
   eligibleFilmLabelSubsidiaries,
+  filmCoLabelIds,
+  filmLabelIds,
 } from "./corporate.js";
 import {
   operatingDivisionBenefitSummary,
@@ -191,6 +193,45 @@ export function tvSubsidiaryControl(s, show, { form, select, esc }) {
   );
 }
 
+// Compact multi-select of the other eligible internal labels that co-produce the film.
+// The lead label is left out; operating divisions and Distribution Arms are never offered.
+export function filmCoLabelPickerHtml(s, f, esc) {
+  const choices = eligibleLabelChoices(s, { filmLabel: true }).filter(
+    (sub) => f.subsidiaryId == null || String(sub.id) !== String(f.subsidiaryId),
+  );
+  const selected = filmCoLabelIds(f);
+  if (!choices.length && !selected.length) return "";
+  const boxes = choices
+    .map(
+      (sub) =>
+        '<label class="film-colabel-option"><input type="checkbox" name="coLabel_' +
+        esc(String(sub.id)) +
+        '"' +
+        (selected.some((id) => String(id) === String(sub.id)) ? " checked" : "") +
+        "> " +
+        esc(sub.name) +
+        "</label>",
+    )
+    .join("");
+  return (
+    '<input type="hidden" name="coLabelsPresent" value="1">' +
+    '<details class="film-colabels"' +
+    (selected.length ? " open" : "") +
+    '><summary>Co-labels' +
+    (selected.length ? " (" + selected.length + ")" : "") +
+    "</summary><div class=\"film-colabel-options\">" +
+    (boxes || '<span class="film-colabel-empty">No other eligible labels</span>') +
+    "</div></details>"
+  );
+}
+
+// Badges for every label on a film: the lead badge, then one per co-label.
+export function filmLabelBadges(s, f, esc) {
+  return filmLabelIds(f)
+    .map((id) => subsidiaryBadge(s, id, esc))
+    .join("");
+}
+
 // Compact film-page control: edit the label until release, then Claim Release
 // when a released film still carries a former main-studio name.
 export function filmLabelControlsHtml(s, f, { form, select, esc, btn }, opts = {}) {
@@ -210,7 +251,8 @@ export function filmLabelControlsHtml(s, f, { form, select, esc, btn }, opts = {
             "subsidiaryId",
             subsidiarySelectOptions(s, f.subsidiaryId, { filmLabel: true }),
             f.subsidiaryId != null ? String(f.subsidiaryId) : "",
-          ),
+          ) +
+          filmCoLabelPickerHtml(s, f, esc),
         "Save label",
         f.id,
       ) +

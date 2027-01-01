@@ -9,6 +9,8 @@ import { franchiseKey, normalizeFranchiseName } from "./franchise-names.js";
 import {
   subsidiarySummary,
   subsidiaryFor,
+  filmCoLabelIds,
+  filmLabelShare,
   operatingDivisionMechanics,
   SUBSIDIARY_NAME_MAX,
 } from "./corporate.js";
@@ -87,7 +89,7 @@ export function subsidiaryLeadershipLine(leader) {
 }
 
 function playerFilmsFor(s, sub) {
-  return (s.films || []).filter((f) => f && sameId(f.subsidiaryId, sub.id));
+  return (s.films || []).filter((f) => f && (sameId(f.subsidiaryId, sub.id) || filmCoLabelIds(f).some((id) => sameId(id, sub.id))));
 }
 
 function playerShowsFor(s, sub) {
@@ -253,12 +255,12 @@ export function subsidiaryIpRows(s, sub) {
   return { ips, brands };
 }
 
-export function subsidiaryFilmRevenue(films) {
-  return (films || []).reduce((n, f) => n + (f.revenue || 0), 0);
+export function subsidiaryFilmRevenue(films, sub = null) {
+  return (films || []).reduce((n, f) => n + (f.revenue || 0) * (sub ? filmLabelShare(f, sub.id) : 1), 0);
 }
 
 export function subsidiaryRevenueTotal(data) {
-  return (data.sum.catalogRevenueEarned || 0) + subsidiaryFilmRevenue(data.films) + (data.sum.tvRevenue || 0);
+  return (data.sum.catalogRevenueEarned || 0) + subsidiaryFilmRevenue(data.films, data.sub) + (data.sum.tvRevenue || 0);
 }
 
 export function subsidiaryCatalogGross(catalog) {
@@ -295,7 +297,7 @@ export function subsidiaryPageData(s, sub) {
     dateLine: subsidiaryDateLine(s, sub),
     isLabel: isFilmOrTvLabel(sum),
     catalogGross: subsidiaryCatalogGross(catalog),
-    filmRevenue: subsidiaryFilmRevenue(films),
+    filmRevenue: subsidiaryFilmRevenue(films, sub),
     filmCount: films.length + catalog.length,
   };
 }
@@ -366,10 +368,12 @@ function tabBar(tabs, active) {
   );
 }
 
-function pageTable(columns, rows) {
+function pageTable(columns, rows, extraClass = "") {
   if (!rows.length) return "";
   return (
-    '<div class="scroll subsidiary-table-wrap"><table class="subsidiary-table"><colgroup>' +
+    '<div class="scroll subsidiary-table-wrap"><table class="subsidiary-table' +
+    (extraClass ? " " + extraClass : "") +
+    '"><colgroup>' +
     columns.map((col) => '<col class="' + (col.cls || "") + '">').join("") +
     "</colgroup><thead><tr>" +
     columns.map((col) => '<th class="' + (col.cls || "") + '">' + col.label + "</th>").join("") +
@@ -447,6 +451,7 @@ function filmsTabHtml(s, data, state, h) {
         if (showSource) cells.push(h.esc(row.source));
         return cells;
       }),
+      "subsidiary-films-table",
     ) +
     filmPager(offset, rows.length, h)
   );

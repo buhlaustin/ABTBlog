@@ -418,6 +418,41 @@ select[name="producer"] {
 .subsidiary-page .sub-col-value {
   width: 62%;
 }
+.subsidiary-page table.subsidiary-films-table {
+  table-layout: auto;
+  width: 100%;
+}
+.subsidiary-page table.subsidiary-films-table col,
+.subsidiary-page table.subsidiary-films-table th,
+.subsidiary-page table.subsidiary-films-table td {
+  width: auto;
+}
+.subsidiary-page table.subsidiary-films-table th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.subsidiary-page table.subsidiary-films-table td.sub-col-distributor {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.subsidiary-page table.subsidiary-films-table col.sub-col-title {
+  width: 30%;
+}
+@media (max-width: 720px) {
+  .subsidiary-page table.subsidiary-films-table th,
+  .subsidiary-page table.subsidiary-films-table td {
+    padding: 10px 4px;
+  }
+  .subsidiary-page table.subsidiary-films-table th {
+    letter-spacing: 0.2px;
+    font-size: 10px;
+  }
+  .subsidiary-page table.subsidiary-films-table col.sub-col-title {
+    width: 26%;
+  }
+}
 @media (max-width: 720px) {
   .subsidiary-page .sub-hide-sm {
     display: none;
@@ -5964,6 +5999,36 @@ input:disabled {
 .film-label-edit button,
 .film-label-claim button {
   margin: 0;
+}
+.film-colabels {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+}
+.film-colabels > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  white-space: nowrap;
+  list-style-position: inside;
+}
+.film-colabel-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  max-width: min(100%, 32rem);
+}
+.film-label-edit .film-colabel-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+}
+.film-colabel-empty {
+  opacity: 0.7;
 }
 .film-detail-logline {
   margin: 12px 0 0;

@@ -94,6 +94,7 @@ import {
   bulkProductionPanel,
   coProductionPanel,
   subsidiaryBadge,
+  filmLabelBadges,
   filmDistributorBadge,
   subsidiaryPickerField,
   filmLabelControlsHtml,
@@ -203,8 +204,8 @@ import {
 import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, setWindowsQuery, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
-import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
-import { filmEligibleForDistributionAssignment, initDistribution, listAgreements } from "./distribution.js";
+import { distributionPanel, filmDistributionAssignmentHtml, setDistributionTab, setSelectedAgreement, setAgreementBookingPage, setSelfBookingPage, agreementEntitySuffix, syncDistributionDealForm, syncDistributionDealForms, syncFormatClauseFields } from "./distribution-ui.js";
+import { filmEligibleForDistributionAssignment, initDistribution, listAgreements, agreementsForFilm } from "./distribution.js";
 import {
   filmDetailTabsHtml,
   filmDetailHeaderHtml,
@@ -719,7 +720,7 @@ const person = (id) =>
       : "TBA";
 const filmLink = (f) =>
   btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link") +
-  subsidiaryBadge(s, f.subsidiaryId, esc) +
+  filmLabelBadges(s, f, esc) +
   filmDistributorBadge(s, f, esc);
 const franchises = () => brandOptions(s);
 const liveCharacter = (c) => !isDeletedBrand(s.brands?.[c.brand]);
@@ -2917,9 +2918,10 @@ function firstRunBookingPanel(f) {
                 "agreementId",
                 [
                   ["", "Default Self-Distribution"],
-                  ...listAgreements(s, { status: "Active" })
-                    .filter((a) => String(a.entityId ?? "") === String(f.subsidiaryId ?? ""))
-                    .map((a) => [String(a.id), a.title]),
+                  ...(() => {
+                    const applicable = agreementsForFilm(s, f);
+                    return applicable.map((a) => [String(a.id), a.title + agreementEntitySuffix(s, applicable, a)]);
+                  })(),
                 ],
                 f.distributionAgreementId ? String(f.distributionAgreementId) : "",
               )) +

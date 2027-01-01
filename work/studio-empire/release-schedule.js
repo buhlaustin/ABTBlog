@@ -10,7 +10,7 @@ import { check, news, date, clamp } from "./world.js";
 import { studioDisplayNameAt } from "./history.js";
 import { resolveBuyer } from "./acquisition-buyers.js";
 import { isSoldStudioFilm } from "./sold-film.js";
-import { subsidiaryNameFor, filmDisplayLabel } from "./corporate.js";
+import { subsidiaryNameFor, filmDisplayLabel, filmCoLabelIds, filmMatchesLabelFilter } from "./corporate.js";
 import { target, moveDate, planDate, future } from "./windows.js";
 import {
   initDistribution,
@@ -133,6 +133,7 @@ function clonePreserve(f) {
     cost: f.cost,
     brands: [...(f.brands || [])],
     subsidiaryId: f.subsidiaryId,
+    coLabels: Array.isArray(f.coLabels) ? [...f.coLabels] : f.coLabels,
     contracts: f.contracts,
     cast: f.cast,
     crew: f.crew,
@@ -149,6 +150,7 @@ function restorePreserve(f, kept) {
   f.brands = kept.brands;
   if (kept.subsidiaryId != null) f.subsidiaryId = kept.subsidiaryId;
   else delete f.subsidiaryId;
+  if (kept.coLabels !== undefined) f.coLabels = Array.isArray(kept.coLabels) ? [...kept.coLabels] : kept.coLabels;
   f.contracts = kept.contracts;
   f.cast = kept.cast;
   f.crew = kept.crew;
@@ -420,9 +422,7 @@ function matchesFilters(entry, filters = {}) {
   if (filters.studio === "player" && entry.side !== "player") return false;
   if (filters.studio === "rivals" && entry.side !== "rival") return false;
   if (filters.subsidiary && filters.subsidiary !== "all") {
-    if (filters.subsidiary === "parent" && entry.subsidiaryId != null) return false;
-    if (filters.subsidiary !== "parent" && String(entry.subsidiaryId ?? "") !== String(filters.subsidiary))
-      return false;
+    if (!filmMatchesLabelFilter(entry, filters.subsidiary)) return false;
   }
   if (filters.genre && filters.genre !== "all" && entry.genre !== filters.genre) return false;
   if (filters.franchise && filters.franchise !== "all") {
@@ -457,6 +457,7 @@ export function listCalendarEntries(s, filters = {}) {
       side: "player",
       studio: filmDisplayLabel(s, f),
       subsidiaryId: f.subsidiaryId ?? null,
+      coLabels: filmCoLabelIds(f),
       brandIds: f.brands || [],
       franchise: franchiseLabel(s, f),
       partner: partnerName(s, f),
