@@ -368,10 +368,12 @@ function tabBar(tabs, active) {
   );
 }
 
-function pageTable(columns, rows) {
+function pageTable(columns, rows, extraClass = "") {
   if (!rows.length) return "";
   return (
-    '<div class="scroll subsidiary-table-wrap"><table class="subsidiary-table"><colgroup>' +
+    '<div class="scroll subsidiary-table-wrap"><table class="subsidiary-table' +
+    (extraClass ? " " + extraClass : "") +
+    '"><colgroup>' +
     columns.map((col) => '<col class="' + (col.cls || "") + '">').join("") +
     "</colgroup><thead><tr>" +
     columns.map((col) => '<th class="' + (col.cls || "") + '">' + col.label + "</th>").join("") +
@@ -449,6 +451,7 @@ function filmsTabHtml(s, data, state, h) {
         if (showSource) cells.push(h.esc(row.source));
         return cells;
       }),
+      "subsidiary-films-table",
     ) +
     filmPager(offset, rows.length, h)
   );

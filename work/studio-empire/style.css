@@ -418,6 +418,41 @@ select[name="producer"] {
 .subsidiary-page .sub-col-value {
   width: 62%;
 }
+.subsidiary-page table.subsidiary-films-table {
+  table-layout: auto;
+  width: 100%;
+}
+.subsidiary-page table.subsidiary-films-table col,
+.subsidiary-page table.subsidiary-films-table th,
+.subsidiary-page table.subsidiary-films-table td {
+  width: auto;
+}
+.subsidiary-page table.subsidiary-films-table th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.subsidiary-page table.subsidiary-films-table td.sub-col-distributor {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.subsidiary-page table.subsidiary-films-table col.sub-col-title {
+  width: 30%;
+}
+@media (max-width: 720px) {
+  .subsidiary-page table.subsidiary-films-table th,
+  .subsidiary-page table.subsidiary-films-table td {
+    padding: 10px 4px;
+  }
+  .subsidiary-page table.subsidiary-films-table th {
+    letter-spacing: 0.2px;
+    font-size: 10px;
+  }
+  .subsidiary-page table.subsidiary-films-table col.sub-col-title {
+    width: 26%;
+  }
+}
 @media (max-width: 720px) {
   .subsidiary-page .sub-hide-sm {
     display: none;
