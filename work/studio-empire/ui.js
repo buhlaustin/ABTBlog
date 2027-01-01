@@ -227,7 +227,7 @@ let suite;
 let slateView = defaultSlateView();
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", moonshotGroup: "all", moonshotStatus: "all", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
-let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter" };
+let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvShowsTab: "active", tvEditSeriesId: "", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter", tvEarningsShowAll: false, tvEarningsOpen: [] };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", deptDemandOpen: null, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
 const pages = [
   "Dashboard",
@@ -4557,6 +4557,30 @@ async function handle(a, d) {
           ? d.id
           : "shows";
         break;
+      case "tvShowsTab":
+        p4bState.tvShowsTab = d.id === "cancelled" ? "cancelled" : "active";
+        p4bState.tvSubTab = "shows";
+        p4bState.tvEditSeriesId = "";
+        break;
+      case "openTvEdit":
+        p4bState.tvEditSeriesId = d.id || d.seriesId || "";
+        p4bState.tvSubTab = "shows";
+        p4bState.tvRenewal = null;
+        break;
+      case "closeTvEdit":
+        p4bState.tvEditSeriesId = "";
+        break;
+      case "tvEarningsShowAll":
+        p4bState.tvEarningsShowAll = d.id === "1" || d.id === "true";
+        p4bState.tvSubTab = "earnings";
+        break;
+      case "tvEarningsToggle": {
+        const id = String(d.id || "");
+        const open = Array.isArray(p4bState.tvEarningsOpen) ? p4bState.tvEarningsOpen.map(String) : [];
+        p4bState.tvEarningsOpen = open.includes(id) ? open.filter((x) => x !== id) : open.concat(id);
+        p4bState.tvSubTab = "earnings";
+        break;
+      }
       case "openTvRenewal":
         p4bState.tvRenewal = d.id || d.seriesId || "";
         p4bState.tvSubTab = "shows";
@@ -5188,7 +5212,7 @@ async function handle(a, d) {
             d = { ...d, techId: d.id };
           }
           if (a === "setNovuxAutoLicensing") d = { ...d, enabled: d.id === "1" || d.id === "true" };
-          if (["renewTvSeries", "cancelTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease", "counterTvRenewal"].includes(a)) {
+          if (["renewTvSeries", "cancelTvSeries", "reviveTvSeries", "syndicateTvSeries", "releaseTvSeason", "setTvAutoRelease", "counterTvRenewal", "updateTvReleaseSettings"].includes(a)) {
             d = { ...d, seriesId: d.seriesId || d.id };
           }
           if (a === "setTvAutoRelease") {
@@ -5375,6 +5399,19 @@ async function handle(a, d) {
           if (a === "renewTvSeries") {
             p4bState.tvRenewal = null;
             if (p4bState.tvDrafts) delete p4bState.tvDrafts.renewal;
+            p4bState.tvSkipCapture = true;
+          }
+          if (a === "cancelTvSeries") {
+            p4bState.tvShowsTab = "cancelled";
+            p4bState.tvEditSeriesId = "";
+          }
+          if (a === "reviveTvSeries") {
+            p4bState.tvShowsTab = "active";
+            p4bState.tvSubTab = "shows";
+            p4bState.tvEditSeriesId = "";
+          }
+          if (a === "updateTvReleaseSettings" && p4bState.tvDrafts) {
+            delete p4bState.tvDrafts["edit:" + (d.seriesId || d.id)];
             p4bState.tvSkipCapture = true;
           }
           if (a === "indieAuctionAccept" || a === "indieAuctionDecline") p4dState.festSubTab = "auction";
@@ -5774,7 +5811,7 @@ app.onclick = (e) => {
     }
     return;
   }
-  const b = e.target.closest("button[data-action]");
+  const b = e.target.closest("button[data-action]") || e.target.closest("tr[data-action]");
   // Two-step Sell confirmation: clicking elsewhere cancels the pending prompt.
   if (
     p4aState.realEstatePendingSell != null &&
@@ -6267,7 +6304,7 @@ app.addEventListener("change", async (e) => {
   if (
     tvDist instanceof HTMLSelectElement &&
     tvDist.name === "distribution" &&
-    tvDist.closest('form[data-action="createTvSeries"]')
+    (tvDist.closest('form[data-action="createTvSeries"]') || tvDist.closest('form[data-action="updateTvReleaseSettings"]'))
   ) {
     const partnerSel = tvDist.form?.querySelector('select[name="partner"]');
     if (partnerSel) {

@@ -20,6 +20,8 @@ import {
   tvTimelineEntries,
   tvProjectedCompletionWeek,
   tvRenewalPreview,
+  tvRevivePreview,
+  tvReleaseSettingsEditable,
   tvEarningsReport,
   tvPartnerOptions,
   tvSeriesBrand,
@@ -30,7 +32,7 @@ import {
 import { getUniverse, allPhases } from "./universes.js";
 import { date, genres } from "./world.js";
 import { ipTvAdaptationPartners } from "./tv-partners.js";
-import { subsidiaryPickerField, tvSubsidiaryControl } from "./corporate-ui.js";
+import { subsidiaryPickerField, tvSubsidiaryControl, subsidiaryBadge } from "./corporate-ui.js";
 
 export const IP_LICENSING_TABS = [
   ["portfolio", "IP Portfolio"],
@@ -87,7 +89,7 @@ function pct(x) {
 
 function tvBoostLabel(s, show) {
   const linked = tvSeriesBrand(s, show) != null || tvSeriesUniverse(s, show) != null;
-  if (!linked) return "—";
+  if (!linked) return "";
   const filmIn = filmBoostForTv(s, show).boost;
   const strength = tvShowCrossMediaStrength(s, show);
   const bits = [];
@@ -780,6 +782,116 @@ function tvRenewalScreen(s, h, uiState) {
   return panel("Renew " + preview.show.title, html);
 }
 
+function tvShowEditPanel(s, h, show, drafts) {
+  const { panel, esc, money } = h;
+  const latest = show.seasons[show.seasons.length - 1];
+  const season = (show.seasons || []).find((x) => !["Completed", "Cancelled"].includes(x.stage)) || latest;
+  const editable = tvReleaseSettingsEditable(show);
+  const draft = drafts["edit:" + show.id] || {};
+  const cadence = draft.releaseCadence || season?.releaseCadence || "Weekly";
+  const distribution = draft.distribution || season?.distribution || TV_DISTRIBUTIONS[0];
+  const partners = tvPartnerOptions(s, distribution);
+  const partner = draft.partner || (partners.includes(season?.partner) ? season.partner : partners[0] || "");
+  const ownService = distribution === "Own Streaming" && !!s.empire?.service;
+
+  let reviveBlock = "";
+  if (show.status === "Cancelled") {
+    try {
+      const preview = tvRevivePreview(s, { seriesId: show.id });
+      reviveBlock =
+        '<div class="tv-revive-preview">' +
+        "<p>Revive starts Season " +
+        preview.nextSeasonNumber +
+        " in Development. Earlier seasons, revenue, and awards stay on the record.</p>" +
+        "<p>Season cost " +
+        money(preview.totalCost) +
+        " · Deposit due now " +
+        money(preview.depositDue) +
+        " · Remaining production " +
+        money(preview.remainingCost) +
+        (preview.licenseFee ? " · License upfront " + money(preview.licenseFee) : "") +
+        "</p>" +
+        '<button type="button" class="gold" data-action="reviveTvSeries" data-id="' +
+        esc(show.id) +
+        '">Revive series</button></div>';
+    } catch {
+      reviveBlock = "";
+    }
+  }
+
+  const releaseFields = editable
+    ? '<form class="tv-edit-release" data-action="updateTvReleaseSettings" data-id="" data-tv-draft="edit:' +
+      esc(show.id) +
+      '">' +
+      '<input type="hidden" name="seriesId" value="' +
+      esc(show.id) +
+      '">' +
+      tvSelect("Release format", "releaseCadence", TV_CADENCES, cadence, esc) +
+      tvSelect("Distribution", "distribution", TV_DISTRIBUTIONS.filter((d) => d !== "Own Streaming" || s.empire?.service), distribution, esc) +
+      '<label>' +
+      (ownService ? "Streaming service" : "Network / platform") +
+      '<select name="partner" data-tv-partner' +
+      (ownService ? " disabled" : "") +
+      ">" +
+      partners
+        .map(
+          (n) =>
+            '<option value="' +
+            esc(n) +
+            '"' +
+            (String(n) === String(partner) ? " selected" : "") +
+            ">" +
+            esc(n) +
+            "</option>",
+        )
+        .join("") +
+      "</select></label>" +
+      (ownService ? '<input type="hidden" name="partner" value="' + esc(partner) + '">' : "") +
+      '<button type="submit" class="gold">Save release settings</button></form>'
+    : '<p class="tv-edit-locked">Release format, network, and platform lock once a season starts airing.' +
+      (season
+        ? " Current: " +
+          esc(season.releaseCadence || "Weekly") +
+          " · " +
+          esc(season.distribution || "") +
+          " · " +
+          esc(season.partner || "")
+        : "") +
+      "</p>";
+
+  return panel(
+    "Edit " + show.title,
+    '<div class="tv-edit-panel">' +
+      '<div class="tv-edit-top">' +
+      "<p>" +
+      esc(show.format) +
+      " · " +
+      esc(show.genre) +
+      " · Season " +
+      (season?.seasonNumber || show.seasons.length) +
+      " · " +
+      esc(season?.stage || show.status) +
+      "</p>" +
+      '<button type="button" data-action="closeTvEdit">Close</button></div>' +
+      '<div class="tv-edit-label">' +
+      tvSubsidiaryControl(s, show, h) +
+      "</div>" +
+      releaseFields +
+      '<div class="tv-edit-actions">' +
+      (show.status !== "Cancelled" &&
+      show.seasons.some((x) => x.stage === "Completed") &&
+      !show.syndication?.active
+        ? '<button type="button" data-action="syndicateTvSeries" data-id="' + esc(show.id) + '">Syndicate</button>'
+        : "") +
+      (show.status !== "Cancelled"
+        ? '<button type="button" data-action="cancelTvSeries" data-id="' + esc(show.id) + '">Cancel series</button>'
+        : "") +
+      "</div>" +
+      reviveBlock +
+      "</div>",
+  );
+}
+
 export function televisionPanel(s, h, uiState = {}) {
   const { panel, stats, table, btn, form, field, select, esc, money } = h;
   const tv = initTelevision(s);
@@ -789,6 +901,9 @@ export function televisionPanel(s, h, uiState = {}) {
   const greenDraft = drafts.greenlight || {};
 
   const activeShows = tv.series.filter((x) => x.status !== "Cancelled");
+  const cancelledShows = tv.series.filter((x) => x.status === "Cancelled");
+  const showsListTab = uiState.tvShowsTab === "cancelled" ? "cancelled" : "active";
+  const listedShows = showsListTab === "cancelled" ? cancelledShows : activeShows;
   const totalSeasons = tv.series.reduce((a, sh) => a + sh.seasons.length, 0);
   const totalWins = tv.awards.reduce((a, c) => a + (c.playerWins || 0), 0);
   const totalNoms = tv.awards.reduce((a, c) => a + (c.playerNominations || 0), 0);
@@ -857,7 +972,28 @@ export function televisionPanel(s, h, uiState = {}) {
     subsidiaryPickerField(s, select, "Subsidiary / Label", { tvLabel: true }) +
     '<button class="gold">Greenlight TV Series</button></form>';
 
-  const slateRows = tv.series.map((show) => {
+  const showsTabBar =
+    '<div class="sub-tabs tv-shows-tabs" role="tablist" aria-label="Show lists">' +
+    [
+      ["active", "Active"],
+      ["cancelled", "Cancelled"],
+    ]
+      .map(
+        ([id, label]) =>
+          '<button type="button" role="tab" aria-selected="' +
+          (showsListTab === id) +
+          '" class="' +
+          (showsListTab === id ? "selected" : "") +
+          '" data-action="tvShowsTab" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+
+  const slateRows = listedShows.map((show) => {
     const latest = show.seasons[show.seasons.length - 1];
     const srName =
       latest?.showrunnerId === "PLAYER"
@@ -869,21 +1005,31 @@ export function televisionPanel(s, h, uiState = {}) {
       show.status !== "Cancelled" &&
       !["Limited Series", "Special"].includes(show.format) &&
       latest?.stage === "Completed";
-    const canSyndicate =
-      show.seasons.some((x) => x.stage === "Completed") && !show.syndication?.active;
+    let revivePreview = null;
+    if (show.status === "Cancelled") {
+      try {
+        revivePreview = tvRevivePreview(s, { seriesId: show.id });
+      } catch {
+        revivePreview = null;
+      }
+    }
     const actions = [
-      latest?.stage === "Ready to Release" ? btn("Set Premiere", "focusTvRelease", show.id, "gold") : "",
+      btn("Edit", "openTvEdit", show.id),
+      latest?.stage === "Ready to Release" && show.status !== "Cancelled" ? btn("Set Premiere", "focusTvRelease", show.id, "gold") : "",
       canRenew ? btn("Renew S" + (show.seasons.length + 1), "openTvRenewal", show.id, "gold") : "",
-      canSyndicate ? btn("Syndicate", "syndicateTvSeries", show.id) : "",
-      show.status !== "Cancelled" ? btn("Cancel", "cancelTvSeries", show.id) : "",
+      revivePreview
+        ? btn("Revive · " + money(revivePreview.depositDue) + " now", "reviveTvSeries", show.id, "gold")
+        : "",
     ]
       .filter(Boolean)
       .join(" ");
 
+    const labelBadge = subsidiaryBadge(s, show.subsidiaryId, esc);
+    const boost = tvBoostLabel(s, show);
     return [
       "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
-        "<br><small>" + esc(tvBoostLabel(s, show)) + "</small>" +
-        '<div class="tv-sub-cell">' + tvSubsidiaryControl(s, show, { form, select, esc }) + "</div>",
+        (labelBadge ? "<br>" + labelBadge : "") +
+        (boost ? "<br><small>" + esc(boost) + "</small>" : ""),
       "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
       esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
       esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),
@@ -891,15 +1037,23 @@ export function televisionPanel(s, h, uiState = {}) {
       latest?.quality != null ? "Q" + latest.quality : "—",
       latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
       money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
-      actions || "—",
+      '<div class="tv-slate-actions">' + (actions || "—") + "</div>",
     ];
   });
 
-  const slateHtml = slateRows.length
-    ? '<div class="tv-slate-table">' +
-      table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows) +
-      "</div>"
-    : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>";
+  const editShow = listedShows.find((show) => String(show.id) === String(uiState.tvEditSeriesId || ""));
+  const editHtml = editShow ? tvShowEditPanel(s, h, editShow, drafts) : "";
+
+  const slateHtml =
+    showsTabBar +
+    (slateRows.length
+      ? '<div class="tv-slate-table">' +
+        table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows) +
+        "</div>"
+      : showsListTab === "cancelled"
+        ? "<p>No cancelled series.</p>"
+        : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>") +
+    editHtml;
 
   const releaseCards = tv.series
     .map((show) => {
@@ -934,10 +1088,8 @@ export function televisionPanel(s, h, uiState = {}) {
         '<select name="premiereWeek" aria-label="Premiere">' +
         weekOpts.map(([v, label]) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.premiereWeek || chosen) ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
         "</select>" +
-        '<select name="releaseCadence" aria-label="Cadence">' +
-        TV_CADENCES.map((v) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.releaseCadence || season.releaseCadence) ? " selected" : "") + ">" + esc(v) + "</option>").join("") +
-        "</select>" +
         '<button type="submit">Save</button></form>' +
+        '<small class="tv-release-note">Release format is set in Edit.</small>' +
         (season.stage === "Ready to Release" ? btn("Release Now", "releaseTvSeason", show.id, "gold") : "") +
         '<button type="button" data-action="setTvAutoRelease" data-id="' +
         esc(show.id) +
@@ -949,30 +1101,63 @@ export function televisionPanel(s, h, uiState = {}) {
     .filter(Boolean)
     .join("");
 
+  const linkRow = (show) => {
+    const draft = drafts["link:" + show.id] || null;
+    const brandId = draft && draft.brandId != null && draft.brandId !== ""
+      ? draft.brandId
+      : tvSeriesBrand(s, show);
+    const uid = tvSeriesUniverse(s, show);
+    const phaseId = show.phaseId != null ? String(show.phaseId) : "";
+    const formId = "tv-link-" + show.id;
+    const brandOpts =
+      '<option value=""' + (brandId == null || brandId === "" ? " selected" : "") + ">Standalone</option>" +
+      (s.brands || [])
+        .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
+        .map((b) => '<option value="' + b.id + '"' + (String(b.id) === String(brandId ?? "") ? " selected" : "") + ">" + esc(b.title) + "</option>")
+        .join("");
+    return (
+      "<tr>" +
+      "<td><strong>" +
+      esc(show.title) +
+      "</strong>" +
+      (show.status === "Cancelled" ? ' <small>Cancelled</small>' : "") +
+      "</td>" +
+      '<td><select form="' +
+      esc(formId) +
+      '" name="brandId" aria-label="Franchise for ' +
+      esc(show.title) +
+      '">' +
+      brandOpts +
+      "</select></td>" +
+      '<td><button type="submit" form="' +
+      esc(formId) +
+      '">Save</button>' +
+      '<form id="' +
+      esc(formId) +
+      '" class="tv-link-form" data-action="linkTvSeries" data-id="" data-tv-draft="link:' +
+      esc(show.id) +
+      '">' +
+      '<input type="hidden" name="seriesId" value="' +
+      esc(show.id) +
+      '">' +
+      '<input type="hidden" name="universeId" value="' +
+      esc(uid == null ? "" : uid) +
+      '">' +
+      '<input type="hidden" name="phaseId" value="' +
+      esc(phaseId) +
+      '"></form></td>' +
+      "</tr>"
+    );
+  };
+  const activeLinkRows = activeShows.map(linkRow).join("");
+  const cancelledLinkRows = cancelledShows.map(linkRow).join("");
   const linkForms = tv.series.length
-    ? tv.series
-        .map((show) => {
-          const draft = drafts["link:" + show.id] || null;
-          const open = uiState.tvOpenLinkId === show.id ? " open" : "";
-          return (
-            '<details class="tv-link-edit"' +
-            open +
-            '><summary>' +
-            esc(show.title) +
-            " · " +
-            tvLinkBadges(s, show, esc) +
-            "</summary>" +
-            '<form class="compact-form" data-action="linkTvSeries" data-id="" data-tv-draft="link:' +
-            esc(show.id) +
-            '">' +
-            '<input type="hidden" name="seriesId" value="' +
-            esc(show.id) +
-            '">' +
-            linkSelects(s, esc, show, draft) +
-            '<button type="submit">Save franchise / universe link</button></form></details>'
-          );
-        })
-        .join("")
+    ? '<div class="tv-links-table"><table><thead><tr><th>Series</th><th>Franchise</th><th>Save</th></tr></thead><tbody>' +
+      activeLinkRows +
+      (cancelledLinkRows
+        ? '<tr class="tv-links-group"><td colspan="3">Cancelled</td></tr>' + cancelledLinkRows
+        : "") +
+      "</tbody></table></div>"
     : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
 
   const roadmap = tvTimelineEntries(s);
@@ -1013,42 +1198,98 @@ export function televisionPanel(s, h, uiState = {}) {
       )
       .join("") +
     "</div>";
-  const earningsRows = [];
-  const detailRows = [];
-  for (const show of earn.shows) {
-    earningsRows.push([
-      "<strong>" + esc(show.title) + "</strong>",
-      show.seasonRows?.length > 1 ? show.seasonRows.length + " seasons" : "Season 1",
-      money(show.license),
-      money(show.airing),
-      money(show.syndication),
-      money(show.cost),
-      money(show.profit),
-      show.income ? Math.round(show.margin * 1000) / 10 + "%" : "—",
-    ]);
-    if ((show.seasonRows || []).length > 1) {
-      for (const season of show.seasonRows) {
-        earningsRows.push([
-          esc(show.title),
-          "S" + season.seasonNumber + (season.partner ? " · " + esc(season.partner) : ""),
-          money(season.license),
-          money(season.airing),
-          money(season.syndication),
-          money(season.cost),
-          money(season.profit),
-          season.income ? Math.round(season.margin * 1000) / 10 + "%" : "—",
-        ]);
+  const earnNum = (n) => '<span class="tv-num">' + money(n) + "</span>";
+  const earnMargin = (income, margin) =>
+    '<span class="tv-num">' + (income ? Math.round(margin * 1000) / 10 + "%" : "—") + "</span>";
+  const showAllEarn = uiState.tvEarningsShowAll === true;
+  const openEarn = new Set((uiState.tvEarningsOpen || []).map(String));
+  const earnIsZero = (show) =>
+    !show.license && !show.airing && !show.syndication && !show.cost && !show.income;
+  const visibleEarnShows = earn.shows.filter((show) => showAllEarn || !earnIsZero(show));
+  const hiddenEarnCount = earn.shows.length - visibleEarnShows.length;
+  const earningsBody = visibleEarnShows
+    .map((show) => {
+      const seasons = show.seasonRows || [];
+      const canExpand = seasons.length > 1;
+      const open = canExpand && openEarn.has(String(show.id));
+      const seasonLabel = seasons.length > 1 ? seasons.length + " seasons" : seasons.length === 1 ? "Season 1" : "—";
+      const toggle = canExpand
+        ? '<button type="button" class="tv-earn-toggle" data-action="tvEarningsToggle" data-id="' +
+          esc(show.id) +
+          '" aria-expanded="' +
+          open +
+          '" aria-label="' +
+          (open ? "Hide seasons for " : "Show seasons for ") +
+          esc(show.title) +
+          '">' +
+          (open ? "▾" : "▸") +
+          "</button> "
+        : "";
+      let html =
+        '<tr class="tv-earn-show' +
+        (canExpand ? " tv-earn-expandable" : "") +
+        '" data-show-id="' +
+        esc(show.id) +
+        '"' +
+        (canExpand ? ' data-action="tvEarningsToggle" data-id="' + esc(show.id) + '"' : "") +
+        "><td>" +
+        toggle +
+        "<strong>" +
+        esc(show.title) +
+        "</strong></td><td>" +
+        esc(seasonLabel) +
+        "</td><td>" +
+        earnNum(show.license) +
+        "</td><td>" +
+        earnNum(show.airing) +
+        "</td><td>" +
+        earnNum(show.syndication) +
+        "</td><td>" +
+        earnNum(show.cost) +
+        "</td><td>" +
+        earnNum(show.profit) +
+        "</td><td>" +
+        earnMargin(show.income, show.margin) +
+        "</td></tr>";
+      if (open) {
+        for (const season of seasons) {
+          html +=
+            '<tr class="tv-earn-season"><td>Season ' +
+            season.seasonNumber +
+            (season.partner ? " · " + esc(season.partner) : "") +
+            "</td><td></td><td>" +
+            earnNum(season.license) +
+            "</td><td>" +
+            earnNum(season.airing) +
+            "</td><td>" +
+            earnNum(season.syndication) +
+            "</td><td>" +
+            earnNum(season.cost) +
+            "</td><td>" +
+            earnNum(season.profit) +
+            "</td><td>" +
+            earnMargin(season.income, season.margin) +
+            "</td></tr>";
+        }
       }
-    }
-    if (show.remainingCost || show.contractedIncome || show.ownStreaming) {
-      detailRows.push([
-        esc(show.title),
-        money(show.remainingCost || 0),
-        money(show.contractedIncome || 0),
-        show.ownStreaming ? String(show.subImpact || 0) : "—",
-      ]);
-    }
-  }
+      return html;
+    })
+    .join("");
+  const detailRows = earn.shows
+    .filter((show) => !show.cancelled && (show.remainingCost || show.contractedIncome || show.ownStreaming))
+    .map(
+      (show) =>
+        "<tr><td>" +
+        esc(show.title) +
+        "</td><td>" +
+        earnNum(show.remainingCost || 0) +
+        "</td><td>" +
+        earnNum(show.contractedIncome || 0) +
+        '</td><td><span class="tv-num">' +
+        (show.ownStreaming ? String(show.subImpact || 0) : "") +
+        "</span></td></tr>",
+    )
+    .join("");
   const earningsHtml =
     earnPeriodBar +
     "<p>Total income " +
@@ -1058,15 +1299,26 @@ export function televisionPanel(s, h, uiState = {}) {
     " · Profit " +
     money(earn.totals.profit) +
     "</p>" +
-    (earningsRows.length
-      ? '<div class="tv-earnings-table">' +
-        table(
-          "Show|Season|License & upfront|Airing|Reruns & syndication|Production cost|Profit|Margin",
-          earningsRows,
-        ) +
-        (detailRows.length
-          ? "<h4>Open commitments</h4>" +
-            table("Show|Remaining cost|Contracted income|Subscriber change", detailRows)
+    (earn.shows.length
+      ? '<div class="tv-earnings-toolbar">' +
+        (hiddenEarnCount || showAllEarn
+          ? '<button type="button" data-action="tvEarningsShowAll" data-id="' +
+            (showAllEarn ? "0" : "1") +
+            '">' +
+            (showAllEarn ? "Hide zero rows" : "Show all") +
+            "</button>"
+          : "") +
+        (hiddenEarnCount && !showAllEarn ? "<small>" + hiddenEarnCount + " shows with no activity this period are hidden.</small>" : "") +
+        "</div>" +
+        '<div class="tv-earnings-table"><table><thead><tr>' +
+        "<th>Show</th><th>Seasons</th><th>License &amp; upfront</th><th>Airing</th><th>Reruns &amp; syndication</th><th>Production cost</th><th>Profit</th><th>Margin</th>" +
+        "</tr></thead><tbody>" +
+        (earningsBody || '<tr><td colspan="8">No television earnings in this period.</td></tr>') +
+        "</tbody></table>" +
+        (detailRows
+          ? '<h4>Open commitments</h4><table class="tv-commit-table"><thead><tr><th>Show</th><th>Remaining cost</th><th>Contracted income</th><th>Subscriber change</th></tr></thead><tbody>' +
+            detailRows +
+            "</tbody></table>"
           : "") +
         "</div>"
       : "<p>Greenlight a series to see television earnings.</p>");
@@ -1075,12 +1327,12 @@ export function televisionPanel(s, h, uiState = {}) {
   if (activeSub === "greenlight") body = panel("Greenlight Television Series", greenlightForm);
   else if (activeSub === "earnings") body = panel("Television Earnings", earningsHtml);
   else if (activeSub === "timeline") body = panel("Release Timeline", roadmapHtml);
-  else if (activeSub === "links") body = panel("Link TV Series to Franchises & Shared Universes", linkForms);
+  else if (activeSub === "links") body = panel("Franchise Links", linkForms);
   else if (activeSub === "awards") body = tvAwardsPanel(s, h);
   else
     body =
       panel("Television Slate & Season Management", slateHtml) +
-      (releaseCards ? panel("Release Dates", releaseCards) : "");
+      (showsListTab === "active" && releaseCards ? panel("Release Dates", releaseCards) : "");
 
   if (uiState.tvRenewal) {
     body = tvRenewalScreen(s, h, uiState);
