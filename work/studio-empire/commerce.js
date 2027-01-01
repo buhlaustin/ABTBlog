@@ -85,21 +85,36 @@ export function value(s, f) {
     ),
   );
 }
+export function ownStreamingServiceActive(s) {
+  const service = s?.empire?.service;
+  return Boolean(service) && (s.week || 0) >= (service.launch || 0);
+}
+function isStreamingChannel(channel) {
+  return String(channel || "").includes("streaming");
+}
 export function blocked(s, f, channel) {
   return (
+    (ownStreamingServiceActive(s) && isStreamingChannel(channel)) ||
     (f.onAir != null &&
-      channel.includes("streaming") &&
+      isStreamingChannel(channel) &&
       (channel === channels[0] || f.exclusiveHome)) ||
     s.week < f.legacyUntil ||
     (f.deals || []).some(
       (d) =>
         d.end > s.week &&
         (d.channel === channel ||
-          (d.channel.includes("streaming") &&
-            channel.includes("streaming") &&
+          (isStreamingChannel(d.channel) &&
+            isStreamingChannel(channel) &&
             (d.exclusive || channel === channels[0]))),
     )
   );
+}
+export function pruneOwnServiceStreamingOffers(s) {
+  if (!ownStreamingServiceActive(s)) return;
+  for (const f of [...(s.films || []), ...acquiredLibraryFilms(s)]) {
+    if (!f?.offers?.length) continue;
+    f.offers = f.offers.filter((o) => o && !isStreamingChannel(o.channel));
+  }
 }
 export function offers(s, f) {
   f.offers = channels
@@ -269,6 +284,8 @@ export function commerce(s, f, a, d, pay) {
 }
 export function commerceWeek(s, f, pay, opts = {}) {
   if (f.stage === "Library" || (f.stage === "In theaters" && f.activeReRelease != null)) {
+    if (ownStreamingServiceActive(s) && f.offers?.length)
+      f.offers = f.offers.filter((o) => o && !isStreamingChannel(o.channel));
     if (
       s.week === f.license ||
       s.week % 26 === 0 ||
@@ -412,6 +429,7 @@ export function commerceWeek(s, f, pay, opts = {}) {
 // Acquired subsidiary catalog titles get their first licensing offers as soon as the
 // player opens Film Licensing or a week passes, instead of waiting for the 26-week refresh.
 export function seedAcquiredLibraryOffers(s) {
+  pruneOwnServiceStreamingOffers(s);
   for (const f of acquiredLibraryFilms(s)) {
     if (f.offersSeeded) continue;
     f.offersSeeded = true;
