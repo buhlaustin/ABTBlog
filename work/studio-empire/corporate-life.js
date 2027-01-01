@@ -1207,7 +1207,7 @@ export function getVenueAndHrModifiers(s) {
   const officeTier = op.officeTier || "shared";
 
   let campusVenueDiscount = 0;
-  if (officeTier === "global_campus") campusVenueDiscount = 0.45;
+  if (officeTier === "worldwide_hq" || officeTier === "global_campus") campusVenueDiscount = 0.45;
   else if (officeTier === "campus_hq") campusVenueDiscount = 0.35;
   else if (officeTier === "studio_hq" || hasCampusFacility) campusVenueDiscount = 0.25;
 

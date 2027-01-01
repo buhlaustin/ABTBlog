@@ -1556,6 +1556,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
   const stmt = consolidatedFinancialStatements(s, 52);
   const corp = initCorporate(s);
   const activeTab = resolveOpexSubTab(uiState.opexSubTab);
+  const fmtCount = (n) => Number(n || 0).toLocaleString("en-US");
 
   const kpi = (value, detail) => value + '<span class="opex-kpi-detail">' + detail + "</span>";
   const summary =
@@ -1567,12 +1568,12 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
       ["Cash Runway", Number.isFinite(burn.runwayWeeks) ? burn.runwayWeeks + " wks" : "∞"],
       [
         "Total Employees",
-        kpi(String(wf.totalEmployees), wf.departmentStaff + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres."),
+        kpi(fmtCount(wf.totalEmployees), fmtCount(wf.departmentStaff) + " staff · " + wf.departmentHeads + " VPs · " + wf.executives + " execs · 1 Pres."),
       ],
       ["Outsourced Contractors", kpi(String(wf.outsourcedContractors), "Separate from staff")],
       [
         "Office Capacity",
-        kpi(wf.onSiteHeadcount + "/" + wf.officeCapacity + " on-site", esc(b.officeLabel) + (wf.overcrowded ? " · Overcrowded" : "")),
+        kpi(fmtCount(wf.onSiteHeadcount) + "/" + fmtCount(wf.officeCapacity) + " on-site", esc(b.officeLabel) + (wf.overcrowded ? " · Overcrowded" : "")),
       ],
       ["Morale · Automation", kpi(op.morale + "/100", "Automation L" + b.automationLevel + " (-" + b.automationDiscountPct + "%)")],
     ]) +
@@ -1679,10 +1680,10 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
           d.headcount === 0
             ? "0 staff"
             : d.staffingModel === "outsourced"
-              ? d.contractors + " contractors"
+              ? fmtCount(d.contractors) + " contractors"
               : d.staffingModel === "hybrid"
-                ? d.inHouseStaff + " emp" + (d.hasVp ? " + 1 VP" : "") + " · " + d.contractors + " ext"
-                : d.inHouseStaff + " emp" + (d.hasVp ? " + 1 VP (" + d.deptEmployees + " total)" : "");
+                ? fmtCount(d.inHouseStaff) + " emp" + (d.hasVp ? " + 1 VP" : "") + " · " + fmtCount(d.contractors) + " ext"
+                : fmtCount(d.inHouseStaff) + " emp" + (d.hasVp ? " + 1 VP (" + fmtCount(d.deptEmployees) + " total)" : "");
         return (
           '<tr data-dept-row="' + d.id + '" data-cur-headcount="' + d.headcount + '" data-cur-model="' + d.staffingModel + '" data-cur-arrangement="' + d.workArrangement + '">' +
           "<td><strong>" + esc(d.name) + "</strong>" + essBadge + (vpBadge ? " " + vpBadge : "") +
@@ -1713,7 +1714,7 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
     "</tbody></table></div>";
 
   const officeCard =
-    '<div class="action-card">' +
+    '<div class="action-card opex-office-card">' +
     "<h4>Office Footprint</h4>" +
     '<p class="action-card-desc">Upgrade headquarters seating capacity as on-site headcount grows, use Hybrid/Remote arrangements to save seats, or downsize to cut weekly lease overhead.</p>' +
     cardForm(
@@ -1723,7 +1724,12 @@ export function opexAndRestructuringPanel(s, { panel, stats, table, btn, form, f
         "targetTier",
         OFFICE_TIER_ORDER.map((id) => [
           id,
-          OFFICE_TIERS[id].label + " (" + money(OFFICE_TIERS[id].weeklyCost) + "/wk · " + OFFICE_TIERS[id].maxHeadcount + " seats)",
+          OFFICE_TIERS[id].label +
+            " (" +
+            money(OFFICE_TIERS[id].weeklyCost) +
+            "/wk · " +
+            OFFICE_TIERS[id].maxHeadcount.toLocaleString("en-US") +
+            " seats)",
         ]),
         op.officeTier,
       ),

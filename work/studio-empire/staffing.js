@@ -10,9 +10,10 @@ import {
 } from "./staffing-demand.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+const fmtCount = (n) => Number(n || 0).toLocaleString("en-US");
 
-export const MAX_DEPT_HEADCOUNT = 500;
-export const AUTO_VP_THRESHOLD = 4; // 0-4 in-house staff: 0 VP; 5-500 in-house staff: +1 automatic VP
+export const MAX_DEPT_HEADCOUNT = 1000;
+export const AUTO_VP_THRESHOLD = 4; // 0-4 in-house staff: 0 VP; 5-1000 in-house staff: +1 automatic VP
 
 export const STAFFING_MODELS = {
   in_house: {
@@ -76,9 +77,10 @@ export const OFFICE_TIERS = {
   studio_hq: { id: "studio_hq", label: "Studio HQ Building", weeklyCost: 45, maxHeadcount: 250, upgradeCost: 450 },
   campus_hq: { id: "campus_hq", label: "Major Studio Campus HQ", weeklyCost: 140, maxHeadcount: 900, upgradeCost: 1800 },
   global_campus: { id: "global_campus", label: "Global Conglomerate Campus", weeklyCost: 340, maxHeadcount: 3000, upgradeCost: 4800 },
+  worldwide_hq: { id: "worldwide_hq", label: "Worldwide Headquarters", weeklyCost: 1000, maxHeadcount: 10000, upgradeCost: 15000 },
 };
 
-export const OFFICE_TIER_ORDER = ["garage", "shared", "small_office", "studio_hq", "campus_hq", "global_campus"];
+export const OFFICE_TIER_ORDER = ["garage", "shared", "small_office", "studio_hq", "campus_hq", "global_campus", "worldwide_hq"];
 
 // 10 Studio Departments with realistic per-employee weekly wages ($K) and VP-tier compensation ($K/wk).
 // Every internal dollar figure in Studio Empire is in thousands ($K): 1.8 = $1,800/wk (~$93.6K/yr).
@@ -457,7 +459,7 @@ export function computeCurrentDepartmentDemand(s, wf = null) {
   const labels = {
     corporate_admin:
       activeSubs || isPublic || workforce.totalEmployees > 10
-        ? workforce.totalEmployees + " staff, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
+        ? fmtCount(workforce.totalEmployees) + " staff, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
         : activeProductions > 0
           ? activeProductions + " active prod."
           : "Solo / Minimal",
@@ -502,7 +504,7 @@ export function computeCurrentDepartmentDemand(s, wf = null) {
       : "No owned service",
     hr:
       workforce.totalEmployees > 1
-        ? workforce.totalEmployees + " employees (" + workforce.departmentHeads + " VPs)"
+        ? fmtCount(workforce.totalEmployees) + " employees (" + workforce.departmentHeads + " VPs)"
         : "Solo founder",
   };
 

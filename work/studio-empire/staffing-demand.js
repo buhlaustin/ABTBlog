@@ -117,6 +117,7 @@ const OFFICE_TIER_RANK = {
   studio_hq: 3,
   campus_hq: 3,
   global_campus: 4,
+  worldwide_hq: 4,
 };
 
 export function demandSmoothAlpha(halfLifeWeeks) {

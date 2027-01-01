@@ -112,7 +112,7 @@ export function computeOpexBreakdown(s) {
   const hasNovuxAi = isTechUnlocked(s, "novux_ai") || isTechUnlocked(s, "novux_script_ai") || isTechUnlocked(s, "novux_sphere");
   const autoDiscount = clampNum(op.automationLevel * (hasNovuxAi ? 0.09 : 0.06), 0, 0.28);
 
-  // 1. Departments (flexible 0..500 headcount + automatic VP at >4 in-house staff)
+  // 1. Departments (flexible 0..1000 headcount + automatic VP at >4 in-house staff)
   let deptWeekly = 0;
   let deptStaffWeekly = 0;
   let deptVpWeekly = 0;
