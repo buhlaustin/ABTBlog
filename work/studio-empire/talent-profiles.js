@@ -2449,5 +2449,6 @@ export const profiles = {
   "Noah Schnapp": ["Drama","Fantasy",76,74,73,22],
   "Hari Nef": ["Comedy","Drama",70,76,75,34],
   "Olivia DeJonge": ["Drama","Horror",70,76,75,28],
-  "Cameron Monaghan": ["Drama","Fantasy",74,80,76,33]
+  "Cameron Monaghan": ["Drama","Fantasy",74,80,76,33],
+  "Tobey Maguire": ["Drama","Superhero",86,83,85,51]
 };

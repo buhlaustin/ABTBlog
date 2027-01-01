@@ -6966,6 +6966,10 @@ export const roster = {
     [
       "Cameron Monaghan",
       "Actor"
+    ],
+    [
+      "Tobey Maguire",
+      "Actor"
     ]
   ]
 };

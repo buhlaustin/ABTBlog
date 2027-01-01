@@ -5,8 +5,10 @@ import { command, fee } from "../work/studio-empire/engine.js";
 import { roster, normalizeName } from "../work/studio-empire/roster.js";
 import { profiles } from "../work/studio-empire/talent-profiles.js";
 import { TALENT_LIFESPAN } from "../work/studio-empire/talent-lifespan.js";
-import { hasRole } from "../work/studio-empire/talent.js";
+import { computePersonCareer, hasRole } from "../work/studio-empire/talent.js";
 import { isTalentEligibleForNewWork } from "../work/studio-empire/talent-eligibility.js";
+import { TALENT_FILMOGRAPHY } from "../work/studio-empire/talent-credits.js";
+import { HISTORICAL_CAREER_RECORDS, multiRoleSpec } from "../work/studio-empire/talent-history.js";
 
 test("every roster actor has profile and lifespan data", () => {
   for (const [name, category] of roster.Actor) {
@@ -28,7 +30,8 @@ test("roster names stay unique under normalizeName", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(roster.Actor[1309][0], "Lashana Lynch");
   assert.equal(roster.Actor[1310][0], "Blake Lively");
-  assert.equal(roster.Actor.at(-1)[0], "Cameron Monaghan");
+  assert.equal(roster.Actor.at(-2)[0], "Cameron Monaghan");
+  assert.equal(roster.Actor.at(-1)[0], "Tobey Maguire");
 });
 
 test("Blake Lively is castable", () => {
@@ -74,6 +77,60 @@ test("Blake Lively is castable", () => {
   const shot = s.films.find((f) => f.id === film.id);
   assert.equal(shot.stage, "Filming");
   assert.ok(shot.cast.includes(blake.id), "Blake Lively is in the cast");
+});
+
+test("Tobey Maguire is on the roster as an actor and producer", () => {
+  assert.equal(TALENT_LIFESPAN["Tobey Maguire"].b, 1975);
+  assert.deepEqual(profiles["Tobey Maguire"].slice(0, 2), ["Drama", "Superhero"]);
+  const spec = multiRoleSpec("Tobey Maguire");
+  assert.ok(spec.roles.some((r) => r.role === "Actor"));
+  assert.ok(spec.roles.some((r) => r.role === "Producer"));
+
+  const credits = TALENT_FILMOGRAPHY["Tobey Maguire"];
+  assert.ok(credits.some((c) => c[0] === "Spider-Man: No Way Home" && c[3] === 1910983));
+  assert.ok(credits.some((c) => c[0] === "Spider-Man" && c[1] === 2002 && c[3] === 821706));
+
+  const curated = HISTORICAL_CAREER_RECORDS["Tobey Maguire"].films;
+  for (const title of [
+    "Spider-Man",
+    "Spider-Man 2",
+    "Spider-Man 3",
+    "Spider-Man: No Way Home",
+    "Seabiscuit",
+    "The Great Gatsby",
+    "Pleasantville",
+    "The Cider House Rules",
+    "Wonder Boys",
+    "Brothers",
+    "The Good German",
+    "Pawn Sacrifice",
+    "Babylon",
+    "Ride with the Devil",
+    "Deconstructing Harry",
+    "The Ice Storm",
+  ]) {
+    assert.ok(curated.some((f) => f.title === title), title);
+  }
+  assert.ok(curated.find((f) => f.title === "Seabiscuit").roles.includes("Producer"));
+  assert.ok(curated.find((f) => f.title === "Pawn Sacrifice").roles.includes("Producer"));
+  assert.ok(curated.find((f) => f.title === "Babylon").roles.includes("Producer"));
+  assert.equal(curated.find((f) => f.title === "Spider-Man: No Way Home").gross, 1910983);
+
+  const s = create(
+    { studio: "North", producer: "Bo", year: 2026, level: 1, cash: 500000 },
+    41,
+  );
+  const tobey = s.people.find((p) => p.name === "Tobey Maguire");
+  assert.ok(tobey, "Tobey Maguire is on the roster");
+  assert.equal(tobey.role, "Actor");
+  assert.equal(tobey.category, "Actor");
+  assert.ok(hasRole(tobey, "Actor", s));
+  assert.ok(hasRole(tobey, "Producer", s));
+  assert.ok(isTalentEligibleForNewWork(s, tobey, { requireFree: true }));
+  const career = computePersonCareer(s, tobey);
+  assert.ok(career.historicalEntries.some((e) => e.title === "Spider-Man" && e.year === 2002));
+  assert.ok(career.historicalEntries.some((e) => e.title === "The Ice Storm" && e.year === 1997));
+  assert.ok(career.historicalEntries.some((e) => e.title === "Babylon" && e.roles.includes("Producer")));
 });
 
 test("corrected birth years keep living stars eligible", () => {
