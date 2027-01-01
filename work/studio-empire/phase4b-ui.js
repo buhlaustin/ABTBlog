@@ -89,7 +89,7 @@ function pct(x) {
 
 function tvBoostLabel(s, show) {
   const linked = tvSeriesBrand(s, show) != null || tvSeriesUniverse(s, show) != null;
-  if (!linked) return "—";
+  if (!linked) return "";
   const filmIn = filmBoostForTv(s, show).boost;
   const strength = tvShowCrossMediaStrength(s, show);
   const bits = [];
@@ -877,6 +877,16 @@ function tvShowEditPanel(s, h, show, drafts) {
       tvSubsidiaryControl(s, show, h) +
       "</div>" +
       releaseFields +
+      '<div class="tv-edit-actions">' +
+      (show.status !== "Cancelled" &&
+      show.seasons.some((x) => x.stage === "Completed") &&
+      !show.syndication?.active
+        ? '<button type="button" data-action="syndicateTvSeries" data-id="' + esc(show.id) + '">Syndicate</button>'
+        : "") +
+      (show.status !== "Cancelled"
+        ? '<button type="button" data-action="cancelTvSeries" data-id="' + esc(show.id) + '">Cancel series</button>'
+        : "") +
+      "</div>" +
       reviveBlock +
       "</div>",
   );
@@ -995,8 +1005,6 @@ export function televisionPanel(s, h, uiState = {}) {
       show.status !== "Cancelled" &&
       !["Limited Series", "Special"].includes(show.format) &&
       latest?.stage === "Completed";
-    const canSyndicate =
-      show.seasons.some((x) => x.stage === "Completed") && !show.syndication?.active;
     let revivePreview = null;
     if (show.status === "Cancelled") {
       try {
@@ -1009,8 +1017,6 @@ export function televisionPanel(s, h, uiState = {}) {
       btn("Edit", "openTvEdit", show.id),
       latest?.stage === "Ready to Release" && show.status !== "Cancelled" ? btn("Set Premiere", "focusTvRelease", show.id, "gold") : "",
       canRenew ? btn("Renew S" + (show.seasons.length + 1), "openTvRenewal", show.id, "gold") : "",
-      canSyndicate ? btn("Syndicate", "syndicateTvSeries", show.id) : "",
-      show.status !== "Cancelled" ? btn("Cancel", "cancelTvSeries", show.id) : "",
       revivePreview
         ? btn("Revive · " + money(revivePreview.depositDue) + " now", "reviveTvSeries", show.id, "gold")
         : "",
@@ -1019,10 +1025,11 @@ export function televisionPanel(s, h, uiState = {}) {
       .join(" ");
 
     const labelBadge = subsidiaryBadge(s, show.subsidiaryId, esc);
+    const boost = tvBoostLabel(s, show);
     return [
       "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
         (labelBadge ? "<br>" + labelBadge : "") +
-        "<br><small>" + esc(tvBoostLabel(s, show)) + "</small>",
+        (boost ? "<br><small>" + esc(boost) + "</small>" : ""),
       "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
       esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
       esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),
@@ -1030,7 +1037,7 @@ export function televisionPanel(s, h, uiState = {}) {
       latest?.quality != null ? "Q" + latest.quality : "—",
       latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
       money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
-      actions || "—",
+      '<div class="tv-slate-actions">' + (actions || "—") + "</div>",
     ];
   });
 
@@ -1081,10 +1088,8 @@ export function televisionPanel(s, h, uiState = {}) {
         '<select name="premiereWeek" aria-label="Premiere">' +
         weekOpts.map(([v, label]) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.premiereWeek || chosen) ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
         "</select>" +
-        '<select name="releaseCadence" aria-label="Cadence">' +
-        TV_CADENCES.map((v) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.releaseCadence || season.releaseCadence) ? " selected" : "") + ">" + esc(v) + "</option>").join("") +
-        "</select>" +
         '<button type="submit">Save</button></form>' +
+        '<small class="tv-release-note">Release format is set in Edit.</small>' +
         (season.stage === "Ready to Release" ? btn("Release Now", "releaseTvSeason", show.id, "gold") : "") +
         '<button type="button" data-action="setTvAutoRelease" data-id="' +
         esc(show.id) +
@@ -1213,14 +1218,21 @@ export function televisionPanel(s, h, uiState = {}) {
           esc(show.id) +
           '" aria-expanded="' +
           open +
+          '" aria-label="' +
+          (open ? "Hide seasons for " : "Show seasons for ") +
+          esc(show.title) +
           '">' +
-          (open ? "Hide seasons" : "Show seasons") +
+          (open ? "▾" : "▸") +
           "</button> "
         : "";
       let html =
-        '<tr class="tv-earn-show" data-show-id="' +
+        '<tr class="tv-earn-show' +
+        (canExpand ? " tv-earn-expandable" : "") +
+        '" data-show-id="' +
         esc(show.id) +
-        '"><td>' +
+        '"' +
+        (canExpand ? ' data-action="tvEarningsToggle" data-id="' + esc(show.id) + '"' : "") +
+        "><td>" +
         toggle +
         "<strong>" +
         esc(show.title) +

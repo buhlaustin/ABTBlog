@@ -5811,7 +5811,7 @@ app.onclick = (e) => {
     }
     return;
   }
-  const b = e.target.closest("button[data-action]");
+  const b = e.target.closest("button[data-action]") || e.target.closest("tr[data-action]");
   // Two-step Sell confirmation: clicking elsewhere cancels the pending prompt.
   if (
     p4aState.realEstatePendingSell != null &&

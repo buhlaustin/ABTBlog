@@ -2707,11 +2707,15 @@ tbody tr:last-child td {
   margin: 0;
 }
 .tv-edit-release,
-.tv-edit-label form {
+.tv-edit-label form,
+.tv-edit-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 10px;
   align-items: end;
+}
+.tv-edit-actions button {
+  width: auto;
 }
 .tv-edit-release label,
 .tv-edit-label label {
@@ -2787,9 +2791,32 @@ tbody tr:last-child td {
 }
 .tv-earn-toggle {
   width: auto;
+  min-width: 1.4rem;
   margin-right: 6px;
-  padding: 3px 8px;
-  font-size: 12px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.2;
+  background: transparent;
+  border-color: transparent;
+  color: var(--gold);
+}
+.tv-earn-expandable {
+  cursor: pointer;
+}
+.tv-release-note {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tv-slate-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.tv-slate-actions button {
+  width: auto;
+  white-space: nowrap;
 }
 .tv-slate-table .scroll,
 .tv-earnings-table .scroll,
@@ -2918,10 +2945,10 @@ tbody tr:last-child td {
   font-size: 10px;
   letter-spacing: 0.03em;
 }
-.tv-slate-table td:nth-child(10),
-.tv-slate-table th:nth-child(10) {
-  white-space: normal;
-  min-width: 9.5rem;
+.tv-slate-table td:nth-child(9),
+.tv-slate-table th:nth-child(9) {
+  white-space: nowrap;
+  min-width: 12.5rem;
 }
 .tv-earnings-table .scroll,
 .tv-timeline-table .scroll {

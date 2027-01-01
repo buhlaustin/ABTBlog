@@ -216,10 +216,13 @@ test("cancelled shows stay out of open commitments and earnings groups seasons u
   assert.ok(multiRow.seasonRows.length >= 2);
 
   const collapsed = televisionPanel(s, helpers, { tvSubTab: "earnings", tvEarningsPeriod: "all" });
-  const showRows = [...collapsed.matchAll(/<tr class="tv-earn-show"[^>]*>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
+  const showRows = [...collapsed.matchAll(/<tr class="tv-earn-show[^"]*"[^>]*>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
   assert.equal(showRows.filter((title) => title === "Second Dawn").length, 1);
   assert.doesNotMatch(collapsed, /Season 1 ·/);
-  assert.match(collapsed, /Show seasons/);
+  assert.match(collapsed, /tv-earn-toggle/);
+  assert.match(collapsed, /▸/);
+  assert.doesNotMatch(collapsed, />Show seasons</);
+  assert.doesNotMatch(collapsed, />Hide seasons</);
   assert.match(collapsed, /Open commitments/);
   const commitments = collapsed.split("Open commitments")[1] || "";
   assert.doesNotMatch(commitments, /Quiet Harbor/);
@@ -233,6 +236,7 @@ test("cancelled shows stay out of open commitments and earnings groups seasons u
   });
   assert.match(expanded, /Season 1/);
   assert.match(expanded, /Season 2/);
+  assert.match(expanded, /▾/);
   assert.equal([...expanded.matchAll(/<strong>Second Dawn<\/strong>/g)].length, 1);
 
   const shows = televisionPanel(s, helpers, { tvSubTab: "shows" });
@@ -242,6 +246,10 @@ test("cancelled shows stay out of open commitments and earnings groups seasons u
   assert.doesNotMatch(shows, /Quiet Harbor/);
   assert.doesNotMatch(shows, /data-action="assignTvSubsidiary"/);
   assert.match(shows, /data-action="openTvEdit"/);
+  assert.doesNotMatch(shows, /data-action="cancelTvSeries"/);
+  assert.doesNotMatch(shows, /Standalone<\/span><br><small>—<\/small>/);
+  assert.match(shows, /Release format is set in Edit/);
+  assert.doesNotMatch(shows, /Release Dates[\s\S]*name="releaseCadence"/);
 
   const cancelledTab = televisionPanel(s, helpers, { tvSubTab: "shows", tvShowsTab: "cancelled" });
   assert.match(cancelledTab, /Quiet Harbor/);
@@ -254,8 +262,12 @@ test("cancelled shows stay out of open commitments and earnings groups seasons u
   assert.match(edit, /Save release settings/);
   assert.match(edit, /assignTvSubsidiary/);
   assert.match(edit, /Harbor Label/);
+  assert.match(edit, /Syndicate/);
+  assert.match(edit, /Cancel series/);
+  s = command(s, "assignTvSubsidiary", { seriesId: multi.id, subsidiaryId: String(s.corporate.subsidiaries[0].id) });
   const showsAfterLabel = televisionPanel(s, helpers, { tvSubTab: "shows" });
   assert.doesNotMatch(showsAfterLabel, /data-action="assignTvSubsidiary"/);
+  assert.match(showsAfterLabel, /Harbor Label/);
 
   const links = televisionPanel(s, helpers, { tvSubTab: "links" });
   assert.match(links, /Franchise Links/);
