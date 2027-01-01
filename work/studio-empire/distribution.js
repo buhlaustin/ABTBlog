@@ -55,6 +55,7 @@ import {
   BOOKING_PAGE_SIZE,
 } from "./distribution-economics.js";
 import {
+  DISTRIBUTION_ARM_KIND,
   effectiveDistributionFee,
   premiumFormatReceiptBoost,
 } from "./operating-division-benefits.js";
@@ -1754,6 +1755,131 @@ export function attachedAgreement(s, f) {
   const booking = getBookingForFilm(s, f.id);
   if (booking?.agreementId) return theatricalAgreement(getAgreement(s, booking.agreementId));
   return null;
+}
+
+const PARTNER_DISTRIBUTOR_KINDS = new Set(["third-party", "co-distribution"]);
+
+function subsidiaryRecord(s, subsidiaryId) {
+  if (subsidiaryId == null || subsidiaryId === "") return null;
+  return (s?.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(subsidiaryId)) || null;
+}
+
+function subsidiaryDisplayName(sub) {
+  if (!sub?.name) return "";
+  if (sub.active === false) return sub.name + (sub.foldedWeek != null ? " (folded)" : " (divested)");
+  return sub.name;
+}
+
+function isDistributionArm(sub) {
+  return Boolean(sub) && sub.kind === DISTRIBUTION_ARM_KIND;
+}
+
+function activeDistributionArms(s) {
+  return (s?.corporate?.subsidiaries || [])
+    .filter((sub) => isDistributionArm(sub) && sub.active !== false)
+    .slice()
+    .sort((a, b) => (Number(a.acquiredWeek) || 0) - (Number(b.acquiredWeek) || 0) || Number(a.id) - Number(b.id));
+}
+
+function armFromEntityId(s, entityId) {
+  const sub = subsidiaryRecord(s, entityId);
+  return isDistributionArm(sub) ? sub : null;
+}
+
+function theatricalAgreementForDistributor(s, f) {
+  if (!s || !f) return null;
+  const seen = new Set();
+  const consider = (agreement) => {
+    const theatrical = theatricalAgreement(agreement);
+    if (!theatrical || seen.has(theatrical.id)) return null;
+    seen.add(theatrical.id);
+    return theatrical;
+  };
+  const assigned = consider(assignedAgreementRaw(s, f));
+  if (assigned) return assigned;
+  if (f.distributionAgreementId != null && f.distributionAgreementId !== "") {
+    const byId = consider(agreementByIdRaw(s, f.distributionAgreementId));
+    if (byId) return byId;
+  }
+  for (const booking of s.distribution?.bookings || []) {
+    if (!booking || booking.filmId !== f.id) continue;
+    if (booking.agreementId == null || booking.agreementId === "") continue;
+    const fromBooking = consider(agreementByIdRaw(s, booking.agreementId));
+    if (fromBooking) return fromBooking;
+  }
+  for (const agreement of s.distribution?.agreements || []) {
+    if ((agreement.filmIds || []).includes(f.id) || (agreement.fulfillment || []).some((row) => row && row.filmId === f.id)) {
+      const hit = consider(agreement);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function bookingForDistributor(s, f) {
+  const bookings = (s.distribution?.bookings || []).filter((b) => b && b.filmId === f.id);
+  return bookings.find((b) => b.status === "Released" || b.status === "Completed" || b.status === "Booked") || bookings.at(-1) || null;
+}
+
+function selfReleaseDistributor(s, f, agreement, booking) {
+  const attached =
+    armFromEntityId(s, agreement?.entityId) ||
+    armFromEntityId(s, booking?.entityId);
+  if (attached) {
+    return { name: subsidiaryDisplayName(attached), kind: "arm", subsidiaryId: attached.id, agreementId: agreement?.id ?? null };
+  }
+  const oldest = activeDistributionArms(s)[0];
+  if (oldest) {
+    return { name: subsidiaryDisplayName(oldest), kind: "arm", subsidiaryId: oldest.id, agreementId: agreement?.id ?? null };
+  }
+  if (f?.subsidiaryId != null && f.subsidiaryId !== "") {
+    const owner = subsidiaryRecord(s, f.subsidiaryId);
+    if (owner?.name && !isDistributionArm(owner)) {
+      return { name: subsidiaryDisplayName(owner), kind: "subsidiary", subsidiaryId: owner.id, agreementId: agreement?.id ?? null };
+    }
+  }
+  const historical = typeof f?.releaseLabel === "string" ? f.releaseLabel.trim() : "";
+  return {
+    name: historical || s?.studio || "",
+    kind: "studio",
+    subsidiaryId: null,
+    agreementId: agreement?.id ?? null,
+  };
+}
+
+function partnerDistributorName(agreement) {
+  const counterparty = agreement?.counterparty || {};
+  const named = String(counterparty.name || "").trim();
+  if (named) return named;
+  const dist = findDistributor(counterparty.id);
+  return dist?.name || "";
+}
+
+// Resolve who distributed a film. Names are read from live subsidiary / agreement
+// records so a later rename stays in sync. Streaming licenses never count.
+export function resolveFilmDistributor(s, f) {
+  if (!s || !f) return { name: s?.studio || "", kind: "studio", subsidiaryId: null, agreementId: null };
+  if (f.company != null) return { name: "", kind: "rival", subsidiaryId: null, agreementId: null };
+  if (f.original) {
+    const service = String(s.empire?.service?.name || "").trim();
+    return { name: service || s.studio || "", kind: "streaming", subsidiaryId: null, agreementId: null };
+  }
+  const agreement = theatricalAgreementForDistributor(s, f);
+  const booking = bookingForDistributor(s, f);
+  if (agreement && PARTNER_DISTRIBUTOR_KINDS.has(agreement.kind)) {
+    return {
+      name: partnerDistributorName(agreement),
+      kind: "partner",
+      subsidiaryId: null,
+      agreementId: agreement.id,
+    };
+  }
+  return selfReleaseDistributor(s, f, agreement, booking);
+}
+
+export function filmDistributorChipText(s, f) {
+  const resolved = resolveFilmDistributor(s, f);
+  return resolved?.name ? resolved.name + " (dist.)" : "";
 }
 
 export function resolveFilmAgreement(s, f) {

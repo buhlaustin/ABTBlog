@@ -19,6 +19,7 @@ import {
   POST_HOUSE_KIND,
   postHouseWeeklyQuote,
 } from "./operating-division-benefits.js";
+import { filmDistributorChipText } from "./distribution.js";
 
 export const SUBSIDIARY_FILM_PAGE_SIZE = 20;
 
@@ -397,6 +398,7 @@ function filmsTabHtml(s, data, state, h) {
       gross: (f.dom || 0) + (f.int || 0),
       playerId: f.id,
       source: "Studio",
+      distributor: filmDistributorChipText(s, f),
     })),
     ...data.catalog.map((f) => ({
       ...f,
@@ -409,11 +411,13 @@ function filmsTabHtml(s, data, state, h) {
   const pageRows = rows.slice(offset, offset + size);
   const showGenre = rows.some((row) => row.genre);
   const showSource = rows.some((row) => row.source === "Studio") && rows.some((row) => row.source === "Catalog");
+  const showDistributor = rows.some((row) => row.distributor);
   const columns = [
     { label: "Title", cls: "sub-col-title" },
     { label: "Year", cls: "sub-col-year sub-hide-sm" },
     ...(showGenre ? [{ label: "Genre", cls: "sub-col-genre sub-hide-sm" }] : []),
     { label: "Stage", cls: "sub-col-stage" },
+    ...(showDistributor ? [{ label: "Distributor", cls: "sub-col-distributor" }] : []),
     { label: "Worldwide", cls: "sub-col-gross" },
     ...(showSource ? [{ label: "Source", cls: "sub-col-source sub-hide-sm" }] : []),
   ];
@@ -433,7 +437,9 @@ function filmsTabHtml(s, data, state, h) {
       pageRows.map((row) => {
         const cells = [filmTitleBtn(row, h), row.year || "—"];
         if (showGenre) cells.push(h.esc(row.genre || ""));
-        cells.push(h.esc(row.stage || "—"), row.gross ? h.money(row.gross) : "—");
+        cells.push(h.esc(row.stage || "—"));
+        if (showDistributor) cells.push(h.esc(row.distributor || "—"));
+        cells.push(row.gross ? h.money(row.gross) : "—");
         if (showSource) cells.push(h.esc(row.source));
         return cells;
       }),

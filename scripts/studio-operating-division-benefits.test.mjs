@@ -388,8 +388,9 @@ test("setup form and division tables show benefit and weekly overhead", () => {
   const divisions = (html.split("Operating Divisions")[1] || "").split("Launch New Subsidiary")[0];
   assert.match(labels, /Television Studio/);
   assert.match(labels, /Shows cost 10% less/);
-  assert.match(labels, /Distribution Arm/);
-  assert.match(labels, /10% lower distributor fees/);
+  assert.doesNotMatch(labels, /Distribution Arm/);
+  assert.match(divisions, /Distribution Arm/);
+  assert.match(divisions, /10% lower distributor fees/);
   assert.match(divisions, /Upkeep 15% lower/);
   assert.match(divisions, /\$9K\/wk/);
   assert.match(divisions, /division-driver/);

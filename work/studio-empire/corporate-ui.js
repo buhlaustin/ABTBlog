@@ -47,6 +47,8 @@ import {
   canRescheduleFilm,
 } from "./release-schedule.js";
 import { acquiredLibraryFilms } from "./acquired-library.js";
+import { filmDistributorChipText } from "./distribution.js";
+import { DISTRIBUTION_ARM_KIND } from "./operating-division-benefits.js";
 import { linkedPlayerFilm } from "./indie-auction.js";
 import { studioValuation } from "./production.js";
 import {
@@ -84,7 +86,9 @@ function calendarFilmTitle(s, item, h, text) {
 }
 
 const SUB_BADGE_STYLE =
-  "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;";
+  "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #c9a227;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;max-width:100%;";
+const DIST_BADGE_STYLE =
+  "display:inline-block;padding:1px 7px;border-radius:999px;border:1px solid #6aa0b8;font-size:11px;line-height:1.5;margin-left:4px;white-space:nowrap;max-width:100%;";
 
 export function studioIdentityPanel(s, { panel, form, esc, table }) {
   const history = Array.isArray(s.studioNameHistory) ? s.studioNameHistory : [];
@@ -125,6 +129,20 @@ export function subsidiaryBadge(s, subsidiaryId, esc) {
   );
 }
 
+export function filmDistributorBadge(s, f, esc) {
+  const text = filmDistributorChipText(s, f);
+  if (!text) return "";
+  return (
+    '<span class="film-distributor-badge" data-film-distributor="' +
+    esc(String(f?.id ?? "")) +
+    '" style="' +
+    DIST_BADGE_STYLE +
+    '">' +
+    esc(text) +
+    "</span>"
+  );
+}
+
 export function filmLabelSelectOptions(s) {
   return subsidiarySelectOptions(s, null, { filmLabel: true });
 }
@@ -133,6 +151,7 @@ function subsidiarySelectOptions(s, current, { filmLabel = false, tvLabel = fals
   const subs = subsidiaryChoices(s, { includeInactive: true }).filter((x) => {
     const currentMatch = String(x.id) === String(current ?? "");
     if (!(x.active !== false || currentMatch)) return false;
+    if ((filmLabel || tvLabel) && x.kind === DISTRIBUTION_ARM_KIND) return false;
     if (filmLabel && !subsidiaryCanBeFilmLabel(x) && !currentMatch) return false;
     if (tvLabel && !subsidiaryCanBeTvLabel(x) && !currentMatch) return false;
     return true;
@@ -1033,7 +1052,8 @@ export function visualReleaseCalendarPanel(
         cal.unscheduled.map((f) => [
           esc(f.title) + (f.premiere ? " · Festival pickup" : ""),
           esc(f.stage),
-          esc(f.subsidiaryId != null ? subsidiaryNameFor(s, f.subsidiaryId) || "Subsidiary" : s.studio),
+          esc(f.subsidiaryId != null ? subsidiaryNameFor(s, f.subsidiaryId) || "Subsidiary" : s.studio) +
+            filmDistributorBadge(s, f, esc),
           "Place on calendar below",
         ]),
       )
@@ -1147,6 +1167,7 @@ export function visualReleaseCalendarPanel(
                         (pf.formats?.length ? " · " + esc(pf.formats.filter((fmt) => fmt !== "Standard 2D").join(" + ")) : "") +
                         (pf.window && pf.window !== "Domestic" ? " · " + esc(pf.window) : "") +
                         (pf.studio && pf.subsidiaryId != null ? " · " + esc(pf.studio) : "") +
+                        filmDistributorBadge(s, (s.films || []).find((film) => film.id === pf.id) || pf, esc) +
                         (pf.franchise ? " · " + esc(pf.franchise) : "") +
                         (pf.festival ? " · Festival" : "") +
                         (pf.coProd ? " <small>[Co-Prod]</small>" : "") +

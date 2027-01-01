@@ -10,6 +10,7 @@ import {
 } from "./film-database.js";
 import { studioArchivesPanel } from "./phase4d-ui.js";
 import { formatRuntimeHoursMinutes } from "./runtime.js";
+import { filmDistributorChipText } from "./distribution.js";
 
 function scoreBadge(score, kind = "critics") {
   if (score == null) return '<span class="badge-muted">—</span>';
@@ -86,6 +87,9 @@ export function renderFilmProfile(s, filmDbId, h) {
     film.runtime ? formatRuntimeHoursMinutes(film.runtime) : null,
     h.esc(film.format || "Theatrical"),
     h.esc(film.studio),
+    film.isPlayer && film.simId != null
+      ? h.esc(filmDistributorChipText(s, (s.films || []).find((f) => f.id === film.simId) || {}))
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");

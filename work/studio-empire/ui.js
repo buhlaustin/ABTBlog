@@ -94,6 +94,7 @@ import {
   bulkProductionPanel,
   coProductionPanel,
   subsidiaryBadge,
+  filmDistributorBadge,
   subsidiaryPickerField,
   filmLabelControlsHtml,
   visualReleaseCalendarPanel,
@@ -715,7 +716,9 @@ const person = (id) =>
       ? btn(esc(s.people[id].name), "openPerson", id, "link")
       : "TBA";
 const filmLink = (f) =>
-  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link") + subsidiaryBadge(s, f.subsidiaryId, esc);
+  btn(esc(f.title) + (f.manual ? " †" : ""), "film", f.id, "link") +
+  subsidiaryBadge(s, f.subsidiaryId, esc) +
+  filmDistributorBadge(s, f, esc);
 const franchises = () => brandOptions(s);
 const liveCharacter = (c) => !isDeletedBrand(s.brands?.[c.brand]);
 const attach = (f) =>

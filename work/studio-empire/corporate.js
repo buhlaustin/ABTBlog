@@ -31,6 +31,7 @@ import { assetBookValue } from "./realestate.js";
 import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
 import { studioIpAssetValue } from "./ip.js";
 import {
+  DISTRIBUTION_ARM_KIND,
   POST_HOUSE_KIND,
   POST_HOUSE_LEDGER_LABEL,
   ensurePostHouseState,
@@ -1313,7 +1314,8 @@ export const FOUNDED_SUBSIDIARY_KINDS = [
   ...OPERATING_DIVISION_SUBSIDIARY_KINDS,
 ];
 export const SUBSIDIARY_TYPE_DEFS = Object.fromEntries([
-  ...FILM_LABEL_SUBSIDIARY_KINDS.map((kind) => [kind, { kind, canBeFilmLabel: true, canBeTvLabel: true }]),
+  ...FILM_LABEL_SUBSIDIARY_KINDS.filter((kind) => kind !== DISTRIBUTION_ARM_KIND).map((kind) => [kind, { kind, canBeFilmLabel: true, canBeTvLabel: true }]),
+  [DISTRIBUTION_ARM_KIND, { kind: DISTRIBUTION_ARM_KIND, canBeFilmLabel: false, canBeTvLabel: false }],
   ["Television Studio", { kind: "Television Studio", canBeFilmLabel: false, canBeTvLabel: true }],
   ...OPERATING_DIVISION_SUBSIDIARY_KINDS.filter((kind) => kind !== "Television Studio").map((kind) => [
     kind,
@@ -1336,12 +1338,14 @@ export function subsidiaryTypeDef(kind) {
 
 export function subsidiaryCanBeFilmLabel(sub) {
   if (!sub) return false;
+  if (sub.kind === DISTRIBUTION_ARM_KIND) return false;
   if (typeof sub.canBeFilmLabel === "boolean") return sub.canBeFilmLabel;
   return subsidiaryTypeDef(sub.kind).canBeFilmLabel;
 }
 
 export function subsidiaryCanBeTvLabel(sub) {
   if (!sub) return false;
+  if (sub.kind === DISTRIBUTION_ARM_KIND) return false;
   if (typeof sub.canBeTvLabel === "boolean") return sub.canBeTvLabel;
   return subsidiaryTypeDef(sub.kind).canBeTvLabel;
 }
@@ -1349,6 +1353,11 @@ export function subsidiaryCanBeTvLabel(sub) {
 export function stampSubsidiaryLabelFlags(sub) {
   if (!sub) return sub;
   const def = subsidiaryTypeDef(sub.kind);
+  if (sub.kind === DISTRIBUTION_ARM_KIND) {
+    sub.canBeFilmLabel = false;
+    sub.canBeTvLabel = false;
+    return sub;
+  }
   if (typeof sub.canBeFilmLabel !== "boolean") sub.canBeFilmLabel = def.canBeFilmLabel;
   if (typeof sub.canBeTvLabel !== "boolean") sub.canBeTvLabel = def.canBeTvLabel;
   return sub;

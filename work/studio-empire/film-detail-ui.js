@@ -21,6 +21,7 @@ import { filmRuntimeLabel } from "./runtime.js";
 import { resolveBuyer } from "./acquisition-buyers.js";
 import { staffProducerCreditsHtml } from "./staff-producers.js";
 import { filmDisplayLabel } from "./corporate.js";
+import { filmDistributorChipText } from "./distribution.js";
 
 export const FILM_DETAIL_TABS = [
   ["overview", "Overview"],
@@ -73,6 +74,7 @@ export function filmDetailHeaderHtml(s, f, h) {
     pill(esc(filmAudience(f)), "film-pill-audience"),
     f.kind ? pill(esc(f.kind)) : "",
     pill(esc(filmDisplayLabel(s, f)), "film-pill-label"),
+    pill(esc(filmDistributorChipText(s, f)), "film-pill-distributor"),
     f.original ? pill("Platform original") : "",
     f.indieSale?.buyer ? pill("Sold to " + esc(f.indieSale.buyer), "film-pill-franchise") : "",
     ...brands.map((title) => pill(esc(title), "film-pill-franchise")),
