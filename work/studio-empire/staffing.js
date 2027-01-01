@@ -10,6 +10,7 @@ import {
 } from "./staffing-demand.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+const fmtCount = (n) => Number(n || 0).toLocaleString("en-US");
 
 export const MAX_DEPT_HEADCOUNT = 1000;
 export const AUTO_VP_THRESHOLD = 4; // 0-4 in-house staff: 0 VP; 5-1000 in-house staff: +1 automatic VP
@@ -458,7 +459,7 @@ export function computeCurrentDepartmentDemand(s, wf = null) {
   const labels = {
     corporate_admin:
       activeSubs || isPublic || workforce.totalEmployees > 10
-        ? workforce.totalEmployees + " staff, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
+        ? fmtCount(workforce.totalEmployees) + " staff, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
         : activeProductions > 0
           ? activeProductions + " active prod."
           : "Solo / Minimal",
@@ -503,7 +504,7 @@ export function computeCurrentDepartmentDemand(s, wf = null) {
       : "No owned service",
     hr:
       workforce.totalEmployees > 1
-        ? workforce.totalEmployees + " employees (" + workforce.departmentHeads + " VPs)"
+        ? fmtCount(workforce.totalEmployees) + " employees (" + workforce.departmentHeads + " VPs)"
         : "Solo founder",
   };
 

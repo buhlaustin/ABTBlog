@@ -97,6 +97,18 @@ test("Max Level (L3) automation control replaces Deploy Automation (L3 → L3)",
   assert.match(mid, /opex-office-card/);
 });
 
+test("OpEx KPI strip formats employee and office capacity counts with thousands separators", () => {
+  let s = fresh({ cash: 250000 });
+  s = command(s, "setOfficeTier", { targetTier: "worldwide_hq" });
+  s = command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: 1000, staffingModel: "in_house" });
+  const html = opexAndRestructuringPanel(s, helpers, { opexSubTab: "overhead" });
+  assert.match(html, /\/10,000 on-site/);
+  assert.doesNotMatch(html, /\/10000 on-site/);
+  assert.match(html, /Total Employees<\/small><b>\d{1,3}(?:,\d{3})+/);
+  const deptHtml = opexAndRestructuringPanel(s, helpers, { opexSubTab: "departments" });
+  assert.match(deptHtml, /1,000 emp \+ 1 VP \(1,001 total\)/);
+});
+
 test("Departments tab keeps Suspend on a single line and ui.js persists the active sub-tab", () => {
   const s = fresh();
   const html = opexAndRestructuringPanel(s, helpers, { opexSubTab: "departments" });

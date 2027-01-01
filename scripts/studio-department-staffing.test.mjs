@@ -411,13 +411,31 @@ test("7. Worldwide Headquarters upgrades from Global Campus, seats 10,000, and e
   assert.equal(studioScaleRank(s), 4, "Worldwide Headquarters uses the capped conglomerate scale rank");
   assert.equal(getVenueAndHrModifiers(s).campusVenueDiscount, 0.45);
 
+  s = command(s, "setDepartmentStaffing", { departmentId: "marketing", headcount: 1000, staffingModel: "in_house", workArrangement: "in_office" });
+  const wfHq = workforceSummary(s);
   const deptHtml = opexAndRestructuringPanel(s, opexHelpers, { opexSubTab: "departments" });
   assert.match(deptHtml, /Headcount \(0–1000\)/);
   assert.match(deptHtml, /max="1000"/);
+  assert.match(deptHtml, /1,000 emp \+ 1 VP \(1,001 total\)/);
+  assert.match(
+    deptHtml,
+    new RegExp(wfHq.totalEmployees.toLocaleString("en-US").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+  );
+  assert.match(
+    deptHtml,
+    new RegExp(
+      wfHq.onSiteHeadcount.toLocaleString("en-US").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+        "/" +
+        wfHq.officeCapacity.toLocaleString("en-US").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") +
+        " on-site",
+    ),
+  );
+  assert.doesNotMatch(deptHtml, /\d{4,}\/\d{4,} on-site/);
   const officeHtml = opexAndRestructuringPanel(s, opexHelpers, { opexSubTab: "restructuring" });
   assert.match(officeHtml, /Worldwide Headquarters/);
   assert.match(officeHtml, /10,000 seats/);
   assert.match(officeHtml, /opex-office-card/);
+  assert.match(officeHtml, /\/10,000 on-site/);
 
   const savedWorldwide = migrate(parseSaveFile(serializeSaveFile(s, 0), 0).state);
   assert.equal(savedWorldwide.opex.officeTier, "worldwide_hq");
