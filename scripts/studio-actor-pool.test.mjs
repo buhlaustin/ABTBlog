@@ -28,7 +28,7 @@ test("roster names stay unique under normalizeName", () => {
   assert.equal(new Set(keys).size, keys.length);
   assert.equal(roster.Actor[1309][0], "Lashana Lynch");
   assert.equal(roster.Actor[1310][0], "Blake Lively");
-  assert.equal(roster.Actor.at(-1)[0], "Olivia DeJonge");
+  assert.equal(roster.Actor.at(-1)[0], "Cameron Monaghan");
 });
 
 test("Blake Lively is castable", () => {

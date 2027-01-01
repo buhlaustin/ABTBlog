@@ -6962,6 +6962,10 @@ export const roster = {
     [
       "Olivia DeJonge",
       "Actress"
+    ],
+    [
+      "Cameron Monaghan",
+      "Actor"
     ]
   ]
 };

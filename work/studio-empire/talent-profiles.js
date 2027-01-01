@@ -2448,5 +2448,6 @@ export const profiles = {
   "Emma Myers": ["Fantasy","Comedy",74,74,73,24],
   "Noah Schnapp": ["Drama","Fantasy",76,74,73,22],
   "Hari Nef": ["Comedy","Drama",70,76,75,34],
-  "Olivia DeJonge": ["Drama","Horror",70,76,75,28]
+  "Olivia DeJonge": ["Drama","Horror",70,76,75,28],
+  "Cameron Monaghan": ["Drama","Fantasy",74,80,76,33]
 };

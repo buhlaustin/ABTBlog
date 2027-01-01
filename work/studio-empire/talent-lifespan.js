@@ -2396,4 +2396,5 @@ export const TALENT_LIFESPAN = {
   "Noah Schnapp": {b:2004},
   "Hari Nef": {b:1992},
   "Olivia DeJonge": {b:1998},
+  "Cameron Monaghan": {b:1993},
 };

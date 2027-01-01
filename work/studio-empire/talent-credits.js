@@ -2418,5 +2418,6 @@ export const TALENT_FILMOGRAPHY = {
   "Emma Myers": [["Wednesday (Series)",2022,"Actor",0,"Series"],["A Good Girl's Guide to Murder (Series)",2024,"Actor",0,"Series"],["Family Switch",2023,"Actor",0]],
   "Noah Schnapp": [["Stranger Things (Series)",2016,"Actor",0,"Series"],["Waiting for Anya",2020,"Actor",0],["Abe",2019,"Actor",0],["Hubie Halloween",2020,"Actor",0],["Bridge of Spies",2015,"Actor",165478],["The Peanuts Movie",2015,"Actor",246233]],
   "Hari Nef": [["Barbie",2023,"Actor",1447138],["Transparent (Series)",2014,"Actor",0,"Series"],["Assassination Nation",2018,"Actor",0],["The Idol (Series)",2023,"Actor",0,"Series"],["Bad Things",2023,"Actor",0]],
-  "Olivia DeJonge": [["Elvis",2022,"Actor",287740],["The Visit",2015,"Actor",0],["The Society (Series)",2019,"Actor",0,"Series"],["Better Watch Out",2016,"Actor",0]]
+  "Olivia DeJonge": [["Elvis",2022,"Actor",287740],["The Visit",2015,"Actor",0],["The Society (Series)",2019,"Actor",0,"Series"],["Better Watch Out",2016,"Actor",0]],
+  "Cameron Monaghan": [["Tron: Ares",2025,"Actor",0],["Paradise Highway",2022,"Actor",0],["Shattered",2022,"Actor",0],["Amityville: The Awakening",2017,"Actor",0],["The Giver",2014,"Actor",66362],["Vampire Academy",2014,"Actor",15642],["Prom",2011,"Actor",0],["Click",2006,"Actor",237685]]
 };
