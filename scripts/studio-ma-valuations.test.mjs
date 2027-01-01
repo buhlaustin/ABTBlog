@@ -133,7 +133,8 @@ test("4. Due diligence renders the itemized dynamic breakdown and tier badge", (
       assert.ok(html.includes(text), label + " renders " + text);
     }
     if (dd.financialPerformance.dynamicValuation?.ownedIpValue) {
-      assert.ok(html.includes("Owned IP"), label + " renders owned IP line");
+      assert.ok(html.includes("owned IP " + money(dd.financialPerformance.dynamicValuation.ownedIpValue)), label + " shows owned IP inside the library row");
+      assert.equal(html.includes("<td>Owned IP"), false, label + " does not add owned IP as a second bridge row");
     }
     assert.ok(html.includes(money(dd.financialPerformance.askingPrice)), label + " shows buyout price");
     assert.ok(!/NaN|undefined/.test(html), label + " no NaN/undefined");

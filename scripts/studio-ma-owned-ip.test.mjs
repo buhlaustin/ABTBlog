@@ -152,14 +152,30 @@ test("player-purchased marketplace IP is no longer counted in the studio floor",
   assert.equal(after.titles.some((t) => t.title === "Star Wars"), false);
 });
 
-test("due diligence shows the owned-IP line for Lucasfilm", () => {
+test("due diligence shows owned IP inside the library row, not as a second additive line", () => {
   const s = start({ year: 2026 });
   const i = idx(s, "Lucasfilm");
   const dd = buildAcquisitionDueDiligence(s, { kind: "studio", companyIndex: i });
-  assert.ok(dd.financialPerformance.valuationBreakdown.ownedIpValue > 0);
+  const owned = dd.financialPerformance.valuationBreakdown.ownedIpValue;
+  assert.ok(owned > 0);
   const html = renderAcquisitionDueDiligence(s, { kind: "studio", companyIndex: i }, helpers);
-  assert.ok(html.includes("Owned IP"));
-  assert.ok(html.includes(money(dd.financialPerformance.dynamicValuation.ownedIpValue)));
+  assert.ok(html.includes("owned IP " + money(owned)), "library detail names owned IP");
+  assert.equal(html.includes("<td>Owned IP"), false, "owned IP is not a separate bridge row");
+  const vb = dd.financialPerformance.valuationBreakdown;
+  const bridgeSum =
+    vb.operatingValue +
+    vb.libraryAndIpPortfolio +
+    vb.streamingPlatform +
+    vb.cashReserves -
+    vb.lessAssumedDebt +
+    vb.controlPremium +
+    (vb.equityFloorAdjustment || 0);
+  assert.equal(bridgeSum, dd.financialPerformance.askingPrice, "studio bridge adds up to the buyout price");
+  assert.equal(
+    vb.operatingValue + vb.libraryAndIpPortfolio + vb.streamingPlatform + vb.cashReserves - vb.lessAssumedDebt,
+    vb.standaloneEquityValue,
+    "studio bridge adds up to standalone equity",
+  );
 });
 
 test("publisher floor uses marketplace prices when a catalog holds listed IP", () => {
@@ -175,6 +191,15 @@ test("publisher floor uses marketplace prices when a catalog holds listed IP", (
   const dd = buildAcquisitionDueDiligence(s, { kind: "publisher", catalogId: cat.id });
   assert.equal(dd.financialPerformance.askingPrice, sw.price);
   assert.equal(dd.financialPerformance.valuationBreakdown.ownedIpValue, sw.price);
+  const html = renderAcquisitionDueDiligence(s, { kind: "publisher", catalogId: cat.id }, helpers);
+  assert.ok(html.includes("of which owned IP " + money(sw.price)));
+  assert.equal(html.includes("<td>Owned IP"), false, "publisher owned IP is not an additive bridge row");
+  const vb = dd.financialPerformance.valuationBreakdown;
+  assert.equal(
+    vb.ipAndFranchises + vb.filmLibrary + vb.facilitiesAndRealEstate + vb.workingCapital + vb.studioBrandAndGoodwill - vb.lessAssumedDebt,
+    vb.netEquityPurchasePrice,
+    "publisher bridge adds up without counting owned IP twice",
+  );
 });
 
 test("player studio valuation and IPO equity math stay independent of rival IP floors", () => {
