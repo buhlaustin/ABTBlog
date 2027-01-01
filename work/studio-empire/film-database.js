@@ -572,7 +572,9 @@ function normalizeSimFilm(s, f) {
   };
 
   if (f.writer != null) addCredit(f.writer, "Writer");
+  if (f.coWriter != null) addCredit(f.coWriter, "Writer");
   if (f.director != null) addCredit(f.director, "Director");
+  if (f.coDirector != null) addCredit(f.coDirector, "Director");
   if (f.producer != null) addCredit(f.producer, "Producer");
   if (isPlayer) addCredit("PLAYER", "Executive Producer");
 

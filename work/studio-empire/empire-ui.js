@@ -575,7 +575,7 @@ export function office(
             s.people
               .filter(
                 (x) =>
-                  x.role === "Director" && free(s, x) && x.id !== f.cast[0],
+                  x.role === "Director" && free(s, x) && x.id !== f.cast[0] && x.id !== f.coDirector,
               )
               .map((x) => {
                 const info = inspectDeal(s, f, x, 0);
@@ -590,6 +590,13 @@ export function office(
               }),
           ) + '<div class="contract-lock" hidden></div>',
           "Replace director",
+          f.id,
+        );
+      if (f.coDirector != null)
+        body += form(
+          "dropCoDirector",
+          "<p>The lead director stays on the picture. The co-director is released from the shoot.</p>",
+          "Release co-director",
           f.id,
         );
     }

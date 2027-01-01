@@ -84,7 +84,9 @@ export function catalogPage(
           [
             f.title,
             ...brands(s, f),
-            ...[f.writer, ...(f.cast || [])].map((id) => s.people[id]?.name),
+            ...[f.writer, f.coWriter, ...(f.cast || []), f.coDirector].map((id) =>
+              id === "PLAYER" ? s.producer || "President" : s.people[id]?.name,
+            ),
         ...(f.castMeta || []).map((m) => m?.character),
           ].join(" "),
         ).includes(q)
@@ -127,7 +129,17 @@ export function catalog(
       f.genre,
       filmAudience(f),
       ...brands(s, f),
-      f.cast && (f.cast[0] === "PLAYER" ? (s.producer || "President") : s.people[f.cast[0]]?.name),
+      f.cast &&
+        [
+          f.cast[0] === "PLAYER" ? (s.producer || "President") : s.people[f.cast[0]]?.name,
+          f.coDirector == null
+            ? null
+            : f.coDirector === "PLAYER"
+              ? (s.producer || "President")
+              : s.people[f.coDirector]?.name,
+        ]
+          .filter(Boolean)
+          .join(" & "),
     ].filter(Boolean);
     return `<section class="lib-card">
  <small>${format(f)} ${cancelled ? "" : "· " + date(s, released(f))}</small>

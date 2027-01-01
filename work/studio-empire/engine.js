@@ -108,6 +108,10 @@ import {
   finishSoldIndieFilm,
 } from "./indie-auction.js";
 import { askingFee, tentpolePremium, FEE_CAP, genreFit, GENRE_AFFINITY_BOOST, recordActorGenreAffinities, releaseDelta, hasRole, roleSkill, roleAskingFee, filmRolesForPerson, ensurePersonRoles } from "./talent.js";
+import {
+  CO_DIRECTOR_SLOT,
+  coDirectorQualityLift,
+} from "./directors.js";
 import { commerce, commerceWeek, heat, offers } from "./commerce.js";
 import {
   AUDIENCES,
@@ -548,6 +552,93 @@ function shootCost(s, budget) {
     budget * scale(s, "costs") * (1 - 0.05 * skill(s, "Production")),
   );
 }
+function quotedDirectorFee(s, film, p, d, assigned) {
+  if (!p || p.isPlayer || s.rules?.freeCast) return 0;
+  if (assigned) return assigned.x.price;
+  const baseFee = Math.min(
+    fee(p, "Director"),
+    p.option?.until > s.week &&
+      film?.brands.some((b) => p.option.brands.includes(b))
+      ? p.option.price
+      : Infinity,
+  );
+  const quoted = Math.ceil(
+    baseFee *
+      (1 -
+        skill(s, "Casting") * 0.06 +
+        (d.multi && !p.options ? 0.3 : 0) +
+        (d.exclusive ? 0.18 : 0) +
+        (d.sequel ? 0.08 : 0) -
+        (d.control ? 0.05 : 0) -
+        (p.loyalty || 0) / 600 -
+        Math.min(0.1, Number(d.backend || 0) * 0.02)),
+  );
+  return discountedTalentQuote(s, cultureAdjustedTalentFee(s, p, "Director", film, quoted));
+}
+function resolveQuotedCoDirector(s, d, director, film, actors) {
+  if (!film || film.series) return null;
+  if (d.coDirector === "" || d.coDirector == null) return null;
+  const coIsPlayer = d.coDirector === "PLAYER";
+  const co = coIsPlayer
+    ? { ...personOrPlayer(s, "PLAYER"), id: "PLAYER", isPlayer: true }
+    : s.people[+d.coDirector];
+  check(
+    co && (coIsPlayer || hasRole(co, "Director", s)),
+    "Choose a valid co-director",
+  );
+  const leadId = director?.isPlayer || d.director === "PLAYER" ? "PLAYER" : director?.id;
+  check(
+    String(co.id) !== String(leadId) && String(d.coDirector) !== String(d.director),
+    "Choose a different co-director",
+  );
+  check(
+    !actors.some((p) => p && String(p.id) === String(co.id)),
+    "Co-director cannot also fill a cast slot",
+  );
+  if (!coIsPlayer) {
+    const booked = booking(s, film, co, CO_DIRECTOR_SLOT);
+    check(
+      freeForFilm(s, co, film.id) || booked,
+      "Co-director is already booked",
+    );
+  }
+  return co;
+}
+function hireQuotedCoDirector(s, f, d, co, coFee) {
+  if (!co) {
+    delete f.coDirector;
+    return;
+  }
+  f.coDirector = co.id;
+  if (co.isPlayer) {
+    const curRoles = filmFounderRoles(f);
+    if (!curRoles.includes("Director")) f.founderRoles = [...curRoles, "Director"];
+    return;
+  }
+  const r = booking(s, f, co, CO_DIRECTOR_SLOT, { commit: true });
+  hire(s, f, co, !r && !!d.multi && !co.options, coFee, 0, r, "Director");
+  signTerms(
+    s,
+    f,
+    co,
+    r
+      ? {
+          bonus: r.a.bonus,
+          backend: r.a.backend,
+          exclusive: r.a.exclusive,
+        }
+      : d,
+  );
+}
+function releaseCoDirectorJob(s, f) {
+  if (f?.coDirector == null || f.coDirector === "PLAYER") return;
+  releaseJob(s, f, s.people[f.coDirector]);
+}
+function filmCareerIds(f) {
+  return [f.writer, f.coWriter, ...(f.cast || []), f.coDirector].filter(
+    (x) => typeof x === "number",
+  );
+}
 export function quote(s, d) {
   const dirIsPlayer = d.director === "PLAYER";
   const director = dirIsPlayer ? personOrPlayer(s, "PLAYER") : s.people[+d.director];
@@ -600,6 +691,7 @@ export function quote(s, d) {
   });
   const cast = [director, ...actors];
   const film = s.films.find((x) => x.id === +d.id);
+  const coDirector = resolveQuotedCoDirector(s, d, director, film, actors);
   check(
     !d.sequel || film?.brands.length,
     "Select a franchise before buying sequel options",
@@ -673,8 +765,14 @@ export function quote(s, d) {
     bondFee = completionBondFee(s, budget),
     producerFee =
       producer && !s.rules?.freeCast ? Math.round(producer.fee * budgetFrac) : 0;
+  const coAssigned =
+    coDirector && !coDirector.isPlayer && film
+      ? booking(s, film, coDirector, CO_DIRECTOR_SLOT)
+      : null;
+  let coFee = quotedDirectorFee(s, film, coDirector, d, coAssigned);
   if (budgetFrac < 1) {
     for (let i = 0; i < fees.length; i++) fees[i] = Math.round(fees[i] * budgetFrac);
+    coFee = Math.round(coFee * budgetFrac);
   }
   return {
     budget,
@@ -683,6 +781,9 @@ export function quote(s, d) {
     castMeta,
     assigned,
     fees,
+    coDirector,
+    coFee,
+    coAssigned,
     producer,
     producerFee,
     stageDiscount,
@@ -693,7 +794,8 @@ export function quote(s, d) {
       producerFee +
       bondFee +
       cultureAdjustedProductionCost(s, filmingRentalFee(s)) +
-      sum(fees, (n) => n),
+      sum(fees, (n) => n) +
+      coFee,
   };
 }
 function releasePower(s, f) {
@@ -1618,11 +1720,11 @@ function perform(state, action, d = {}) {
     }
     case "queueShoot": {
       at("Casting");
-      const { cast, castMeta, budget } = quote(s, d);
+      const { cast, castMeta, budget, coDirector } = quote(s, d);
       const weeks = num(d.weeks, 3, 52);
       const conflicts = checkSchedulingConflicts(
         s,
-        cast.map((p) => p.id),
+        [...cast.map((p) => p.id), ...(coDirector && !coDirector.isPlayer ? [coDirector.id] : [])],
       );
       const startWeek = Math.max(
         s.week + 1,
@@ -1637,7 +1739,10 @@ function perform(state, action, d = {}) {
       f.budget = budget;
       f.queuedShoot = { ...d, id: f.id, weeks };
       applyStaffProducersFromForm(s, f, d);
-      f.queuedCast = cast.map((p) => p.id);
+      f.queuedCast = [
+        ...cast.map((p) => p.id),
+        ...(coDirector && !coDirector.isPlayer ? [coDirector.id] : []),
+      ];
       f.castMeta = castMeta;
       f.queueStart = startWeek;
       f.queueWeeks = weeks;
@@ -1665,6 +1770,8 @@ function perform(state, action, d = {}) {
         remaining,
         producer,
         producerFee,
+        coDirector,
+        coFee,
       } = quote(s, d);
       if (s.rules?.unlimited && total > available(s))
         pay(s, null, "Sandbox capital", total - available(s));
@@ -1697,6 +1804,7 @@ function perform(state, action, d = {}) {
       if (f.series) f.target *= f.episodes;
       f.cast = cast.map((p) => p.id);
       f.castMeta = castMeta;
+      hireQuotedCoDirector(s, f, d, coDirector, coFee);
       // Preserve franchise continuity on crossovers & shared-universe appearances
       // without overwriting primaryBrand.
       for (const meta of castMeta) {
@@ -1846,6 +1954,7 @@ function perform(state, action, d = {}) {
       check(
         hasRole(p, "Director", s) &&
           p !== old &&
+          p.id !== f.coDirector &&
           !f.authority &&
           !f.replaced &&
           (!old || !f.contracts.some((t) => t.id === old.id && t.control)),
@@ -1895,6 +2004,38 @@ function perform(state, action, d = {}) {
         f.id,
         p.name + " replaces " + (old ? old.name : s.producer || "President") + " on " + f.title,
         "The production has added two weeks to its schedule.",
+      );
+      break;
+    }
+    case "dropCoDirector": {
+      at("Filming");
+      check(f.coDirector != null, "No co-director is attached");
+      const coId = f.coDirector;
+      const co = coId === "PLAYER" ? null : s.people[coId];
+      if (co) {
+        for (const fired of f.contracts) {
+          if (fired.id !== co.id) continue;
+          fired.bonus = fired.backend = fired.box = 0;
+          fired.control = false;
+          if (fired.usedOption) {
+            co.options++;
+            fired.usedOption = false;
+          }
+        }
+        releaseRoles(s, f, co.id);
+        releaseJob(s, f, co);
+        co.loyalty = clamp((co.loyalty || 0) - 8);
+      } else if (coId === "PLAYER" && f.cast?.[0] !== "PLAYER") {
+        const curRoles = filmFounderRoles(f);
+        f.founderRoles = curRoles.filter((r) => r !== "Director");
+      }
+      delete f.coDirector;
+      announce(
+        s,
+        "creative",
+        f.id,
+        (co ? co.name : s.producer || "President") + " steps down as co-director on " + f.title,
+        "The production will continue with its lead director.",
       );
       break;
     }
@@ -2163,7 +2304,7 @@ function perform(state, action, d = {}) {
         if (creditAmt > 0) pay(s, f, "Tax write-off", creditAmt, true);
         s.rep = clamp(s.rep - 4);
         s.trust = clamp((s.trust ?? 50) - 6);
-        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => typeof x === "number"))) {
+        for (const id of new Set(filmCareerIds(f))) {
           const p = s.people[id];
           if (p) p.loyalty = clamp((p.loyalty || 0) - 12);
         }
@@ -2176,7 +2317,7 @@ function perform(state, action, d = {}) {
         );
       } else {
         s.trust = clamp((s.trust ?? 50) - 2);
-        for (const id of new Set([f.writer, ...(f.cast || [])].filter((x) => typeof x === "number"))) {
+        for (const id of new Set(filmCareerIds(f))) {
           const p = s.people[id];
           if (p) p.loyalty = clamp((p.loyalty || 0) - 4);
         }
@@ -2695,7 +2836,7 @@ function run(s, f) {
     );
   const success = f.original ? f.audienceScore >= 70 : profit(f) > 0;
   s.rep = clamp(s.rep + (success ? 6 : -3) + (f.critics - 55) / 8);
-  careers(s, f, [f.writer, ...f.cast].filter((x) => typeof x === "number"), releaseDelta(f));
+  careers(s, f, filmCareerIds(f), releaseDelta(f));
   recordActorGenreAffinities(s, f);
   settleFounderFilmCareer(s, f);
   maybeApplyStaffProducerAssist(s, f);
@@ -2733,6 +2874,8 @@ function tick(s, f) {
           remaining,
           producer,
           producerFee,
+          coDirector,
+          coFee,
         } = quote(s, d);
         if (!s.rules?.unlimited && total > available(s)) return false;
         if (s.rules?.unlimited && total > available(s))
@@ -2755,6 +2898,7 @@ function tick(s, f) {
         clearShoot(s, f, pay);
         f.cast = cast.map((p) => p.id);
         f.castMeta = castMeta;
+        hireQuotedCoDirector(s, f, d, coDirector, coFee);
         cast.forEach((p, i) => {
           if (p.isPlayer) return; // The President is not hired or booked like outside talent.
           const meta = i > 0 ? castMeta[i - 1] : null;
@@ -2882,6 +3026,7 @@ function tick(s, f) {
           );
         complete(s, f, false);
         cast.forEach((x) => releaseJob(s, f, x));
+        releaseCoDirectorJob(s, f);
         const { skillScore, fitScore } = castActingScore(s, f, genreFit);
         const prod =
           f.producer != null
@@ -2931,6 +3076,16 @@ function tick(s, f) {
             ) * 8,
           ) +
           Math.min(6, f.duration - 5);
+        if (f.coDirector != null) {
+          const leadSkill = cast[0]?.isPlayer
+            ? presidentTalents(s).directing
+            : (cast[0]?.skill ?? 50);
+          const coSkill =
+            f.coDirector === "PLAYER"
+              ? presidentTalents(s).directing
+              : (s.people[f.coDirector]?.skill ?? 50);
+          f.cut += coDirectorQualityLift(leadSkill, coSkill);
+        }
         maybeApplyStaffProducerAssist(s, f);
         recordStaffProducerCredits(s, f);
         stage(s, f, "Post");
