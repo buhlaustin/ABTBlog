@@ -1,4 +1,13 @@
 import { check } from "./world.js";
+import {
+  collectBaselineDemandSources,
+  departmentIsSuspended,
+  initializeSmoothedDemand,
+  mergeDemandSources,
+  scaleFloorForDepartment,
+  sumSources,
+  updateSmoothedDepartmentDemand as applySmoothedDemandUpdate,
+} from "./staffing-demand.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 
@@ -290,6 +299,12 @@ export function ensureOpexState(s) {
   if (!Array.isArray(op.history)) op.history = [];
   if (!Array.isArray(op.restructuringLog)) op.restructuringLog = [];
   if (!Array.isArray(op.intercompanyLedger)) op.intercompanyLedger = [];
+  if (!op.smoothedDemand || typeof op.smoothedDemand !== "object") {
+    op.smoothedDemand = { week: null, units: {} };
+  }
+  if (!op.smoothedDemand.units || typeof op.smoothedDemand.units !== "object") {
+    op.smoothedDemand.units = {};
+  }
   return op;
 }
 
@@ -389,8 +404,20 @@ export function workforceSummary(s) {
   };
 }
 
-// Compute dynamic studio workload per department from actual studio operations.
-export function computeDepartmentWorkloads(s, wf = null) {
+function pushOpSource(sources, deptId, label, amount) {
+  const n = Math.max(0, Number(amount) || 0);
+  if (n <= 0) return;
+  if (!sources[deptId]) sources[deptId] = [];
+  sources[deptId].push({ label, amount: Math.round(n * 10) / 10 });
+}
+
+function recommendedStaffFromUnits(units, spec) {
+  const u = Math.max(0, Number(units) || 0);
+  return u <= 0.1 ? 0 : Math.min(MAX_DEPT_HEADCOUNT, Math.max(2, Math.round(u * spec.targetStaffPerLoad)));
+}
+
+// Instantaneous (unsmoothed) department load, including baseline sources.
+export function computeCurrentDepartmentDemand(s, wf = null) {
   const workforce = wf || workforceSummary(s);
   const films = Array.isArray(s?.films) ? s.films : [];
   const tvSeries = Array.isArray(s?.television?.series) ? s.television.series : [];
@@ -413,7 +440,6 @@ export function computeDepartmentWorkloads(s, wf = null) {
   const activeProductions = activeFilmShoots + activeFilmPost + activeTvProd;
 
   const activeResearch = Object.values(s?.novux?.techs || {}).filter((t) => t?.researching).length;
-  const unlockedTechs = Object.values(s?.novux?.techs || {}).filter((t) => t?.unlocked).length;
   const activeTechLicenses = (s?.novux?.licenses || []).length;
   const ownedTechFacilities =
     (s?.facilities?.virtualStage || 0) +
@@ -428,94 +454,164 @@ export function computeDepartmentWorkloads(s, wf = null) {
   const streamingSubs = playerService ? playerService.subs || 0 : 0;
   const streamingLibrary = playerService ? playerService.library || libraryFilms : 0;
 
-  const makeLoad = (units, label, spec) => {
-    const u = Math.max(0, Number(units) || 0);
-    const recommendedStaff = u <= 0.1 ? 0 : Math.min(MAX_DEPT_HEADCOUNT, Math.max(2, Math.round(u * spec.targetStaffPerLoad)));
-    return { units: Math.round(u * 10) / 10, recommendedStaff, label };
-  };
-
-  return {
-    corporate_admin: makeLoad(
-      activeSubs * 3 + activeProductions * 0.6 + Math.max(0, workforce.totalEmployees - 1) / 25 + (isPublic ? 4 : 0) + (activeProductions > 0 ? 1 : 0),
+  const labels = {
+    corporate_admin:
       activeSubs || isPublic || workforce.totalEmployees > 10
         ? workforce.totalEmployees + " staff, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
         : activeProductions > 0
           ? activeProductions + " active prod."
           : "Solo / Minimal",
-      DEPARTMENT_MAP.corporate_admin,
-    ),
-    finance_accounting: makeLoad(
-      activeLoans * 1.5 + activeBonds * 2.5 + activeSubs * 2.5 + (isPublic ? 5 : 0) + activeProductions * 0.7,
+    finance_accounting:
       activeLoans || activeBonds || isPublic || activeSubs
-        ? (activeLoans + activeBonds) + " debt, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
+        ? activeLoans + activeBonds + " debt, " + activeSubs + " subs" + (isPublic ? ", Public" : "")
         : activeProductions > 0
           ? activeProductions + " active prod."
           : "Solo / Minimal",
-      DEPARTMENT_MAP.finance_accounting,
-    ),
-    legal_compliance: makeLoad(
-      activeAgreements * 0.9 + activeIpContracts * 1.4 + activeSubs * 2 + (isPublic ? 3 : 0) + activeProductions * 0.6,
+    legal_compliance:
       activeAgreements || activeIpContracts || activeSubs
         ? activeAgreements + " talent, " + activeIpContracts + " IP deals"
         : activeProductions > 0
           ? activeProductions + " active prod."
           : "Solo / Minimal",
-      DEPARTMENT_MAP.legal_compliance,
-    ),
-    production: makeLoad(
-      activeFilmShoots * 4 + activeFilmPost * 2.5 + activeTvProd * 3 + activeFilmDev * 0.6,
+    production:
       activeFilmShoots || activeFilmPost || activeTvProd
         ? activeFilmShoots + " shoots, " + activeFilmPost + " post, " + activeTvProd + " TV"
         : activeFilmDev > 0
           ? activeFilmDev + " in dev"
           : "No active shoots",
-      DEPARTMENT_MAP.production,
-    ),
-    marketing: makeLoad(
-      (activeTheatrical + upcomingFilms) * 3.5 + activeTvLive * 2 + (playerService ? 3.5 : 0),
+    marketing:
       activeTheatrical + upcomingFilms || activeTvLive || playerService
-        ? (activeTheatrical + upcomingFilms) + " campaigns, " + activeTvLive + " TV"
+        ? activeTheatrical + upcomingFilms + " campaigns, " + activeTvLive + " TV"
         : "No active campaigns",
-      DEPARTMENT_MAP.marketing,
-    ),
-    rd: makeLoad(
-      activeResearch * 5 + Math.max(0, unlockedTechs - 1) * 0.5 + activeTechLicenses * 1.0,
+    rd:
       activeResearch > 0
         ? activeResearch + " active R&D track" + (activeResearch > 1 ? "s" : "")
         : activeTechLicenses > 0
           ? activeTechLicenses + " tech licenses"
           : "Idle / Baseline",
-      DEPARTMENT_MAP.rd,
-    ),
-    tech_ops: makeLoad(
-      activeTechLicenses * 2.5 + activeResearch * 2 + (playerService ? 3.5 : 0) + ownedTechFacilities * 1.5,
+    tech_ops:
       activeTechLicenses || playerService || ownedTechFacilities
         ? activeTechLicenses + " licenses, " + ownedTechFacilities + " tech facilities"
         : "Minimal infra",
-      DEPARTMENT_MAP.tech_ops,
-    ),
-    distribution: makeLoad(
-      activeTheatrical * 4 + upcomingFilms * 1.5 + libraryFilms * 0.15 + activeSubs * 1.5,
+    distribution:
       activeTheatrical || upcomingFilms || libraryFilms
         ? activeTheatrical + " in theaters, " + libraryFilms + " library"
         : "No active releases",
-      DEPARTMENT_MAP.distribution,
-    ),
-    streaming_ops: makeLoad(
-      playerService ? 3 + Math.sqrt(streamingSubs / 50000) * 2.5 + streamingLibrary * 0.15 : 0,
-      playerService
-        ? Math.round(streamingSubs).toLocaleString("en-US") + " subs, " + streamingLibrary + " titles"
-        : "No owned service",
-      DEPARTMENT_MAP.streaming_ops,
-    ),
-    hr: makeLoad(
-      Math.max(0, workforce.totalEmployees - 1) * 0.015 + workforce.executives * 0.35 + activeSubs * 1.0,
+    streaming_ops: playerService
+      ? Math.round(streamingSubs).toLocaleString("en-US") + " subs, " + streamingLibrary + " titles"
+      : "No owned service",
+    hr:
       workforce.totalEmployees > 1
         ? workforce.totalEmployees + " employees (" + workforce.departmentHeads + " VPs)"
         : "Solo founder",
-      DEPARTMENT_MAP.hr,
-    ),
   };
+
+  const opSources = {};
+  pushOpSource(opSources, "corporate_admin", "Subsidiaries", activeSubs * 3);
+  pushOpSource(opSources, "corporate_admin", "Active productions", activeProductions * 0.6 + (activeProductions > 0 ? 1 : 0));
+  pushOpSource(opSources, "corporate_admin", "Studio staff", Math.max(0, workforce.totalEmployees - 1) / 25);
+  pushOpSource(opSources, "corporate_admin", "Public company", isPublic ? 4 : 0);
+
+  pushOpSource(opSources, "finance_accounting", "Loans", activeLoans * 1.5);
+  pushOpSource(opSources, "finance_accounting", "Bonds", activeBonds * 2.5);
+  pushOpSource(opSources, "finance_accounting", "Subsidiaries", activeSubs * 2.5);
+  pushOpSource(opSources, "finance_accounting", "Public company", isPublic ? 5 : 0);
+  pushOpSource(opSources, "finance_accounting", "Active productions", activeProductions * 0.7);
+
+  pushOpSource(opSources, "legal_compliance", "Talent deals", activeAgreements * 0.9);
+  pushOpSource(opSources, "legal_compliance", "IP deals", activeIpContracts * 1.4);
+  pushOpSource(opSources, "legal_compliance", "Subsidiaries", activeSubs * 2);
+  pushOpSource(opSources, "legal_compliance", "Public company", isPublic ? 3 : 0);
+  pushOpSource(opSources, "legal_compliance", "Active productions", activeProductions * 0.6);
+
+  pushOpSource(opSources, "production", "Shoots", activeFilmShoots * 4);
+  pushOpSource(opSources, "production", "Post", activeFilmPost * 2.5);
+  pushOpSource(opSources, "production", "TV production", activeTvProd * 3);
+  pushOpSource(opSources, "production", "Development", activeFilmDev * 0.6);
+
+  pushOpSource(opSources, "marketing", "Campaigns", (activeTheatrical + upcomingFilms) * 3.5);
+  pushOpSource(opSources, "marketing", "TV campaigns", activeTvLive * 2);
+  pushOpSource(opSources, "marketing", "Streaming service", playerService ? 3.5 : 0);
+
+  pushOpSource(opSources, "rd", "Active research", activeResearch * 5);
+  pushOpSource(opSources, "rd", "Tech licenses", activeTechLicenses * 1.0);
+
+  pushOpSource(opSources, "tech_ops", "Tech licenses", activeTechLicenses * 2.5);
+  pushOpSource(opSources, "tech_ops", "Active research", activeResearch * 2);
+  pushOpSource(opSources, "tech_ops", "Streaming service", playerService ? 3.5 : 0);
+  pushOpSource(opSources, "tech_ops", "Tech facilities", ownedTechFacilities * 1.5);
+
+  pushOpSource(opSources, "distribution", "In theaters", activeTheatrical * 4);
+  pushOpSource(opSources, "distribution", "Upcoming releases", upcomingFilms * 1.5);
+  pushOpSource(opSources, "distribution", "Library slate", libraryFilms * 0.15);
+  pushOpSource(opSources, "distribution", "Subsidiaries", activeSubs * 1.5);
+
+  if (playerService) {
+    pushOpSource(
+      opSources,
+      "streaming_ops",
+      "Streaming service",
+      3 + Math.sqrt(streamingSubs / 50000) * 2.5 + streamingLibrary * 0.15,
+    );
+  }
+
+  pushOpSource(opSources, "hr", "Employees", Math.max(0, workforce.totalEmployees - 1) * 0.015);
+  pushOpSource(opSources, "hr", "Executives", workforce.executives * 0.35);
+  pushOpSource(opSources, "hr", "Subsidiaries", activeSubs * 1.0);
+
+  const baseline = collectBaselineDemandSources(s);
+  const sources = mergeDemandSources(opSources, baseline);
+
+  const byDept = {};
+  for (const spec of DEPARTMENT_SPECS) {
+    const suspended = departmentIsSuspended(s, spec);
+    const floor = scaleFloorForDepartment(s, spec.id, suspended);
+    if (floor > 0) pushOpSource(sources, spec.id, "Scale floor", floor);
+    const rows = sources[spec.id] || [];
+    const currentUnits = Math.round(sumSources(rows) * 10) / 10;
+    const label = labels[spec.id];
+    byDept[spec.id] = {
+      currentUnits,
+      sources: rows.map((row) => ({ ...row, amount: Math.round((Number(row.amount) || 0) * 10) / 10 })),
+      label,
+      suspended,
+    };
+  }
+  return byDept;
+}
+
+export function currentDemandUnitsByDept(s, wf = null) {
+  const current = computeCurrentDepartmentDemand(s, wf);
+  return Object.fromEntries(Object.entries(current).map(([id, row]) => [id, row.currentUnits]));
+}
+
+export function updateSmoothedDepartmentDemand(s, wf = null) {
+  ensureOpexState(s);
+  return applySmoothedDemandUpdate(s, currentDemandUnitsByDept(s, wf));
+}
+
+// Compute dynamic studio workload per department from actual studio operations.
+export function computeDepartmentWorkloads(s, wf = null) {
+  const workforce = wf || workforceSummary(s);
+  ensureOpexState(s);
+  const current = computeCurrentDepartmentDemand(s, workforce);
+  const currentUnits = Object.fromEntries(Object.entries(current).map(([id, row]) => [id, row.currentUnits]));
+  const smoothed = initializeSmoothedDemand(s, currentUnits);
+
+  const makeLoad = (deptId, spec) => {
+    const row = current[deptId];
+    const smoothedUnits = Math.max(0, Number(smoothed[deptId]) || 0);
+    return {
+      units: Math.round(smoothedUnits * 10) / 10,
+      currentUnits: row.currentUnits,
+      smoothedUnits: Math.round(smoothedUnits * 10) / 10,
+      recommendedStaff: recommendedStaffFromUnits(smoothedUnits, spec),
+      label: row.label,
+      sources: row.sources,
+    };
+  };
+
+  return Object.fromEntries(DEPARTMENT_SPECS.map((spec) => [spec.id, makeLoad(spec.id, spec)]));
 }
 
 // Compute operational effectiveness (0..1) per department with workload scaling & diminishing returns,
@@ -564,8 +660,11 @@ export function departmentOperationalEffects(s) {
       effectiveness: Math.round(eff * 1000) / 1000,
       effectivenessPct: Math.round(eff * 100),
       workloadUnits: wl.units,
+      currentUnits: wl.currentUnits,
+      smoothedUnits: wl.smoothedUnits,
       recommendedStaff: wl.recommendedStaff,
       workloadLabel: wl.label,
+      demandSources: wl.sources,
       suspended: deptRow.suspended,
     };
   }
