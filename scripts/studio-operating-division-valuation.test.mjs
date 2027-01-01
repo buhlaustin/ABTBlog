@@ -87,7 +87,8 @@ test("newly founded operating divisions stay at the $250K floor until their mech
     assert.equal(sum.displayValuation, 250, name + " starts at the founding floor");
     assert.ok(sum.valuationDriver, name + " exposes a valuation driver");
   }
-  assert.equal(summaryFor(s, "Release Co").canBeFilmLabel, true, "Distribution Arm remains a film label");
+  assert.equal(summaryFor(s, "Release Co").canBeFilmLabel, false, "Distribution Arm is a distributor, not a film label");
+  assert.equal(summaryFor(s, "Release Co").canBeTvLabel, false, "Distribution Arm is not a TV label");
   assert.equal(summaryFor(s, "Lot Co").canBeFilmLabel, false);
   assert.equal(summaryFor(s, "Lot Co").canBeTvLabel, false);
   assert.equal(summaryFor(s, "House Co").canBeFilmLabel, false);
@@ -644,9 +645,9 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   assert.match(labelBlock, /data-action="openSubsidiary"/);
   assert.doesNotMatch(labelBlock, /title="Fold Subsidiary"/);
   assert.doesNotMatch(labelBlock, />Fold</);
-  assert.match(labelBlock, /Distribution Arm/);
   assert.match(labelBlock, /Television Studio/);
   assert.match(labelBlock, /—/);
+  assert.doesNotMatch(labelBlock, /Distribution Arm/);
   assert.doesNotMatch(divisionTable, />Catalog</);
   assert.doesNotMatch(divisionTable, />Films</);
   assert.doesNotMatch(divisionTable, />TV</);
@@ -655,7 +656,7 @@ test("Owned IP & Subsidiaries drops title chips and splits operating divisions o
   assert.match(divisionTable, /data-action="openSubsidiary"/);
   assert.doesNotMatch(divisionTable, /title="Fold Subsidiary"/);
   assert.match(divisionTable, /Studio Facilities/);
-  assert.doesNotMatch(divisionTable, /Distribution Arm/);
+  assert.match(divisionTable, /Distribution Arm/);
 
   const cons = consolidatedParentSummary(s);
   assert.equal(cons.subsidiaries.find((x) => x.name === "Northlight Pictures").newFilmCount, 1);
