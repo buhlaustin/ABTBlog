@@ -10,6 +10,7 @@ import {
   subsidiarySummary,
   subsidiaryFor,
   operatingDivisionMechanics,
+  SUBSIDIARY_NAME_MAX,
 } from "./corporate.js";
 import {
   operatingDivisionBenefitSummary,
@@ -201,8 +202,11 @@ export function subsidiaryCatalogFilms(s, sub) {
   if (sub.companyIndex != null && s.timeline !== "fictional") {
     const company = s.companies?.[sub.companyIndex];
     const label = company?.label || sub.name;
+    const knownNames = new Set(
+      [label, sub.name, ...((sub.nameHistory || []).flatMap((row) => [row?.from, row?.to]))].filter(Boolean),
+    );
     for (const h of eligibleHistoricalFilms(s)) {
-      if (h.studio !== label && h.studio !== sub.name) continue;
+      if (!knownNames.has(h.studio)) continue;
       push({
         title: h.title,
         year: h.year,
@@ -648,7 +652,7 @@ function overviewTabHtml(s, data, h) {
   return slateHtml + recentHtml + seriesHtml + ipHtml;
 }
 
-function headerHtml(data, h) {
+function headerHtml(data, state, h) {
   const sum = data.sum;
   const kpis = [["Valuation", h.money(sum.displayValuation ?? sum.valuation)]];
   if (data.isLabel) kpis.push(["Revenue earned", h.money(subsidiaryRevenueTotal(data))]);
@@ -657,11 +661,33 @@ function headerHtml(data, h) {
   if (data.shows.length) kpis.push(["TV series", String(data.shows.length)]);
   const ipCount = data.ips.length + data.brands.length;
   if (ipCount) kpis.push(["IP & franchises", String(ipCount)]);
+  const renaming = String(state?.subsidiaryRenameId ?? "") === String(data.sub.id);
+  const draft = renaming && state?.subsidiaryRenameDraft != null && state.subsidiaryRenameDraft !== ""
+    ? state.subsidiaryRenameDraft
+    : sum.name;
+  const titleRow = renaming
+    ? '<form class="sub-rename-form" data-action="renameSubsidiary" data-id="' +
+      h.esc(String(data.sub.id)) +
+      '"><input name="name" maxlength="' +
+      SUBSIDIARY_NAME_MAX +
+      '" value="' +
+      h.esc(draft) +
+      '" aria-label="Subsidiary name"><button class="gold" type="submit">Save</button>' +
+      h.btn("Cancel", "cancelRenameSubsidiary", data.sub.id, "sub-cancel-rename") +
+      "</form>"
+    : "<h3>" +
+      h.esc(sum.name) +
+      "</h3>" +
+      h.btn("Rename", "promptRenameSubsidiary", data.sub.id, "sub-rename-btn");
+  const error = renaming && state?.subsidiaryRenameError
+    ? '<p class="subsidiary-rename-error" role="alert">' + h.esc(state.subsidiaryRenameError) + "</p>"
+    : "";
   return (
     '<div class="subsidiary-page-header">' +
-    "<h3>" +
-    h.esc(sum.name) +
-    "</h3>" +
+    '<div class="subsidiary-page-title-row">' +
+    titleRow +
+    "</div>" +
+    error +
     '<p class="subsidiary-page-meta">' +
     h.esc(sum.kind) +
     " · " +
@@ -767,7 +793,7 @@ export function subsidiaryPageHtml(s, state, h) {
     '<div class="talent-profile-back">' +
     h.btn("← Back to Owned IP & Subsidiaries", "closeSubsidiary", 0, "talent-back") +
     "</div>" +
-    headerHtml(data, h) +
+    headerHtml(data, state, h) +
     tabBar(tabs, tab) +
     h.panel(tabs.find(([tabId]) => tabId === tab)?.[1] || "Overview", body) +
     foldBlock(data, state, h) +

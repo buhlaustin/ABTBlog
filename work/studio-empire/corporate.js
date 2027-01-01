@@ -1,4 +1,5 @@
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
+import { normalizeName } from "./roster.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { studioValuation, activeBondPrincipalOf, initFacilities, initProducers, facilityWeeklyUpkeep } from "./production.js";
 import { recordPersonalEarning } from "./career.js";
@@ -44,6 +45,7 @@ const floatNum = (x, lo, hi) => {
 };
 
 export const STUDIO_NAME_MAX = 60;
+export const SUBSIDIARY_NAME_MAX = 60;
 
 export function ensureStudioIdentity(s) {
   if (!s) return s;
@@ -78,6 +80,106 @@ function studioNameTaken(s, next) {
   if ((s.companies || []).some((c) => String(c.label || "").toLowerCase() === needle)) return true;
   if ((s.corporate?.subsidiaries || []).some((sub) => String(sub.name || "").toLowerCase() === needle)) return true;
   return false;
+}
+
+export function ensureSubsidiaryIdentity(sub) {
+  if (!sub) return sub;
+  if (!Array.isArray(sub.nameHistory)) sub.nameHistory = [];
+  sub.nameHistory = sub.nameHistory.filter(
+    (row) => row && typeof row.from === "string" && typeof row.to === "string",
+  );
+  return sub;
+}
+
+export function subsidiaryKnownNames(sub) {
+  const names = [];
+  const seen = new Set();
+  const add = (name) => {
+    const text = String(name || "").trim();
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    names.push(text);
+  };
+  add(sub?.name);
+  for (const row of Array.isArray(sub?.nameHistory) ? sub.nameHistory : []) {
+    add(row?.from);
+    add(row?.to);
+  }
+  return names;
+}
+
+export function subsidiaryNameMatches(sub, name) {
+  const key = normalizeName(String(name || "").replace(/\s+\((?:divested|folded)\)\s*$/i, ""));
+  if (!key || !sub) return false;
+  return subsidiaryKnownNames(sub).some((known) => normalizeName(known) === key);
+}
+
+export function subsidiaryForName(s, name) {
+  const text = String(name || "").trim();
+  if (!text) return null;
+  return (s?.corporate?.subsidiaries || []).find((sub) => sub && subsidiaryNameMatches(sub, text)) || null;
+}
+
+function subsidiaryNameTaken(s, next, exceptSub) {
+  const key = normalizeName(next);
+  if (!key) return false;
+  if (normalizeName(s.studio || "") === key) return true;
+  for (const [index, company] of (s.companies || []).entries()) {
+    if (exceptSub?.companyIndex != null && Number(exceptSub.companyIndex) === index) continue;
+    if (normalizeName(company?.label || "") === key) return true;
+  }
+  for (const sub of s.corporate?.subsidiaries || []) {
+    if (!sub) continue;
+    if (exceptSub && String(sub.id) === String(exceptSub.id)) continue;
+    if (subsidiaryKnownNames(sub).some((known) => normalizeName(known) === key)) return true;
+  }
+  return false;
+}
+
+const SUBSIDIARY_LEDGER_PREFIXES = [
+  "Subsidiary catalog · ",
+  "Subsidiary formation · ",
+  "Subsidiary Divestiture · ",
+];
+
+function rewriteSubsidiaryLedgerNames(s, oldNames, next) {
+  const old = new Set((oldNames || []).map((name) => String(name || "")));
+  if (!old.size) return;
+  for (const row of s.ledger || []) {
+    if (!row) continue;
+    const type = String(row[1] || "");
+    for (const prefix of SUBSIDIARY_LEDGER_PREFIXES) {
+      if (!type.startsWith(prefix)) continue;
+      const current = type.slice(prefix.length);
+      if (old.has(current)) row[1] = prefix + next;
+    }
+  }
+}
+
+function retargetSubsidiaryDisplayName(s, sub, from, to) {
+  const oldNames = new Set(subsidiaryKnownNames(sub));
+  oldNames.add(from);
+  const sameId = (value) => value != null && String(value) === String(sub.id);
+  const rewriteLabel = (value) => (oldNames.has(String(value || "")) ? to : value);
+
+  rewriteSubsidiaryLedgerNames(s, [...oldNames], to);
+
+  for (const film of s.films || []) {
+    if (!film || !sameId(film.subsidiaryId)) continue;
+    if (typeof film.releaseLabel === "string") film.releaseLabel = rewriteLabel(film.releaseLabel);
+  }
+  for (const rec of s.corporate?.acquiredLibrary || []) {
+    if (!rec || !sameId(rec.subsidiaryId)) continue;
+    if (typeof rec.releaseLabel === "string") rec.releaseLabel = rewriteLabel(rec.releaseLabel);
+    if (typeof rec.acquiredFrom === "string") rec.acquiredFrom = rewriteLabel(rec.acquiredFrom);
+  }
+  for (const cat of s.corporate?.ipCatalogs || []) {
+    if (!cat || !sameId(cat.subsidiaryId)) continue;
+    if (typeof cat.name === "string") cat.name = rewriteLabel(cat.name);
+  }
+  for (const link of s.sandboxWorld?.subsidiaryLinks || []) {
+    if (link && oldNames.has(String(link.childName || ""))) link.childName = to;
+  }
 }
 
 function retargetLiveStudioPointers(s, from, to) {
@@ -1016,6 +1118,7 @@ export function acquireIpCatalog(s, catalogId, pay, financing = null) {
     totalRevenue: 0,
     totalCosts: price,
     financingId: financingRecord?.id || null,
+    nameHistory: [],
   };
   c.subsidiaries.push(sub);
   cat.acquired = true;
@@ -1156,6 +1259,7 @@ export function acquireRivalStudio(s, companyIndex, pay, financing = null) {
     totalRevenue: 0,
     totalCosts: q.price,
     financingId: financingRecord?.id || null,
+    nameHistory: [],
   };
   // Existing exclusive third-party streaming contracts stay honoured until they expire;
   // only future releases follow the new owner.
@@ -1279,6 +1383,7 @@ export function createSubsidiary(s, nameInput, kindInput, pay) {
     active: true,
     totalRevenue: 0,
     totalCosts: setupCost,
+    nameHistory: [],
   };
   c.subsidiaries.push(sub);
   if (kind === "Distribution Arm") initDistribution(s);
@@ -1324,6 +1429,27 @@ export function foldSubsidiary(s, subsidiaryId) {
   sub.foldedWeek = s.week || 0;
   news(s, s.studio + " folded subsidiary " + sub.name + ". Its films, series, and catalog titles returned to the main studio.");
   return sub;
+}
+
+export function renameSubsidiary(s, subsidiaryId, nameInput) {
+  const c = initCorporate(s);
+  const sub = (c.subsidiaries || []).find((x) => x && String(x.id) === String(subsidiaryId) && x.active !== false);
+  check(sub, "Active subsidiary not found");
+  ensureSubsidiaryIdentity(sub);
+  const next = String(nameInput ?? "").trim();
+  check(next, "Enter a subsidiary name");
+  check(next.length <= SUBSIDIARY_NAME_MAX, "Subsidiary name must be " + SUBSIDIARY_NAME_MAX + " characters or fewer");
+  if (next === sub.name) return { id: sub.id, from: sub.name, to: next };
+  check(
+    !subsidiaryNameTaken(s, next, sub),
+    "That name is already used by your studio, another subsidiary, or a rival studio",
+  );
+  const from = sub.name;
+  retargetSubsidiaryDisplayName(s, sub, from, next);
+  sub.nameHistory.push({ from, to: next, week: s.week || 0 });
+  sub.name = next;
+  news(s, s.studio + " renamed " + from + " to " + next);
+  return { id: sub.id, from, to: next };
 }
 
 // Subsidiary / label tagging shared by films (film.subsidiaryId) and TV series (show.subsidiaryId).
@@ -1510,7 +1636,10 @@ export function tvSubsidiaryIdForLedgerType(s, type) {
 // and normalize older TV saves where show.subsidiaryId is undefined.
 export function sanitizeSubsidiaryTags(s) {
   if (!s) return s;
-  for (const sub of s.corporate?.subsidiaries || []) stampSubsidiaryLabelFlags(sub);
+  for (const sub of s.corporate?.subsidiaries || []) {
+    stampSubsidiaryLabelFlags(sub);
+    ensureSubsidiaryIdentity(sub);
+  }
   const ids = new Set((s.corporate?.subsidiaries || []).filter(Boolean).map((x) => String(x.id)));
   for (const f of s.films || []) {
     if (!f || f.subsidiaryId == null) continue;
@@ -1819,7 +1948,9 @@ function gamingDivisionPool(s) {
   );
   const gamingCatalogs = (s.corporate?.subsidiaries || []).filter((sub) => {
     if (!sub || sub.active === false || sub.kind !== "IP Publisher") return false;
-    const catalog = (s.corporate?.ipCatalogs || []).find((cat) => cat.subsidiaryId === sub.id || cat.name === sub.name);
+    const catalog = (s.corporate?.ipCatalogs || []).find(
+      (cat) => cat.subsidiaryId === sub.id || subsidiaryNameMatches(sub, cat.name),
+    );
     return GAMING_CATALOG_CATEGORY.test(String(catalog?.category || sub.name || ""));
   }).length;
   const attributed =
@@ -2846,7 +2977,6 @@ export function resolveReportingWindow(s, opts = {}) {
 function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   const corp = initCorporate(s);
   const subs = corp.subsidiaries || [];
-  const subByName = new Map(subs.map((sub) => [String(sub.name || "").toLowerCase(), sub]));
   const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
   for (const f of s.corporate?.acquiredLibrary || []) if (f?.subsidiaryId != null) subFilmMap.set(f.id, f.subsidiaryId);
   const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
@@ -2901,8 +3031,7 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
     // Determine entity ownership of this ledger entry (zero double-counting!)
     let entrySubId = null;
     if (/^Subsidiary catalog · /i.test(t)) {
-      const subName = t.replace(/^Subsidiary catalog · /i, "").trim().toLowerCase();
-      const matched = subByName.get(subName);
+      const matched = subsidiaryForName(s, t.replace(/^Subsidiary catalog · /i, "").trim());
       if (matched) entrySubId = matched.id;
     } else if (filmId && subFilmMap.has(filmId)) {
       entrySubId = subFilmMap.get(filmId);
@@ -3627,6 +3756,9 @@ export function corporateAction(s, f, a, d, pay) {
       return true;
     case "foldSubsidiary":
       foldSubsidiary(s, d.subsidiaryId ?? d.id);
+      return true;
+    case "renameSubsidiary":
+      renameSubsidiary(s, d.subsidiaryId ?? d.id, d.name ?? d.newName);
       return true;
     case "assignFilmSubsidiary":
       assignFilmSubsidiary(s, f, d.subsidiaryId);

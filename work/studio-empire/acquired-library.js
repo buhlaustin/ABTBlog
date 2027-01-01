@@ -97,11 +97,14 @@ export function syncAcquiredLibrary(s) {
   for (const sub of subs) {
     const company = s.companies?.[sub.companyIndex];
     const label = company?.label || sub.name;
+    const knownNames = new Set(
+      [label, sub.name, ...((sub.nameHistory || []).flatMap((row) => [row?.from, row?.to]))].filter(Boolean),
+    );
 
     // Historical pre-start catalog.
     historical ??= eligibleHistoricalFilms(s);
     for (const h of historical) {
-      if (h.studio !== label && h.studio !== sub.name) continue;
+      if (!knownNames.has(h.studio)) continue;
       const key = "sub" + sub.id + ":" + h.key;
       if (byKey.has(key)) continue;
       const release = ((h.year || s.year) - s.year) * 52;

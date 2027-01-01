@@ -319,8 +319,55 @@ select[name="producer"] {
 .subsidiary-page-header {
   margin-top: 4px;
 }
-.subsidiary-page-header h3 {
+.subsidiary-page-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   margin: 0 0 6px;
+}
+.subsidiary-page-header h3 {
+  margin: 0;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.sub-rename-btn,
+.sub-cancel-rename {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.sub-rename-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 280px;
+  max-width: min(100%, 520px);
+}
+.sub-rename-form input {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #0f1820;
+  color: #f6f2e8;
+}
+.sub-rename-form button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.subsidiary-rename-error {
+  margin: 0 0 8px;
+  color: #f0b4b4;
   overflow-wrap: break-word;
 }
 .subsidiary-page-meta {

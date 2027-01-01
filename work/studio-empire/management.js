@@ -10,7 +10,7 @@ import {
   updateDepartment,
   workforceSummary,
 } from "./opex.js";
-import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType, isPlayerStudioName } from "./corporate.js";
+import { computeBalanceSheet, consolidatedParentSummary, tvSubsidiaryIdForLedgerType, isPlayerStudioName, subsidiaryForName } from "./corporate.js";
 import { filmingCapacity, postCapacity, activeFilming, activePost } from "./production.js";
 import { computeExcessCapacity, realEstateBookValue, realEstateWeeklyUpkeep } from "./realestate.js";
 import { computeCareerStats } from "./career.js";
@@ -749,8 +749,6 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
   const bucketCount = span <= 13 ? Math.min(Math.max(4, span), 8) : Math.min(8, Math.max(4, Math.ceil(span / 13)));
   const bucketSize = Math.max(1, Math.ceil(span / bucketCount));
 
-  const subs = s.corporate?.subsidiaries || [];
-  const subByName = new Map(subs.map((sub) => [String(sub.name || "").toLowerCase(), sub]));
   const subFilmMap = new Map((s.films || []).filter((f) => f.subsidiaryId).map((f) => [f.id, f.subsidiaryId]));
   const targetSubId = scope.startsWith("subsidiary:") ? scope.slice("subsidiary:".length) : null;
 
@@ -791,7 +789,7 @@ export function buildFinancialTrendSeries(s, { period = "trailing_52w", scope = 
 
     let entrySubId = null;
     if (/^Subsidiary catalog · /i.test(t)) {
-      const matched = subByName.get(t.replace(/^Subsidiary catalog · /i, "").trim().toLowerCase());
+      const matched = subsidiaryForName(s, t.replace(/^Subsidiary catalog · /i, "").trim());
       if (matched) entrySubId = matched.id;
     } else if (filmId && subFilmMap.has(filmId)) {
       entrySubId = subFilmMap.get(filmId);
