@@ -6,6 +6,7 @@ import {
   negotiateOffers,
   distributionSummary,
   THEATRICAL_AGREEMENT_KINDS,
+  STREAMING_LICENSE_KIND,
   DEAL_TYPE_LABELS,
   DEAL_TYPE_HINTS,
   EXCLUSIVITY_MODES,
@@ -721,7 +722,7 @@ function entityChoices(s) {
 }
 
 function dealTypeChoices() {
-  return THEATRICAL_AGREEMENT_KINDS.filter((kind) => kind !== "self" && kind !== "streaming-license").map((kind) => [
+  return THEATRICAL_AGREEMENT_KINDS.filter((kind) => kind !== "self" && kind !== STREAMING_LICENSE_KIND).map((kind) => [
     kind,
     DEAL_TYPE_LABELS[kind],
   ]);
