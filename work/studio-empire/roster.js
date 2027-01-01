@@ -6194,6 +6194,778 @@ export const roster = {
     [
       "Lashana Lynch",
       "Actress"
+    ],
+    [
+      "Blake Lively",
+      "Actress"
+    ],
+    [
+      "Helena Bonham Carter",
+      "Actress"
+    ],
+    [
+      "Hugh Grant",
+      "Actor"
+    ],
+    [
+      "Sharon Stone",
+      "Actress"
+    ],
+    [
+      "Tim Robbins",
+      "Actor"
+    ],
+    [
+      "Laura Linney",
+      "Actress"
+    ],
+    [
+      "Elliot Page",
+      "Actor"
+    ],
+    [
+      "James Hong",
+      "Actor"
+    ],
+    [
+      "Anil Kapoor",
+      "Actor"
+    ],
+    [
+      "Ben Whishaw",
+      "Actor"
+    ],
+    [
+      "Harry Styles",
+      "Actor"
+    ],
+    [
+      "Stephanie Hsu",
+      "Actress"
+    ],
+    [
+      "Esai Morales",
+      "Actor"
+    ],
+    [
+      "Emilia Clarke",
+      "Actress"
+    ],
+    [
+      "Kit Harington",
+      "Actor"
+    ],
+    [
+      "Sophie Turner",
+      "Actress"
+    ],
+    [
+      "Maisie Williams",
+      "Actress"
+    ],
+    [
+      "Lena Headey",
+      "Actress"
+    ],
+    [
+      "Natalie Dormer",
+      "Actress"
+    ],
+    [
+      "Sarah Snook",
+      "Actress"
+    ],
+    [
+      "Nicholas Braun",
+      "Actor"
+    ],
+    [
+      "Kaley Cuoco",
+      "Actress"
+    ],
+    [
+      "Jenna Fischer",
+      "Actress"
+    ],
+    [
+      "Ellie Kemper",
+      "Actress"
+    ],
+    [
+      "Aziz Ansari",
+      "Actor"
+    ],
+    [
+      "Adam Scott",
+      "Actor"
+    ],
+    [
+      "Penn Badgley",
+      "Actor"
+    ],
+    [
+      "Leighton Meester",
+      "Actress"
+    ],
+    [
+      "Danny Ramirez",
+      "Actor"
+    ],
+    [
+      "Manny Jacinto",
+      "Actor"
+    ],
+    [
+      "Hong Chau",
+      "Actress"
+    ],
+    [
+      "Lesley Manville",
+      "Actress"
+    ],
+    [
+      "Billy Zane",
+      "Actor"
+    ],
+    [
+      "Matthew Modine",
+      "Actor"
+    ],
+    [
+      "John Slattery",
+      "Actor"
+    ],
+    [
+      "William H. Macy",
+      "Actor"
+    ],
+    [
+      "Peter Stormare",
+      "Actor"
+    ],
+    [
+      "Karen Allen",
+      "Actress"
+    ],
+    [
+      "Tom Wilkinson",
+      "Actor"
+    ],
+    [
+      "Eric Roberts",
+      "Actor"
+    ],
+    [
+      "Wes Bentley",
+      "Actor"
+    ],
+    [
+      "Ashley Judd",
+      "Actress"
+    ],
+    [
+      "Jon Voight",
+      "Actor"
+    ],
+    [
+      "James Woods",
+      "Actor"
+    ],
+    [
+      "Ted Danson",
+      "Actor"
+    ],
+    [
+      "Nathan Fillion",
+      "Actor"
+    ],
+    [
+      "Gabriel Byrne",
+      "Actor"
+    ],
+    [
+      "Cristin Milioti",
+      "Actress"
+    ],
+    [
+      "Joanna Lumley",
+      "Actress"
+    ],
+    [
+      "Emily Mortimer",
+      "Actress"
+    ],
+    [
+      "John Hawkes",
+      "Actor"
+    ],
+    [
+      "Rhea Perlman",
+      "Actress"
+    ],
+    [
+      "Sean Astin",
+      "Actor"
+    ],
+    [
+      "Liv Tyler",
+      "Actress"
+    ],
+    [
+      "Alan Rickman",
+      "Actor"
+    ],
+    [
+      "Michael Gambon",
+      "Actor"
+    ],
+    [
+      "Robbie Coltrane",
+      "Actor"
+    ],
+    [
+      "Imelda Staunton",
+      "Actress"
+    ],
+    [
+      "Tom Felton",
+      "Actor"
+    ],
+    [
+      "Patricia Clarkson",
+      "Actress"
+    ],
+    [
+      "Lee Pace",
+      "Actor"
+    ],
+    [
+      "Joseph Fiennes",
+      "Actor"
+    ],
+    [
+      "Richard Madden",
+      "Actor"
+    ],
+    [
+      "Alfie Allen",
+      "Actor"
+    ],
+    [
+      "Gwendoline Christie",
+      "Actress"
+    ],
+    [
+      "Diana Rigg",
+      "Actress"
+    ],
+    [
+      "Lisa Kudrow",
+      "Actress"
+    ],
+    [
+      "Matt LeBlanc",
+      "Actor"
+    ],
+    [
+      "Matthew Perry",
+      "Actor"
+    ],
+    [
+      "David Schwimmer",
+      "Actor"
+    ],
+    [
+      "Sarah Jessica Parker",
+      "Actress"
+    ],
+    [
+      "Hugh Laurie",
+      "Actor"
+    ],
+    [
+      "Ellen Pompeo",
+      "Actress"
+    ],
+    [
+      "Jensen Ackles",
+      "Actor"
+    ],
+    [
+      "Jared Padalecki",
+      "Actor"
+    ],
+    [
+      "Nina Dobrev",
+      "Actress"
+    ],
+    [
+      "Nick Nolte",
+      "Actor"
+    ],
+    [
+      "Fiona Shaw",
+      "Actress"
+    ],
+    [
+      "Carl Weathers",
+      "Actor"
+    ],
+    [
+      "Katee Sackhoff",
+      "Actress"
+    ],
+    [
+      "Ming-Na Wen",
+      "Actress"
+    ],
+    [
+      "Temuera Morrison",
+      "Actor"
+    ],
+    [
+      "Charlotte Rampling",
+      "Actress"
+    ],
+    [
+      "Emma Mackey",
+      "Actress"
+    ],
+    [
+      "Ramy Youssef",
+      "Actor"
+    ],
+    [
+      "Andie MacDowell",
+      "Actress"
+    ],
+    [
+      "Patrick Dempsey",
+      "Actor"
+    ],
+    [
+      "John Rhys-Davies",
+      "Actor"
+    ],
+    [
+      "Miranda Otto",
+      "Actress"
+    ],
+    [
+      "David Wenham",
+      "Actor"
+    ],
+    [
+      "Brad Dourif",
+      "Actor"
+    ],
+    [
+      "John Noble",
+      "Actor"
+    ],
+    [
+      "Kat Dennings",
+      "Actress"
+    ],
+    [
+      "Rene Russo",
+      "Actress"
+    ],
+    [
+      "Jaimie Alexander",
+      "Actress"
+    ],
+    [
+      "Tatiana Maslany",
+      "Actress"
+    ],
+    [
+      "Alexis Bledel",
+      "Actress"
+    ],
+    [
+      "Anna Gunn",
+      "Actress"
+    ],
+    [
+      "Alan Ruck",
+      "Actor"
+    ],
+    [
+      "Brett Goldstein",
+      "Actor"
+    ],
+    [
+      "Kelly Marie Tran",
+      "Actress"
+    ],
+    [
+      "Thomas Brodie-Sangster",
+      "Actor"
+    ],
+    [
+      "Rosa Salazar",
+      "Actress"
+    ],
+    [
+      "Taylor Lautner",
+      "Actor"
+    ],
+    [
+      "Jason Alexander",
+      "Actor"
+    ],
+    [
+      "Jerry Seinfeld",
+      "Actor"
+    ],
+    [
+      "Kim Cattrall",
+      "Actress"
+    ],
+    [
+      "Kristin Davis",
+      "Actress"
+    ],
+    [
+      "Cynthia Nixon",
+      "Actress"
+    ],
+    [
+      "Jennifer Morrison",
+      "Actress"
+    ],
+    [
+      "Wentworth Miller",
+      "Actor"
+    ],
+    [
+      "Ian Somerhalder",
+      "Actor"
+    ],
+    [
+      "Paul Wesley",
+      "Actor"
+    ],
+    [
+      "Shahid Kapoor",
+      "Actor"
+    ],
+    [
+      "Katrina Kaif",
+      "Actress"
+    ],
+    [
+      "Anushka Sharma",
+      "Actress"
+    ],
+    [
+      "Vicky Kaushal",
+      "Actor"
+    ],
+    [
+      "Rajkummar Rao",
+      "Actor"
+    ],
+    [
+      "Ayushmann Khurrana",
+      "Actor"
+    ],
+    [
+      "Kartik Aaryan",
+      "Actor"
+    ],
+    [
+      "Kiara Advani",
+      "Actress"
+    ],
+    [
+      "Kriti Sanon",
+      "Actress"
+    ],
+    [
+      "Shraddha Kapoor",
+      "Actress"
+    ],
+    [
+      "Kangana Ranaut",
+      "Actress"
+    ],
+    [
+      "Taapsee Pannu",
+      "Actress"
+    ],
+    [
+      "Pankaj Tripathi",
+      "Actor"
+    ],
+    [
+      "Dulquer Salmaan",
+      "Actor"
+    ],
+    [
+      "Fahadh Faasil",
+      "Actor"
+    ],
+    [
+      "Nayanthara",
+      "Actress"
+    ],
+    [
+      "Vijay",
+      "Actor"
+    ],
+    [
+      "Suriya",
+      "Actor"
+    ],
+    [
+      "Mahesh Babu",
+      "Actor"
+    ],
+    [
+      "Yash",
+      "Actor"
+    ],
+    [
+      "Akshay Kumar",
+      "Actor"
+    ],
+    [
+      "Ajay Devgn",
+      "Actor"
+    ],
+    [
+      "Madhuri Dixit",
+      "Actress"
+    ],
+    [
+      "Kajol",
+      "Actress"
+    ],
+    [
+      "Rani Mukerji",
+      "Actress"
+    ],
+    [
+      "Preity Zinta",
+      "Actress"
+    ],
+    [
+      "Juhi Chawla",
+      "Actress"
+    ],
+    [
+      "Sridevi",
+      "Actress"
+    ],
+    [
+      "Hyun Bin",
+      "Actor"
+    ],
+    [
+      "Son Ye-jin",
+      "Actress"
+    ],
+    [
+      "Song Joong-ki",
+      "Actor"
+    ],
+    [
+      "Lee Min-ho",
+      "Actor"
+    ],
+    [
+      "Kim Soo-hyun",
+      "Actor"
+    ],
+    [
+      "Park Bo-gum",
+      "Actor"
+    ],
+    [
+      "Jun Ji-hyun",
+      "Actress"
+    ],
+    [
+      "Kim Tae-ri",
+      "Actress"
+    ],
+    [
+      "Han So-hee",
+      "Actress"
+    ],
+    [
+      "Jung Woo-sung",
+      "Actor"
+    ],
+    [
+      "Hwang Jung-min",
+      "Actor"
+    ],
+    [
+      "Ha Jung-woo",
+      "Actor"
+    ],
+    [
+      "Youn Yuh-jung",
+      "Actress"
+    ],
+    [
+      "Lee Sun-kyun",
+      "Actor"
+    ],
+    [
+      "Cho Yeo-jeong",
+      "Actress"
+    ],
+    [
+      "Choi Woo-shik",
+      "Actor"
+    ],
+    [
+      "Park So-dam",
+      "Actress"
+    ],
+    [
+      "Kim Go-eun",
+      "Actress"
+    ],
+    [
+      "Park Shin-hye",
+      "Actress"
+    ],
+    [
+      "Kim Ji-won",
+      "Actress"
+    ],
+    [
+      "Ahn Hyo-seop",
+      "Actor"
+    ],
+    [
+      "Ji Chang-wook",
+      "Actor"
+    ],
+    [
+      "Kim Woo-bin",
+      "Actor"
+    ],
+    [
+      "Jo Jung-suk",
+      "Actor"
+    ],
+    [
+      "IU",
+      "Actress"
+    ],
+    [
+      "Sofía Vergara",
+      "Actress"
+    ],
+    [
+      "Rodrigo Santoro",
+      "Actor"
+    ],
+    [
+      "Yalitza Aparicio",
+      "Actress"
+    ],
+    [
+      "Diego Boneta",
+      "Actor"
+    ],
+    [
+      "Stephanie Beatriz",
+      "Actress"
+    ],
+    [
+      "Tang Wei",
+      "Actress"
+    ],
+    [
+      "Zhou Xun",
+      "Actress"
+    ],
+    [
+      "Liu Yifei",
+      "Actress"
+    ],
+    [
+      "Wu Jing",
+      "Actor"
+    ],
+    [
+      "Huang Bo",
+      "Actor"
+    ],
+    [
+      "Shen Teng",
+      "Actor"
+    ],
+    [
+      "Jackson Yee",
+      "Actor"
+    ],
+    [
+      "Nikolaj Coster-Waldau",
+      "Actor"
+    ],
+    [
+      "Gustaf Skarsgård",
+      "Actor"
+    ],
+    [
+      "Adèle Exarchopoulos",
+      "Actress"
+    ],
+    [
+      "Tahar Rahim",
+      "Actor"
+    ],
+    [
+      "Phoebe Dynevor",
+      "Actress"
+    ],
+    [
+      "Regé-Jean Page",
+      "Actor"
+    ],
+    [
+      "Nicola Coughlan",
+      "Actress"
+    ],
+    [
+      "Luke Newton",
+      "Actor"
+    ],
+    [
+      "Nicholas Galitzine",
+      "Actor"
+    ],
+    [
+      "Simone Ashley",
+      "Actress"
+    ],
+    [
+      "Emma Myers",
+      "Actress"
+    ],
+    [
+      "Noah Schnapp",
+      "Actor"
+    ],
+    [
+      "Hari Nef",
+      "Actress"
+    ],
+    [
+      "Olivia DeJonge",
+      "Actress"
+    ],
+    [
+      "Cameron Monaghan",
+      "Actor"
     ]
   ]
 };

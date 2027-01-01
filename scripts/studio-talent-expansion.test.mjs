@@ -9,8 +9,8 @@ import { HISTORICAL_CAREER_RECORDS, historicalEntriesAsOf, historicalCutoffYear 
 import { computePersonCareer } from "../work/studio-empire/talent.js";
 import { genres } from "../work/studio-empire/world.js";
 import { genericActors } from "../work/studio-empire/generic-actors.js";
-// Real roster (2,255) plus the 300 generic actors appended after it by #178.
-const EXPECTED_PEOPLE = 2255 + genericActors.length;
+// Real roster (2,448) plus the 300 generic actors appended after it by #178.
+const EXPECTED_PEOPLE = 2448 + genericActors.length;
 
 // Track the live genre taxonomy (e.g. Documentary added in #179) instead of a frozen list.
 const GENRES = new Set(genres);
@@ -20,11 +20,11 @@ const entries = Object.entries(roster).flatMap(([role, items]) =>
   items.map((item) => ({ role, name: role === "Actor" ? item[0] : item, item })),
 );
 
-test("expanded roster: 2,255 unique real talent with valid profiles", () => {
-  assert.equal(roster.Actor.length, 1310);
+test("expanded roster: 2,448 unique real talent with valid profiles", () => {
+  assert.equal(roster.Actor.length, 1503);
   assert.equal(roster.Director.length, 529);
   assert.equal(roster.Writer.length, 416);
-  assert.equal(entries.length, 2255);
+  assert.equal(entries.length, 2448);
   const seen = new Map();
   for (const e of entries) {
     const key = normalizeName(e.name);
@@ -45,7 +45,7 @@ test("expanded roster: 2,255 unique real talent with valid profiles", () => {
     }
     assert.ok(Number.isFinite(p[5]) && p[5] >= 12 && p[5] <= 95, "age range for " + e.name);
   }
-  assert.equal(Object.keys(profiles).length, 2255);
+  assert.equal(Object.keys(profiles).length, 2448);
   if (Array.isArray(genres)) for (const g of GENRES) assert.ok(genres.includes(g), "genre taxonomy includes " + g);
 });
 
