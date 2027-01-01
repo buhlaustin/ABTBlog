@@ -1,3 +1,4 @@
+import { renderMemo, renderCacheGeneration } from "./render-cache.js";
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
 import { normalizeName } from "./roster.js";
 import { isSoldStudioFilm } from "./sold-film.js";
@@ -2546,8 +2547,68 @@ function ownerLoanBalanceOf(s) {
   return loans.reduce((n, loan) => n + (Number(loan?.balance) || 0), 0);
 }
 
+// Prefix sums of ledger amounts, built once per ledger snapshot. Only used when
+// the ledger is in non-decreasing week order (the normal case); otherwise the
+// original scan runs. The snapshot check compares every row against the copy
+// taken when the index was built, so any edit, insertion or removal rebuilds it.
+const ledgerCashIndexCache = new WeakMap();
+
+function ledgerSnapshotMatches(ledger, snap) {
+  if (snap.length !== ledger.length) return false;
+  for (let i = 0; i < ledger.length; i++) {
+    const row = ledger[i];
+    const c = snap[i];
+    if (row === c) continue;
+    if (!row || !c || row[0] !== c[0] || row[1] !== c[1] || row[2] !== c[2] || row[3] !== c[3]) return false;
+  }
+  return true;
+}
+
+function ledgerCashIndex(s) {
+  const ledger = s.ledger || [];
+  const hit = ledgerCashIndexCache.get(s);
+  if (hit && hit.ledger === ledger) {
+    const gen = renderCacheGeneration();
+    if (gen !== 0 && hit.verifiedGen === gen) return hit;
+    if (ledgerSnapshotMatches(ledger, hit.snap)) {
+      hit.verifiedGen = gen;
+      return hit;
+    }
+  }
+  const n = ledger.length;
+  const weeks = new Float64Array(n);
+  const prefix = new Float64Array(n + 1);
+  const snap = new Array(n);
+  let sorted = true;
+  let prev = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const row = ledger[i];
+    const w = Number(row?.[0]) || 0;
+    if (w < prev) sorted = false;
+    prev = w;
+    weeks[i] = w;
+    prefix[i + 1] = prefix[i] + (Number(row?.[2]) || 0);
+    snap[i] = Array.isArray(row) ? row.slice(0, 4) : row;
+  }
+  const built = { ledger, snap, weeks, prefix, sorted };
+  ledgerCashIndexCache.set(s, built);
+  return built;
+}
+
 export function ledgerCashAt(s, week) {
   if (week == null || week === -Infinity || week < 0) return 0;
+  const idx = ledgerCashIndex(s);
+  if (idx.sorted) {
+    // Last index whose week <= week (upper bound).
+    let lo = 0;
+    let hi = idx.weeks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (idx.weeks[mid] <= week) lo = mid + 1;
+      else hi = mid;
+    }
+    return idx.prefix[lo];
+  }
   let cash = 0;
   for (const row of s.ledger || []) {
     const w = Number(row?.[0]) || 0;
@@ -2563,7 +2624,113 @@ export const CLOSED_YEAR_CACHE_VERSION = 1;
 // Cheap fingerprint of every ledger row that can affect a closed fiscal year
 // ending at endWeek. Opening cash depends on earlier rows, so the hash covers
 // the ledger through year-end rather than the year window alone.
+// While a batch is active, stamps for the requested end weeks are produced by
+// one shared pass over the ledger (same hash, same row order) instead of one
+// full pass per closed year per validation.
+let closedYearStampBatch = null;
+
+// Stamps already computed for this state, reused while the ledger is unchanged
+// (verified against a snapshot of every row, once per render).
+const closedYearStampMemo = new WeakMap();
+
+function memoizedClosedYearLedgerStamps(s, endWeeks) {
+  const ledger = s?.ledger || [];
+  const gen = renderCacheGeneration();
+  let memo = closedYearStampMemo.get(s);
+  if (memo && memo.ledger === ledger) {
+    const verified = gen !== 0 && memo.verifiedGen === gen;
+    const unchanged = verified || ledgerSnapshotMatches(ledger, memo.snap);
+    if (unchanged) memo.verifiedGen = gen;
+    if (unchanged) {
+      const missing = endWeeks.map((w) => Number(w) || 0).filter((w) => !memo.map.has(w));
+      if (missing.length) {
+        for (const [k, v] of computeClosedYearLedgerStamps(s, missing)) memo.map.set(k, v);
+      }
+      return memo.map;
+    }
+  }
+  const snap = new Array(ledger.length);
+  for (let i = 0; i < ledger.length; i++) {
+    const row = ledger[i];
+    snap[i] = Array.isArray(row) ? row.slice(0, 4) : row;
+  }
+  memo = { ledger, snap, map: computeClosedYearLedgerStamps(s, endWeeks), verifiedGen: gen };
+  closedYearStampMemo.set(s, memo);
+  return memo.map;
+}
+
+export function withClosedYearStampBatch(s, endWeeks, fn) {
+  const prev = closedYearStampBatch;
+  closedYearStampBatch = { s, map: memoizedClosedYearLedgerStamps(s, endWeeks) };
+  try {
+    return fn();
+  } finally {
+    closedYearStampBatch = prev;
+  }
+}
+
+function computeClosedYearLedgerStamps(s, endWeeks) {
+  const ends = [...new Set(endWeeks.map((w) => Number(w) || 0))];
+  const map = new Map();
+  const k = ends.length;
+  if (!k) return map;
+  const H = new Int32Array(k);
+  const C = new Int32Array(k);
+  for (let j = 0; j < k; j++) {
+    let h = 2166136261;
+    h ^= ends[j] >>> 0;
+    h = Math.imul(h, 16777619);
+    h ^= CLOSED_YEAR_CACHE_VERSION >>> 0;
+    h = Math.imul(h, 16777619);
+    H[j] = h;
+  }
+  const ledger = s?.ledger || [];
+  const typeCodes = new Map();
+  for (let i = 0; i < ledger.length; i++) {
+    const row = ledger[i];
+    const week = Number(row?.[0]) || 0;
+    const amount = Math.round(Number(row?.[2]) || 0);
+    const filmId = Number(row?.[3]) || 0;
+    const typeRaw = row?.[1];
+    let codes = typeCodes.get(typeRaw);
+    if (codes === undefined) {
+      const type = String(typeRaw || "");
+      codes = new Int32Array(type.length + 1);
+      codes[0] = type.length;
+      for (let c = 0; c < type.length; c++) codes[c + 1] = type.charCodeAt(c);
+      typeCodes.set(typeRaw, codes);
+    }
+    for (let j = 0; j < k; j++) {
+      if (week > ends[j]) continue;
+      let h = H[j];
+      h ^= week >>> 0;
+      h = Math.imul(h, 16777619);
+      h ^= amount >>> 0;
+      h = Math.imul(h, 16777619);
+      h ^= filmId >>> 0;
+      h = Math.imul(h, 16777619);
+      for (let c = 0; c < codes.length; c++) {
+        h ^= codes[c] >>> 0;
+        h = Math.imul(h, 16777619);
+      }
+      H[j] = h;
+      C[j] += 1;
+    }
+  }
+  for (let j = 0; j < k; j++) {
+    let h = H[j];
+    h ^= C[j] >>> 0;
+    h = Math.imul(h, 16777619);
+    map.set(ends[j], h >>> 0);
+  }
+  return map;
+}
+
 export function closedYearLedgerStamp(s, endWeek) {
+  if (closedYearStampBatch && closedYearStampBatch.s === s) {
+    const hit = closedYearStampBatch.map.get(Number(endWeek) || 0);
+    if (hit !== undefined) return hit;
+  }
   let h = 2166136261;
   const mix = (n) => {
     h ^= Number(n) >>> 0;
@@ -2603,6 +2770,10 @@ export function lifetimeLedgerCash(s) {
 }
 
 export function classifyLedger(s) {
+  return renderMemo("classifyLedger", () => computeClassifyLedger(s));
+}
+
+function computeClassifyLedger(s) {
   const out = {
     openingCapital: 0,
     equityFinancing: 0,
@@ -3061,7 +3232,27 @@ export function isInvestingLedgerType(typeRaw) {
   return INVESTING_RE.test(String(typeRaw || ""));
 }
 
+// classifyLedgerEntry is pure in (type, amount); late-game renders classify the
+// same handful of ledger labels tens of thousands of times, so reuse results.
+const ledgerClassCache = new Map();
+
 export function classifyLedgerEntry(typeRaw, amount = 0) {
+  let byAmount = ledgerClassCache.get(typeRaw);
+  if (byAmount !== undefined) {
+    const hit = byAmount.get(amount);
+    if (hit !== undefined) return { section: hit.section, bucket: hit.bucket, amount: hit.amount };
+  }
+  const res = computeClassifyLedgerEntry(typeRaw, amount);
+  if (byAmount === undefined) {
+    if (ledgerClassCache.size > 20000) ledgerClassCache.clear();
+    byAmount = new Map();
+    ledgerClassCache.set(typeRaw, byAmount);
+  }
+  if (byAmount.size < 64) byAmount.set(amount, res);
+  return { section: res.section, bucket: res.bucket, amount: res.amount };
+}
+
+function computeClassifyLedgerEntry(typeRaw, amount = 0) {
   const t = String(typeRaw || "");
   const n = Number(amount) || 0;
 
@@ -3592,6 +3783,49 @@ function streamingServiceStartWeek(s) {
   return start;
 }
 
+// Weeks of streaming-service ledger rows, indexed once per ledger snapshot so
+// per-year checks don't rescan the whole ledger. Falls back to the plain scan
+// when the ledger isn't in week order.
+const serviceWeekIndexCache = new WeakMap();
+
+function ledgerHasServiceRowInWindow(s, start, end) {
+  const ledger = s?.ledger || [];
+  let hit = serviceWeekIndexCache.get(ledger);
+  const gen = renderCacheGeneration();
+  const verified = hit && gen !== 0 && hit.verifiedGen === gen;
+  if (!hit || (!verified && !ledgerSnapshotMatches(ledger, hit.snap))) {
+    const weeks = [];
+    let sorted = true;
+    let prev = -Infinity;
+    const snap = new Array(ledger.length);
+    for (let i = 0; i < ledger.length; i++) {
+      const row = ledger[i];
+      const raw = Number(row?.[0]);
+      const w = Number(row?.[0]) || 0;
+      if (w < prev) sorted = false;
+      prev = w;
+      snap[i] = Array.isArray(row) ? row.slice(0, 4) : row;
+      if (SERVICE_LEDGER_RE.test(String(row?.[1] || ""))) weeks.push(raw);
+    }
+    hit = { snap, weeks, sorted, verifiedGen: gen };
+    serviceWeekIndexCache.set(ledger, hit);
+  } else {
+    hit.verifiedGen = gen;
+  }
+  if (!hit.sorted) {
+    for (const row of ledger) {
+      const week = Number(row?.[0]);
+      if (!(week > start && week <= end)) continue;
+      if (SERVICE_LEDGER_RE.test(String(row?.[1] || ""))) return true;
+    }
+    return false;
+  }
+  for (const week of hit.weeks) {
+    if (week > start && week <= end) return true;
+  }
+  return false;
+}
+
 export function streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues = null, inc = null) {
   const start = Number.isFinite(afterWeek) ? afterWeek : -Infinity;
   const end = Number.isFinite(endWeek) ? endWeek : s?.week || 0;
@@ -3599,11 +3833,7 @@ export function streamingServiceInPeriod(s, afterWeek, endWeek, snapshotValues =
   if (inc && ((inc.streamingSubscriptionsRevenue || 0) !== 0 || (inc.streamingPlatformCosts || 0) !== 0)) {
     return true;
   }
-  for (const row of s?.ledger || []) {
-    const week = Number(row?.[0]);
-    if (!(week > start && week <= end)) continue;
-    if (SERVICE_LEDGER_RE.test(String(row?.[1] || ""))) return true;
-  }
+  if (ledgerHasServiceRowInWindow(s, start, end)) return true;
   // Closed-year snapshots decide from that year's recorded metrics and ledger.
   // Today's service must not rewrite a year that closed before launch.
   if (snapshotValues) return false;

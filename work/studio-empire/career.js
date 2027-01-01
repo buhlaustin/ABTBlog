@@ -4,7 +4,7 @@ import { PRODUCER_ROSTER, studioValuation } from "./production.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { isFestivalAcquisition } from "./festival-acquisition.js";
 import { HISTORICAL_LEGEND_NAMES, historicalCutoffYear, historicalSummaryAsOf } from "./talent-history.js";
-import { computePersonCareer } from "./talent.js";
+import { computePersonCareer, indexPersonCareerFilms } from "./talent.js";
 import { capTable, fundingRoundInvestor, fundingRoundLabel } from "./ownership.js";
 import {
   formatFounderAge,
@@ -1120,8 +1120,9 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
   // Talent that has not debuted yet in this save is not part of the industry yet.
   const notYetDebuted = (p) => Boolean(p && p.debutWeek != null && p.debutWeek > (s.week || 0));
 
+  const filmIndex = indexPersonCareerFilms(s);
   const personRow = (p, name = p.name) => {
-    const pc = computePersonCareer(s, p);
+    const pc = computePersonCareer(s, p, filmIndex, { includeAwardsList: false });
     if (role !== "All" && !pc.roles.includes(role)) return null;
     const rStat = role !== "All" ? pc.byRole[role] : null;
     return {
@@ -1194,7 +1195,7 @@ export function careerLeaderboard(s, role = "All", sortBy = "totalGross") {
           }
           // Roster producers can also exist as directors/writers; keep them on the Producer board.
           if (role === "Producer") {
-            const pc = computePersonCareer(s, p);
+            const pc = computePersonCareer(s, p, filmIndex, { includeAwardsList: false });
             seen.add(pr.name);
             legends.push({
               name: pr.name,

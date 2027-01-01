@@ -1,3 +1,4 @@
+import { renderMemo } from "./render-cache.js";
 import { eligibleHistoricalFilms } from "./history.js";
 import {
   assetFilmingSlots,
@@ -1591,6 +1592,10 @@ export function activeBondPrincipalOf(s) {
 // Comprehensive studio valuation that properly credits work-in-progress
 // productions, facilities, IP/brands, and film library alongside cash & debt.
 export function studioValuation(s) {
+  return renderMemo("studioValuation", () => computeStudioValuation(s));
+}
+
+function computeStudioValuation(s) {
   const cash = s.cash || 0;
   const liabilities = (s.debt || 0) + activeBondPrincipalOf(s);
   const wip = sum(
