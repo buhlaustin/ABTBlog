@@ -6,6 +6,12 @@ export const TECH_KIND = "Technology & R&D Division";
 export const FACILITIES_KIND = "Studio Facilities & Lots Division";
 export const GAMING_KIND = "Interactive & Gaming Division";
 export const DISTRIBUTION_ARM_KIND = "Distribution Arm";
+export const MARKETING_AGENCY_KIND = "Marketing & Publicity Agency";
+export const MUSIC_LABEL_KIND = "Music & Soundtrack Label";
+export const HOME_ENTERTAINMENT_KIND = "Home Entertainment Division";
+export const INTERNATIONAL_SALES_KIND = "International Sales Agency";
+export const TALENT_AGENCY_KIND = "Talent & Casting Agency";
+export const FILM_FINANCE_KIND = "Film Finance Arm";
 
 export const POST_HOUSE_SPEND_DISCOUNT = 0.15;
 export const POST_HOUSE_QUALITY_BONUS = 2;
@@ -25,6 +31,27 @@ export const TECH_LICENSE_BOOST = 0.1;
 export const FACILITIES_UPKEEP_DISCOUNT = 0.15;
 export const FACILITIES_LEASE_BOOST = 0.15;
 export const DISTRIBUTION_FEE_CUT = 0.1;
+
+export const MARKETING_SPEND_DISCOUNT = 0.15;
+export const MARKETING_TRAILER_BOOST = 0.08;
+export const MARKETING_SOCIAL_BOOST = 4;
+export const MARKETING_AGENCY_LEDGER_LABEL = "Marketing agency · outside client fees";
+export const MARKETING_AGENCY_COST_LABEL = "Marketing agency · client work costs";
+
+export const MUSIC_SOUND_DISCOUNT = 0.1;
+export const SOUNDTRACK_ROYALTY_RATE = 0.012;
+export const SOUNDTRACK_ROYALTY_HALF_LIFE = 26;
+export const SOUNDTRACK_LEDGER_LABEL = "Music label · soundtrack royalties";
+
+export const HOME_ENTERTAINMENT_BOOST = 0.15;
+
+export const INTERNATIONAL_BOX_OFFICE_BOOST = 0.05;
+export const INTERNATIONAL_FEE_CUT = 0.08;
+
+export const TALENT_QUOTE_DISCOUNT = 0.08;
+export const CASTING_SPEED_WEEKS = 2;
+
+export const FINANCE_RATE_CUT = 0.01;
 
 export const DIVISION_OVERHEAD_LABEL_PREFIX = "Operating division overhead · ";
 
@@ -48,6 +75,12 @@ export const OPERATING_DIVISION_WEEKLY_OVERHEAD = {
   [GAMING_KIND]: 11,
   [POST_HOUSE_KIND]: 6,
   [DISTRIBUTION_ARM_KIND]: 14,
+  [MARKETING_AGENCY_KIND]: 12,
+  [MUSIC_LABEL_KIND]: 8,
+  [HOME_ENTERTAINMENT_KIND]: 10,
+  [INTERNATIONAL_SALES_KIND]: 11,
+  [TALENT_AGENCY_KIND]: 9,
+  [FILM_FINANCE_KIND]: 13,
 };
 
 export const OPERATING_DIVISION_BENEFIT_SPECS = {
@@ -91,6 +124,36 @@ export const OPERATING_DIVISION_BENEFIT_SPECS = {
     selfDistributionReach: true,
     summary: "Wider self-distribution, 10% lower distributor fees",
   },
+  [MARKETING_AGENCY_KIND]: {
+    marketingSpendDiscount: MARKETING_SPEND_DISCOUNT,
+    trailerViewsBoost: MARKETING_TRAILER_BOOST,
+    socialEngagementBoost: MARKETING_SOCIAL_BOOST,
+    weeklyOutsideClientFees: true,
+    summary: "Marketing 15% cheaper, trailer and social lift, client fees",
+  },
+  [MUSIC_LABEL_KIND]: {
+    soundPostDiscount: MUSIC_SOUND_DISCOUNT,
+    soundtrackRoyalties: true,
+    summary: "Sound and score 10% cheaper, soundtrack royalties",
+  },
+  [HOME_ENTERTAINMENT_KIND]: {
+    homeEntertainmentBoost: HOME_ENTERTAINMENT_BOOST,
+    summary: "Home video and digital +15%",
+  },
+  [INTERNATIONAL_SALES_KIND]: {
+    internationalBoxOfficeBoost: INTERNATIONAL_BOX_OFFICE_BOOST,
+    internationalFeeCut: INTERNATIONAL_FEE_CUT,
+    summary: "International box office +5%, lower overseas fees",
+  },
+  [TALENT_AGENCY_KIND]: {
+    talentQuoteDiscount: TALENT_QUOTE_DISCOUNT,
+    castingSpeedWeeks: CASTING_SPEED_WEEKS,
+    summary: "Talent quotes 8% cheaper, faster casting",
+  },
+  [FILM_FINANCE_KIND]: {
+    financeRateCut: FINANCE_RATE_CUT,
+    summary: "Production and acquisition interest 1 point lower",
+  },
 };
 
 const EMPTY_BENEFITS = {
@@ -109,6 +172,18 @@ const EMPTY_BENEFITS = {
   facilityUpkeepDiscount: 0,
   facilityLeaseBoost: 0,
   distributionFeeCut: 0,
+  marketingSpendDiscount: 0,
+  trailerViewsBoost: 0,
+  socialEngagementBoost: 0,
+  weeklyOutsideClientFees: false,
+  soundPostDiscount: 0,
+  soundtrackRoyalties: false,
+  homeEntertainmentBoost: 0,
+  internationalBoxOfficeBoost: 0,
+  internationalFeeCut: 0,
+  talentQuoteDiscount: 0,
+  castingSpeedWeeks: 0,
+  financeRateCut: 0,
   activeKinds: [],
 };
 
@@ -169,6 +244,18 @@ export function operatingDivisionBenefits(s) {
     benefits.facilityUpkeepDiscount = Math.max(benefits.facilityUpkeepDiscount, spec.facilityUpkeepDiscount || 0);
     benefits.facilityLeaseBoost = Math.max(benefits.facilityLeaseBoost, spec.facilityLeaseBoost || 0);
     benefits.distributionFeeCut = Math.max(benefits.distributionFeeCut, spec.distributionFeeCut || 0);
+    benefits.marketingSpendDiscount = Math.max(benefits.marketingSpendDiscount, spec.marketingSpendDiscount || 0);
+    benefits.trailerViewsBoost = Math.max(benefits.trailerViewsBoost, spec.trailerViewsBoost || 0);
+    benefits.socialEngagementBoost = Math.max(benefits.socialEngagementBoost, spec.socialEngagementBoost || 0);
+    benefits.weeklyOutsideClientFees = benefits.weeklyOutsideClientFees || Boolean(spec.weeklyOutsideClientFees);
+    benefits.soundPostDiscount = Math.max(benefits.soundPostDiscount, spec.soundPostDiscount || 0);
+    benefits.soundtrackRoyalties = benefits.soundtrackRoyalties || Boolean(spec.soundtrackRoyalties);
+    benefits.homeEntertainmentBoost = Math.max(benefits.homeEntertainmentBoost, spec.homeEntertainmentBoost || 0);
+    benefits.internationalBoxOfficeBoost = Math.max(benefits.internationalBoxOfficeBoost, spec.internationalBoxOfficeBoost || 0);
+    benefits.internationalFeeCut = Math.max(benefits.internationalFeeCut, spec.internationalFeeCut || 0);
+    benefits.talentQuoteDiscount = Math.max(benefits.talentQuoteDiscount, spec.talentQuoteDiscount || 0);
+    benefits.castingSpeedWeeks = Math.max(benefits.castingSpeedWeeks, spec.castingSpeedWeeks || 0);
+    benefits.financeRateCut = Math.max(benefits.financeRateCut, spec.financeRateCut || 0);
   }
   return benefits;
 }
@@ -240,11 +327,136 @@ export function researchSpeedMultiplier(s) {
   return operatingDivisionBenefits(s).researchSpeed || 1;
 }
 
-export function effectiveDistributionFee(s, fee) {
+export function agreementCoversInternational(agreement) {
+  if (!agreement) return false;
+  return agreement.territories?.international === true || agreement.terms?.international === true;
+}
+
+export function effectiveDistributionFee(s, fee, agreement = null) {
   const stored = Math.max(0, Number(fee) || 0);
-  const cut = operatingDivisionBenefits(s).distributionFeeCut || 0;
+  const benefits = operatingDivisionBenefits(s);
+  let cut = benefits.distributionFeeCut || 0;
+  if (agreementCoversInternational(agreement)) cut += benefits.internationalFeeCut || 0;
+  cut = Math.max(0, Math.min(0.9, cut));
   if (!stored || !cut) return stored;
   return Math.round(stored * (1 - cut) * 1000) / 1000;
+}
+
+export function discountedMarketingSpend(s, amount) {
+  return cutAmount(amount, operatingDivisionBenefits(s).marketingSpendDiscount);
+}
+
+export function boostedTrailerViews(s, views) {
+  const n = Math.max(0, Number(views) || 0);
+  const boost = operatingDivisionBenefits(s).trailerViewsBoost || 0;
+  if (!boost) return n;
+  return Math.round(n * (1 + boost) * 10) / 10;
+}
+
+export function boostedSocialEngagement(s, social) {
+  const n = Math.max(0, Number(social) || 0);
+  const boost = operatingDivisionBenefits(s).socialEngagementBoost || 0;
+  if (!boost) return n;
+  return Math.min(100, Math.round(n + boost));
+}
+
+export function discountedSoundPostSpend(s, amount) {
+  return cutAmount(amount, operatingDivisionBenefits(s).soundPostDiscount);
+}
+
+export function boostedHomeEntertainmentIncome(s, amount) {
+  return boostAmount(amount, operatingDivisionBenefits(s).homeEntertainmentBoost);
+}
+
+export function boostedInternationalGross(s, amount) {
+  const n = Math.max(0, Math.round(Number(amount) || 0));
+  const boost = operatingDivisionBenefits(s).internationalBoxOfficeBoost || 0;
+  if (!boost) return n;
+  return Math.round(n * (1 + boost));
+}
+
+export function discountedTalentQuote(s, amount) {
+  const n = Math.max(0, Number(amount) || 0);
+  if (!n) return 0;
+  const cut = operatingDivisionBenefits(s).talentQuoteDiscount || 0;
+  if (!cut) return n;
+  return Math.max(1, Math.ceil(n * (1 - cut)));
+}
+
+export function castingSpeedWeeks(s) {
+  return Math.max(0, Number(operatingDivisionBenefits(s).castingSpeedWeeks) || 0);
+}
+
+export function talentAvailableWeek(s, until) {
+  const bookedUntil = Math.max(0, Number(until) || 0);
+  const speed = castingSpeedWeeks(s);
+  if (!speed) return bookedUntil;
+  return Math.max(0, bookedUntil - speed);
+}
+
+export function financeArmAdjustedRate(s, rate, { floor = 0, cap = Infinity } = {}) {
+  const n = Math.max(0, Number(rate) || 0);
+  const cut = operatingDivisionBenefits(s).financeRateCut || 0;
+  if (!cut) return Math.min(cap, Math.max(Math.max(0, floor), n));
+  const next = n - cut;
+  const adjFloor = Math.max(0, (Number(floor) || 0) - cut);
+  return Math.min(cap, Math.max(adjFloor, next, 0));
+}
+
+export function financeArmAdjustedInterest(s, charged, impliedApr) {
+  const amount = Math.max(0, Number(charged) || 0);
+  if (!amount) return 0;
+  const cut = operatingDivisionBenefits(s).financeRateCut || 0;
+  if (!cut) return amount;
+  const apr = Math.max(0, Number(impliedApr) || 0);
+  if (!apr) return amount;
+  const nextApr = Math.max(0, apr - cut);
+  return Math.max(0, Math.round(amount * (nextApr / apr)));
+}
+
+function playerReleasedFilmCount(s) {
+  return (s?.films || []).filter(
+    (f) => f && f.company == null && f.release != null && f.release <= (s.week || 0),
+  ).length;
+}
+
+export function ensureMarketingAgencyState(s) {
+  if (!s) return null;
+  s.corporate ??= {};
+  const agency = (s.corporate.marketingAgency ??= {});
+  agency.totalOutsideRevenue = Math.max(0, Number(agency.totalOutsideRevenue) || 0);
+  agency.weeklyOutsideRevenue = Math.max(0, Number(agency.weeklyOutsideRevenue) || 0);
+  return agency;
+}
+
+export function marketingAgencyWeeklyQuote(s) {
+  const films = playerReleasedFilmCount(s);
+  const filmScore = diminishing(films, 5);
+  const gross = Math.round(28 * filmScore);
+  const costs = Math.round(gross * 0.35);
+  const net = Math.min(24, Math.max(0, gross - costs));
+  return { films, filmScore, gross, costs, net };
+}
+
+export function soundtrackRoyaltyTaper(weeksSinceRelease) {
+  const weeks = Math.max(0, Number(weeksSinceRelease) || 0);
+  return 1 / (1 + weeks / SOUNDTRACK_ROYALTY_HALF_LIFE);
+}
+
+export function soundtrackRoyaltyForFilm(s, f) {
+  if (!f || f.company != null) return 0;
+  if (f.release == null || f.release > (s?.week || 0)) return 0;
+  const weeks = Math.max(0, (s.week || 0) - f.release);
+  const taper = soundtrackRoyaltyTaper(weeks);
+  const weeklyGross = Math.max(0, Number(f.weekly?.at(-1)?.total) || 0);
+  const catalogGross = Math.max(0, (Number(f.dom) || 0) + (Number(f.int) || 0));
+  const inTheaters = f.stage === "In theaters" && weeklyGross > 0;
+  const base = inTheaters ? weeklyGross : catalogGross / 520;
+  return Math.max(0, Math.round(base * SOUNDTRACK_ROYALTY_RATE * taper));
+}
+
+export function soundtrackRoyaltyTotal(s) {
+  return (s?.films || []).reduce((n, f) => n + soundtrackRoyaltyForFilm(s, f), 0);
 }
 
 const PREMIUM_FORMAT_NAMES = new Set([
@@ -324,11 +536,30 @@ export function tickOperatingDivisionBenefits(s, pay) {
       paid = quote.net;
     }
   }
+  const agency = s?.corporate ? ensureMarketingAgencyState(s) : null;
+  let agencyQuote = marketingAgencyWeeklyQuote(s);
+  if (!benefits.weeklyOutsideClientFees) {
+    if (agency) agency.weeklyOutsideRevenue = 0;
+  } else {
+    agencyQuote = marketingAgencyWeeklyQuote(s);
+    if (agency) agency.weeklyOutsideRevenue = agencyQuote.net;
+    if (agencyQuote.gross > 0 && typeof pay === "function") {
+      pay(s, null, MARKETING_AGENCY_LEDGER_LABEL, agencyQuote.gross, true);
+      if (agencyQuote.costs > 0) pay(s, null, MARKETING_AGENCY_COST_LABEL, -agencyQuote.costs, true);
+      if (agency) agency.totalOutsideRevenue += agencyQuote.net;
+    }
+  }
+  if (benefits.soundtrackRoyalties && typeof pay === "function") {
+    for (const film of s.films || []) {
+      const royalty = soundtrackRoyaltyForFilm(s, film);
+      if (royalty > 0) pay(s, film, SOUNDTRACK_LEDGER_LABEL, royalty, true);
+    }
+  }
   if (typeof pay === "function") {
     for (const kind of operatingDivisionOverheadKinds(s)) {
       const overhead = operatingDivisionWeeklyOverhead(kind);
       if (overhead > 0) pay(s, null, DIVISION_OVERHEAD_LABEL_PREFIX + kind, -overhead, true);
     }
   }
-  return { paid, quote };
+  return { paid, quote, agencyQuote };
 }

@@ -34,6 +34,12 @@ const NEW_KINDS = [
   "Studio Facilities & Lots Division",
   "Interactive & Gaming Division",
   "Post-Production & VFX House",
+  "Marketing & Publicity Agency",
+  "Music & Soundtrack Label",
+  "Home Entertainment Division",
+  "International Sales Agency",
+  "Talent & Casting Agency",
+  "Film Finance Arm",
 ];
 
 const helpers = {

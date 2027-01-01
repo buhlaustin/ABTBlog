@@ -12,6 +12,12 @@ import { canCollectChannel } from "./festival.js";
 import { canonicalAudience } from "./audience.js";
 import { processAutoLicensingWeek } from "./qol.js";
 import { isHomeEntertainmentChannel, novuxProductionModifiers } from "./novux.js";
+import {
+  discountedMarketingSpend,
+  boostedTrailerViews,
+  boostedSocialEngagement,
+  boostedHomeEntertainmentIncome,
+} from "./operating-division-benefits.js";
 export const media = [
   "Teaser trailer",
   "Official trailer",
@@ -117,29 +123,31 @@ export function offers(s, f) {
       region: i === 5 ? "Overseas" : i < 2 ? "Worldwide" : "Domestic",
       exclusive: i === 0,
       duration: i === 0 ? 52 : 26,
-      upfront: Math.round(
-        (value(s, f) *
-          (1 + 0.07 * skill(s, "Distribution")) *
-          (i === 0 ? 1.5 : i === 1 ? 0.8 : 0.25) *
-          (85 + roll(s, 31))) /
-          100 *
-          (i < 2
-            ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
-            : isHomeEntertainmentChannel(
-                  [
-                    "Exclusive streaming",
-                    "Shared streaming",
-                    "Digital rental",
-                    "Digital purchase",
-                    "Physical media",
-                    "International",
-                    "Merchandise",
-                    "Airline & hotel",
-                  ][i],
-                )
-              ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
-              : 1),
-      ),
+      upfront: (() => {
+        const channel = [
+          "Exclusive streaming",
+          "Shared streaming",
+          "Digital rental",
+          "Digital purchase",
+          "Physical media",
+          "International",
+          "Merchandise",
+          "Airline & hotel",
+        ][i];
+        const base = Math.round(
+          (value(s, f) *
+            (1 + 0.07 * skill(s, "Distribution")) *
+            (i === 0 ? 1.5 : i === 1 ? 0.8 : 0.25) *
+            (85 + roll(s, 31))) /
+            100 *
+            (i < 2
+              ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
+              : isHomeEntertainmentChannel(channel)
+                ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
+                : 1),
+        );
+        return isHomeEntertainmentChannel(channel) ? boostedHomeEntertainmentIncome(s, base) : base;
+      })(),
       royalty: i % 3 === 0 ? 0 : 4 + roll(s, 6),
     }))
     .filter(
@@ -163,7 +171,10 @@ export function commerce(s, f, a, d, pay) {
     );
     const target = canonicalAudience(d.target);
     check(target, "Choose Adults, Teens, or Families");
-    const playerCost = Math.max(1, Math.round(cost * playerMarketingFraction(f)));
+    const playerCost = discountedMarketingSpend(
+      s,
+      Math.max(1, Math.round(cost * playerMarketingFraction(f))),
+    );
     pay(s, f, d.kind, -playerCost);
     const channelScale =
       d.kind === "Super Bowl"
@@ -270,14 +281,19 @@ export function commerceWeek(s, f, pay, opts = {}) {
           s,
           f,
           o.channel + " royalties",
-          Math.round(
-            ((value(s, f) * o.royalty) / 400) *
-              (String(o.channel).includes("streaming")
-                ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
-                : isHomeEntertainmentChannel(o.channel)
-                  ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
-                  : 1),
-          ),
+          (() => {
+            const royalty = Math.round(
+              ((value(s, f) * o.royalty) / 400) *
+                (String(o.channel).includes("streaming")
+                  ? 1 + (novuxProductionModifiers(s, f).streamRevLift || 0)
+                  : isHomeEntertainmentChannel(o.channel)
+                    ? 1 + (novuxProductionModifiers(s, f).homeRevLift || 0)
+                    : 1),
+            );
+            return isHomeEntertainmentChannel(o.channel)
+              ? boostedHomeEntertainmentIncome(s, royalty)
+              : royalty;
+          })(),
         );
     // Acquired subsidiary catalogs already earn "Subsidiary catalog" revenue quarterly.
     if (!opts.acquiredCatalog && (s.week - f.release) % 13 === 0)
@@ -317,19 +333,23 @@ export function commerceWeek(s, f, pay, opts = {}) {
       const uniBoost = u ? (u.recognition || 0) * 0.08 : 0;
       if (x.kind.includes("trailer")) {
         f.trailer = x.response;
-        const viewsM = Math.max(
-          0.5,
-          Math.round(
-            ((x.reach * 0.35 + fame * 0.3 + appeal * 1.4 + uniBoost) *
-              (0.6 + x.response / 120)) * 10,
-          ) / 10,
+        const viewsM = boostedTrailerViews(
+          s,
+          Math.max(
+            0.5,
+            Math.round(
+              ((x.reach * 0.35 + fame * 0.3 + appeal * 1.4 + uniBoost) *
+                (0.6 + x.response / 120)) * 10,
+            ) / 10,
+          ),
         );
         x.trailerViews = viewsM;
         f.trailerViews = Math.round(((f.trailerViews || 0) + viewsM) * 10) / 10;
       }
       if (x.kind.includes("trailer") || x.kind === "Social media" || x.kind === "Super Bowl" || x.kind === "Convention appearance") {
-        const social = clamp(
-          Math.round(x.response * 0.55 + x.reach * 0.35 + uniBoost),
+        const social = boostedSocialEngagement(
+          s,
+          clamp(Math.round(x.response * 0.55 + x.reach * 0.35 + uniBoost)),
         );
         x.socialEngagement = social;
         f.socialEngagement = clamp(

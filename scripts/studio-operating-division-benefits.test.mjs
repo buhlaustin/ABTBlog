@@ -339,6 +339,12 @@ test("weekly overhead is charged once per kind and existing saves pick it up", (
     GAMING_KIND,
     POST_HOUSE_KIND,
     DISTRIBUTION_ARM_KIND,
+    "Marketing & Publicity Agency",
+    "Music & Soundtrack Label",
+    "Home Entertainment Division",
+    "International Sales Agency",
+    "Talent & Casting Agency",
+    "Film Finance Arm",
   ];
   for (const kind of kinds) s = found(s, kind.slice(0, 18) + " Co", kind);
   s = found(s, "Second TV", TV_STUDIO_KIND);

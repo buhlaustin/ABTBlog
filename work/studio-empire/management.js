@@ -23,6 +23,7 @@ import { getAllDatabaseFilms, filmDbIdForSim } from "./film-database.js";
 import { computeStudioMetrics, studioDisplayNameAt } from "./history.js";
 import { computeLifecycleProfile, eligibleFinancingPaths } from "./startup-finance.js";
 import { loans, due, borrowingLimit, interest } from "./finance.js";
+import { discountedMarketingSpend } from "./operating-division-benefits.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { money } from "./currency.js";
 import { initRealEstate } from "./realestate.js";
@@ -463,7 +464,7 @@ export function managementBulkAction(s, d, pay, availableCash) {
       const f = s.films.find((x) => x.id === id);
       if (!f || isSoldStudioFilm(f) || f.stage === "Cancelled" || f.stage === "Library") continue;
       if (!s.rules?.freeAds && !s.rules?.unlimited && pay) {
-        pay(s, f, "Bulk marketing boost", -boostCost, true);
+        pay(s, f, "Bulk marketing boost", -discountedMarketingSpend(s, boostCost), true);
       }
       f.buzz = Math.min(100, (f.buzz || 0) + 8);
       f.marketing = (f.marketing || 0) + boostCost;

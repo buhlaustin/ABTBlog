@@ -1,9 +1,15 @@
 import {
   DISTRIBUTION_ARM_KIND,
   FACILITIES_KIND,
+  FILM_FINANCE_KIND,
   GAMING_KIND,
+  HOME_ENTERTAINMENT_KIND,
+  INTERNATIONAL_SALES_KIND,
   IP_ARM_KIND,
+  MARKETING_AGENCY_KIND,
+  MUSIC_LABEL_KIND,
   POST_HOUSE_KIND,
+  TALENT_AGENCY_KIND,
   TECH_KIND,
   TV_STUDIO_KIND,
   VENUES_KIND,
@@ -23,13 +29,12 @@ export const DIVISION_STAFFING_DEMAND = {
   [VENUES_KIND]: { label: "Entertainment & Venues", marketing: 0.9, distribution: 0.8 },
   [FACILITIES_KIND]: { label: "Studio Facilities & Lots", tech_ops: 0.9, corporate_admin: 0.8 },
   [GAMING_KIND]: { label: "Interactive & Gaming", legal_compliance: 0.8, tech_ops: 0.9 },
-  // Add one line per new kind when those constants land, for example:
-  // [MARKETING_AGENCY_KIND]: { label: "Marketing & Publicity Agency", marketing: 1.4, corporate_admin: 0.4 },
-  // [MUSIC_LABEL_KIND]: { label: "Music & Soundtrack Label", marketing: 0.8, legal_compliance: 0.5 },
-  // [HOME_ENTERTAINMENT_KIND]: { label: "Home Entertainment Division", distribution: 1.1, marketing: 0.5 },
-  // [INTL_SALES_KIND]: { label: "International Sales Agency", distribution: 1.2, legal_compliance: 0.4 },
-  // [TALENT_CASTING_KIND]: { label: "Talent & Casting Agency", legal_compliance: 0.9, production: 0.5 },
-  // [FILM_FINANCE_KIND]: { label: "Film Finance Arm", finance_accounting: 1.3, legal_compliance: 0.5 },
+  [MARKETING_AGENCY_KIND]: { label: "Marketing & Publicity Agency", marketing: 1.4, corporate_admin: 0.4 },
+  [MUSIC_LABEL_KIND]: { label: "Music & Soundtrack Label", marketing: 0.8, legal_compliance: 0.5 },
+  [HOME_ENTERTAINMENT_KIND]: { label: "Home Entertainment Division", distribution: 1.1, marketing: 0.5 },
+  [INTERNATIONAL_SALES_KIND]: { label: "International Sales Agency", distribution: 1.2, legal_compliance: 0.4 },
+  [TALENT_AGENCY_KIND]: { label: "Talent & Casting Agency", legal_compliance: 0.9, production: 0.5 },
+  [FILM_FINANCE_KIND]: { label: "Film Finance Arm", finance_accounting: 1.3, legal_compliance: 0.5 },
 };
 
 export const FILM_LABEL_STAFFING_DEMAND = {

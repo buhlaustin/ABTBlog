@@ -13,6 +13,7 @@ import {
 } from "./realestate.js";
 import { studioIpAssetValue } from "./ip.js";
 import { tvValuation } from "./tv.js";
+import { talentAvailableWeek } from "./operating-division-benefits.js";
 import { check, clamp, date, news, sum } from "./world.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import { novuxProductionModifiers } from "./novux.js";
@@ -1807,11 +1808,12 @@ export function actorAvailability(s, personId) {
       filmTitle: currentFilm.title,
     };
   }
-  if (p.until > s.week && !s.rules?.available) {
+  const availableWeek = talentAvailableWeek(s, p.until);
+  if (availableWeek > s.week && !s.rules?.available) {
     return {
       available: false,
-      status: "Booked until " + date(s, p.until),
-      freeWeek: p.until,
+      status: "Booked until " + date(s, availableWeek),
+      freeWeek: availableWeek,
     };
   }
   if (queuedFilm) {

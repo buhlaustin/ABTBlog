@@ -17,7 +17,11 @@ import {
   operatingDivisionWeeklyOverhead,
   OPERATING_DIVISION_BENEFIT_SPECS,
   POST_HOUSE_KIND,
+  MARKETING_AGENCY_KIND,
+  MUSIC_LABEL_KIND,
   postHouseWeeklyQuote,
+  marketingAgencyWeeklyQuote,
+  soundtrackRoyaltyTotal,
 } from "./operating-division-benefits.js";
 import { filmDistributorChipText } from "./distribution.js";
 
@@ -529,6 +533,14 @@ function operationsTabHtml(s, data, h) {
     rows.push(["Outside client work", h.money(quote.net) + "/wk"]);
     rows.push(["Films finished in-house", String(quote.films)]);
     rows.push(["Owned post facilities", String(quote.facilities)]);
+  }
+  if (data.sub.kind === MARKETING_AGENCY_KIND) {
+    const quote = marketingAgencyWeeklyQuote(s);
+    rows.push(["Outside client fees", h.money(quote.net) + "/wk"]);
+    rows.push(["Released films", String(quote.films)]);
+  }
+  if (data.sub.kind === MUSIC_LABEL_KIND) {
+    rows.push(["Soundtrack royalties", h.money(soundtrackRoyaltyTotal(s)) + "/wk"]);
   }
   if (!rows.length) return "<p>No operating figures recorded for this subsidiary.</p>";
   return pageTable(
