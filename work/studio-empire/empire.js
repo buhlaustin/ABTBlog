@@ -20,6 +20,8 @@ import { networkWeek, networkAction, summary } from "./network.js";
 import {
   computeAuthoritativeFinancials,
   snapshotYearEndBalanceSheet,
+  closedYearLedgerStamp,
+  CLOSED_YEAR_CACHE_VERSION,
   streamingServiceInPeriod,
   STREAMING_SIGNUPS_KEY,
 } from "./corporate.js";
@@ -988,6 +990,8 @@ export function meeting(s, commitment) {
       incomeStatement: auth.incomeStatement,
       cashFlow: auth.cashFlow,
       balanceSheet: snapshotYearEndBalanceSheet(s, s.week),
+      stamp: closedYearLedgerStamp(s, s.week),
+      cacheVersion: CLOSED_YEAR_CACHE_VERSION,
     },
   });
   e.goals = {};

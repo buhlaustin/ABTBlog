@@ -6,8 +6,6 @@ import { compensationSummary, CREATIVE_FEE_ROLES } from "./president-comp.js";
 import {
   generateFinancialReport,
   computeBalanceSheet,
-  computeAuthoritativeFinancials,
-  reconstructClosedYearBalanceSheet,
   filmProfitabilityBreakdown,
   studioNameAt,
   incomeStatementRevenueLines,
@@ -23,7 +21,7 @@ import {
   STREAMING_SIGNUPS_KEY,
   LEGACY_STREAMING_SIGNUPS_KEY,
 } from "./corporate.js";
-import { repairClosedAnnualReports } from "./archives.js";
+import { repairClosedAnnualReports, ensureClosedYearFinancials, closedYearViewBalanceSheet } from "./archives.js";
 import { free } from "./engine.js";
 import { inspectDeal, remaining } from "./agreements.js";
 
@@ -235,14 +233,13 @@ export function closedYearBalanceSheetRows(bs, moneyFn) {
 }
 
 export function closedYearFinancials(s, report) {
-  repairClosedAnnualReports(s);
   const liveReport = (s.empire?.reports || []).find((r) => Number(r.year) === Number(report.year)) || report;
   const { afterWeek, endWeek } = fiscalYearBounds(s, liveReport.year);
-  const auth = computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
+  const fin = ensureClosedYearFinancials(s, liveReport, { allowOpenYear: true }) || liveReport.financials || {};
   return {
-    incomeStatement: auth.incomeStatement,
-    cashFlow: auth.cashFlow,
-    balanceSheet: reconstructClosedYearBalanceSheet(s, endWeek, liveReport.financials?.balanceSheet),
+    incomeStatement: fin.incomeStatement,
+    cashFlow: fin.cashFlow,
+    balanceSheet: closedYearViewBalanceSheet(liveReport) || fin.balanceSheet,
     afterWeek,
     endWeek,
   };
@@ -1162,10 +1159,6 @@ export function office(
   }
   function reports() {
     repairClosedAnnualReports(s);
-    const liveRep = generateFinancialReport(s, "Annual");
-    const liveInc = liveRep.incomeStatement;
-    const liveBs = computeBalanceSheet(s);
-    const liveCf = liveRep.cashFlow;
     const yoyBadge = (cur, prev) => {
       if (prev == null || prev === 0) return '<span class="badge-muted annual-yoy">—</span>';
       const pct = Math.round(((cur - prev) / Math.abs(prev)) * 100);
@@ -1179,10 +1172,12 @@ export function office(
         "% YoY</span>"
       );
     };
-    const ytdWindow = currentFiscalYearBounds(s);
-    const ytdFilms = slateHighlightsForWindow(s, ytdWindow.afterWeek, ytdWindow.endWeek);
-    const ytdStreaming = streamingReportContext(s, ytdWindow.afterWeek, ytdWindow.endWeek, null, liveInc);
-    const ytdLineOpts = incomeStatementLineOptions(s, ytdWindow.afterWeek, ytdWindow.endWeek, liveInc);
+    const closedYearMemo = new Map();
+    const closedValues = (report) => {
+      const year = Number(report?.year);
+      if (!closedYearMemo.has(year)) closedYearMemo.set(year, reconciledClosedYearValues(s, report));
+      return closedYearMemo.get(year);
+    };
     const slateTable = (films, year, showStreaming) =>
       films.length
         ? "<h4>Slate Performance Highlights</h4>" +
@@ -1212,79 +1207,92 @@ export function office(
           )
         : '<p class="panel-hint">No theatrical or streaming releases in FY ' + year + "</p>";
 
-    const ytdCard = panel(
-      "FY " + ((s.year || 2026) + Math.floor((s.week || 0) / 52)) + " Executive Report · Live YTD",
-      '<div class="report-toolbar">' +
-        btn("Open Full Annual Statement", "openFinReport", "Annual", "gold") +
-        btn("Quarterly Statement", "openFinReport", "Quarterly") +
-        btn("Copy / Export Report", "copyFinReport", "Annual") +
-        "</div>" +
-        stats([
-          ["YTD Revenue", money(liveInc.totalRevenue)],
-          ["YTD Expenses", money(liveInc.totalExpenses)],
-          ["Net Operating Income", money(liveInc.netOperatingIncome)],
-          ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
-          ["Total Assets", money(liveBs.assets.total)],
-          ["Total Net Worth", money(liveBs.equity.netWorth)],
-        ]) +
-        '<div class="grid">' +
-        "<div><h4>Income Statement (Trailing 52 Weeks)</h4>" +
-        table("Line Item|Amount", [
-          ...incomeStatementRevenueLines(liveInc, ytdLineOpts).map((row) => [row.label, money(row.amount)]),
-          ["<strong>Total Revenue</strong>", "<strong>" + money(liveInc.totalRevenue) + "</strong>"],
-          ...incomeStatementExpenseLines(liveInc, ytdLineOpts).map((row) => [row.label, money(-row.amount)]),
-          ["<strong>Total Expenses</strong>", "<strong>" + money(-liveInc.totalExpenses) + "</strong>"],
-          ["<strong>Net Operating Income</strong>", "<strong>" + money(liveInc.netOperatingIncome) + "</strong>"],
-        ]) +
-        "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
-        table("Account|Amount", [
-          ...closedYearBalanceSheetRows(liveBs, money),
-          ["Opening Cash", money(liveCf.openingCash)],
-          ["Operating Cash Flow", money(liveCf.operatingCashFlow)],
-          ["Investing Cash Flow", money(liveCf.investingCashFlow)],
-          ...cashFlowInvestingLines(liveCf).map((row) => [row.label, money(row.amount)]),
-          ["Financing Cash Flow", money(liveCf.financingCashFlow)],
-          ...cashFlowFinancingLines(liveCf).map((row) => [row.label, money(row.amount)]),
-          ...(liveCf.cashReconciliation ? [["Cash reconciliation", money(liveCf.cashReconciliation)]] : []),
-          ["Net Cash Change", money(liveCf.netCashChange)],
-          ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
-        ]) +
-        "</div></div>" +
-        slateTable(ytdFilms, ytdWindow.year, ytdStreaming.inPeriod),
-    );
-
-    const goalsPanel = panel(
-      "Optional annual goals",
-      rows(e.goals) +
-        form(
-          "goal",
-          select("Measure", "metric", [
-            "Revenue",
-            "Profit",
-            "Releases",
-            "Originals",
-            "Subscribers",
-            "Awards",
-            "Budget cap",
-          ]) +
-            field(
-              "Target (money goals in $K, thousands)",
-              "target",
-              10,
-              0,
-              1e9,
-            ),
-          "Set target",
-        ),
-    );
-
     const selected = e.reports.find((r) => Number(r.year) === Number(annualReportYear));
+    let ytdCard = "";
+    let goalsPanel = "";
+    if (!selected) {
+      const liveRep = generateFinancialReport(s, "Annual");
+      const liveInc = liveRep.incomeStatement;
+      const liveBs = computeBalanceSheet(s);
+      const liveCf = liveRep.cashFlow;
+      const ytdWindow = currentFiscalYearBounds(s);
+      const ytdFilms = slateHighlightsForWindow(s, ytdWindow.afterWeek, ytdWindow.endWeek);
+      const ytdStreaming = streamingReportContext(s, ytdWindow.afterWeek, ytdWindow.endWeek, null, liveInc);
+      const ytdLineOpts = incomeStatementLineOptions(s, ytdWindow.afterWeek, ytdWindow.endWeek, liveInc);
+
+      ytdCard = panel(
+        "FY " + ((s.year || 2026) + Math.floor((s.week || 0) / 52)) + " Executive Report · Live YTD",
+        '<div class="report-toolbar">' +
+          btn("Open Full Annual Statement", "openFinReport", "Annual", "gold") +
+          btn("Quarterly Statement", "openFinReport", "Quarterly") +
+          btn("Copy / Export Report", "copyFinReport", "Annual") +
+          "</div>" +
+          stats([
+            ["YTD Revenue", money(liveInc.totalRevenue)],
+            ["YTD Expenses", money(liveInc.totalExpenses)],
+            ["Net Operating Income", money(liveInc.netOperatingIncome)],
+            ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
+            ["Total Assets", money(liveBs.assets.total)],
+            ["Total Net Worth", money(liveBs.equity.netWorth)],
+          ]) +
+          '<div class="grid">' +
+          "<div><h4>Income Statement (Trailing 52 Weeks)</h4>" +
+          table("Line Item|Amount", [
+            ...incomeStatementRevenueLines(liveInc, ytdLineOpts).map((row) => [row.label, money(row.amount)]),
+            ["<strong>Total Revenue</strong>", "<strong>" + money(liveInc.totalRevenue) + "</strong>"],
+            ...incomeStatementExpenseLines(liveInc, ytdLineOpts).map((row) => [row.label, money(-row.amount)]),
+            ["<strong>Total Expenses</strong>", "<strong>" + money(-liveInc.totalExpenses) + "</strong>"],
+            ["<strong>Net Operating Income</strong>", "<strong>" + money(liveInc.netOperatingIncome) + "</strong>"],
+          ]) +
+          "</div><div><h4>Balance Sheet &amp; Cash Flow Snapshot</h4>" +
+          table("Account|Amount", [
+            ...closedYearBalanceSheetRows(liveBs, money),
+            ["Opening Cash", money(liveCf.openingCash)],
+            ["Operating Cash Flow", money(liveCf.operatingCashFlow)],
+            ["Investing Cash Flow", money(liveCf.investingCashFlow)],
+            ...cashFlowInvestingLines(liveCf).map((row) => [row.label, money(row.amount)]),
+            ["Financing Cash Flow", money(liveCf.financingCashFlow)],
+            ...cashFlowFinancingLines(liveCf).map((row) => [row.label, money(row.amount)]),
+            ...(liveCf.cashReconciliation ? [["Cash reconciliation", money(liveCf.cashReconciliation)]] : []),
+            ["Net Cash Change", money(liveCf.netCashChange)],
+            ["Closing Cash", money(liveCf.closingCash ?? liveCf.endingCash)],
+          ]) +
+          "</div></div>" +
+          slateTable(ytdFilms, ytdWindow.year, ytdStreaming.inPeriod),
+      );
+
+      goalsPanel = panel(
+        "Optional annual goals",
+        rows(e.goals) +
+          form(
+            "goal",
+            select("Measure", "metric", [
+              "Revenue",
+              "Profit",
+              "Releases",
+              "Originals",
+              "Subscribers",
+              "Awards",
+              "Budget cap",
+            ]) +
+              field(
+                "Target (money goals in $K, thousands)",
+                "target",
+                10,
+                0,
+                1e9,
+              ),
+            "Set target",
+          ),
+      );
+    }
+
     if (selected) {
       const idx = e.reports.findIndex((r) => Number(r.year) === Number(selected.year));
       const prevReport = e.reports[idx - 1];
       const nextReport = e.reports[idx + 1];
-      const prev = prevReport ? reconciledClosedYearValues(s, prevReport) : {};
-      const values = reconciledClosedYearValues(s, selected);
+      const prev = prevReport ? closedValues(prevReport) : {};
+      const values = closedValues(selected);
       const goals = selected.goals || {};
       const advice = selected.advice || [];
       const reportStudio =
@@ -1411,8 +1419,8 @@ export function office(
       .reverse()
       .map((report) => {
         const i = e.reports.findIndex((r) => Number(r.year) === Number(report.year));
-        const values = reconciledClosedYearValues(s, report);
-        const prev = i > 0 ? reconciledClosedYearValues(s, e.reports[i - 1]) : {};
+        const values = closedValues(report);
+        const prev = i > 0 ? closedValues(e.reports[i - 1]) : {};
         const reportStudio =
           report.studio || studioNameAt(s, Math.max(0, (Number(report.year) - (s.year || 2026) + 1) * 52 - 1));
         return (
