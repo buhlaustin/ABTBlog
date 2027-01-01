@@ -15,6 +15,7 @@ import {
   eligibleHistoricalFilms,
 } from "./history.js";
 import { STREAMING_PLATFORMS, platformLive, platformName } from "./streamers.js";
+import { ownedMarketplaceIpForStudio } from "./ma-owned-ip.js";
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -50,6 +51,10 @@ const MEGA_THRESHOLD_K = 100000000; // $100B standalone enterprise value => Mega
 
 function roundK(v, step = 1000) {
   return Math.max(0, Math.round((Number(v) || 0) / step) * step);
+}
+
+function ceilK(v, step = 1000) {
+  return Math.max(0, Math.ceil((Number(v) || 0) / step) * step);
 }
 
 function tierEcon(tier) {
@@ -171,9 +176,18 @@ export function computeRivalStudioValuation(s, companyIndex, opts = {}) {
     : 0;
   // Structural library floor: a studio of this standing carries a baseline catalog even when the
   // timeline has no tracked historical films (fictional timeline) or the label predates its hits.
-  const libraryValue = roundK(
+  const genericLibraryValue = roundK(
     Math.max(catalogValue + franchiseValue, (econ.libFloorK || 0) * eraScale) + conglomerateValue,
     1000,
+  );
+  const ownedIp = ownedMarketplaceIpForStudio(s, f.idx);
+  const ownedIpValue = Math.max(0, Math.round(ownedIp.totalK) || 0);
+  const catalogOnlyValue = roundK(catalogValue, 1000);
+  // Real-world rights are worth at least what the IP Marketplace charges to buy
+  // them one by one; keep the film catalog on top of that floor.
+  const libraryValue = Math.max(
+    genericLibraryValue,
+    ceilK(ownedIpValue + catalogOnlyValue, 1000),
   );
 
   // 3. Streaming / DTC platform (flagship only, once launched).
@@ -205,7 +219,12 @@ export function computeRivalStudioValuation(s, companyIndex, opts = {}) {
   premiumRate = Math.round(clamp(premiumRate, 0.08, 0.38) * 100) / 100;
   const equityBase = Math.max(standaloneEquity, Math.round(enterpriseValue * 0.1));
   const controlPremium = roundK(equityBase * premiumRate, 1000);
-  const equityBuyoutPrice = Math.max(50000, roundK(equityBase + controlPremium, 1000));
+  let equityBuyoutPrice = Math.max(50000, roundK(equityBase + controlPremium, 1000));
+  // Buying the studio cannot be cheaper than buying its marketplace IP and still
+  // paying the control premium on top of that rights package.
+  if (ownedIpValue > 0) {
+    equityBuyoutPrice = Math.max(equityBuyoutPrice, ceilK(ownedIpValue + Math.max(controlPremium, 1000), 1000));
+  }
 
   // Tier / distress badge.
   let badge;
@@ -230,6 +249,8 @@ export function computeRivalStudioValuation(s, companyIndex, opts = {}) {
     multiple,
     operatingValue,
     libraryValue,
+    ownedIpValue,
+    ownedIpTitles: ownedIp.titles,
     catalogValue: roundK(catalogValue, 1000),
     franchiseValue: roundK(franchiseValue, 1000),
     conglomerateValue: roundK(conglomerateValue, 1000),

@@ -417,7 +417,7 @@ export function acquisitionsPanel(s, stateOrHelpers, maybeHelpers) {
                     "</span>") +
               "</div>",
           ]),
-        ),
+        ).replace('<div class="scroll">', '<div class="scroll rival-studio-acq-table">'),
     );
   } else {
     const labels = cons.subsidiaries.filter((sub) => sub.canBeFilmLabel || sub.canBeTvLabel);

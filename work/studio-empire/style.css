@@ -3858,10 +3858,56 @@ button.opex-max-level-pill:disabled {
   align-items: center;
   gap: 6px;
 }
+.rival-studio-acq-table {
+  overflow-x: hidden;
+}
+.rival-studio-acq-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.rival-studio-acq-table th,
+.rival-studio-acq-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+.rival-studio-acq-table td:nth-child(6),
+.rival-studio-acq-table td:nth-child(7) {
+  white-space: nowrap;
+}
+.rival-studio-acq-table th:nth-child(1),
+.rival-studio-acq-table td:nth-child(1) { width: 13%; }
+.rival-studio-acq-table th:nth-child(2),
+.rival-studio-acq-table td:nth-child(2) { width: 13%; }
+.rival-studio-acq-table th:nth-child(3),
+.rival-studio-acq-table td:nth-child(3) { width: 12%; }
+.rival-studio-acq-table th:nth-child(4),
+.rival-studio-acq-table td:nth-child(4) { width: 9%; }
+.rival-studio-acq-table th:nth-child(5),
+.rival-studio-acq-table td:nth-child(5) { width: 15%; }
+.rival-studio-acq-table th:nth-child(6),
+.rival-studio-acq-table td:nth-child(6) { width: 10%; }
+.rival-studio-acq-table th:nth-child(7),
+.rival-studio-acq-table td:nth-child(7) { width: 11%; }
+.rival-studio-acq-table th:nth-child(8),
+.rival-studio-acq-table td:nth-child(8) { width: 17%; }
 .ma-diligence-view {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.ma-diligence-view .scroll {
+  overflow-x: hidden;
+}
+.ma-diligence-view table {
+  width: 100%;
+  table-layout: fixed;
+}
+.ma-diligence-view th,
+.ma-diligence-view td {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .ma-dd-toolbar {
   display: flex;

@@ -1209,6 +1209,21 @@ export function dynamicBuyout(r, year, pop = r.pop) {
   return Math.max(Math.min(mature, 50), price);
 }
 
+// Current IP Marketplace list/buyout for a listing. Unowned real-world rights
+// use the live era-adjusted price the marketplace card reads; catalog fallback
+// uses the same dynamicBuyout() path as repriceRealAdaptationRights.
+export function marketplaceBuyoutPrice(s, x) {
+  if (!x || isPublicDomainRight(x)) return 0;
+  const key = canonicalKey(x.realKey || "");
+  const r = key ? catalogByKey.get(key) : null;
+  // Unowned real-world rights: same era curve repriceRealAdaptationRights writes
+  // onto the listing, without mutating marketplace state.
+  if (r && !x.deal) return dynamicBuyout(r, marketYear(s), x.pop ?? r.pop);
+  if (!x.deal && typeof x.price === "number") return Math.max(0, x.price);
+  if (r) return dynamicBuyout(r, marketYear(s), x.pop ?? r.pop);
+  return Math.max(0, Number(x.price) || 0);
+}
+
 // Included character rosters for multi-character universe packages.
 export const PACKAGE_ROSTERS = {
   "The Avengers": ["Iron Man", "Captain America", "Thor", "Hulk", "Black Widow", "Hawkeye", "Ant-Man", "Doctor Strange", "Black Panther", "Captain Marvel", "Shang-Chi", "Scarlet Witch", "Vision"],

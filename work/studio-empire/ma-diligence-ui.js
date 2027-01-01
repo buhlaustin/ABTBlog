@@ -78,10 +78,17 @@ export function renderAcquisitionDueDiligence(s, target, h) {
             money(dv.catalogValue) +
             " · franchises " +
             money(dv.franchiseValue) +
+            (dv.ownedIpValue ? " · owned IP " + money(dv.ownedIpValue) : "") +
             (dv.conglomerateValue ? " · " + esc(dv.conglomerateLabel || "conglomerate assets") + " " + money(dv.conglomerateValue) : "") +
             "</small>",
           money(vb.libraryAndIpPortfolio),
         ],
+        ...(dv.ownedIpValue
+          ? [[
+              "Owned IP<br><small>Current IP Marketplace buyout of rights this studio holds</small>",
+              money(dv.ownedIpValue),
+            ]]
+          : []),
         [
           "Streaming Platform" +
             (dv.streaming
@@ -104,6 +111,9 @@ export function renderAcquisitionDueDiligence(s, target, h) {
       ]
     : [
         ["IP & Franchise Rights", money(vb.ipAndFranchises)],
+        ...(vb.ownedIpValue
+          ? [["Owned IP", money(vb.ownedIpValue)]]
+          : []),
         ["Film / Backlist Library", money(vb.filmLibrary)],
         ["Facilities & Real Estate", money(vb.facilitiesAndRealEstate)],
         ["Working Capital & Cash", money(vb.workingCapital)],

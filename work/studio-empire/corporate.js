@@ -22,6 +22,7 @@ import { money } from "./currency.js";
 import { honorExistingStreamingContracts, syncStreamingPlatforms } from "./streamers.js";
 import { initDistribution, agreementFormatTerms, selfDistributionReach } from "./distribution.js";
 import { computeRivalStudioValuation } from "./ma-valuation.js";
+import { ownedMarketplaceIpForPublisher } from "./ma-owned-ip.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
 import { syncAcquiredLibrary } from "./acquired-library.js";
@@ -916,7 +917,9 @@ export function quoteRivalStudio(s, companyIndex) {
 export function effectiveIpCatalogPrice(s, cat) {
   const { year } = simDate(s || { year: 2026, week: 0 });
   const scaled = Math.round((cat.askPrice * historicalValuationScale(year)) / 100) * 100;
-  return Math.max(500, scaled);
+  const eraPrice = Math.max(500, scaled);
+  const ownedIp = ownedMarketplaceIpForPublisher(s, cat).totalK;
+  return Math.max(eraPrice, ownedIp);
 }
 
 export function acquireIpCatalog(s, catalogId, pay, financing = null) {

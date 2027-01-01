@@ -132,6 +132,9 @@ test("4. Due diligence renders the itemized dynamic breakdown and tier badge", (
     for (const text of ["Operating Value (Revenue/EBITDA)", "Library &amp; IP Portfolio", "Streaming Platform", "Cash Reserves", "Less: Assumed Debt", "Control Premium", "Equity Buyout Price", badge]) {
       assert.ok(html.includes(text), label + " renders " + text);
     }
+    if (dd.financialPerformance.dynamicValuation?.ownedIpValue) {
+      assert.ok(html.includes("Owned IP"), label + " renders owned IP line");
+    }
     assert.ok(html.includes(money(dd.financialPerformance.askingPrice)), label + " shows buyout price");
     assert.ok(!/NaN|undefined/.test(html), label + " no NaN/undefined");
   }
