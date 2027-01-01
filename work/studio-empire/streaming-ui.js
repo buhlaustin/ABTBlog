@@ -43,6 +43,7 @@ let streamingMarket = {
   page: 1,
 };
 let catalogView = { query: "", badge: "all", media: "all", page: 1 };
+let windowsQuery = "";
 let agreementsPage = 1;
 
 export function setStreamingTab(tab) {
@@ -61,11 +62,24 @@ export function setCatalogView(next) {
 export function setAgreementsPage(page) {
   agreementsPage = Math.max(1, Number(page) || 1);
 }
+export function setWindowsQuery(query) {
+  windowsQuery = String(query ?? "");
+}
 export function getStreamingMarket() {
   return streamingMarket;
 }
 export function getCatalogView() {
   return catalogView;
+}
+export function getWindowsQuery() {
+  return windowsQuery;
+}
+
+function windowEligible(s) {
+  return library(s)
+    .filter((f) => !f.original)
+    .slice()
+    .sort((a, b) => (b.release ?? 0) - (a.release ?? 0) || String(a.title || "").localeCompare(String(b.title || "")));
 }
 
 const PACKAGE_PILLS = [
@@ -575,6 +589,11 @@ export function renderStreamingHub(s, h) {
       );
     }
     const originals = s.films.filter((f) => f.original);
+    const eligible = windowEligible(s);
+    const q = String(windowsQuery || "")
+      .trim()
+      .toLowerCase();
+    const shown = q ? eligible.filter((f) => String(f.title || "").toLowerCase().includes(q)) : eligible;
     return (
       panel(
         "Originals",
@@ -627,34 +646,38 @@ export function renderStreamingHub(s, h) {
             : "<p>No streaming originals yet.</p>"),
       ) +
       panel(
-        "Streaming windows",
-        library(s).filter((f) => !f.original).length
-          ? '<div class="stream-card-grid">' +
-            library(s)
-              .filter((f) => !f.original)
-              .reverse()
-              .slice(0, 12)
-              .map(
-                (f) =>
-                  '<article class="stream-card"><header><strong>' +
-                  esc(f.title) +
-                  "</strong></header><p>" +
-                  (f.onAir != null
-                    ? date(s, f.onAir) + (f.exclusiveHome ? " · exclusive" : " · shared")
-                    : "Available " + date(s, availableOn(s, f))) +
-                  "</p><details><summary>Set window</summary>" +
-                  form(
-                    "window",
-                    field("Weeks until streaming", "wait", availableOn(s, f) - s.week, 0) +
-                      select("Exclusive", "exclusive", yn),
-                    "Set window",
-                    f.id,
-                  ) +
-                  (f.onAir != null ? btn("Remove window", "removeWindow", f.id) : "") +
-                  "</details></article>",
-              )
-              .join("") +
-            "</div>"
+        "Streaming windows (" + eligible.length + ")",
+        eligible.length
+          ? '<div class="lib-tools streaming-windows-tools">' +
+            '<label>Search titles<input name="windowsQuery" value="' +
+            esc(windowsQuery) +
+            '" placeholder="Title" autocomplete="off"></label>' +
+            "</div>" +
+            (shown.length
+              ? '<div class="stream-card-grid streaming-windows-grid">' +
+                shown
+                  .map(
+                    (f) =>
+                      '<article class="stream-card"><header><strong>' +
+                      esc(f.title) +
+                      "</strong></header><p>" +
+                      (f.onAir != null
+                        ? date(s, f.onAir) + (f.exclusiveHome ? " · exclusive" : " · shared")
+                        : "Available " + date(s, availableOn(s, f))) +
+                      "</p><details><summary>Set window</summary>" +
+                      form(
+                        "window",
+                        field("Weeks until streaming", "wait", availableOn(s, f) - s.week, 0) +
+                          select("Exclusive", "exclusive", yn),
+                        "Set window",
+                        f.id,
+                      ) +
+                      (f.onAir != null ? btn("Remove window", "removeWindow", f.id) : "") +
+                      "</details></article>",
+                  )
+                  .join("") +
+                "</div>"
+              : "<p>No titles match that search.</p>")
           : "<p>Owned library titles appear here after release.</p>",
       )
     );
