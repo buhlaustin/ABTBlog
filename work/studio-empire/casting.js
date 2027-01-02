@@ -254,14 +254,13 @@ export function castEntries(f) {
 export function castPopularity(s, f) {
   const entries = castEntries(f);
   if (!entries.length) return 100;
-  const weighted = entries
-    .map((e) => {
-      const p = castPerson(s, e.id);
-      const pop = p?.pop ?? 50;
-      const roleMult = e.role === "Cameo" ? 0.35 : 1.0;
-      return pop * roleMult;
-    })
-    .sort((a, b) => b - a);
+  const values = entries.map((e) => {
+    const p = castPerson(s, e.id);
+    const pop = p?.pop ?? 50;
+    const roleMult = e.role === "Cameo" ? 0.35 : 1.0;
+    return pop * roleMult;
+  });
+  const weighted = [...values].sort((a, b) => b - a);
   if (weighted.length === 1) return weighted[0] * 1.45;
   // Preserve previous scores for rival crews and for films with up to 20 cast slots
   // plus a separately credited President.
@@ -275,6 +274,25 @@ export function castPopularity(s, f) {
         ? 0.02
         : (POP_WEIGHTS[i] ?? POP_WEIGHTS[POP_WEIGHTS.length - 1] * 0.857);
     raw += weighted[i] * weight;
+  }
+  // A separately credited President retains the score reached with earlier actors,
+  // so expanding past 20 actors never lowers popularity while the legacy extra
+  // contribution is overtaken by the new tapering tail.
+  if (playerCastSize > 20 && entries[entries.length - 1].founder) {
+    for (let n = 20; n < playerCastSize; n++) {
+      const prefix = [...values.slice(0, n), values[values.length - 1]].sort(
+        (a, b) => b - a,
+      );
+      let prefixRaw = 0;
+      for (let i = 0; i < prefix.length; i++) {
+        const weight =
+          n === 20 && i >= 20
+            ? 0.02
+            : (POP_WEIGHTS[i] ?? POP_WEIGHTS[POP_WEIGHTS.length - 1] * 0.857);
+        prefixRaw += prefix[i] * weight;
+      }
+      raw = Math.max(raw, prefixRaw);
+    }
   }
   if (weighted.length === 2) return raw;
   // Soft-cap ensemble pop above 200 and hard-cap at 245 (+22.5% max over 200 baseline).

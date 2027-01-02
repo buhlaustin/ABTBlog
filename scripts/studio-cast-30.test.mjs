@@ -327,3 +327,69 @@ test("previous scores remain for separate President credits on casts up to 20 an
   const withoutFounder = { ...full, founderCastEntry: undefined };
   assert.ok(castPopularity(s, full) - castPopularity(s, withoutFounder) < 100 * 0.0012);
 });
+
+test("adding actors never lowers popularity from 1 to 30, with or without a separate President credit", () => {
+  const s = freshStudio();
+  const dir = getByRole(s, "Director")[0];
+  const actors = getByRole(s, "Actor", 30);
+  s.career ??= {};
+  const patterns = [
+    { name: "low", pop: (i) => 20 + ((i * 7) % 25) },
+    { name: "middle", pop: (i) => 45 + ((i * 11) % 30) },
+    { name: "high", pop: (i) => 70 + ((i * 3) % 15) },
+    { name: "equal", pop: () => 40 },
+  ];
+  const presidents = [
+    { name: "low", pop: 5 },
+    { name: "middle", pop: 44 },
+    { name: "high", pop: 99 },
+  ];
+
+  for (const pattern of patterns) {
+    actors.forEach((a, i) => { a.pop = pattern.pop(i); });
+    for (const president of presidents) {
+      s.career.talents = { ...(s.career.talents || {}), popularity: president.pop };
+      assert.equal(castPerson(s, "PLAYER").pop, president.pop);
+      for (const founder of [false, true]) {
+        const label = pattern.name + " actors, " + president.name + " President, " + (founder ? "with" : "without") + " founder credit";
+        let previous = null;
+        for (let n = 0; n <= MAX_CAST; n++) {
+          const f = {
+            company: null,
+            cast: [dir.id, ...actors.slice(0, n).map((a) => a.id)],
+            castMeta: actors.slice(0, n).map((_, i) => ({ role: i === 0 ? "Lead" : "Supporting", character: "" })),
+            ...(founder ? { founderRoles: ["Actor"], founderCastEntry: { id: "PLAYER", role: "Supporting", character: "" } } : {}),
+          };
+          const entries = castEntries(f);
+          assert.equal(entries.length, n + (founder ? 1 : 0));
+          const value = castPopularity(s, f);
+
+          if (n <= 20) {
+            const sorted = [
+              ...actors.slice(0, n).map((a) => a.pop),
+              ...(founder ? [president.pop] : []),
+            ].sort((a, b) => b - a);
+            let expected = 100;
+            if (sorted.length === 1) expected = sorted[0] * 1.45;
+            else if (sorted.length > 1) {
+              const raw = sorted.reduce((total, v, i) => total + v * (i < 20 ? previousWeights[i] : 0.02), 0);
+              expected = cap(raw, sorted.length);
+            }
+            close(value, expected, label + ", unchanged score at " + n + ":");
+          }
+
+          if (previous !== null) {
+            assert.ok(value + 1e-9 >= previous, label + ": popularity dropped from " + (n - 1) + " (" + previous + ") to " + n + " (" + value + ")");
+          }
+          // Start at one actor; an empty cast keeps its existing default score.
+          if (n >= 1) previous = value;
+        }
+      }
+
+      const rival = { company: 0, crew: [null, dir.id, ...actors.map((a) => a.id)] };
+      const rivalRaw = actors.map((a) => a.pop).sort((a, b) => b - a)
+        .reduce((total, v, i) => total + v * (i < 20 ? previousWeights[i] : 0.02), 0);
+      close(castPopularity(s, rival), cap(rivalRaw, 30), "rival crew:");
+    }
+  }
+});
