@@ -7,7 +7,7 @@ import {
   ipExpansionOpportunities,
   ipPortfolioValuation,
   ipEntryValuation,
-  ipDemandModifier,
+  mapIpPortfolioRows,
   quoteIpLicense,
   topLevelIpEntries,
   resolveTopLevelIp,
@@ -356,8 +356,7 @@ export function ipPortfolioPanel(s, h, uiState = {}) {
   );
 
   if (activeSub === "portfolio") {
-    const registryRows = visible.map((ip) => {
-      const demand = ipDemandModifier(s, { ipId: ip.id });
+    const registryRows = mapIpPortfolioRows(s, visible, (ip, demand) => {
       return [
         "<strong>" +
           esc(ip.title) +
