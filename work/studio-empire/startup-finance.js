@@ -875,20 +875,20 @@ function simYear(s, week = s.week || 0) {
 // ---------------------------------------------------------------------------
 // Multi-Factor Corporate Lifecycle Computation (NEVER Valuation Alone)
 // ---------------------------------------------------------------------------
+const NON_OPERATING_REVENUE_RE = /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Credit draw$|Corporate Card draw$|Corporate Bond Issuance|Sandbox capital|Startup Financing)/i;
 function trailingOperatingRevenue(s, lookbackWeeks = 52) {
   const w = s.week || 0;
   const minW = Math.max(0, w - lookbackWeeks);
   let total = 0;
-  for (const [wk, labelRaw, amt] of s.ledger || []) {
-    if (wk < minW || wk > w || !(amt > 0)) continue;
-    const lbl = String(labelRaw || "");
-    if (
-      /^(Capital$|Funding Round|Equity Round|IPO Proceeds|Follow-On Equity|Loan$|Credit draw$|Corporate Card draw$|Corporate Bond Issuance|Sandbox capital|Startup Financing)/i.test(
-        lbl,
-      )
-    ) {
-      continue;
-    }
+  const ledger = s.ledger || [];
+  for (let i = 0; i < ledger.length; i++) {
+    const row = ledger[i];
+    const wk = row[0];
+    if (wk < minW || wk > w) continue;
+    const amt = row[2];
+    if (!(amt > 0)) continue;
+    const lbl = String(row[1] || "");
+    if (NON_OPERATING_REVENUE_RE.test(lbl)) continue;
     total += amt;
   }
   return total;

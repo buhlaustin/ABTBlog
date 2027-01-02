@@ -553,22 +553,39 @@ export function reconcileFounderAwardWins(s) {
       if (changed) checkCareerMilestones(s);
       return;
     }
+    const playerFilmsById = new Map();
+    for (const f of s.films || []) {
+      if (f && f.company == null) playerFilmsById.set(f.id, f);
+    }
+    const awardIndex = new Map();
+    const awardKey = (filmId, show, cat, week) =>
+      String(filmId) + "|" + (show || "") + "|" + (cat || "") + "|" + (week ?? "");
+    for (const a of c.awards) {
+      if (!a) continue;
+      const k = awardKey(a.filmId, a.show, a.category, a.week);
+      if (!awardIndex.has(k)) awardIndex.set(k, a);
+    }
+    const curWeek = s.week || 0;
     for (const ceremony of s.ceremonies) {
-      if (!ceremony || ceremony.week > (s.week || 0)) continue;
-      for (const x of ceremony.categories || []) {
-        const film = (s.films || []).find((f) => f.id === x.winner);
-        if (!film || film.company != null) continue;
+      if (!ceremony || ceremony.week > curWeek) continue;
+      const cats = ceremony.categories;
+      if (!cats || !cats.length) continue;
+      for (let ci = 0; ci < cats.length; ci++) {
+        const x = cats[ci];
         const producerCat = x.cat === "Best Picture" || x.cat === "Producer of the Year";
         // Individual wins are restored only when the ceremony named the President.
         // Best Picture / Producer of the Year recover from producer credits on the film.
         if (!producerCat && x.winnerPerson !== "PLAYER") continue;
+        const film = playerFilmsById.get(x.winner);
+        if (!film) continue;
         const matchedRole = founderAwardRole(
           film,
           x.cat,
           producerCat ? undefined : "PLAYER",
         );
         if (!matchedRole) continue;
-        const existing = findFounderAward(c, film.id, ceremony.label, x.cat, ceremony.week);
+        const k = awardKey(film.id, ceremony.label, x.cat, ceremony.week);
+        const existing = awardIndex.get(k) || findFounderAward(c, film.id, ceremony.label, x.cat, ceremony.week);
         if (existing) {
           if (!existing.won) {
             existing.won = true;
@@ -576,7 +593,7 @@ export function reconcileFounderAwardWins(s) {
             changed = true;
           }
         } else {
-          c.awards.push({
+          const added = {
             week: ceremony.week,
             year: (s.year || 2026) + Math.floor(ceremony.week / 52),
             filmId: film.id,
@@ -585,7 +602,9 @@ export function reconcileFounderAwardWins(s) {
             category: x.cat,
             role: matchedRole,
             won: true,
-          });
+          };
+          c.awards.push(added);
+          awardIndex.set(k, added);
           applyFounderAwardReputation(c, true, false);
           changed = true;
         }
