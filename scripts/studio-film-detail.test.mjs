@@ -183,7 +183,7 @@ test("film page source no longer dumps the full release calendar under booking",
   assert.doesNotMatch(ui, /calendar\(\) \+\s*detailBox\(\s*"Shelve completed film"/);
   assert.match(ui, /"Book release"/);
   assert.doesNotMatch(ui, /filmActionBarHtml/);
-  assert.match(ui, /f\.hold \? panel\("On hold", controls\(f\)\) : stageControls/);
+  assert.ok(ui.includes('f.hold ? panel("On hold", filmControls()) : stageControls()'));
 });
 
 test("film header is a static block, not the sticky app header", () => {

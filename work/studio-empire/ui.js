@@ -222,7 +222,7 @@ import {
 import { releaseCalendarHtml, weeklyBoxOfficeHtml, chartFilmTitle } from "./charts-ui.js";
 import { isSoldIndieFilm } from "./indie-auction.js";
 import { isSoldStudioFilm } from "./sold-film.js";
-import { staffProducerPickerHtml, staffProducersFilmPanel } from "./staff-producers.js";
+import { staffProducersFilmPanel } from "./staff-producers.js";
 import { defaultRuntimeForGenre, RUNTIME_MIN, RUNTIME_MAX } from "./runtime.js";
 import { defaultSlateView, nextSlateSort, slateTableHtml, sortSlate } from "./slate-table.js";
 let suite;
@@ -2321,7 +2321,8 @@ function controls(f) {
     reservations(s, f).find((r) => r.x.slot === slot && !r.x.started)?.a.person;
   const button = (t, a) => btn(t, a, f.id);
   const submit = (a, html, t) => form(a, html, t, f.id);
-  const pool = (role, slot = null) =>
+  const poolCache = new Map();
+  const buildPool = (role, slot = null) =>
     s.people
       .filter((p) => hasRole(p, role, s) && freeForFilm(s, p, f.id))
       .sort((a, b) => fee(a, role) - fee(b, role))
@@ -2355,6 +2356,11 @@ function controls(f) {
             tag,
         ];
       });
+  const pool = (role, slot = null) => {
+    const key = role + ":" + String(slot);
+    if (!poolCache.has(key)) poolCache.set(key, buildPool(role, slot));
+    return poolCache.get(key);
+  };
   if (f.event)
     return panel(
       esc(f.event.text),
@@ -2608,15 +2614,16 @@ function controls(f) {
                     ...(!filmFounderRoles(f).includes("Director")
                       ? [["PLAYER", (s.producer || "President") + " (President · You)"]]
                       : []),
-                    ...pool("Director", -2).filter(
-                      ([id]) =>
-                        String(id) !==
-                        String(
-                          filmFounderRoles(f).includes("Director")
-                            ? "PLAYER"
-                            : (assigned(0) ?? pool("Director", 0)[0]?.[0] ?? "PLAYER"),
-                        ),
-                    ),
+                    ...(() => {
+                      const choices = pool("Director", -2);
+                      if (!choices.length) return choices;
+                      const excluded = String(
+                        filmFounderRoles(f).includes("Director")
+                          ? "PLAYER"
+                          : (assigned(0) ?? pool("Director", 0)[0]?.[0] ?? "PLAYER"),
+                      );
+                      return choices.filter(([id]) => String(id) !== excluded);
+                    })(),
                   ],
                   f.coDirector ?? "",
                 )) +
@@ -2626,7 +2633,6 @@ function controls(f) {
               [["", "— Studio producer (none) —"], ...producers],
               f.producer ?? "",
             ) +
-            staffProducerPickerHtml(s, f, { esc }) +
             '<div class="cast-slots" data-max="' +
             MAX_CAST +
             '">' +
@@ -3079,18 +3085,31 @@ function report(f) {
   }
   const tab = normalizeFilmDetailTab(filmDetailTab);
   const helpers = filmDetailHelpers();
-  const nearbyWeek = filmNearbyWeek(f);
-  const assignment = filmEligibleForDistributionAssignment(s, f)
-    ? panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))
-    : "";
-  const stageControls = f.event ? "" : controls(f);
+  // Build only the controls and distribution panels displayed by this tab.
+  let controlsCache;
+  const filmControls = () => {
+    if (controlsCache === undefined) controlsCache = controls(f);
+    return controlsCache;
+  };
+  const stageControls = () => (f.event ? "" : filmControls());
+  // Preserve the inexpensive state initialization previously done by controls
+  // even when the active tab does not display those controls.
+  const displaysControls =
+    tab === "overview" ||
+    (tab === "production" && f.stage !== "Marketing") ||
+    (tab === "marketing" && f.stage === "Marketing") ||
+    (tab === "distribution" && f.stage === "Library");
+  if (!displaysControls && !f.event && !f.hold) {
+    if (f.stage === "Casting") initProducers(s);
+    else if (f.stage === "Development" || f.stage === "Review") initPresidentComp(s);
+  }
   let body = "";
   if (tab === "overview") {
     body =
       audienceEditForm(f) +
       (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
       panel("Release & marketing", filmReleaseMetricsHtml(s, f, { money })) +
-      (f.hold ? panel("On hold", controls(f)) : stageControls) +
+      (f.hold ? panel("On hold", filmControls()) : stageControls()) +
       firstRunBookingPanel(f) +
       panel("Credits", filmCreditsHtml(s, f, helpers)) +
       chase(f) +
@@ -3112,8 +3131,8 @@ function report(f) {
       (f.stage === "Marketing"
         ? ""
         : ["Development", "Review", "Writing", "Casting", "Queued", "Filming", "Post", "Shelved"].includes(f.stage) || f.hold || (!f.event && f.left)
-          ? panel("Current production work", stageControls || "<p>No production actions right now.</p>")
-          : stageControls) +
+          ? panel("Current production work", stageControls() || "<p>No production actions right now.</p>")
+          : stageControls()) +
       suite.project(f) +
       coProductionPanel(s, f, { panel, stats, form, field, select, btn, esc }) +
       shelveCompletedFilmPanel(f) +
@@ -3124,7 +3143,7 @@ function report(f) {
   } else if (tab === "marketing") {
     body =
       audienceEditForm(f) +
-      (f.stage === "Marketing" ? controls(f) : "") +
+      (f.stage === "Marketing" ? filmControls() : "") +
       (f.release ? '<div class="film-action-bar">' + btn("Open marketing campaign", "openCampaign", f.id, "gold") + "</div>" : "") +
       panel("Campaign metrics", filmReleaseMetricsHtml(s, f, { money })) +
       industry.publicity(f);
@@ -3133,7 +3152,12 @@ function report(f) {
       scheduleForm(f) +
       (() => {
         const booking = firstRunBookingPanel(f);
-        return booking + (booking ? "" : assignment + nearbyCompetitionHtml(s, f, nearbyWeek, helpers));
+        if (booking) return booking;
+        const assignment = filmEligibleForDistributionAssignment(s, f)
+          ? panel("Distribution assignment", filmDistributionAssignmentHtml(s, f, { form, select, btn, esc }))
+          : "";
+        const nearbyWeek = filmNearbyWeek(f);
+        return assignment + nearbyCompetitionHtml(s, f, nearbyWeek, helpers);
       })() +
       (f.stage === "Library" ? panel("Film licensing", controls(f)) : "") +
       reReleaseRunPanel(s, f, { panel, stats, table, esc, money, date }) +

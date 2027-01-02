@@ -364,3 +364,33 @@ test("President Producer fee stays whole when nobody else is producing", () => {
   assert.equal(cs.rows.find((r) => r.role === "Writer").amount, 25);
   assert.equal(cs.lifetime.backend, 500);
 });
+
+test("Pre-production omits the staff producer picker and starting a shoot preserves Creative Team attachments", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
+  assert.doesNotMatch(ui, /staffProducerPickerHtml/);
+  assert.ok(ui.includes('staffProducersFilmPanel(s, f, { panel, form, esc })'));
+
+  let s = sandbox(94);
+  s = hireRole(s, "CCO");
+  const ready = toCasting(s, { title: "Preserved Producers" });
+  s = ready.s;
+  const id = ready.id;
+  s = command(s, "setStaffProducers", {
+    id,
+    staffProducersForm: "1",
+    ["staff_" + staffFieldKey("CCO")]: "1",
+    ["staffCredit_" + staffFieldKey("CCO")]: "Executive Producer",
+  });
+  const before = structuredClone(s.films.find((f) => f.id === id).staffProducers);
+  assert.equal(before.length, 1);
+  assert.match(
+    staffProducersFilmPanel(s, s.films.find((f) => f.id === id), helpers),
+    /Staff Co-Producers \/ Executive Producers/,
+  );
+  const shoot = { ...crew(s), id };
+  assert.equal(shoot.staffProducersForm, undefined);
+  s = command(s, "shoot", shoot);
+  assert.equal(s.films.find((f) => f.id === id).stage, "Filming");
+  assert.deepEqual(s.films.find((f) => f.id === id).staffProducers, before);
+});

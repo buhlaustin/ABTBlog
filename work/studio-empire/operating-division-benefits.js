@@ -384,7 +384,13 @@ export function discountedTalentQuote(s, amount) {
 }
 
 export function castingSpeedWeeks(s) {
-  return Math.max(0, Number(operatingDivisionBenefits(s).castingSpeedWeeks) || 0);
+  let speed = 0;
+  for (const sub of s?.corporate?.subsidiaries || []) {
+    if (!sub || sub.active === false) continue;
+    const spec = OPERATING_DIVISION_BENEFIT_SPECS[sub.kind];
+    if (spec?.castingSpeedWeeks) speed = Math.max(speed, Number(spec.castingSpeedWeeks) || 0);
+  }
+  return speed;
 }
 
 export function talentAvailableWeek(s, until) {

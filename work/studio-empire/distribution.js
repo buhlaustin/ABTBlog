@@ -387,9 +387,31 @@ export function initDistribution(s) {
     backfillAgreementEconomics(a);
   }
   for (const b of d.bookings) backfillBookingEconomics(b);
+  let existingBookings = null;
   for (const f of s.films || []) {
     backfillFilmSchedule(f);
-    backfillFilmDistribution(s, f);
+    if (f && f.legacyDistribution !== false && studioDistributesFilm(f) &&
+        (f.release != null || ["Scheduled", "In theaters", "Library", "Streaming"].includes(f.stage)) &&
+        !f.distributionAgreementId && !existingBookings) {
+      existingBookings = distributionRowsByFilm(s, "bookings");
+    }
+    const previousBookings = s.distribution.bookings;
+    const previousLength = previousBookings.length;
+    backfillFilmDistribution(s, f, existingBookings);
+    if (existingBookings && s.distribution.bookings.length !== previousLength) {
+      // A legacy booking was appended; keep this pass's lookup in sync.
+      const added = s.distribution.bookings[s.distribution.bookings.length - 1];
+      if (!Number.isNaN(added.filmId)) {
+        const list = existingBookings.get(added.filmId);
+        if (list) list.push(added);
+        else existingBookings.set(added.filmId, [added]);
+      }
+      const cached = distributionFilmIndexes.get(s)?.bookings;
+      if (cached && cached.rows === s.distribution.bookings && cached.refs.length === previousLength) {
+        cached.refs.push(added);
+        cached.ids.push(added.filmId);
+      }
+    }
   }
   for (const f of s.corporate?.acquiredLibrary || []) {
     if (f && f.distributionAgreementId == null && f.legacyDistribution !== true) {
@@ -467,7 +489,7 @@ function backfillFilmSchedule(f) {
   if (f.heldBooking == null) f.heldBooking = false;
 }
 
-function backfillFilmDistribution(s, f) {
+function backfillFilmDistribution(s, f, existingBookings = null) {
   if (!f || f.legacyDistribution === false) return;
   if (!studioDistributesFilm(f)) return;
   const releasedOrBooked =
@@ -478,7 +500,9 @@ function backfillFilmDistribution(s, f) {
   if (f.unscheduled == null) f.unscheduled = false;
   if (f.distributionAgreementId) return;
   f.legacyDistribution = true;
-  const existing = (s.distribution.bookings || []).find((b) => b.filmId === f.id);
+  const existing = existingBookings
+    ? rowsForFilm(existingBookings, f.id)[0]
+    : (s.distribution.bookings || []).find((b) => b.filmId === f.id);
   if (existing) return;
   if (f.strategy === "Streaming" || f.original) return;
   s.distribution.bookings.push({
@@ -2090,9 +2114,51 @@ export function listSelfDistributionBookings(s) {
   });
 }
 
-function reconcileFilmSettlements(s, f, partner) {
+// Per-film indexes for distribution reconciliation. Each index verifies the
+// source array (including in-place edits and reordering) before reuse.
+const distributionFilmIndexes = new WeakMap();
+
+function distributionRowsByFilm(s, kind) {
+  const rows = s.distribution[kind] || [];
+  let byKind = distributionFilmIndexes.get(s);
+  if (!byKind) {
+    byKind = {};
+    distributionFilmIndexes.set(s, byKind);
+  }
+  const hit = byKind[kind];
+  if (hit && hit.rows === rows && hit.refs.length === rows.length) {
+    let same = true;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row !== hit.refs[i] || !Object.is(row.filmId, hit.ids[i])) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return hit.index;
+  }
+  const index = new Map();
+  const refs = new Array(rows.length);
+  const ids = new Array(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    refs[i] = row;
+    ids[i] = row.filmId;
+    // NaN never matched with strict equality in the original scan.
+    if (Number.isNaN(row.filmId)) continue;
+    let list = index.get(row.filmId);
+    if (!list) index.set(row.filmId, (list = []));
+    list.push(row);
+  }
+  byKind[kind] = { rows, refs, ids, index };
+  return index;
+}
+const NO_DISTRIBUTION_ROWS = [];
+const rowsForFilm = (index, id) => (Number.isNaN(id) ? NO_DISTRIBUTION_ROWS : index.get(id) || NO_DISTRIBUTION_ROWS);
+
+function reconcileFilmSettlements(s, f, partner, index = null) {
   const targetId = partner?.id ?? null;
-  for (const row of s.distribution.settlements || []) {
+  for (const row of index ? rowsForFilm(index, f.id) : s.distribution.settlements || []) {
     if (row.filmId !== f.id) continue;
     if (targetId != null) {
       if (row.agreementId !== targetId) row.agreementId = targetId;
@@ -2107,6 +2173,8 @@ function reconcileFilmSettlements(s, f, partner) {
 function reconcileDistributionAssignments(s) {
   if (!s?.distribution) return s;
   const films = [...(s.films || []), ...(s.corporate?.acquiredLibrary || [])];
+  const bookingsByFilm = distributionRowsByFilm(s, "bookings");
+  const settlementsByFilm = distributionRowsByFilm(s, "settlements");
   for (const f of films) {
     if (!f) continue;
     const assigned = assignedAgreementRaw(s, f);
@@ -2118,7 +2186,7 @@ function reconcileDistributionAssignments(s) {
       }
     }
     const partner = assigned && assigned.kind !== "self" ? assigned : null;
-    for (const booking of s.distribution.bookings || []) {
+    for (const booking of rowsForFilm(bookingsByFilm, f.id)) {
       if (booking.filmId !== f.id) continue;
       const targetId = partner?.id ?? null;
       if (booking.agreementId === targetId) continue;
@@ -2126,11 +2194,15 @@ function reconcileDistributionAssignments(s) {
         recomputeFootprint: bookingIsUnreleased(f, booking),
       });
     }
-    reconcileFilmSettlements(s, f, partner);
+    reconcileFilmSettlements(s, f, partner, settlementsByFilm);
+  }
+  const filmsById = new Map();
+  for (const film of films) {
+    if (film && !Number.isNaN(film.id) && !filmsById.has(film.id)) filmsById.set(film.id, film);
   }
   for (const booking of s.distribution.bookings || []) {
     if (booking.agreementId == null) continue;
-    const film = films.find((f) => f && f.id === booking.filmId);
+    const film = Number.isNaN(booking.filmId) ? null : filmsById.get(booking.filmId);
     if (film) continue;
     const claimed = agreementByIdRaw(s, booking.agreementId);
     if (!claimed || !(claimed.filmIds || []).includes(booking.filmId)) booking.agreementId = null;
