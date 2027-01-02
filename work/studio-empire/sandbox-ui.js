@@ -10,6 +10,8 @@ import { groups as arcs } from "./studio.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 
 const key = "studio-empire:scenarios";
+// Bodies of lazily rendered Sandbox Controls <details>, keyed per render.
+let lazyDetails = new Map();
 function custom() {
   const rows = JSON.parse(localStorage.getItem(key) || "[]");
   check(Array.isArray(rows), "Cannot read presets");
@@ -69,6 +71,14 @@ export function managePreset(action, form) {
         : choices().length - 1;
   if (action !== "create") applyPreset(form, select.value);
 }
+export const SANDBOX_CONTROLS_TABS = [
+  ["controls", "Controls"],
+  ["talent", "Talent & Studios"],
+  ["projects", "Projects & Franchises"],
+  ["distribution", "Distribution"],
+  ["outcomes", "Advanced Outcomes"],
+];
+
 export function sandboxUI(s, h) {
   const { esc, field, select, btn, panel, form, go } = h;
   const box = (k, t, v) =>
@@ -79,8 +89,39 @@ export function sandboxUI(s, h) {
     "> " +
     esc(t) +
     "</label>";
-  const details = (t, b) =>
-    "<details><summary>" + esc(t) + "</summary>" + b + "</details>";
+  // Closed <details> render only their summary. The body thunk runs the moment
+  // the section is opened and inserts identical markup, so long lists of
+  // collapsed editors cost almost nothing to render.
+  const details = (t, b) => {
+    const key = "sbd" + lazyDetails.size;
+    lazyDetails.set(key, typeof b === "function" ? b : () => b);
+    return (
+      '<details data-sb-lazy="' + key + '"><summary>' + esc(t) + "</summary></details>"
+    );
+  };
+  // Same markup as select(), except only the initially selected option is
+  // emitted. The full list is filled in, in the same order, when the control
+  // is opened or its "Find" box is used.
+  const lazySelect = (label, key, kind, opts, v) => {
+    const chosen = opts.find((x) => (Array.isArray(x) ? x[0] : x) === v) ?? opts[0];
+    const pair = chosen == null ? ["", ""] : Array.isArray(chosen) ? chosen : [chosen, chosen];
+    const find =
+      opts.length > 100
+        ? "<label>Find " +
+          esc(label) +
+          '<input type="search" data-find="' +
+          key +
+          '" placeholder="Type a name"></label>'
+        : "";
+    return (
+      find +
+      "<label>" + label + '<select name="' + key + '" data-sb-lazy-select="' + kind + '"><option value="' +
+      esc(pair[0]) +
+      '" selected>' +
+      esc(pair[1]) +
+      "</option></select></label>"
+    );
+  };
   const pct = (t, k, n) => field(t, k, n ?? 0, 0, 100);
   const settings = (x) =>
     select(
@@ -97,24 +138,25 @@ export function sandboxUI(s, h) {
     pct("Prestige", "prestige", x.prestige) +
     pct("Audience confidence", "trust", x.trust ?? 50) +
     details(
-      "Economy & pacing · %",
+      "Economy & pacing · %", () => (
       Object.entries(sliders)
         .map(([k, v]) =>
           field(v, k, x.rules?.[k] ?? 100, k === "frequency" ? 0 : 10, 300),
         )
-        .join(""),
-    ) +
+        .join("")
+)) +
     Object.entries(groups)
       .map(([g, flags]) =>
         details(
-          g + " modifiers",
+          g + " modifiers", () => (
           Object.entries(flags)
             .map(([k, v]) => box(k, v, x.rules?.[k]))
-            .join(""),
-        ),
+            .join("")
+)),
       )
       .join("");
   function setup() {
+    lazyDetails = new Map();
     return form(
       "new",
       '<input type="hidden" name="mode" value="Sandbox">' +
@@ -236,7 +278,7 @@ export function sandboxUI(s, h) {
       k +
       '" min="0" placeholder="Simulated"></label>';
     return details(
-      "Advanced outcome editor · " + f.title,
+      "Advanced outcome editor · " + f.title, () => (
       "<p>Set future results only. Leave fields blank for simulation. Amounts in $K (thousands). Directed records carry †.</p>" +
         (!isSoldStudioFilm(f) && !["Library", "Cancelled"].includes(f.stage)
           ? form(
@@ -286,12 +328,12 @@ export function sandboxUI(s, h) {
             )
             .join(" / "),
         ) +
-        "</p>",
-    );
+        "</p>"
+));
   }
   function film(f) {
     return details(
-      f.title + " · " + f.stage,
+      f.title + " · " + f.stage, () => (
       ([
         "Development",
         "Writing",
@@ -317,7 +359,7 @@ export function sandboxUI(s, h) {
             select("Genre", "genre", genres, f.genre) +
             field("Premise", "premise", f.premise, undefined, undefined, undefined, 1000) +
             pct("Anticipation", "anticipation", f.anticipation) +
-            select("Affiliation", "brand", [
+            lazySelect("Affiliation", "brand", "brands", [
               ["keep", "Keep current"],
               ["", "Standalone"],
               ...brandOptions(s, f.primaryBrand ?? f.brands?.[0]),
@@ -333,12 +375,156 @@ export function sandboxUI(s, h) {
               : ""),
           "Update film",
           f.id,
-        ),
-    );
+        )
+));
   }
-  function controls() {
+  function controls(uiState = {}, expansionHtml = "") {
+    lazyDetails = new Map();
     const status = ["Active", "Dead", "Retired", "Missing"];
-    return (
+    const tab = SANDBOX_CONTROLS_TABS.some(([id]) => id === uiState.sandboxControlsTab)
+      ? uiState.sandboxControlsTab
+      : "controls";
+    const tabBar =
+      '<div class="sub-tabs sandbox-controls-tabs" role="tablist" aria-label="Sandbox Controls sections">' +
+      SANDBOX_CONTROLS_TABS.map(
+        ([id, label]) =>
+          '<button type="button" role="tab" aria-selected="' +
+          (tab === id) +
+          '" class="' +
+          (tab === id ? "selected" : "") +
+          '" data-action="sandboxControlsTab" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      ).join("") +
+      "</div>";
+    let section = "";
+    if (tab === "talent") {
+      section =
+      panel(
+        "Talent & studios",
+        details("New professional", () => ( talent()
+)) +
+          select("Edit professional", "editTalent", [
+            ["", "Choose talent"],
+            ...s.people.map((p) => [p.id, p.name]),
+          ]) +
+          '<div id="professional"></div>' +
+          details("New competing studio", () => ( studio()
+)) +
+          s.companies.map((c, i) => details(c.label, () => ( studio(c, i)
+))).join(""),
+      );
+    } else if (tab === "projects") {
+      section =
+      panel(
+        "Projects & franchises",
+        go(4) +
+          go(16) +
+          "<p>Fast-forward uses normal contracts and expenses with automatic choices for missing steps. Resolve incidents first.</p>" +
+          s.films
+            .filter(
+              (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "In theaters"].includes(f.stage),
+            )
+            .map(film)
+            .join("") +
+          s.brands
+            .filter(isListedBrand)
+            .map((b) =>
+              details(
+                b.title, () => (
+                form(
+                  "sbBrand",
+                  pct("Recognition", "recognition", b.recognition) +
+                    pct("Loyalty", "loyalty", b.loyalty) +
+                    pct("Fatigue", "fatigue", b.fatigue),
+                  "Update brand",
+                  b.id,
+                )
+)),
+            )
+            .join("") +
+          s.plans
+            .filter((r) => !r.closed)
+            .map((r) =>
+              details(
+                "Plan · " + r.title, () => (
+                form(
+                  "sbPlan",
+                  field("Title", "title", r.title) +
+                    select("Group", "group", arcs, r.group) +
+                    field("Saga or phase", "arc", r.arc) +
+                    field(
+                      "Weeks to target",
+                      "wait",
+                      Math.max(1, r.due - s.week),
+                      1,
+                      Number.MAX_SAFE_INTEGER - s.week,
+                    ),
+                  "Update plan",
+                  r.id,
+                )
+)),
+            )
+            .join("") +
+          s.characters
+            .map((c) =>
+              details(
+                c.name, () => (
+                form(
+                  "sbCharacter",
+                  field("Name", "title", c.name) +
+                    field("Description", "description", c.description) +
+                    select("Status", "status", status, c.status) +
+                    lazySelect(
+                      "Preferred actor for future shoots",
+                      "actor",
+                      "actors",
+                      [
+                        ["", "Open"],
+                        ...s.people
+                          .filter((p) => p.role === "Actor")
+                          .map((p) => [p.id, p.name]),
+                      ],
+                      c.preferred,
+                    ),
+                  "Update character",
+                  c.id,
+                )
+)),
+            )
+            .join("") +
+          s.canon
+            .map((c, i) =>
+              details(
+                "Canon · " + c.text, () => (
+                form(
+                  "sbCanon",
+                  field("Event", "text", c.text) +
+                    select("Status", "status", status, c.status),
+                  "Update canon",
+                  i,
+                )
+)),
+            )
+            .join(""),
+      );
+    } else if (tab === "distribution") {
+      section = sandboxDistributionBuilder(s, h);
+    } else if (tab === "outcomes") {
+      section =
+      panel(
+        "Advanced outcomes · off by default",
+        s.films
+          .filter((f) => f.stage !== "Cancelled")
+          .map(outcome)
+          .join(""),
+      );
+    } else {
+      section =
+        expansionHtml +
+
       panel(
         "Sandbox · " + esc(s.preset),
         "<p>All amounts in $K (thousands). Unlimited funds cover shortfalls while retaining costs and profits. Auto-casting hires the lowest-fee available team. Changes apply to future decisions.</p>" +
@@ -354,7 +540,7 @@ export function sandboxUI(s, h) {
             "Adjust cash",
           ) +
           details(
-            "Custom box office benchmark",
+            "Custom box office benchmark", () => (
             form(
               "sbBenchmark",
               field("Film title", "title") +
@@ -374,127 +560,68 @@ export function sandboxUI(s, h) {
                 ) +
                 field("Domestic ($K, thousands)", "dom", 900000, 0, 100000000),
               "Add benchmark",
-            ),
-          ) +
+            )
+)) +
           details(
-            "Simulation settings",
-            form("sbSettings", settings(s), "Apply settings"),
-          ),
-      ) +
-      panel(
-        "Talent & studios",
-        details("New professional", talent()) +
-          select("Edit professional", "editTalent", [
-            ["", "Choose talent"],
-            ...s.people.map((p) => [p.id, p.name]),
-          ]) +
-          '<div id="professional"></div>' +
-          details("New competing studio", studio()) +
-          s.companies.map((c, i) => details(c.label, studio(c, i))).join(""),
-      ) +
-      panel(
-        "Projects & franchises",
-        go(4) +
-          go(16) +
-          "<p>Fast-forward uses normal contracts and expenses with automatic choices for missing steps. Resolve incidents first.</p>" +
-          s.films
-            .filter(
-              (f) => !isSoldStudioFilm(f) && !["Library", "Cancelled", "In theaters"].includes(f.stage),
-            )
-            .map(film)
-            .join("") +
-          s.brands
-            .filter(isListedBrand)
-            .map((b) =>
-              details(
-                b.title,
-                form(
-                  "sbBrand",
-                  pct("Recognition", "recognition", b.recognition) +
-                    pct("Loyalty", "loyalty", b.loyalty) +
-                    pct("Fatigue", "fatigue", b.fatigue),
-                  "Update brand",
-                  b.id,
-                ),
-              ),
-            )
-            .join("") +
-          s.plans
-            .filter((r) => !r.closed)
-            .map((r) =>
-              details(
-                "Plan · " + r.title,
-                form(
-                  "sbPlan",
-                  field("Title", "title", r.title) +
-                    select("Group", "group", arcs, r.group) +
-                    field("Saga or phase", "arc", r.arc) +
-                    field(
-                      "Weeks to target",
-                      "wait",
-                      Math.max(1, r.due - s.week),
-                      1,
-                      Number.MAX_SAFE_INTEGER - s.week,
-                    ),
-                  "Update plan",
-                  r.id,
-                ),
-              ),
-            )
-            .join("") +
-          s.characters
-            .map((c) =>
-              details(
-                c.name,
-                form(
-                  "sbCharacter",
-                  field("Name", "title", c.name) +
-                    field("Description", "description", c.description) +
-                    select("Status", "status", status, c.status) +
-                    select(
-                      "Preferred actor for future shoots",
-                      "actor",
-                      [
-                        ["", "Open"],
-                        ...s.people
-                          .filter((p) => p.role === "Actor")
-                          .map((p) => [p.id, p.name]),
-                      ],
-                      c.preferred,
-                    ),
-                  "Update character",
-                  c.id,
-                ),
-              ),
-            )
-            .join("") +
-          s.canon
-            .map((c, i) =>
-              details(
-                "Canon · " + c.text,
-                form(
-                  "sbCanon",
-                  field("Event", "text", c.text) +
-                    select("Status", "status", status, c.status),
-                  "Update canon",
-                  i,
-                ),
-              ),
-            )
-            .join(""),
-      ) +
-      sandboxDistributionBuilder(s, h) +
-      panel(
-        "Advanced outcomes · off by default",
-        s.films
-          .filter((f) => f.stage !== "Cancelled")
-          .map(outcome)
-          .join(""),
-      )
-    );
+            "Simulation settings", () => (
+            form("sbSettings", settings(s), "Apply settings")
+)),
+      );
+    }
+    return tabBar + section;
   }
   return { setup, controls, talent };
 }
+// Inserts a lazy Sandbox <details> body (built by the same code that used to
+// render it inline). Returns true when content was inserted.
+export function fillSandboxLazyDetails(details) {
+  if (!details || !details.hasAttribute || !details.hasAttribute("data-sb-lazy")) return false;
+  if (details.hasAttribute("data-sb-filled")) return false;
+  const build = lazyDetails.get(details.getAttribute("data-sb-lazy"));
+  if (typeof build !== "function") return false;
+  details.setAttribute("data-sb-filled", "1");
+  details.insertAdjacentHTML("beforeend", build() ?? "");
+  return true;
+}
+
+// Full <option> lists for lazily rendered Sandbox selects, in the same order
+// the original select() call produced.
+export function sandboxLazySelectOptions(s, kind, formId) {
+  if (kind === "actors") {
+    return [
+      ["", "Open"],
+      ...s.people.filter((p) => p.role === "Actor").map((p) => [p.id, p.name]),
+    ];
+  }
+  if (kind === "brands") {
+    const f = (s.films || []).find((x) => String(x.id) === String(formId));
+    return [
+      ["keep", "Keep current"],
+      ["", "Standalone"],
+      ...brandOptions(s, f ? (f.primaryBrand ?? f.brands?.[0]) : null),
+    ];
+  }
+  return null;
+}
+
+export function fillSandboxLazySelect(select, s, esc) {
+  if (!select || !select.hasAttribute || !select.hasAttribute("data-sb-lazy-select")) return false;
+  if (select.hasAttribute("data-sb-filled")) return false;
+  const form = select.form || select.closest("form");
+  const opts = sandboxLazySelectOptions(s, select.getAttribute("data-sb-lazy-select"), form?.dataset?.id);
+  if (!opts) return false;
+  const prev = select.value;
+  select.innerHTML = opts
+    .map((x) => {
+      const [id, t] = Array.isArray(x) ? x : [x, x];
+      return '<option value="' + esc(id) + '">' + esc(t) + "</option>";
+    })
+    .join("");
+  select.value = prev;
+  select.setAttribute("data-sb-filled", "1");
+  return true;
+}
+
 export function ballotOptions(input) {
   input.form.elements.category.replaceChildren(
     ...categories[input.value].map((t) => new Option(t, t)),
