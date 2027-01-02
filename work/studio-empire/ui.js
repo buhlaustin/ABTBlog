@@ -202,6 +202,7 @@ import {
   applySlateBuilderField,
   refreshSlateLivePreview,
 } from "./slate-presentation-ui.js";
+import { setWindowsStatus, setWindowsPage, getWindowsView, setWindowsResult } from "./streaming-ui.js";
 import { office, setStreamingTab, setStreamingMarket, setCatalogView, setAgreementsPage, setWindowsQuery, getStreamingMarket, getCatalogView, setAnnualReportYear, setAnnualReportTab, setAnnualReportCopied, resetAnnualReportView, formatClosedAnnualReportText } from "./empire-ui.js";
 import { getIpMarketCatalog } from "./ip-market-ui.js";
 import { corporateLifePanel } from "./corporate-life-ui.js";
@@ -5068,6 +5069,8 @@ async function handle(a, d) {
           const { state: loaded, version } = await snapshot(id);
           if (!loaded) throw Error("Save no longer available");
           s = loaded;
+          setWindowsPage(1);
+          setWindowsResult("");
           lastAutosave = id === auto() ? version : undefined;
           cloudAutoSync.reset({ keepLastSuccess: true });
           navigate(0);
@@ -5239,6 +5242,10 @@ async function handle(a, d) {
           if (a === "confirmFoldSubsidiary") {
             d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id };
             a = "foldSubsidiary";
+          }
+          if (a === "windowBulk") {
+            const view = getWindowsView();
+            d = { exclusive: d.exclusive, query: view.query, status: view.status };
           }
           if (a === "streamingTab") {
             setStreamingTab(d.id || "overview");
@@ -5519,6 +5526,11 @@ async function handle(a, d) {
           if (a === "refreshExecutiveCandidates" && !d.role) d = { ...d, role: d.id };
           if (a === "renegotiateExecutive" && d.role) filters.renegRole = d.role;
           s = command(s, a, d);
+          if (a === "windowBulk") {
+            const message = s.news[0]?.text || "";
+            setWindowsResult(message);
+            notify(message);
+          }
           if (a === "createTvSeries") {
             if (p4bState.tvDrafts) delete p4bState.tvDrafts.greenlight;
             p4bState.tvSubTab = "shows";
@@ -5886,6 +5898,14 @@ app.onclick = (e) => {
       const match = label.match(/Page (\d+)/);
       const page = match ? Number(match[1]) : 1;
       setAgreementsPage(Math.max(1, page + delta));
+    } else if (kind === "windows") {
+      setWindowsPage(getWindowsView().page + delta);
+      render();
+      app.querySelector(".streaming-windows-tools")?.scrollIntoView({ block: "start" });
+      const next = app.querySelector('[data-stream-page="windows:' + dir + '"]:not(:disabled)') ||
+        app.querySelector('[data-stream-page^="windows:"]:not(:disabled)');
+      next?.focus({ preventScroll: true });
+      return;
     }
     render();
     return;
@@ -6235,6 +6255,12 @@ function syncRenegotiateForm(form) {
   }
 }
 app.addEventListener("change", async (e) => {
+  if (e.target instanceof HTMLSelectElement && e.target.name === "windowsStatus" && e.target.closest(".streaming-windows-tools")) {
+    setWindowsStatus(e.target.value);
+    render();
+    app.querySelector('[name="windowsStatus"]')?.focus({ preventScroll: true });
+    return;
+  }
   if (e.target instanceof HTMLElement && e.target.closest("[data-tv-renewal-live]")) {
     captureTvDrafts();
     render();

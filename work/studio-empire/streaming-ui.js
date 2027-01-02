@@ -11,6 +11,8 @@ import {
   availableOn,
   launchReady,
   streamingPnL,
+  filterStreamingWindows,
+  previewBulkWindows,
 } from "./network.js";
 import {
   marketplaceListing,
@@ -44,6 +46,10 @@ let streamingMarket = {
 };
 let catalogView = { query: "", badge: "all", media: "all", page: 1 };
 let windowsQuery = "";
+let windowsStatus = "all";
+let windowsPage = 1;
+let windowsResult = "";
+export const WINDOWS_PAGE_SIZE = 24;
 let agreementsPage = 1;
 
 export function setStreamingTab(tab) {
@@ -64,6 +70,20 @@ export function setAgreementsPage(page) {
 }
 export function setWindowsQuery(query) {
   windowsQuery = String(query ?? "");
+  windowsPage = 1;
+}
+export function setWindowsStatus(status) {
+  windowsStatus = ["all", "exclusive", "shared", "none"].includes(status) ? status : "all";
+  windowsPage = 1;
+}
+export function setWindowsPage(page) {
+  windowsPage = Math.max(1, Math.floor(Number(page)) || 1);
+}
+export function getWindowsView() {
+  return { query: windowsQuery, status: windowsStatus, page: windowsPage };
+}
+export function setWindowsResult(message = "") {
+  windowsResult = message;
 }
 export function getStreamingMarket() {
   return streamingMarket;
@@ -96,7 +116,7 @@ function pager(kind, page, pages, total) {
     return (
       '<p class="stream-pageinfo">' +
       total +
-      (kind === "catalog" ? (total === 1 ? " title" : " titles") : kind === "agreements" ? (total === 1 ? " agreement" : " agreements") : total === 1 ? " offer" : " offers") +
+      (kind === "catalog" || kind === "windows" ? (total === 1 ? " title" : " titles") : kind === "agreements" ? (total === 1 ? " agreement" : " agreements") : total === 1 ? " offer" : " offers") +
       "</p>"
     );
   }
@@ -590,10 +610,17 @@ export function renderStreamingHub(s, h) {
     }
     const originals = s.films.filter((f) => f.original);
     const eligible = windowEligible(s);
-    const q = String(windowsQuery || "")
-      .trim()
-      .toLowerCase();
-    const shown = q ? eligible.filter((f) => String(f.title || "").toLowerCase().includes(q)) : eligible;
+    const shown = filterStreamingWindows(eligible, windowsQuery, windowsStatus);
+    const windowPages = Math.max(1, Math.ceil(shown.length / WINDOWS_PAGE_SIZE));
+    windowsPage = Math.max(1, Math.min(windowPages, windowsPage));
+    const visibleWindows = shown.slice((windowsPage - 1) * WINDOWS_PAGE_SIZE, windowsPage * WINDOWS_PAGE_SIZE);
+    const exclusivePreview = previewBulkWindows(s, shown, "Yes");
+    const sharedPreview = previewBulkWindows(s, shown, "No");
+    const bulkButton = (label, mode, preview) =>
+      '<button type="button" class="' + (mode === "Yes" ? "gold" : "") +
+      '" data-action="windowBulk" data-exclusive="' + mode + '"' +
+      (preview.changed ? "" : " disabled") + ">" +
+      label + " (" + preview.changed + ")</button>";
     return (
       panel(
         "Originals",
@@ -652,10 +679,24 @@ export function renderStreamingHub(s, h) {
             '<label>Search titles<input name="windowsQuery" value="' +
             esc(windowsQuery) +
             '" placeholder="Title" autocomplete="off"></label>' +
+            '<label class="streaming-windows-filter">Status<select name="windowsStatus">' +
+            [["all", "All"], ["exclusive", "Exclusive"], ["shared", "Shared"], ["none", "No window"]]
+              .map(([value, label]) => '<option value="' + value + '"' + (windowsStatus === value ? " selected" : "") + ">" + label + "</option>")
+              .join("") +
+            "</select></label>" +
+            "</div>" +
+            '<div class="streaming-windows-bulk">' +
+            bulkButton("Make all exclusive", "Yes", exclusivePreview) +
+            bulkButton("Make all shared", "No", sharedPreview) +
+            '<span>' + shown.length +
+            (shown.length === 1 ? " matching title" : " matching titles") +
+            (windowPages > 1 ? " across all pages" : "") +
+            "</span>" +
+            (windowsResult ? '<p class="streaming-windows-result" role="status">' + esc(windowsResult) + "</p>" : "") +
             "</div>" +
             (shown.length
               ? '<div class="stream-card-grid streaming-windows-grid">' +
-                shown
+                visibleWindows
                   .map(
                     (f) =>
                       '<article class="stream-card"><header><strong>' +
@@ -676,7 +717,8 @@ export function renderStreamingHub(s, h) {
                       "</details></article>",
                   )
                   .join("") +
-                "</div>"
+                "</div>" +
+                pager("windows", windowsPage, windowPages, shown.length)
               : "<p>No titles match that search.</p>")
           : "<p>Owned library titles appear here after release.</p>",
       )
