@@ -894,7 +894,6 @@ function tvShowEditPanel(s, h, show, drafts) {
 export function televisionPanel(s, h, uiState = {}) {
   const { panel, stats, table, btn, form, field, select, esc, money } = h;
   const tv = initTelevision(s);
-  const ipPortfolio = { entries: topLevelIpEntries(s) };
   const activeSub = normalizeTvSubTab(uiState.tvSubTab);
   const drafts = uiState.tvDrafts || {};
   const greenDraft = drafts.greenlight || {};
@@ -931,6 +930,11 @@ export function televisionPanel(s, h, uiState = {}) {
     ).join("") +
     "</div>";
 
+  let body = "";
+  if (uiState.tvRenewal) {
+    body = tvRenewalScreen(s, h, uiState);
+  } else if (activeSub === "greenlight") {
+    const ipPortfolio = { entries: topLevelIpEntries(s) };
   const showrunnerOptions = tvShowrunnerOptions(s, draftValue(greenDraft, "showrunnerId", "PLAYER"));
 
   const ipOptions = [
@@ -971,211 +975,8 @@ export function televisionPanel(s, h, uiState = {}) {
     subsidiaryPickerField(s, select, "Subsidiary / Label", { tvLabel: true }) +
     '<button class="gold">Greenlight TV Series</button></form>';
 
-  const showsTabBar =
-    '<div class="sub-tabs tv-shows-tabs" role="tablist" aria-label="Show lists">' +
-    [
-      ["active", "Active"],
-      ["cancelled", "Cancelled"],
-    ]
-      .map(
-        ([id, label]) =>
-          '<button type="button" role="tab" aria-selected="' +
-          (showsListTab === id) +
-          '" class="' +
-          (showsListTab === id ? "selected" : "") +
-          '" data-action="tvShowsTab" data-id="' +
-          id +
-          '">' +
-          label +
-          "</button>",
-      )
-      .join("") +
-    "</div>";
-
-  const slateRows = listedShows.map((show) => {
-    const latest = show.seasons[show.seasons.length - 1];
-    const srName =
-      latest?.showrunnerId === "PLAYER"
-        ? (s.producer || "President") + " ★"
-        : latest?.showrunnerId != null && s.people?.[latest.showrunnerId]
-          ? s.people[latest.showrunnerId].name
-          : "Staff";
-    const canRenew =
-      show.status !== "Cancelled" &&
-      !["Limited Series", "Special"].includes(show.format) &&
-      latest?.stage === "Completed";
-    let revivePreview = null;
-    if (show.status === "Cancelled") {
-      try {
-        revivePreview = tvRevivePreview(s, { seriesId: show.id });
-      } catch {
-        revivePreview = null;
-      }
-    }
-    const actions = [
-      btn("Edit", "openTvEdit", show.id),
-      latest?.stage === "Ready to Release" && show.status !== "Cancelled" ? btn("Set Premiere", "focusTvRelease", show.id, "gold") : "",
-      canRenew ? btn("Renew S" + (show.seasons.length + 1), "openTvRenewal", show.id, "gold") : "",
-      revivePreview
-        ? btn("Revive · " + money(revivePreview.depositDue) + " now", "reviveTvSeries", show.id, "gold")
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    const labelBadge = subsidiaryBadge(s, show.subsidiaryId, esc);
-    const boost = tvBoostLabel(s, show);
-    return [
-      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
-        (labelBadge ? "<br>" + labelBadge : "") +
-        (boost ? "<br><small>" + esc(boost) + "</small>" : ""),
-      "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
-      esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
-      esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),
-      esc(srName),
-      latest?.quality != null ? "Q" + latest.quality : "—",
-      latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
-      money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
-      '<div class="tv-slate-actions">' + (actions || "—") + "</div>",
-    ];
-  });
-
-  const editShow = listedShows.find((show) => String(show.id) === String(uiState.tvEditSeriesId || ""));
-  const editHtml = editShow ? tvShowEditPanel(s, h, editShow, drafts) : "";
-
-  const slateHtml =
-    showsTabBar +
-    (slateRows.length
-      ? '<div class="tv-slate-table">' +
-        table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows) +
-        "</div>"
-      : showsListTab === "cancelled"
-        ? "<p>No cancelled series.</p>"
-        : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>") +
-    editHtml;
-
-  const releaseCards = tv.series
-    .map((show) => {
-      const season = (show.seasons || []).find((x) => !["Completed", "Cancelled", "Airing"].includes(x.stage));
-      if (!season || show.status === "Cancelled") return "";
-      const earliest =
-        season.stage === "Ready to Release" ? s.week || 0 : tvProjectedCompletionWeek(s, season);
-      const chosen = season.scheduledPremiereWeek != null ? season.scheduledPremiereWeek : earliest;
-      const weekOpts = [];
-      for (let w = earliest; w <= earliest + 26; w++) weekOpts.push([String(w), date(s, w)]);
-      const draft = drafts["release:" + show.id] || {};
-      const focus = uiState.tvFocusRelease === show.id ? " tv-release-focus" : "";
-      return (
-        '<div class="tv-release-row' +
-        (season.stage === "Ready to Release" ? " tv-ready-release" : "") +
-        focus +
-        '" id="tv-release-' +
-        esc(show.id) +
-        '"><strong>' +
-        esc(show.title) +
-        " · S" +
-        season.seasonNumber +
-        "</strong><span>" +
-        esc(season.stage) +
-        (season.scheduledPremiereWeek == null && season.stage === "Ready to Release" ? " · no date set" : "") +
-        '</span><form class="tv-release-form" data-action="scheduleTvPremiere" data-id="" data-tv-draft="release:' +
-        esc(show.id) +
-        '">' +
-        '<input type="hidden" name="seriesId" value="' +
-        esc(show.id) +
-        '">' +
-        '<select name="premiereWeek" aria-label="Premiere">' +
-        weekOpts.map(([v, label]) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.premiereWeek || chosen) ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
-        "</select>" +
-        '<button type="submit">Save</button></form>' +
-        '<small class="tv-release-note">Release format is set in Edit.</small>' +
-        (season.stage === "Ready to Release" ? btn("Release Now", "releaseTvSeason", show.id, "gold") : "") +
-        '<button type="button" data-action="setTvAutoRelease" data-id="' +
-        esc(show.id) +
-        '">' +
-        (show.autoRelease ? "Auto-Release: On" : "Auto-Release: Off") +
-        "</button></div>"
-      );
-    })
-    .filter(Boolean)
-    .join("");
-
-  const linkRow = (show) => {
-    const draft = drafts["link:" + show.id] || null;
-    const brandId = draft && draft.brandId != null && draft.brandId !== ""
-      ? draft.brandId
-      : tvSeriesBrand(s, show);
-    const uid = tvSeriesUniverse(s, show);
-    const phaseId = show.phaseId != null ? String(show.phaseId) : "";
-    const formId = "tv-link-" + show.id;
-    const brandOpts =
-      '<option value=""' + (brandId == null || brandId === "" ? " selected" : "") + ">Standalone</option>" +
-      (s.brands || [])
-        .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
-        .map((b) => '<option value="' + b.id + '"' + (String(b.id) === String(brandId ?? "") ? " selected" : "") + ">" + esc(b.title) + "</option>")
-        .join("");
-    return (
-      "<tr>" +
-      "<td><strong>" +
-      esc(show.title) +
-      "</strong>" +
-      (show.status === "Cancelled" ? ' <small>Cancelled</small>' : "") +
-      "</td>" +
-      '<td><select form="' +
-      esc(formId) +
-      '" name="brandId" aria-label="Franchise for ' +
-      esc(show.title) +
-      '">' +
-      brandOpts +
-      "</select></td>" +
-      '<td><button type="submit" form="' +
-      esc(formId) +
-      '">Save</button>' +
-      '<form id="' +
-      esc(formId) +
-      '" class="tv-link-form" data-action="linkTvSeries" data-id="" data-tv-draft="link:' +
-      esc(show.id) +
-      '">' +
-      '<input type="hidden" name="seriesId" value="' +
-      esc(show.id) +
-      '">' +
-      '<input type="hidden" name="universeId" value="' +
-      esc(uid == null ? "" : uid) +
-      '">' +
-      '<input type="hidden" name="phaseId" value="' +
-      esc(phaseId) +
-      '"></form></td>' +
-      "</tr>"
-    );
-  };
-  const activeLinkRows = activeShows.map(linkRow).join("");
-  const cancelledLinkRows = cancelledShows.map(linkRow).join("");
-  const linkForms = tv.series.length
-    ? '<div class="tv-links-table"><table><thead><tr><th>Series</th><th>Franchise</th><th>Save</th></tr></thead><tbody>' +
-      activeLinkRows +
-      (cancelledLinkRows
-        ? '<tr class="tv-links-group"><td colspan="3">Cancelled</td></tr>' + cancelledLinkRows
-        : "") +
-      "</tbody></table></div>"
-    : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
-
-  const roadmap = tvTimelineEntries(s);
-  const roadmapHtml = roadmap.length
-    ? '<div class="tv-timeline-table">' +
-      table(
-        "Date|Status|Title|Kind|Network|Quality",
-        roadmap.map((r) => [
-          esc(r.dateLabel),
-          esc(r.status),
-          esc(r.title),
-          esc(r.kind === "Film" ? "Film" : r.format),
-          esc(r.partner || "—"),
-          r.quality != null ? "Q" + r.quality : "—",
-        ]),
-      ) +
-      "</div>"
-    : "<p>Greenlight a series to populate the episodic release timeline.</p>";
-
+    body = panel("Greenlight Television Series", greenlightForm);
+  } else if (activeSub === "earnings") {
   const earnPeriod = ["quarter", "year", "all"].includes(uiState.tvEarningsPeriod) ? uiState.tvEarningsPeriod : "quarter";
   const earn = tvEarningsReport(s, earnPeriod);
   const earnPeriodBar =
@@ -1322,19 +1123,222 @@ export function televisionPanel(s, h, uiState = {}) {
         "</div>"
       : "<p>Greenlight a series to see television earnings.</p>");
 
-  let body = "";
-  if (activeSub === "greenlight") body = panel("Greenlight Television Series", greenlightForm);
-  else if (activeSub === "earnings") body = panel("Television Earnings", earningsHtml);
-  else if (activeSub === "timeline") body = panel("Release Timeline", roadmapHtml);
-  else if (activeSub === "links") body = panel("Franchise Links", linkForms);
-  else if (activeSub === "awards") body = tvAwardsPanel(s, h);
-  else
+    body = panel("Television Earnings", earningsHtml);
+  } else if (activeSub === "timeline") {
+  const roadmap = tvTimelineEntries(s);
+  const roadmapHtml = roadmap.length
+    ? '<div class="tv-timeline-table">' +
+      table(
+        "Date|Status|Title|Kind|Network|Quality",
+        roadmap.map((r) => [
+          esc(r.dateLabel),
+          esc(r.status),
+          esc(r.title),
+          esc(r.kind === "Film" ? "Film" : r.format),
+          esc(r.partner || "—"),
+          r.quality != null ? "Q" + r.quality : "—",
+        ]),
+      ) +
+      "</div>"
+    : "<p>Greenlight a series to populate the episodic release timeline.</p>";
+
+    body = panel("Release Timeline", roadmapHtml);
+  } else if (activeSub === "links") {
+  const linkRow = (show) => {
+    const draft = drafts["link:" + show.id] || null;
+    const brandId = draft && draft.brandId != null && draft.brandId !== ""
+      ? draft.brandId
+      : tvSeriesBrand(s, show);
+    const uid = tvSeriesUniverse(s, show);
+    const phaseId = show.phaseId != null ? String(show.phaseId) : "";
+    const formId = "tv-link-" + show.id;
+    const brandOpts =
+      '<option value=""' + (brandId == null || brandId === "" ? " selected" : "") + ">Standalone</option>" +
+      (s.brands || [])
+        .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
+        .map((b) => '<option value="' + b.id + '"' + (String(b.id) === String(brandId ?? "") ? " selected" : "") + ">" + esc(b.title) + "</option>")
+        .join("");
+    return (
+      "<tr>" +
+      "<td><strong>" +
+      esc(show.title) +
+      "</strong>" +
+      (show.status === "Cancelled" ? ' <small>Cancelled</small>' : "") +
+      "</td>" +
+      '<td><select form="' +
+      esc(formId) +
+      '" name="brandId" aria-label="Franchise for ' +
+      esc(show.title) +
+      '">' +
+      brandOpts +
+      "</select></td>" +
+      '<td><button type="submit" form="' +
+      esc(formId) +
+      '">Save</button>' +
+      '<form id="' +
+      esc(formId) +
+      '" class="tv-link-form" data-action="linkTvSeries" data-id="" data-tv-draft="link:' +
+      esc(show.id) +
+      '">' +
+      '<input type="hidden" name="seriesId" value="' +
+      esc(show.id) +
+      '">' +
+      '<input type="hidden" name="universeId" value="' +
+      esc(uid == null ? "" : uid) +
+      '">' +
+      '<input type="hidden" name="phaseId" value="' +
+      esc(phaseId) +
+      '"></form></td>' +
+      "</tr>"
+    );
+  };
+  const activeLinkRows = activeShows.map(linkRow).join("");
+  const cancelledLinkRows = cancelledShows.map(linkRow).join("");
+  const linkForms = tv.series.length
+    ? '<div class="tv-links-table"><table><thead><tr><th>Series</th><th>Franchise</th><th>Save</th></tr></thead><tbody>' +
+      activeLinkRows +
+      (cancelledLinkRows
+        ? '<tr class="tv-links-group"><td colspan="3">Cancelled</td></tr>' + cancelledLinkRows
+        : "") +
+      "</tbody></table></div>"
+    : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
+
+    body = panel("Franchise Links", linkForms);
+  } else if (activeSub === "awards") {
+    body = tvAwardsPanel(s, h);
+  } else {
+  const showsTabBar =
+    '<div class="sub-tabs tv-shows-tabs" role="tablist" aria-label="Show lists">' +
+    [
+      ["active", "Active"],
+      ["cancelled", "Cancelled"],
+    ]
+      .map(
+        ([id, label]) =>
+          '<button type="button" role="tab" aria-selected="' +
+          (showsListTab === id) +
+          '" class="' +
+          (showsListTab === id ? "selected" : "") +
+          '" data-action="tvShowsTab" data-id="' +
+          id +
+          '">' +
+          label +
+          "</button>",
+      )
+      .join("") +
+    "</div>";
+
+  const slateRows = listedShows.map((show) => {
+    const latest = show.seasons[show.seasons.length - 1];
+    const srName =
+      latest?.showrunnerId === "PLAYER"
+        ? (s.producer || "President") + " ★"
+        : latest?.showrunnerId != null && s.people?.[latest.showrunnerId]
+          ? s.people[latest.showrunnerId].name
+          : "Staff";
+    const canRenew =
+      show.status !== "Cancelled" &&
+      !["Limited Series", "Special"].includes(show.format) &&
+      latest?.stage === "Completed";
+    let revivePreview = null;
+    if (show.status === "Cancelled") {
+      try {
+        revivePreview = tvRevivePreview(s, { seriesId: show.id });
+      } catch {
+        revivePreview = null;
+      }
+    }
+    const actions = [
+      btn("Edit", "openTvEdit", show.id),
+      latest?.stage === "Ready to Release" && show.status !== "Cancelled" ? btn("Set Premiere", "focusTvRelease", show.id, "gold") : "",
+      canRenew ? btn("Renew S" + (show.seasons.length + 1), "openTvRenewal", show.id, "gold") : "",
+      revivePreview
+        ? btn("Revive · " + money(revivePreview.depositDue) + " now", "reviveTvSeries", show.id, "gold")
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const labelBadge = subsidiaryBadge(s, show.subsidiaryId, esc);
+    const boost = tvBoostLabel(s, show);
+    return [
+      "<strong>" + esc(show.title) + "</strong><br><small>" + esc(show.format) + " · " + esc(show.genre) + "</small><br>" + tvLinkBadges(s, show, esc) +
+        (labelBadge ? "<br>" + labelBadge : "") +
+        (boost ? "<br><small>" + esc(boost) + "</small>" : ""),
+      "S" + show.seasons.length + " (" + (latest?.episodes || 0) + " eps)",
+      esc(latest?.stage || show.status) + (latest?.stage === "Airing" ? " (" + latest.episodesAired + "/" + latest.episodes + ")" : ""),
+      esc(latest?.releaseCadence || "Weekly") + " · " + esc(latest?.partner || ""),
+      esc(srName),
+      latest?.quality != null ? "Q" + latest.quality : "—",
+      latest?.viewership ? latest.viewership + "M (Peak " + latest.peakViewership + "M)" : "—",
+      money(show.totalRevenue || 0) + " / " + money(show.totalCost || 0),
+      '<div class="tv-slate-actions">' + (actions || "—") + "</div>",
+    ];
+  });
+
+  const editShow = listedShows.find((show) => String(show.id) === String(uiState.tvEditSeriesId || ""));
+  const editHtml = editShow ? tvShowEditPanel(s, h, editShow, drafts) : "";
+
+  const slateHtml =
+    showsTabBar +
+    (slateRows.length
+      ? '<div class="tv-slate-table">' +
+        table("Series|Season|Stage|Release & Network|Showrunner|Quality|Viewership|Rev / Cost|Actions", slateRows) +
+        "</div>"
+      : showsListTab === "cancelled"
+        ? "<p>No cancelled series.</p>"
+        : "<p>No television series in production or library yet. Open Greenlight to start a series.</p>") +
+    editHtml;
+
+  const releaseCards = tv.series
+    .map((show) => {
+      const season = (show.seasons || []).find((x) => !["Completed", "Cancelled", "Airing"].includes(x.stage));
+      if (!season || show.status === "Cancelled") return "";
+      const earliest =
+        season.stage === "Ready to Release" ? s.week || 0 : tvProjectedCompletionWeek(s, season);
+      const chosen = season.scheduledPremiereWeek != null ? season.scheduledPremiereWeek : earliest;
+      const weekOpts = [];
+      for (let w = earliest; w <= earliest + 26; w++) weekOpts.push([String(w), date(s, w)]);
+      const draft = drafts["release:" + show.id] || {};
+      const focus = uiState.tvFocusRelease === show.id ? " tv-release-focus" : "";
+      return (
+        '<div class="tv-release-row' +
+        (season.stage === "Ready to Release" ? " tv-ready-release" : "") +
+        focus +
+        '" id="tv-release-' +
+        esc(show.id) +
+        '"><strong>' +
+        esc(show.title) +
+        " · S" +
+        season.seasonNumber +
+        "</strong><span>" +
+        esc(season.stage) +
+        (season.scheduledPremiereWeek == null && season.stage === "Ready to Release" ? " · no date set" : "") +
+        '</span><form class="tv-release-form" data-action="scheduleTvPremiere" data-id="" data-tv-draft="release:' +
+        esc(show.id) +
+        '">' +
+        '<input type="hidden" name="seriesId" value="' +
+        esc(show.id) +
+        '">' +
+        '<select name="premiereWeek" aria-label="Premiere">' +
+        weekOpts.map(([v, label]) => '<option value="' + esc(v) + '"' + (String(v) === String(draft.premiereWeek || chosen) ? " selected" : "") + ">" + esc(label) + "</option>").join("") +
+        "</select>" +
+        '<button type="submit">Save</button></form>' +
+        '<small class="tv-release-note">Release format is set in Edit.</small>' +
+        (season.stage === "Ready to Release" ? btn("Release Now", "releaseTvSeason", show.id, "gold") : "") +
+        '<button type="button" data-action="setTvAutoRelease" data-id="' +
+        esc(show.id) +
+        '">' +
+        (show.autoRelease ? "Auto-Release: On" : "Auto-Release: Off") +
+        "</button></div>"
+      );
+    })
+    .filter(Boolean)
+    .join("");
+
     body =
       panel("Television Slate & Season Management", slateHtml) +
       (showsListTab === "active" && releaseCards ? panel("Release Dates", releaseCards) : "");
-
-  if (uiState.tvRenewal) {
-    body = tvRenewalScreen(s, h, uiState);
   }
 
   return (

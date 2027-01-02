@@ -1,3 +1,4 @@
+import { renderCacheActive, renderMemo } from "./render-cache.js";
 import { check, clamp, name, news, num, sum } from "./world.js";
 import {
   assertBrandTargetable,
@@ -220,22 +221,43 @@ function filmMarketingSpend(f) {
   );
 }
 
+function isFilmLicensingLabel(label) {
+  return (
+    label.includes("royalties") ||
+    label === "Catalogue residuals" ||
+    label.includes("streaming · ") ||
+    label.includes("Digital rental · ") ||
+    label.includes("Digital purchase · ") ||
+    label.includes("Physical media · ") ||
+    label.includes("International · ") ||
+    label.includes("Merchandise · ") ||
+    label.includes("Airline & hotel · ")
+  );
+}
+
 function filmLicensingRevenue(s, f) {
+  if (renderCacheActive()) {
+    const byFilm = renderMemo("universes:filmLicensingById", () => {
+      const map = new Map();
+      const ledger = s.ledger || [];
+      for (let i = 0; i < ledger.length; i++) {
+        const row = ledger[i];
+        const amt = row[2];
+        const id = row[3];
+        if (id == null || !(amt > 0)) continue;
+        const label = String(row[1] || "");
+        if (!isFilmLicensingLabel(label)) continue;
+        map.set(id, (map.get(id) || 0) + amt);
+      }
+      return map;
+    });
+    return byFilm.get(f.id) || 0;
+  }
   let total = 0;
   for (const row of s.ledger || []) {
     if (row[3] !== f.id || row[2] <= 0) continue;
     const label = String(row[1] || "");
-    if (
-      label.includes("royalties") ||
-      label === "Catalogue residuals" ||
-      label.includes("streaming · ") ||
-      label.includes("Digital rental · ") ||
-      label.includes("Digital purchase · ") ||
-      label.includes("Physical media · ") ||
-      label.includes("International · ") ||
-      label.includes("Merchandise · ") ||
-      label.includes("Airline & hotel · ")
-    ) {
+    if (isFilmLicensingLabel(label)) {
       total += row[2];
     }
   }
