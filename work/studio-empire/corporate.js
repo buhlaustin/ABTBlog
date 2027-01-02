@@ -1574,8 +1574,9 @@ export function mergeSubsidiary(s, d = {}, pay = null) {
   let keep = String(d.keepPresident ?? "").trim();
   if (keep === String(source.id) || keep === "source" || keep === "merged") keep = "source";
   else if (keep === String(target.id) || keep === "survivor" || keep === "target") keep = "target";
+  else if (keep === "none" || keep === "vacant") keep = "none";
   else if (!keep) keep = targetSeat || !sourceSeat ? "target" : "source";
-  check(keep === "source" || keep === "target", "Choose which president stays");
+  check(keep === "source" || keep === "target" || keep === "none", "Choose which president stays");
 
   syncAcquiredLibrary(s);
   const from = String(source.id);
@@ -1716,19 +1717,28 @@ export function mergeSubsidiary(s, d = {}, pay = null) {
       } else {
         ex.subsidiarySeats[String(to)] = null;
       }
+    } else if (keep === "none") {
+      depart(targetSeat, targetNameBefore);
+      depart(sourceSeat, sourceName);
+      ex.subsidiarySeats[String(to)] = null;
     } else {
       depart(sourceSeat, sourceName);
       kept = targetSeat;
-      if (targetSeat && wantsRename) targetSeat.title = "President, " + target.name;
+      if (targetSeat) {
+        targetSeat.role = targetRole;
+        targetSeat.subsidiaryId = to;
+        if (wantsRename) targetSeat.title = "President, " + target.name;
+      }
     }
     delete ex.subsidiarySeats[String(source.id)];
+    if (source.id in ex.subsidiarySeats) delete ex.subsidiarySeats[source.id];
     if (ex.seats && sourceRole in ex.seats) delete ex.seats[sourceRole];
     const extras = Array.isArray(ex.playerExtraRoles) ? ex.playerExtraRoles : [];
     const playerKept = kept && kept.holderType === "player";
     let nextExtras = extras.filter((r) => r !== sourceRole);
-    if (keep === "source") {
+    if (keep === "source" || keep === "none") {
       nextExtras = nextExtras.filter((r) => r !== targetRole);
-      if (playerKept) nextExtras.push(targetRole);
+      if (keep === "source" && playerKept) nextExtras.push(targetRole);
     }
     ex.playerExtraRoles = nextExtras;
   }

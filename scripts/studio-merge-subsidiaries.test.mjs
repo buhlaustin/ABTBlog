@@ -301,3 +301,116 @@ test("merge form lists only compatible survivors and offers the president choice
   const armOpen = subsidiaryPageHtml(s, { subsidiaryDetailId: arm.id, subsidiaryMergeOpen: true }, helpers);
   assert.doesNotMatch(armOpen, /data-action="mergeSubsidiary"/, "no compatible division to merge with");
 });
+
+test("president picker lists both presidents with their subsidiary, and handles vacant seats", () => {
+  let { s, a, b } = twoLabels();
+  const vacantOpen = subsidiaryPageHtml(s, { subsidiaryDetailId: a.id, subsidiaryMergeOpen: true }, helpers);
+  assert.match(vacantOpen, /President who leads the merged company/);
+  assert.match(vacantOpen, /Vacant seat · from Label B/);
+  assert.match(vacantOpen, /Vacant seat · from Label A/);
+  assert.match(vacantOpen, /value="none"[^>]*> Leave vacant/);
+
+  s = hireInto(s, subsidiarySeatRole(a.id), "Subsidiary President");
+  const aName = seat(s, a).name;
+  const oneOpen = subsidiaryPageHtml(s, { subsidiaryDetailId: a.id, subsidiaryMergeOpen: true }, helpers);
+  assert.ok(oneOpen.includes(aName + " · from Label A"));
+  assert.match(oneOpen, /Vacant seat · from Label B/);
+  assert.doesNotMatch(oneOpen, /Leave vacant/, "leave vacant only offered when both seats are vacant");
+
+  s = hireInto(s, subsidiarySeatRole(b.id), "Subsidiary President");
+  const bName = seat(s, b).name;
+  const bothOpen = subsidiaryPageHtml(s, { subsidiaryDetailId: a.id, subsidiaryMergeOpen: true }, helpers);
+  assert.ok(bothOpen.includes(aName + " · from Label A"));
+  assert.ok(bothOpen.includes(bName + " · from Label B"));
+});
+
+test("choosing the merged subsidiary's president moves that seat to the survivor", () => {
+  let { s, a, b } = twoLabels();
+  s = hireInto(s, subsidiarySeatRole(a.id), "Subsidiary President");
+  s = hireInto(s, subsidiarySeatRole(b.id), "Subsidiary President");
+  const aName = seat(s, a).name;
+  const bName = seat(s, b).name;
+  const m = command(s, "mergeSubsidiary", { subsidiaryId: a.id, targetId: b.id, keepPresident: String(a.id) });
+  assert.equal(seat(m, b)?.name, aName);
+  assert.equal(String(seat(m, b).subsidiaryId), String(b.id));
+  assert.equal(seat(m, a), null);
+  assert.ok(m.execSuite.history.some((h) => h.type === "Departed" && h.name === bName));
+});
+
+test("choosing the survivor's president keeps it and the merged president departs", () => {
+  let { s, a, b } = twoLabels();
+  s = hireInto(s, subsidiarySeatRole(a.id), "Subsidiary President");
+  s = hireInto(s, subsidiarySeatRole(b.id), "Subsidiary President");
+  const aName = seat(s, a).name;
+  const bName = seat(s, b).name;
+  const m = command(s, "mergeSubsidiary", { subsidiaryId: a.id, targetId: b.id, keepPresident: String(b.id) });
+  assert.equal(seat(m, b)?.name, bName);
+  assert.equal(seat(m, a), null);
+  assert.ok(m.execSuite.history.some((h) => h.type === "Departed" && h.name === aName));
+});
+
+test("vacant-seat cases: keeping a vacant seat leaves the survivor vacant, and both vacant can stay vacant", () => {
+  let { s, a, b, c } = twoLabels();
+  s = hireInto(s, subsidiarySeatRole(a.id), "Subsidiary President");
+  const aName = seat(s, a).name;
+  // Survivor vacant, merged label led: default keeps the only president.
+  let m = command(s, "mergeSubsidiary", { subsidiaryId: a.id, targetId: b.id });
+  assert.equal(seat(m, b)?.name, aName, "the only president moves to the survivor by default");
+
+  // Survivor vacant chosen explicitly while merged label has a president: that president departs.
+  let { s: s2, a: a2, b: b2 } = twoLabels();
+  s2 = hireInto(s2, subsidiarySeatRole(a2.id), "Subsidiary President");
+  const a2Name = seat(s2, a2).name;
+  let m2 = command(s2, "mergeSubsidiary", { subsidiaryId: a2.id, targetId: b2.id, keepPresident: String(b2.id) });
+  assert.equal(seat(m2, b2), null, "choosing the vacant survivor seat leaves it vacant");
+  assert.ok(m2.execSuite.history.some((h) => h.type === "Departed" && h.name === a2Name));
+
+  // Merged label vacant chosen while survivor has a president: survivor president departs.
+  let { s: s3, a: a3, b: b3 } = twoLabels();
+  s3 = hireInto(s3, subsidiarySeatRole(b3.id), "Subsidiary President");
+  const b3Name = seat(s3, b3).name;
+  let m3 = command(s3, "mergeSubsidiary", { subsidiaryId: a3.id, targetId: b3.id, keepPresident: String(a3.id) });
+  assert.equal(seat(m3, b3), null);
+  assert.ok(m3.execSuite.history.some((h) => h.type === "Departed" && h.name === b3Name));
+
+  // Both vacant, leave vacant.
+  let { s: s4, a: a4, b: b4 } = twoLabels();
+  initExecSuite(s4);
+  let m4 = command(s4, "mergeSubsidiary", { subsidiaryId: a4.id, targetId: b4.id, keepPresident: "none" });
+  assert.equal(seat(m4, b4) ?? null, null);
+  m4 = command(m4, "advance", { weeks: 1 });
+  assert.equal(seat(m4, b4) ?? null, null, "vacant survivor stays vacant after a weekly tick");
+  void c;
+});
+
+test("a producer serving as label president is treated like any other seat holder", () => {
+  let { s, a, b } = twoLabels();
+  initExecSuite(s);
+  s.execSuite.subsidiarySeats[String(a.id)] = {
+    id: "producer-president-a",
+    role: subsidiarySeatRole(a.id),
+    title: "President, Label A",
+    holderType: "producer",
+    name: "Producer President A",
+    baseSalary: 100,
+    severanceMonths: 6,
+    subsidiaryId: a.id,
+  };
+  s.execSuite.subsidiarySeats[String(b.id)] = {
+    id: "producer-president-b",
+    role: subsidiarySeatRole(b.id),
+    title: "President, Label B",
+    holderType: "producer",
+    name: "Producer President B",
+    baseSalary: 100,
+    severanceMonths: 6,
+    subsidiaryId: b.id,
+  };
+  const open = subsidiaryPageHtml(s, { subsidiaryDetailId: a.id, subsidiaryMergeOpen: true }, helpers);
+  assert.ok(open.includes("Producer President A · from Label A"));
+  assert.ok(open.includes("Producer President B · from Label B"));
+  const m = command(s, "mergeSubsidiary", { subsidiaryId: a.id, targetId: b.id, keepPresident: String(a.id) });
+  assert.equal(seat(m, b)?.name, "Producer President A");
+  assert.equal(seat(m, b).holderType, "producer");
+  assert.ok(m.execSuite.history.some((h) => h.type === "Departed" && h.name === "Producer President B"));
+});

@@ -746,23 +746,33 @@ function mergeBlock(s, data, state, h) {
     .join("");
   const sourceLeader = seatName(s, data.sub);
   const targetLeader = seatName(s, chosen);
-  let leaders = "";
-  if (sourceLeader || targetLeader) {
-    const keep = String(draft.keepPresident ?? "") === String(data.sub.id) ? "source" : "target";
-    const radio = (value, label, checked) =>
-      '<label class="subsidiary-merge-choice"><input type="radio" name="keepPresident" value="' +
-      value +
-      '"' +
-      (checked ? " checked" : "") +
-      "> " +
-      h.esc(label) +
-      "</label>";
-    leaders =
-      '<fieldset class="subsidiary-merge-leaders"><legend>President who stays</legend>' +
-      radio(String(chosen.id), (targetLeader || "Vacant") + " · " + chosen.name, keep === "target") +
-      radio(String(data.sub.id), (sourceLeader || "Vacant") + " · " + data.sub.name, keep === "source") +
-      "</fieldset>";
-  }
+  // Always offer the choice of which president leads the merged company. Seat holders are
+  // shown generically (executive, producer, or the founder), and a vacant seat is listed too.
+  const bothVacant = !sourceLeader && !targetLeader;
+  const draftKeep = String(draft.keepPresident ?? "");
+  const keep = draftKeep === "none" && bothVacant
+    ? "none"
+    : draftKeep === String(data.sub.id)
+      ? "source"
+      : draftKeep === String(chosen.id)
+        ? "target"
+        : targetLeader || !sourceLeader
+          ? "target"
+          : "source";
+  const radio = (value, label, checked) =>
+    '<label class="subsidiary-merge-choice"><input type="radio" name="keepPresident" value="' +
+    h.esc(String(value)) +
+    '"' +
+    (checked ? " checked" : "") +
+    "> " +
+    h.esc(label) +
+    "</label>";
+  const leaders =
+    '<fieldset class="subsidiary-merge-leaders"><legend>President who leads the merged company</legend>' +
+    radio(String(chosen.id), (targetLeader || "Vacant seat") + " · from " + chosen.name, keep === "target") +
+    radio(String(data.sub.id), (sourceLeader || "Vacant seat") + " · from " + data.sub.name, keep === "source") +
+    (bothVacant ? radio("none", "Leave vacant", keep === "none") : "") +
+    "</fieldset>";
   const error = state.subsidiaryMergeError
     ? '<p class="subsidiary-rename-error" role="alert">' + h.esc(state.subsidiaryMergeError) + "</p>"
     : "";

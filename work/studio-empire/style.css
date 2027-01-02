@@ -537,6 +537,16 @@ select[name="producer"] {
   padding: 0;
   margin-bottom: 4px;
 }
+.subsidiary-merge-choice input[type="radio"] {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.subsidiary-merge-leaders legend {
+  color: var(--muted);
+}
 .subsidiary-merge-choice {
   display: flex;
   align-items: center;
