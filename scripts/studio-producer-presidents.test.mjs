@@ -343,3 +343,95 @@ test("existing saves load without changing executive seats, candidates or produc
   assert.equal(seatOf(advanced, 0).id, executiveSeat.id);
   assert.equal(seatOf(advanced, 0).baseSalary, executiveSeat.baseSalary);
 });
+
+test("rival producer credits stay excluded for past tenures after vacating and reloading", () => {
+  let s = fresh(["Imprint", "Television Studio"]);
+  const role = subsidiarySeatRole(s.corporate.subsidiaries[0].id);
+  const c = firstDedicated(s);
+  const pid = c.producerPresident.id;
+  const rivalIndex = s.companies.findIndex((co) => !co.acquired && !co.acquisitionOnly);
+  assert.ok(rivalIndex >= 0);
+
+  const advance = (weeks) => {
+    const target = s.week + weeks;
+    while (s.week < target) {
+      const f = s.films.find((x) => x.event);
+      if (f) s = command(s, "resolve", { id: f.id, choice: "pay" });
+      else s = command(s, "advance", { weeks: 1 });
+    }
+  };
+  const credited = (state, f) => eligibleFilmProducers(state, f).some((p) => p.id === pid);
+
+  // Put this producer first among those affiliated with the rival company.
+  const producer = s.producers.find((p) => p.id === pid);
+  producer.studioAffiliation = s.companies[rivalIndex].label;
+  s.producers = [producer, ...s.producers.filter((p) => p !== producer)];
+
+  advance(3);
+  const initiallyFinished = s.competition.filter((f) => f.release < s.week).map((f) => f.id);
+  s = hire(s, c);
+  const start = s.week;
+  const startIndex = s.competition.length;
+
+  advance(8);
+  s = command(s, "terminateExecutive", { role });
+  const end = s.week;
+  const endIndex = s.competition.length;
+  assert.ok(endIndex > startIndex, "rivals scheduled films during the tenure");
+  assert.deepEqual(
+    s.execSuite.producerPresidentTenures.map((t) => [t.name, t.startWeek, t.endWeek]),
+    [[c.name, start, end]],
+  );
+
+  advance(60);
+  assert.equal(seatOf(s), null);
+  const during = s.competition.filter(
+    (f, i) =>
+      (i >= startIndex && i < endIndex) ||
+      (i < startIndex && f.release >= start && f.release - 52 < end),
+  );
+  assert.ok(during.length > 0);
+  const asRival = (f) => ({ ...f, company: rivalIndex });
+  for (const f of during) {
+    assert.equal(credited(s, f), false, "tenure film credited former president: " + f.title);
+    assert.equal(credited(s, asRival(f)), false, "tenure film credited former president: " + f.title);
+  }
+
+  const after = s.competition.slice(endIndex);
+  assert.ok(after.length > 0, "rivals scheduled films after the tenure");
+  for (const f of after) assert.equal(credited(s, asRival(f)), true, "later film should credit the producer");
+
+  // A film already in production before the appointment is also excluded if
+  // its release falls within the tenure. Earlier completed films keep credits.
+  for (const id of initiallyFinished) {
+    const f = s.competition[-1 - id];
+    assert.equal(credited(s, asRival(f)), true);
+  }
+  assert.equal(credited(s, { company: rivalIndex, release: start, crew: [] }), false);
+  assert.equal(credited(s, { company: rivalIndex, release: end + 10, crew: [] }), false);
+  assert.equal(credited(s, { company: rivalIndex, release: end + 52, crew: [] }), true);
+
+  s = migrate(s);
+  const expected = s.competition.map((f) => credited(s, asRival(f)));
+  const loaded = roundTrip(s);
+  assert.deepEqual(loaded.execSuite.producerPresidentTenures, s.execSuite.producerPresidentTenures);
+  assert.deepEqual(loaded.competition.map((f) => credited(loaded, asRival(f))), expected);
+
+  // Saves without tenure history retain the previous inference.
+  const legacy = structuredClone(s);
+  delete legacy.execSuite.producerPresidentTenures;
+  const legacyLoaded = roundTrip(legacy);
+  assert.equal(legacyLoaded.execSuite.producerPresidentTenures, undefined);
+  const legacyFilm = legacyLoaded.competition[startIndex];
+  assert.equal(credited(legacyLoaded, asRival(legacyFilm)), true);
+
+  // Folding and hiring again record additional, separate tenures.
+  s = hire(loaded, c, 1);
+  const secondStart = s.week;
+  advance(2);
+  s = command(s, "foldSubsidiary", { subsidiaryId: s.corporate.subsidiaries[1].id });
+  assert.deepEqual(
+    s.execSuite.producerPresidentTenures.map((t) => [t.startWeek, t.endWeek]),
+    [[start, end], [secondStart, s.week]],
+  );
+});

@@ -11,6 +11,9 @@ import {
   isProducerCandidateId,
   isProducerPresidentSeat,
   producerPresidentEndedCareer,
+  startProducerPresidentTenure,
+  syncProducerPresidentTenures,
+  rememberDepartingProducerPresident,
 } from "./producer-presidents.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
@@ -474,10 +477,15 @@ export function managedExecutiveSeat(s, roleId) {
   return getManagedSeat(ex, roleId);
 }
 
-function setManagedSeat(ex, roleId, seat) {
+function setManagedSeat(ex, roleId, seat, s = null) {
   if (isSubsidiarySeatRole(roleId)) {
     ex.subsidiarySeats ??= {};
-    ex.subsidiarySeats[subsidiaryIdFromRole(roleId)] = seat;
+    const id = subsidiaryIdFromRole(roleId);
+    const previous = ex.subsidiarySeats[id];
+    if (s && previous?.producerPresident && previous !== seat)
+      rememberDepartingProducerPresident(s, previous, id);
+    ex.subsidiarySeats[id] = seat;
+    if (s) syncProducerPresidentTenures(s);
     return;
   }
   ex.seats[roleId] = seat;
@@ -710,7 +718,8 @@ export function hireExecutive(s, d, pay, availableCash) {
     }
     ex.history.push({ week: s.week || 0, type: "Replaced", name: prevSeat.name, role: managedRoleLabel(s, roleId) });
   }
-  setManagedSeat(ex, roleId, seat);
+  setManagedSeat(ex, roleId, seat, s);
+  if (cand.producerPresident) startProducerPresidentTenure(s, seat);
   if (!cand.producerPresident) {
     ex.candidates = ex.candidates.filter((c) => c.id !== cand.id);
     const refillRole = isSubsidiarySeatRole(roleId) ? SUBSIDIARY_PRESIDENT_ROLE : roleId;
@@ -765,7 +774,7 @@ export function appointPlayerExecutive(s, { role }) {
   };
   seat.source = "csuite";
   seat.payroll = "none";
-  setManagedSeat(ex, role, seat);
+  setManagedSeat(ex, role, seat, s);
   if (!ex.playerExtraRoles.includes(role)) ex.playerExtraRoles.push(role);
   computeExecEffectiveness(s, seat);
   ex.history.push({ week: s.week || 0, type: "Self-Appointed", name: seat.name, role: managedRoleLabel(s, role) });
@@ -862,7 +871,7 @@ export function terminateExecutive(s, { role }, pay) {
       delete head.started;
     }
   }
-  setManagedSeat(ex, role, null);
+  setManagedSeat(ex, role, null, s);
   ex.playerExtraRoles = ex.playerExtraRoles.filter((r) => r !== role);
   ex.history.push({ week: s.week || 0, type: "Departed", name: seat.name, role: managedRoleLabel(s, role), severance });
   news(
@@ -877,6 +886,7 @@ export function terminateExecutive(s, { role }, pay) {
 
 export function execSuiteWeek(s, pay) {
   const ex = initExecSuite(s);
+  syncProducerPresidentTenures(s);
   initOwnership(s);
 
   // President deferred comp tracking (accrues without cash drain while deferred)
@@ -919,7 +929,7 @@ export function execSuiteWeek(s, pay) {
         ? producerPresidentEndedCareer(s, seat)
         : seat.age >= 68;
       if (!s.rules?.stableTeam && !s.rules?.noRetire && retiring) {
-        setManagedSeat(ex, roleId, null);
+        setManagedSeat(ex, roleId, null, s);
         ex.history.push({ week: s.week, type: "Retired", name: seat.name, role: managedRoleLabel(s, roleId) });
         news(s, seat.name + " retired as " + managedRoleLabel(s, roleId) + " of " + s.studio);
         continue;
@@ -931,7 +941,7 @@ export function execSuiteWeek(s, pay) {
         if (seat.satisfaction < 42 && rollVal < 0.45) {
           const rivals = (s.companies || []).filter((c) => !c.acquired);
           const dest = rivals.length ? rivals[Math.floor(rollVal * 100) % rivals.length].label : "a rival studio";
-          setManagedSeat(ex, roleId, null);
+          setManagedSeat(ex, roleId, null, s);
           ex.history.push({ week: s.week, type: "Poached", name: seat.name, role: managedRoleLabel(s, roleId), destination: dest });
           ex.rivalMoves.push({ week: s.week, name: seat.name, role: managedRoleLabel(s, roleId), from: s.studio, to: dest });
           news(s, dest + " poached " + seat.name + " from " + s.studio + " (" + managedRoleLabel(s, roleId) + ")");
@@ -1060,7 +1070,7 @@ export function createCustomExecutive(s, d = {}) {
       initOwnership(s);
       grantEquityShares(s, { name: execName, targetPct: Math.min(15, Math.max(0.05, equityPct)), role: roleId });
     }
-    setManagedSeat(ex, roleId, seat);
+    setManagedSeat(ex, roleId, seat, s);
     computeExecEffectiveness(s, seat);
     ex.history.push({ week: s.week || 0, type: "Custom Appointed", name: execName, role: roleLabel });
     news(s, "Sandbox: Appointed custom executive " + execName + " as " + roleLabel + " (" + money(baseSalary) + "/yr)");
@@ -1437,6 +1447,7 @@ export function reconcileSubsidiaryLeadership(s, pay = null) {
       });
     }
     delete ex.subsidiarySeats[key];
+    if (seat?.producerPresident) syncProducerPresidentTenures(s);
     if (ex.seats && roleId in ex.seats) delete ex.seats[roleId];
     ex.playerExtraRoles = (ex.playerExtraRoles || []).filter((r) => r !== roleId && r !== "sub:" + key);
   }

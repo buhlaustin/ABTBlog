@@ -1,4 +1,4 @@
-import { producerPresidentBlocker } from "./producer-presidents.js";
+import { producerPresidentBlocker, syncProducerPresidentTenures } from "./producer-presidents.js";
 import { acquiredLibraryFilm, acquiredLibraryFilms } from "./acquired-library.js";
 import { isSoldStudioFilm } from "./sold-film.js";
 import {
@@ -978,6 +978,11 @@ export function forecast(s, f, d) {
   };
 }
 export function command(state, action, d = {}) {
+  const result = executeCommand(state, action, d);
+  syncProducerPresidentTenures(result);
+  return result;
+}
+function executeCommand(state, action, d = {}) {
   const result = perform(state, action, d);
   if (action !== "advance") publicAction(result, state, action, d);
   if (!result.rules || action.startsWith("sb") || action === "advance")
@@ -3179,6 +3184,7 @@ function advance(s, n) {
   const nextEvent = n === 104;
   while (n--) {
     const protect = guard(s);
+    syncProducerPresidentTenures(s);
     s.week++;
     // Structural OpEx + loan interest are charged strictly once per week inside opexWeek(s, pay)
     const facUpkeep = facilityWeeklyUpkeep(s);

@@ -44,8 +44,133 @@ export function seatedProducerPresidents(s) {
   return found || [];
 }
 
+// Rival principal photography begins up to 52 weeks before release (realestate.js).
+const RIVAL_PRODUCTION_WEEKS = 52;
+
+function matchesTenure(t, seat) {
+  return (
+    t.endWeek == null &&
+    String(t.seatId) === String(seat.id) &&
+    key(t.name) === key(seat.producerPresident.name)
+  );
+}
+
+function addTenure(s, seat, subsidiaryId, knownFilmRange = true) {
+  const ex = s.execSuite;
+  const t = {
+    seatId: seat.id ?? null,
+    subsidiaryId: String(subsidiaryId),
+    kind: seat.producerPresident.kind,
+    id: seat.producerPresident.id,
+    name: seat.producerPresident.name,
+    startWeek: Number.isFinite(seat.contractStart) ? seat.contractStart : s.week || 0,
+    endWeek: null,
+  };
+  if (knownFilmRange) t.startFilmIndex = (s.competition || []).length;
+  (ex.producerPresidentTenures ??= []).push(t);
+  return t;
+}
+
+export function startProducerPresidentTenure(s, seat) {
+  if (!seat?.producerPresident) return;
+  syncProducerPresidentTenures(s, seat);
+  const ex = s.execSuite;
+  if (!(ex.producerPresidentTenures || []).some((t) => matchesTenure(t, seat)))
+    addTenure(s, seat, seat.subsidiaryId ?? String(seat.role || "").replace(/^sub:/, ""));
+}
+
+// Preserve the tenure of a producer who was already seated in a save without
+// tenure history, but only when that producer leaves.
+export function rememberDepartingProducerPresident(s, seat, subsidiaryId) {
+  if (!seat?.producerPresident || !s.execSuite) return;
+  const tenures = s.execSuite.producerPresidentTenures || [];
+  if (!tenures.some((t) => matchesTenure(t, seat))) addTenure(s, seat, subsidiaryId, false);
+}
+
+function tenureEnd(s, t) {
+  const subs = s.corporate?.subsidiaries || [];
+  for (const sub of subs) {
+    if (
+      sub &&
+      String(sub.id) === String(t.subsidiaryId) &&
+      sub.active === false &&
+      Number.isFinite(sub.foldedWeek) &&
+      sub.foldedWeek >= t.startWeek
+    )
+      return sub.foldedWeek;
+  }
+  return s.week || 0;
+}
+
+export function syncProducerPresidentTenures(s, excludeSeat = null) {
+  const tenures = s?.execSuite?.producerPresidentTenures;
+  if (!tenures?.length || !tenures.some((t) => t.endWeek == null)) return;
+  const seats = s.execSuite.subsidiarySeats || {};
+  const active = [];
+  for (const id of Object.keys(seats)) {
+    const seat = seats[id];
+    if (!isProducerPresidentSeat(seat) || seat === excludeSeat) continue;
+    const sub = (s.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(id));
+    if (sub?.active === false) continue;
+    active.push({ id, seat });
+  }
+  for (const t of tenures) {
+    if (t.endWeek != null) continue;
+    const current = active.find((x) => matchesTenure(t, x.seat));
+    if (current) {
+      // A surviving president can move to another subsidiary in a merger.
+      if (t.subsidiaryId !== String(current.id)) t.subsidiaryId = String(current.id);
+      continue;
+    }
+    const sub = (s.corporate?.subsidiaries || []).find(
+      (x) => x && String(x.id) === String(t.subsidiaryId),
+    );
+    // An inactive subsidiary ends the tenure when it became inactive.
+    t.endWeek = sub?.active === false ? tenureEnd(s, t) : s.week || 0;
+    t.endFilmIndex = (s.competition || []).length;
+  }
+}
+
+function recordedRivalIndex(s, f) {
+  if (!f || !Number.isInteger(f.id) || f.id >= 0) return -1;
+  const i = -1 - f.id;
+  const actual = s.competition?.[i];
+  if (!actual) return -1;
+  if (actual === f || (actual.id === f.id && actual.title === f.title)) return i;
+  return -1;
+}
+
+function overlapsPastTenure(s, t, f) {
+  const end = t.endWeek != null ? t.endWeek : tenureEnd(s, t);
+  const index = recordedRivalIndex(s, f);
+  const hasEndIndex = t.endWeek != null && Number.isInteger(t.endFilmIndex);
+  if (index >= 0 && hasEndIndex && index >= t.endFilmIndex) return false;
+  if (
+    index >= 0 &&
+    hasEndIndex &&
+    Number.isInteger(t.startFilmIndex) &&
+    index >= t.startFilmIndex &&
+    index < t.endFilmIndex
+  )
+    return true;
+
+  if (end <= t.startWeek) return false;
+  if (!Number.isFinite(f.release)) return (s.week || 0) >= t.startWeek && (s.week || 0) < end;
+
+  let productionStart = f.release - RIVAL_PRODUCTION_WEEKS;
+  for (const value of [f.productionStart, f.startWeek]) {
+    if (Number.isFinite(value)) {
+      productionStart = value;
+      break;
+    }
+  }
+  if (Number.isFinite(f.festival)) productionStart = Math.min(productionStart, f.festival);
+  // The departure week is the first week the producer is free again.
+  return productionStart < end && f.release >= t.startWeek;
+}
+
 // When a rival film is supplied, preserve credits for films released before
-// the producer took office.
+// the producer took office, and keep excluding past tenures after departure.
 export function producerPresidentBlocker(s, rivalFilm = null) {
   const seats = s?.execSuite?.subsidiarySeats;
   if (!seats) return null;
@@ -56,12 +181,23 @@ export function producerPresidentBlocker(s, rivalFilm = null) {
       break;
     }
   }
-  if (!any) return null;
-  let seated = seatedProducerPresidents(s);
+  const tenures = rivalFilm ? s.execSuite.producerPresidentTenures : null;
+  if (!any && !tenures?.length) return null;
+  const current = any ? seatedProducerPresidents(s) : [];
+  let seated = current;
   if (rivalFilm && Number.isFinite(rivalFilm.release)) {
     seated = seated.filter(
       (seat) => !Number.isFinite(seat.contractStart) || rivalFilm.release >= seat.contractStart,
     );
+  }
+  if (rivalFilm && tenures?.length) {
+    seated = seated.slice();
+    for (const t of tenures) {
+      if (t.endWeek == null && current.some((seat) => matchesTenure(t, seat))) continue;
+      if (overlapsPastTenure(s, t, rivalFilm)) {
+        seated.push({ producerPresident: { kind: t.kind, id: t.id, name: t.name } });
+      }
+    }
   }
   if (!seated.length) return null;
   const rosterIds = new Set();
