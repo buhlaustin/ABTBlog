@@ -1,3 +1,4 @@
+import { producerPresidentBlocker } from "./producer-presidents.js";
 import { initProducers, findProducer } from "./production.js";
 import { recordFounderAward, filmFounderRoles, presidentTalents, presidentActingCategory } from "./career.js";
 import { acquisition, festivalStory, awardStory } from "./coverage.js";
@@ -351,12 +352,19 @@ export function eligibleFilmProducers(s, f) {
     }
   } else {
     const compLabel = s.companies?.[f.company]?.label || "Studio";
-    const aff = initProducers(s).find((x) => x.studioAffiliation === compLabel);
+    const blocked = producerPresidentBlocker(s, f);
+    const aff = initProducers(s).find(
+      (x) => x.studioAffiliation === compLabel && !blocked?.producer(x),
+    );
     if (aff) add({ id: aff.id, name: aff.name, studio: compLabel, role: "Producer" });
     else add({ id: null, name: compLabel + " Producing Team", studio: compLabel, role: "Producer" });
   }
   if (f.coProduction?.eligibleProducers?.length) {
-    for (const ep of f.coProduction.eligibleProducers) add({ ...ep, role: ep.role || "Co-Producer" });
+    const blocked = f.company != null ? producerPresidentBlocker(s, f) : null;
+    for (const ep of f.coProduction.eligibleProducers) {
+      if (blocked?.producer(ep)) continue;
+      add({ ...ep, role: ep.role || "Co-Producer" });
+    }
   }
   return producers;
 }

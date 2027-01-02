@@ -1,3 +1,4 @@
+import { producerPresidentBlocker } from "./producer-presidents.js";
 // Live Historical Film Releases, Studio Genre Affinity, and Genre-Aware Unique Title Generator.
 import { benchmarks } from "./benchmarks.js";
 import { credits as benchmarkStudios } from "./studios.js";
@@ -861,6 +862,7 @@ export function chargeRivalProductionTick(s, film, company) {
 // ── 5. Schedule Live Historical Releases (Post-Start, Rolling 52-Week Horizon)
 export function scheduleLiveHistoricalReleases(s, deps) {
   if (!s || s.timeline !== "historical" || s.rules?.noStudios) return [];
+  const producerPresidents = producerPresidentBlocker(s);
   const { seasonalFn, detectFranchiseFn, rivalPlanFn, datedFn, newsFn, dateFn, displayNameFn } = deps;
 
   const startYear = s.year || 2026;
@@ -929,6 +931,7 @@ export function scheduleLiveHistoricalReleases(s, deps) {
       for (const c of thEntry.credits) {
         const person = peopleByName.get(c.name.toLowerCase());
         if (!person) continue;
+        if (producerPresidents?.person(person)) continue;
         if (person.retired || (person.debutWeek != null && person.debutWeek > releaseWeek)) continue;
         // If player currently has this person on set, don't force them onto a competing shoot
         if (person.job != null && releaseWeek <= s.week + 12) continue;
