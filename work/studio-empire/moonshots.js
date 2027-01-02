@@ -690,10 +690,14 @@ export function initMoonshots(s) {
 }
 
 export function isMoonshotUnlocked(s, id) {
+  const p = s?.moonshots?.projects?.[id];
+  if (p && typeof p.unlocked === "boolean") return p.unlocked;
   return Boolean(initMoonshots(s).projects[id]?.unlocked);
 }
 
 export function moonshotProvenCount(s, id) {
+  const n = s?.moonshots?.provenFilms?.[id];
+  if (typeof n === "number") return Math.max(0, n);
   return Math.max(0, initMoonshots(s).provenFilms[id] || 0);
 }
 

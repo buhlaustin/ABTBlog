@@ -1107,8 +1107,40 @@ function seatFromDepartmentHead(p, roleId, s) {
     status: "Active",
   };
 }
+const DEEP_POOL_ROLES = [
+  ...EXEC_ROLES.filter((r) => r.id !== "President"),
+  EXTRA_ROLE_SPECS[SUBSIDIARY_PRESIDENT_ROLE],
+  EXTRA_ROLE_SPECS[PORTFOLIO_PRESIDENT_ROLE],
+];
+const DEEP_POOL_ROLE_MAP = new Map(DEEP_POOL_ROLES.map((r) => [r.id, r]));
+
 function ensureDeepPool(s, ex) {
-  const usedNames = new Set(ex.candidates.map((c) => c.name));
+  const counts = new Map();
+  const candidates = ex.candidates;
+  for (let i = 0; i < candidates.length; i++) {
+    const c = candidates[i];
+    const r = DEEP_POOL_ROLE_MAP.get(c.role);
+    if (!r) continue;
+    counts.set(c.role, (counts.get(c.role) || 0) + 1);
+    if (!c.specialty) c.specialty = (ROLE_SPECIALTIES[r.id] || [r.impactArea])[0];
+    if (!c.formerStudio) {
+      c.formerStudio = FORMER_STUDIOS[(c.id || 1) % FORMER_STUDIOS.length];
+      c.careerHistory = "Former VP at " + c.formerStudio;
+    }
+    if (!c.tier) {
+      c.tier = c.skill >= 90 ? "Industry Heavyweight" : c.skill >= 80 ? "Veteran Studio SVP" : c.skill >= 69 ? "Established VP" : "Rising Indie Exec";
+    }
+  }
+  let needsFill = false;
+  for (let i = 0; i < DEEP_POOL_ROLES.length; i++) {
+    if ((counts.get(DEEP_POOL_ROLES[i].id) || 0) < DEEP_POOL_PER_ROLE) {
+      needsFill = true;
+      break;
+    }
+  }
+  if (!needsFill) return;
+  const usedNames = new Set();
+  for (let i = 0; i < candidates.length; i++) usedNames.add(candidates[i].name);
   for (const roleId of EXEC_ROLE_IDS) {
     if (ex.seats[roleId]?.name) usedNames.add(ex.seats[roleId].name);
   }
@@ -1116,28 +1148,12 @@ function ensureDeepPool(s, ex) {
   for (const seat of Object.values(ex.subsidiarySeats || {})) {
     if (seat?.name) usedNames.add(seat.name);
   }
-  const poolRoles = [
-    ...EXEC_ROLES.filter((r) => r.id !== "President"),
-    EXTRA_ROLE_SPECS[SUBSIDIARY_PRESIDENT_ROLE],
-    EXTRA_ROLE_SPECS[PORTFOLIO_PRESIDENT_ROLE],
-  ];
-  for (const r of poolRoles) {
-    if (r.id === "President") continue;
-    const existing = ex.candidates.filter((c) => c.role === r.id);
-    for (const c of existing) {
-      if (!c.specialty) c.specialty = (ROLE_SPECIALTIES[r.id] || [r.impactArea])[0];
-      if (!c.formerStudio) {
-        c.formerStudio = FORMER_STUDIOS[(c.id || 1) % FORMER_STUDIOS.length];
-        c.careerHistory = "Former VP at " + c.formerStudio;
-      }
-      if (!c.tier) {
-        c.tier = c.skill >= 90 ? "Industry Heavyweight" : c.skill >= 80 ? "Veteran Studio SVP" : c.skill >= 69 ? "Established VP" : "Rising Indie Exec";
-      }
-    }
-    let count = existing.length;
+  for (let i = 0; i < DEEP_POOL_ROLES.length; i++) {
+    const r = DEEP_POOL_ROLES[i];
+    let count = counts.get(r.id) || 0;
     while (count < DEEP_POOL_PER_ROLE) {
       const c = makeCandidate(s.seed || 1337, ++ex.seq, r.id, usedNames, (count + 2) % EXEC_TIERS.length);
-      ex.candidates.push(c);
+      candidates.push(c);
       count++;
     }
   }
@@ -1147,9 +1163,15 @@ export function reconcileExecutiveRoster(s) {
   if (!ex) return;
   for (const id of EXEC_ROLE_IDS) if (!(id in ex.seats)) ex.seats[id] = null;
   ensureDeepPool(s, ex);
-  if (!Array.isArray(s.empire?.staff)) return;
+  const staff = s.empire?.staff;
+  if (!Array.isArray(staff)) return;
+  const hiredByRole = new Map();
+  for (let i = 0; i < staff.length; i++) {
+    const p = staff[i];
+    if (p && p.hired && !hiredByRole.has(p.role)) hiredByRole.set(p.role, p);
+  }
   for (const [dept, roleId] of Object.entries(DEPARTMENT_TO_EXEC_ROLE)) {
-    const head = legacyHead(s, dept);
+    const head = hiredByRole.get(dept) || null;
     const seat = ex.seats[roleId];
     if (seat && seat.source === "department") {
       if (head && head.id === seat.staffId) {

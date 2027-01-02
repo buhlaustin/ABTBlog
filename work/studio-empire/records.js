@@ -25,20 +25,19 @@ export function rankings(s, year) {
       continue;
     const gross = f.dom + f.int,
       net = f.revenue - f.cost,
-      label = f.title + (f.manual ? " †" : "") + " · " + studio(s, f);
-    for (const [key, value] of Object.entries({
-      Worldwide: gross,
-      Domestic: f.dom,
-      International: f.int,
-      Opening: f.weekly[0]?.total || 0,
-      Budget: f.budget,
-      "Weeks in theaters": f.weekly.length,
-      "Film awards": f.honors || 0,
-    }))
-      if (value) add(key, f.id, label, value);
+      st = studio(s, f),
+      label = f.title + (f.manual ? " †" : "") + " · " + st;
+    if (gross) add("Worldwide", f.id, label, gross);
+    if (f.dom) add("Domestic", f.id, label, f.dom);
+    if (f.int) add("International", f.id, label, f.int);
+    const opening = f.weekly[0]?.total || 0;
+    if (opening) add("Opening", f.id, label, opening);
+    if (f.budget) add("Budget", f.id, label, f.budget);
+    if (f.weekly.length) add("Weeks in theaters", f.id, label, f.weekly.length);
+    if (f.honors) add("Film awards", f.id, label, f.honors);
     if (f.done || f.stage === "Library")
       add(net < 0 ? "Largest loss" : "Profit", f.id, label, Math.abs(net));
-    tally("Studio", f.company ?? -1, studio(s, f), f, f.honors || 0);
+    tally("Studio", f.company ?? -1, st, f, f.honors || 0);
     for (const i of f.brands || [])
       if (s.brands[i]) tally("Franchise", i, s.brands[i].title, f, 0);
     if (f.company != null && s.companies[f.company]) {
