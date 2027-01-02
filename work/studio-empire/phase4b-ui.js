@@ -891,6 +891,24 @@ function tvShowEditPanel(s, h, show, drafts) {
   );
 }
 
+export const TV_LINKS_PAGE_SIZE = 20;
+
+// Franchise <option> list for a Television → Franchise Links row. With
+// currentOnly, only "Standalone" and the row's current franchise are emitted;
+// the full list (identical to the original markup) is built when the row's
+// select is opened.
+export function tvLinkFranchiseOptionsHtml(s, brandId, esc, currentOnly = false) {
+  const none = brandId == null || brandId === "";
+  return (
+    '<option value=""' + (none ? " selected" : "") + ">Standalone</option>" +
+    (s.brands || [])
+      .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
+      .filter((b) => !currentOnly || (!none && String(b.id) === String(brandId ?? "")))
+      .map((b) => '<option value="' + b.id + '"' + (String(b.id) === String(brandId ?? "") ? " selected" : "") + ">" + esc(b.title) + "</option>")
+      .join("")
+  );
+}
+
 export function televisionPanel(s, h, uiState = {}) {
   const { panel, stats, table, btn, form, field, select, esc, money } = h;
   const tv = initTelevision(s);
@@ -1152,12 +1170,9 @@ export function televisionPanel(s, h, uiState = {}) {
     const uid = tvSeriesUniverse(s, show);
     const phaseId = show.phaseId != null ? String(show.phaseId) : "";
     const formId = "tv-link-" + show.id;
-    const brandOpts =
-      '<option value=""' + (brandId == null || brandId === "" ? " selected" : "") + ">Standalone</option>" +
-      (s.brands || [])
-        .filter((b) => b && !b.deleted && (!b.archived || (brandId != null && +b.id === +brandId)))
-        .map((b) => '<option value="' + b.id + '"' + (String(b.id) === String(brandId ?? "") ? " selected" : "") + ">" + esc(b.title) + "</option>")
-        .join("");
+    // Only the current choice is rendered up front; the full franchise list is
+    // filled in (same options, same order) the first time this select is opened.
+    const brandOpts = tvLinkFranchiseOptionsHtml(s, brandId, esc, true);
     return (
       "<tr>" +
       "<td><strong>" +
@@ -1167,7 +1182,7 @@ export function televisionPanel(s, h, uiState = {}) {
       "</td>" +
       '<td><select form="' +
       esc(formId) +
-      '" name="brandId" aria-label="Franchise for ' +
+      '" name="brandId" data-tv-link-lazy="1" aria-label="Franchise for ' +
       esc(show.title) +
       '">' +
       brandOpts +
@@ -1192,15 +1207,48 @@ export function televisionPanel(s, h, uiState = {}) {
       "</tr>"
     );
   };
-  const activeLinkRows = activeShows.map(linkRow).join("");
-  const cancelledLinkRows = cancelledShows.map(linkRow).join("");
+  const linksQuery = String(uiState.tvLinksQuery ?? "");
+  const linksNeedle = linksQuery.trim().toLowerCase();
+  const orderedShows = [...activeShows, ...cancelledShows];
+  const matchingShows = linksNeedle
+    ? orderedShows.filter((show) => String(show.title || "").toLowerCase().includes(linksNeedle))
+    : orderedShows;
+  const linksPageInfo = paginateRows(matchingShows, Math.max(1, Math.trunc(+uiState.tvLinksPage || 1) || 1), TV_LINKS_PAGE_SIZE);
+  const pageActive = linksPageInfo.rows.filter((show) => show.status !== "Cancelled");
+  const pageCancelled = linksPageInfo.rows.filter((show) => show.status === "Cancelled");
+  const activeLinkRows = pageActive.map(linkRow).join("");
+  const cancelledLinkRows = pageCancelled.map(linkRow).join("");
+  const linksToolbar =
+    '<div class="tv-links-toolbar">' +
+    '<label class="tv-links-search">Search series<input type="search" name="tvLinksQuery" value="' +
+    esc(linksQuery) +
+    '" placeholder="Series title" autocomplete="off"></label>' +
+    '<span class="tv-links-count">' +
+    (linksPageInfo.total
+      ? (linksPageInfo.total > TV_LINKS_PAGE_SIZE ? (linksPageInfo.start + 1) + "–" + linksPageInfo.end + " of " : "") +
+        linksPageInfo.total +
+        (linksNeedle ? " matching" : "") +
+        " series"
+      : linksNeedle ? "No series match this search." : "") +
+    "</span></div>";
+  const linksPager = linksPageInfo.pages > 1
+    ? '<div class="ip-contracts-pager tv-links-pager">' +
+      "<span>Page " + linksPageInfo.page + " of " + linksPageInfo.pages + "</span>" +
+      (linksPageInfo.page > 1 ? btn("Previous", "tvLinksPage", String(linksPageInfo.page - 1)) : "") +
+      (linksPageInfo.page < linksPageInfo.pages ? btn("Next", "tvLinksPage", String(linksPageInfo.page + 1)) : "") +
+      "</div>"
+    : "";
   const linkForms = tv.series.length
-    ? '<div class="tv-links-table"><table><thead><tr><th>Series</th><th>Franchise</th><th>Save</th></tr></thead><tbody>' +
-      activeLinkRows +
-      (cancelledLinkRows
-        ? '<tr class="tv-links-group"><td colspan="3">Cancelled</td></tr>' + cancelledLinkRows
+    ? linksToolbar +
+      (linksPageInfo.total
+        ? '<div class="tv-links-table"><table><thead><tr><th>Series</th><th>Franchise</th><th>Save</th></tr></thead><tbody>' +
+          activeLinkRows +
+          (cancelledLinkRows
+            ? '<tr class="tv-links-group"><td colspan="3">Cancelled</td></tr>' + cancelledLinkRows
+            : "") +
+          "</tbody></table></div>"
         : "") +
-      "</tbody></table></div>"
+      linksPager
     : "<p>Greenlight a series to link it to a franchise or shared universe.</p>";
 
     body = panel("Franchise Links", linkForms);

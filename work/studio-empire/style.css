@@ -8425,6 +8425,34 @@ button.danger:hover:not(:disabled) {
 }
 
 .streaming-windows-bulk button:disabled { opacity: .45; cursor: not-allowed; }
+.tv-links-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+.tv-links-search {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 220px;
+  max-width: 360px;
+  min-width: 0;
+}
+.tv-links-search input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.tv-links-count {
+  color: var(--muted);
+  font-size: 13px;
+  padding-bottom: 6px;
+}
+.sandbox-controls-tabs {
+  flex-wrap: wrap;
+}
 /* Franchises page: sub-tabs, search/sort tools and pagination */
 .franchise-tools {
   display: flex;

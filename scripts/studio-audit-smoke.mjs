@@ -66,6 +66,7 @@ try {
     ),
     true,
   );
+  await p.locator('button[data-action="sandboxControlsTab"][data-id="talent"]').click();
   await input("editTalent").selectOption("0");
   await p.locator("#professional [name=title]").fill("A & B");
   await click("Update talent");

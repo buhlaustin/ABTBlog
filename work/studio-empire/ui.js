@@ -23,6 +23,7 @@ import {
 import {
   ipPortfolioPanel,
   televisionPanel,
+  tvLinkFranchiseOptionsHtml,
   tvAwardsPanel,
   ipLicenseDealPreviewText,
 } from "./phase4b-ui.js";
@@ -126,6 +127,9 @@ import {
   applyPreset,
   managePreset,
   ballotOptions,
+  fillSandboxLazyDetails,
+  fillSandboxLazySelect,
+  SANDBOX_CONTROLS_TABS,
 } from "./sandbox-ui.js";
 import { convert } from "./sandbox.js";
 let sandboxSetup = false;
@@ -217,8 +221,10 @@ let suite;
 let slateView = defaultSlateView();
 let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overview", studioFilmType: "All", studioFilmQuery: "", studioFilmSort: "gross", studioFilmPage: 1, producerSort: "lifetimeGross", selectedProducer: null };
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", moonshotGroup: "all", moonshotStatus: "all", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
-let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvShowsTab: "active", tvEditSeriesId: "", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter", tvEarningsShowAll: false, tvEarningsOpen: [] };
+let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvShowsTab: "active", tvEditSeriesId: "", tvDrafts: {}, tvOpenLinkId: "", tvLinksQuery: "", tvLinksPage: 1, tvRenewal: null, tvEarningsPeriod: "quarter", tvEarningsShowAll: false, tvEarningsOpen: [] };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", deptDemandOpen: null, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
+let sandboxControlsTab = "controls";
+let sandboxControlsScroll = null;
 const pages = [
   "Dashboard",
   "Productions",
@@ -2696,6 +2702,9 @@ function render() {
     document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute("data-re-qty-type");
   const reQtyType = reQtyActive ? document.activeElement.getAttribute("data-re-qty-type") : null;
   const reQtyCaret = reQtyActive ? document.activeElement.selectionStart : null;
+  const tvLinksSearchActive =
+    document.activeElement instanceof HTMLInputElement && document.activeElement.name === "tvLinksQuery";
+  const tvLinksSearchCaret = tvLinksSearchActive ? document.activeElement.selectionStart : null;
   const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   captureTvDrafts();
   beginRenderCache();
@@ -2706,6 +2715,19 @@ function render() {
   }
   if (typeof window !== "undefined" && savedScrollY > 0) {
     window.scrollTo(0, savedScrollY);
+  }
+  if (typeof window !== "undefined" && sandboxControlsScroll != null) {
+    window.scrollTo(0, sandboxControlsScroll);
+    sandboxControlsScroll = null;
+  }
+  if (tvLinksSearchActive) {
+    const box = app.querySelector('input[name="tvLinksQuery"]');
+    if (box) {
+      box.focus();
+      try {
+        if (tvLinksSearchCaret != null) box.setSelectionRange(tvLinksSearchCaret, tvLinksSearchCaret);
+      } catch {}
+    }
   }
   if (typeof window !== "undefined" && pendingTalentScrollRestore != null) {
     window.scrollTo(0, pendingTalentScrollRestore);
@@ -2948,7 +2970,11 @@ function renderInner() {
       }),
     () => industryEventsPanel(s, { panel, stats, table, esc }) + industry.views[0](),
     ...industry.views.slice(1),
-    () => sandboxExpansionPanel(s, { panel, table, form, field, optField, select, esc }) + boxUI().controls(),
+    () =>
+      boxUI().controls(
+        { sandboxControlsTab },
+        sandboxExpansionPanel(s, { panel, table, form, field, optField, select, esc }),
+      ),
     () => {
       if (p4dState.industryHubTab !== "legacy" && !p4dState.selectedFilmId) p4dState.industryHubTab = "legacy";
       return industryArchivesHubPanel(s, p4dState, { panel, stats, table, select, btn, form, field, esc, money }, legacyPage);
@@ -4103,6 +4129,14 @@ async function handle(a, d) {
         p4bState.tvSubTab = ["shows", "greenlight", "earnings", "timeline", "links", "awards"].includes(d.id)
           ? d.id
           : "shows";
+        break;
+      case "tvLinksPage":
+        p4bState.tvLinksPage = Math.max(1, Math.trunc(+d.id || 1) || 1);
+        p4bState.tvSubTab = "links";
+        break;
+      case "sandboxControlsTab":
+        sandboxControlsTab = SANDBOX_CONTROLS_TABS.some(([id]) => id === d.id) ? d.id : "controls";
+        sandboxControlsScroll = 0;
         break;
       case "tvShowsTab":
         p4bState.tvShowsTab = d.id === "cancelled" ? "cancelled" : "active";
@@ -5678,8 +5712,95 @@ const applyIpMarketFilters = () => {
   const pager = root.querySelector(".ipm-pager");
   if (pager) pager.hidden = matches.length <= IPM_PAGE_SIZE;
 };
+// Television → Franchise Links: build a row's full franchise list the first
+// time its select is opened. The submitted field name and option values are
+// unchanged; only the current choice is rendered before that.
+function fillTvLinkSelect(sel) {
+  if (!(sel instanceof HTMLSelectElement) || !sel.hasAttribute("data-tv-link-lazy") || !s) return;
+  const prev = sel.value;
+  sel.innerHTML = tvLinkFranchiseOptionsHtml(s, prev, esc, false);
+  sel.value = prev;
+  sel.removeAttribute("data-tv-link-lazy");
+}
+for (const type of ["pointerdown", "mousedown", "focusin", "keydown"]) {
+  app.addEventListener(
+    type,
+    (e) => {
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      const sel = t.closest("select[data-tv-link-lazy]");
+      if (sel) fillTvLinkSelect(sel);
+    },
+    true,
+  );
+}
+
+// Sandbox Controls: build a collapsed editor's body when it is opened, and a
+// lazy select's full option list when it is opened.
+function sandboxDetailsFromSummaryEvent(e) {
+  const t = e.target;
+  if (!(t instanceof Element)) return null;
+  const summary = t.closest("summary");
+  const d = summary?.parentElement;
+  return d instanceof HTMLDetailsElement && d.hasAttribute("data-sb-lazy") ? d : null;
+}
+function fillSandboxDetailsAndNested(d) {
+  if (!d || d.open) return; // already open: this click closes it
+  if (fillSandboxLazyDetails(d)) decorateInputs(d);
+}
+app.addEventListener(
+  "click",
+  (e) => {
+    fillSandboxDetailsAndNested(sandboxDetailsFromSummaryEvent(e));
+  },
+  true,
+);
+app.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const t = e.target;
+    if (t instanceof HTMLElement && t.tagName === "SUMMARY") fillSandboxDetailsAndNested(sandboxDetailsFromSummaryEvent(e));
+  },
+  true,
+);
+app.addEventListener(
+  "toggle",
+  (e) => {
+    const d = e.target;
+    if (d instanceof HTMLDetailsElement && d.open && d.hasAttribute("data-sb-lazy") && fillSandboxLazyDetails(d)) {
+      decorateInputs(d);
+    }
+  },
+  true,
+);
+for (const type of ["pointerdown", "mousedown", "focusin", "keydown"]) {
+  app.addEventListener(
+    type,
+    (e) => {
+      const t = e.target;
+      if (!(t instanceof Element) || !s) return;
+      const sel = t.closest("select[data-sb-lazy-select]");
+      if (sel) fillSandboxLazySelect(sel, s, esc);
+    },
+    true,
+  );
+}
+
 app.addEventListener("input", (e) => {
   if (!(e.target instanceof HTMLElement)) return;
+  if (e.target.name === "tvLinksQuery") {
+    p4bState.tvLinksQuery = e.target.value;
+    p4bState.tvLinksPage = 1;
+    p4bState.tvSubTab = "links";
+    render();
+    return;
+  }
+  if (e.target.dataset.find) {
+    // Lazily rendered selects get their full option list before filtering.
+    const lazyBox = e.target.closest("label")?.nextElementSibling?.querySelector("select[data-sb-lazy-select]");
+    if (lazyBox) fillSandboxLazySelect(lazyBox, s, esc);
+  }
   if (e.target.name === "licensedScreens" && e.target.closest("form[data-action='licenseNovuxToRival']")) {
     const formEl = e.target.closest("form");
     p4aState.novuxDealScreens = e.target.value;
