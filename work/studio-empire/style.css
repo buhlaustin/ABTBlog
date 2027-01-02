@@ -8408,3 +8408,18 @@ button.danger:hover:not(:disabled) {
   .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(7),
   .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(7) { width: 20%; min-width: 0; }
 }
+
+.streaming-windows-tools label.streaming-windows-filter { width: min(160px, 100%); }
+.streaming-windows-tools select { width: 100%; min-width: 0; }
+.streaming-windows-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px; border: 1px solid var(--line, #2a3c58); border-radius: 10px; background: #101c2e; max-width: 100%; box-sizing: border-box; min-width: 0; }
+.streaming-windows-bulk > span { color: var(--muted); font-size: 13px; }
+.streaming-windows-bulk button { max-width: 100%; white-space: normal; }
+.streaming-windows-result { flex-basis: 100%; margin: 2px 0 0; color: var(--gold); font-size: 13px; overflow-wrap: anywhere; }
+.streaming-windows-tools { scroll-margin-top: 90px; }
+@media (max-width: 600px) {
+  .streaming-windows-tools label { flex: 1 1 140px; }
+  .streaming-windows-tools label.streaming-windows-filter { flex: 1 1 120px; width: auto; }
+  .streaming-windows-bulk button { flex: 1 1 100%; }
+}
+
+.streaming-windows-bulk button:disabled { opacity: .45; cursor: not-allowed; }
