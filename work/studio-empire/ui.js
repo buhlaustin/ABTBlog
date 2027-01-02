@@ -1,6 +1,5 @@
-import { franchiseDisplay } from "./franchise-names.js";
 import { beginRenderCache, endRenderCache } from "./render-cache.js";
-import { BRAND_NAME_MAX, brandOptions, canDeleteBrand, franchiseDeleteBlockers, isDeletedBrand, isListedBrand, listedBrands } from "./franchises.js";
+import { brandOptions, isDeletedBrand } from "./franchises.js";
 import { facilityCountLabel } from "./production.js";
 import { retrospectiveText, biographyFilename } from "./retrospective.js";
 import { buildBiographyPdf } from "./retrospective-pdf.js";
@@ -45,8 +44,6 @@ import {
 import { hasRole, roleSkill } from "./talent.js";
 import { MAX_CAST, CAST_ROLES, castEntries, castPersonName, presidentActsIn, presidentCastRole } from "./casting.js";
 import {
-  UNIVERSE_STATUSES,
-  CROSSOVER_TYPES,
   CROSSOVER_LABELS,
   FYC_FOCUSES,
   getUniverse,
@@ -55,18 +52,8 @@ import {
   primaryBrandOf,
   participatingBrandsOf,
   filmUniverse,
-  universeBrands,
-  universeStats,
-  franchiseStats,
-  franchiseTvSeries,
-  universeTvSeries,
 } from "./universes.js";
-import { syncIpPortfolio } from "./ip.js";
-import {
-  tvSeriesBrand,
-  filmBoostForTv,
-  tvShowCrossMediaStrength,
-} from "./tv.js";
+import { franchisesPage, franchiseRename, setFranchiseTab, setFranchisePage, setFranchiseQuery, setFranchiseSort, fillLazyFranchiseSelects } from "./franchises-page-ui.js";
 import {
   VIRTUAL_STAGES,
   initFacilities,
@@ -232,7 +219,6 @@ let p3bState = { studioView: "studios", selectedStudio: null, studioTab: "overvi
 let p4aState = { talentPageTab: "roster", careerSubTab: "overview", careerInnerTabs: {}, wealthSubTab: "summary", creditSubTab: "overview", personalLedgerQuery: "", personalLedgerCategory: "all", personalLedgerYear: "all", personalLedgerSort: "date", personalLedgerDir: "desc", personalLedgerPage: 1, careerRole: "All", careerFilmStatus: "All", careerFilmKind: "All", careerFilmGenre: "All", careerFilmYear: "All", careerFilmSort: "newest", careerFilmQuery: "", careerFilmOffset: 0, careerFilmViewAll: false, careerFilmCopied: false, careerLbRole: "All", careerLbSort: "totalGross", careerLbQuery: "", careerLbPage: 1, talentTab: "overview", talentFilmSource: "All", talentFilmRole: "All", personalWealthCat: "all", personalWealthPrice: "all", personalWealthAffordable: false, personalWealthQuery: "", novuxTab: "rd", moonshotFocus: "", moonshotGroup: "all", moonshotStatus: "all", novuxDealTech: "", novuxDealCompany: "0", novuxDealFilm: "", novuxDealYears: "3", novuxDealCustomTitle: "", novuxDealPartnerType: "studio", novuxDealExhibitor: "", novuxDealExhibitorTech: "", novuxDealScreens: "", realEstateSubTab: "portfolio", realEstatePendingSell: null, realEstateQty: {}, realEstatePortfolioQuery: "", realEstateOwnership: "all", realEstateCategory: "all", realEstateStatus: "all", realEstateSort: "default", realEstateView: "list", realEstateRenameId: null };
 let p4bState = { ipSubTab: "portfolio", ipLicenseIpId: "", ipContractsTab: "active", ipContractsIpFilter: "all", ipContractsPage: { active: 1, adaptations: 1, activity: 1 }, tvSubTab: "shows", tvShowsTab: "active", tvEditSeriesId: "", tvDrafts: {}, tvOpenLinkId: "", tvRenewal: null, tvEarningsPeriod: "quarter", tvEarningsShowAll: false, tvEarningsOpen: [] };
 let p4dState = { execSubView: "overview", execPeriod: "trailing_52w", execScope: "consolidated", execCopied: false, marketQuery: "", marketHideZero: false, marketPeriod: "annual", marketSort: "annualGross", marketDir: "desc", acquisitionsSubTab: "publishers", maDiligenceTarget: null, corpLifeTab: "culture", corpLifeCultureTab: "profile", corpLifeScale: "standard", corpLifeHistPage: 1, opexSubTab: "overhead", deptDemandOpen: null, industryHubTab: "filmDb", rankingsSub: "top250", selectedFilmId: null, filmDbReturn: null, filmDbQuery: "", filmDbOrigin: "All", filmDbGenre: "All", filmDbDecade: "All", filmDbSort: "community", filmDbOffset: "0", top250Offset: "0", archiveYear: null, compareA: null, compareB: null, compareC: "", backlotQuery: "", backlotTopic: "All Topics", backlotSection: "All News", calQuery: "", calType: "All", calSort: "week", calDir: "asc", calPage: 1, prodQuery: "", prodKind: "All", prodStatus: "All", prodSort: "title", prodDir: "asc", prodPage: 1, festSort: "week", festDir: "asc", festSubTab: "", festAcqDetailId: null, capTableTab: "cap", capTableDismissedAlert: "", ipoSubTab: "overview", ipoTicker: "", ipoFloatPct: 20, ipoTargetLow: "", ipoTargetHigh: "", ipoConfirm: false, splitKind: "forward", splitFactor: 2, splitConfirm: false };
-let franchiseRename = { id: null, draft: "", error: "" };
 const pages = [
   "Dashboard",
   "Productions",
@@ -1751,556 +1737,8 @@ function talent() {
     talentHelpers(),
   );
 }
-function tvCanonWeek(show, season) {
-  if (season.premiereWeek != null) return season.premiereWeek;
-  const sch = season.schedule || {};
-  return (season.startWeek || 0) + (sch.devWeeks || 0) + (sch.writersWeeks || 0) + (sch.prodWeeks || 0) + (sch.postWeeks || 0);
-}
-
-function tvShowSeasonsLabel(show) {
-  const n = (show.seasons || []).filter((x) => x.stage !== "Cancelled").length;
-  return n + (n === 1 ? " season" : " seasons");
-}
-
-function tvShowNetwork(show) {
-  const latest = (show.seasons || [])[show.seasons.length - 1];
-  return latest?.partner || "—";
-}
-
-function tvShowReception(show) {
-  const done = (show.seasons || []).filter((x) => x.quality != null);
-  if (!done.length) return "TBD";
-  const q = Math.round(done.reduce((a, x) => a + x.quality, 0) / done.length);
-  const v = done.filter((x) => x.viewership).reduce((a, x) => a + x.viewership, 0) / Math.max(1, done.filter((x) => x.viewership).length);
-  return "Q" + q + (v ? " · " + v.toFixed(1) + "M avg" : "");
-}
-
-function tvBoostStatusText(show) {
-  const filmIn = filmBoostForTv(s, show).boost;
-  const strength = tvShowCrossMediaStrength(s, show);
-  const bits = [];
-  if (strength > 0) bits.push("TV → films active");
-  if (filmIn > 0) bits.push("Films → TV +" + (Math.round(filmIn * 1000) / 10) + "%");
-  return bits.length ? bits.join(" · ") : tvSeriesBrand(s, show) != null || tvSeriesUniverse(s, show) != null ? "Idle" : "—";
-}
-
-// Combined canon timeline: films + linked TV seasons with medium badges.
-function crossMediaCanonTable(films, shows) {
-  const rows = [];
-  for (const f of films || []) {
-    if (f.stage === "Cancelled") continue;
-    const week = f.release ?? null;
-    rows.push({
-      week,
-      sort: week ?? 1e9,
-      cells: [
-        '<span class="uni-chip">Film</span>',
-        filmLink(f),
-        esc(f.stage),
-        week != null ? "Week " + week : "TBD",
-        f.audienceScore != null && week != null && week <= s.week ? "Audience " + f.audienceScore : "—",
-        money((f.dom || 0) + (f.int || 0)),
-        "—",
-      ],
-    });
-  }
-  for (const show of shows || []) {
-    for (const season of show.seasons || []) {
-      if (season.stage === "Cancelled") continue;
-      const week = tvCanonWeek(show, season);
-      rows.push({
-        week,
-        sort: week,
-        cells: [
-          '<span class="uni-chip tv-badge-universe">TV Series</span>',
-          esc(show.title) + " · S" + season.seasonNumber + " <small>(" + esc(show.format) + " · " + esc(tvShowSeasonsLabel(show)) + " · " + esc(tvShowNetwork(show)) + ")</small>",
-          esc(season.stage),
-          (season.premiereWeek != null ? "Week " : "Target week ") + week,
-          season.quality != null ? "Q" + season.quality + (season.viewership ? " · " + season.viewership + "M avg" : "") : "TBD",
-          money(season.revenue || 0),
-          esc(tvBoostStatusText(show)),
-        ],
-      });
-    }
-  }
-  if (!rows.length) return '<p class="panel-hint">No linked TV series yet.</p>';
-  rows.sort((a, b) => a.sort - b.sort);
-  return table("Medium|Title|Stage|Release|Reception|Revenue|Cross-Media Boost", rows.map((r) => r.cells));
-}
-
-function tvStatsRow(st) {
-  return stats([
-    ["TV series", String(st.tvSeriesCount || 0)],
-    ["TV seasons", String(st.tvSeasons || 0)],
-    ["TV revenue", money(st.tvRevenue || 0)],
-    ["TV avg viewership", st.tvAvgViewership ? st.tvAvgViewership + "M" : "—"],
-    ["TV avg quality", st.tvAvgQuality ?? "—"],
-    ["TV awards / nods", (st.tvAwards || 0) + " / " + (st.tvNominations || 0)],
-    ["TV library value", money(st.tvLibraryValue || 0)],
-  ]);
-}
-
-function tvLinkActions(scope, id, defaultFormat) {
-  const shows = (s.television?.series || []).filter((x) => x && x.status !== "Cancelled");
-  const hidden =
-    scope === "brand"
-      ? '<input type="hidden" name="brandId" value="' + id + '">'
-      : '<input type="hidden" name="universeId" value="' + id + '">';
-  const launch =
-    '<form class="compact-form franchise-tv-launch" data-action="createTvSeries" data-id="">' +
-    hidden +
-    '<input type="hidden" name="format" value="' + defaultFormat + '">' +
-    field("TV spin-off title", "title") +
-    select("Genre", "genre", genres) +
-    '<button type="submit" class="gold">+ Launch TV Spin-Off</button></form>';
-  const link = shows.length
-    ? '<form class="compact-form" data-action="linkTvSeries" data-id="">' +
-      hidden +
-      select("Existing TV series", "seriesId", shows.map((x) => [x.id, x.title + (tvSeriesBrand(s, x) != null ? " · " + (s.brands[tvSeriesBrand(s, x)]?.title || "") : "")])) +
-      '<button type="submit">Link TV series</button></form>'
-    : "";
-  return '<div class="tv-link-actions' + (scope === "brand" ? " franchise-tv-actions" : " action-grid") + '">' + launch + link + "</div>";
-}
-
-function franchiseRenameForm(b) {
-  const renaming = String(franchiseRename.id ?? "") === String(b.id);
-  const draft = renaming && franchiseRename.draft != null && franchiseRename.draft !== ""
-    ? franchiseRename.draft
-    : b.title;
-  if (!renaming) {
-    return btn("Rename", "promptRenameBrand", b.id, "franchise-btn-secondary franchise-rename-btn");
-  }
-  const error = franchiseRename.error
-    ? '<p class="franchise-rename-error" role="alert">' + esc(franchiseRename.error) + "</p>"
-    : "";
-  return (
-    '<form class="franchise-rename-form" data-action="renameBrand" data-id="' +
-    esc(String(b.id)) +
-    '"><input type="hidden" name="brand" value="' +
-    b.id +
-    '"><input name="name" maxlength="' +
-    BRAND_NAME_MAX +
-    '" value="' +
-    esc(draft) +
-    '" aria-label="Franchise name"><button class="gold" type="submit">Save</button>' +
-    btn("Cancel", "cancelRenameBrand", b.id, "franchise-btn-secondary franchise-cancel-rename") +
-    "</form>" +
-    error
-  );
-}
-function franchiseLifecycleControls(b) {
-  const hidden = '<input type="hidden" name="brand" value="' + b.id + '">';
-  const rename = franchiseRenameForm(b);
-  if (b.archived) {
-    return (
-      '<div class="franchise-lifecycle">' +
-      rename +
-      '<form data-action="restoreBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Restore</button></form>' +
-      "</div>"
-    );
-  }
-  const deletable = canDeleteBrand(s, b.id);
-  const blockers = franchiseDeleteBlockers(s, b.id);
-  return (
-    '<div class="franchise-lifecycle">' +
-    rename +
-    '<form data-action="archiveBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-secondary">Archive</button></form>' +
-    (deletable
-      ? '<form data-action="deleteBrand" data-id="" class="franchise-inline-form">' + hidden + '<button class="franchise-btn-danger">Delete</button></form>'
-      : '<p class="panel-hint">Delete unavailable · ' +
-        esc(blockers.join(", ")) +
-        ". Archive it instead to hide it from active dropdowns.</p>") +
-    "</div>"
-  );
-}
-function franchiseCard(b) {
-  const uniOptions = [
-    ["", "Standalone (no universe)"],
-    ...(s.universes || []).map((u) => [u.id, u.title]),
-  ];
-  const fst = franchiseStats(s, b.id);
-  const parentUni = getUniverse(s, b.universe);
-  return panel(
-    esc(b.title) +
-      (parentUni ? " · " + esc(parentUni.title) : " · Standalone franchise") +
-      (b.hiatus ? " · On hiatus" : "") +
-      (b.archived ? " · Archived" : ""),
-    deals(s)
-            .filter((a) => a.brand === b.id)
-            .map(dealLabel)
-            .join("<br>") +
-            "<p>Owned by " +
-            esc(s.studio) +
-            (franchiseDisplay(b.description) ? " · " + esc(franchiseDisplay(b.description)) : "") +
-            "</p><p>Characters · " +
-            esc(franchiseDisplay(b.characters) || "—") +
-            " / Canon · " +
-            esc(franchiseDisplay(b.canon) || "—") +
-            "</p><details><summary>Edit continuity, universe & hiatus</summary>" +
-            form(
-              "editBrand",
-              optField("Characters", "characters", franchiseDisplay(b.characters)) +
-                optField("Canon", "canon", franchiseDisplay(b.canon)),
-              "Update",
-              b.id,
-            ) +
-            form(
-              "assignBrandUniverse",
-              '<input type="hidden" name="brand" value="' +
-                b.id +
-                '">' +
-                select("Shared universe", "universe", uniOptions, b.universe ?? ""),
-              "Update universe",
-            ) +
-            form(
-              "franchiseHiatus",
-              '<input type="hidden" name="brand" value="' +
-                b.id +
-                '"><input type="hidden" name="active" value="' +
-                (!b.hiatus) +
-                '">',
-              b.hiatus ? "End hiatus" : "Put on hiatus",
-            ) +
-            form(
-              "rebootFranchise",
-              '<input type="hidden" name="brand" value="' + b.id + '">',
-              "Reboot franchise",
-            ) +
-            "</details>" +
-            stats([
-              ["Recognition", franchiseDisplay(b.recognition) || "0"],
-              ["Loyalty", franchiseDisplay(b.loyalty) || "0"],
-              ["Fatigue", franchiseDisplay(b.fatigue) || "0"],
-              ["Confidence", b.confidence ?? 50],
-              ["Critics", b.critical ?? "—"],
-              ["Momentum", b.momentum ?? 0],
-              ["Continuity", b.consistency ?? 100],
-              ["Worldwide (Primary)", money(fst.worldwide)],
-              ["Spent (Primary)", money(fst.totalSpend)],
-              ["Net (Primary)", money(fst.profit)],
-              ["Licensing", money(fst.licensingRevenue)],
-            ]) +
-            list(fst.films) +
-            "<p><strong>Linked TV Series (" +
-            franchiseTvSeries(s, b.id).length +
-            "):</strong></p>" +
-            tvStatsRow(fst) +
-            crossMediaCanonTable([], franchiseTvSeries(s, b.id)) +
-            (b.archived ? "" : tvLinkActions("brand", b.id, "Spin-Off")) +
-            (fst.crossoverAppearances.length
-              ? "<p><strong>Crossover appearances (financials credited to primary franchise):</strong> " +
-                fst.crossoverAppearances.map(filmLink).join(" ") +
-                "</p>"
-              : "") +
-            '<div class="franchise-action-bar">' +
-            (b.archived ? "" : btn("Plan installment", "original", b.id, "gold franchise-btn-primary")) +
-            franchiseLifecycleControls(b) +
-            "</div>",
-  );
-}
-function archivedFranchisesSection() {
-  const archived = listedBrands(s).filter((b) => b.archived);
-  if (!archived.length) return "";
-  return (
-    '<details class="archived-franchises"><summary>Archived Franchises (' +
-    archived.length +
-    ")</summary>" +
-    archived.map((b) => franchiseCard(b)).join("") +
-    "</details>"
-  );
-}
 function brands() {
-  syncIpPortfolio(s);
-  const universes = s.universes || [];
-  const uniOptions = [
-    ["", "Standalone (no universe)"],
-    ...universes.map((u) => [u.id, u.title]),
-  ];
-  const universeCards = universes
-    .map((u) => {
-      const st = universeStats(s, u.id);
-      const uBrands = universeBrands(s, u.id);
-      const sagaOptions = [
-        ["", "Direct universe phase (no saga)"],
-        ...(u.sagas || []).map((sg) => [sg.id, sg.title]),
-      ];
-      const sagaBlocks = (u.sagas || [])
-        .map((sg, si) => {
-          const phaseRows = (sg.phases || [])
-            .map((ph, pi) => {
-              const entries = s.plans.filter((r) => r.phaseId === ph.id);
-              const pFilms = st.films.filter((f) => f.phaseId === ph.id);
-              return (
-                '<div class="line"><strong>' +
-                esc(ph.title) +
-                "</strong> · " +
-                esc(ph.status) +
-                " · " +
-                entries.length +
-                " roadmap / " +
-                pFilms.length +
-                " films " +
-                (ph.status !== "Announced" && ph.status !== "Concluded"
-                  ? form(
-                      "announcePhase",
-                      '<input type="hidden" name="universe" value="' +
-                        u.id +
-                        '"><input type="hidden" name="phaseId" value="' +
-                        ph.id +
-                        '">',
-                      "Announce phase",
-                    )
-                  : "") +
-                (pi > 0
-                  ? form(
-                      "reorderPhase",
-                      '<input type="hidden" name="universe" value="' +
-                        u.id +
-                        '"><input type="hidden" name="phase" value="' +
-                        ph.id +
-                        '"><input type="hidden" name="dir" value="up">',
-                      "↑",
-                    )
-                  : "") +
-                (pi + 1 < sg.phases.length
-                  ? form(
-                      "reorderPhase",
-                      '<input type="hidden" name="universe" value="' +
-                        u.id +
-                        '"><input type="hidden" name="phase" value="' +
-                        ph.id +
-                        '"><input type="hidden" name="dir" value="down">',
-                      "↓",
-                    )
-                  : "") +
-                "</div>"
-              );
-            })
-            .join("");
-          return (
-            '<div class="line"><strong>Saga: ' +
-            esc(sg.title) +
-            "</strong> · " +
-            esc(sg.status) +
-            (sg.description ? " — " + esc(sg.description) : "") +
-            (sg.status !== "Concluded"
-              ? form(
-                  "concludeSaga",
-                  '<input type="hidden" name="universe" value="' +
-                    u.id +
-                    '"><input type="hidden" name="saga" value="' +
-                    sg.id +
-                    '">',
-                  "Conclude saga",
-                )
-              : "") +
-            (si > 0
-              ? form(
-                  "reorderSaga",
-                  '<input type="hidden" name="universe" value="' +
-                    u.id +
-                    '"><input type="hidden" name="saga" value="' +
-                    sg.id +
-                    '"><input type="hidden" name="dir" value="up">',
-                  "↑",
-                )
-              : "") +
-            (si + 1 < u.sagas.length
-              ? form(
-                  "reorderSaga",
-                  '<input type="hidden" name="universe" value="' +
-                    u.id +
-                    '"><input type="hidden" name="saga" value="' +
-                    sg.id +
-                    '"><input type="hidden" name="dir" value="down">',
-                  "↓",
-                )
-              : "") +
-            phaseRows +
-            "</div>"
-          );
-        })
-        .join("");
-      const directPhases = (u.phases || [])
-        .map((ph) => {
-          const entries = s.plans.filter((r) => r.phaseId === ph.id);
-          return (
-            '<div class="line"><strong>' +
-            esc(ph.title) +
-            "</strong> · " +
-            esc(ph.status) +
-            " · " +
-            entries.length +
-            " roadmap entries " +
-            (ph.status !== "Announced" && ph.status !== "Concluded"
-              ? form(
-                  "announcePhase",
-                  '<input type="hidden" name="universe" value="' +
-                    u.id +
-                    '"><input type="hidden" name="phaseId" value="' +
-                    ph.id +
-                    '">',
-                  "Announce phase",
-                )
-              : "") +
-            "</div>"
-          );
-        })
-        .join("");
-      return panel(
-        "Shared Universe · " +
-          esc(u.title) +
-          " (" +
-          esc(u.status) +
-          (u.rebootCount ? " · Reboot #" + u.rebootCount : "") +
-          ")",
-        "<p>" +
-          esc(u.description || "Shared cinematic universe.") +
-          "</p>" +
-          stats([
-            ["Worldwide", money(st.worldwide)],
-            ["Domestic", money(st.domestic)],
-            ["Studio receipts", money(st.revenue)],
-            ["Profit", money(st.profit)],
-            ["Production spend", money(st.productionSpend)],
-            ["Marketing spend", money(st.marketingSpend)],
-            ["Licensing", money(st.licensingRevenue)],
-            ["Audience", st.audienceSatisfaction ?? "—"],
-            ["Recognition", st.recognition],
-            ["Momentum", st.momentum],
-            ["Fatigue", st.fatigue],
-            ["Awards / Nods", st.awards + " / " + st.nominations],
-            ["Released / Upcoming", st.releasedCount + " / " + st.upcomingCount],
-            ["Franchises", st.franchisesCount],
-            ["Active talent", st.activeTalentCount],
-          ]) +
-          '<div class="uni-rollup">' +
-          "<p><strong>Member Franchises (" +
-          uBrands.length +
-          "):</strong> " +
-          (uBrands.length
-            ? uBrands
-                .map((b) => {
-                  const cnt = franchiseStats(s, b.id).films.length;
-                  return '<span class="uni-chip">' + esc(b.title) + " (" + cnt + ")</span>";
-                })
-                .join(" ")
-            : '<span class="badge-muted">None yet</span>') +
-          "</p>" +
-          (st.films.length
-            ? table(
-                "Universe Film|Franchise|Crossover Type|Stage|Worldwide",
-                st.films.map((uf) => {
-                  const pb = primaryBrandOf(uf);
-                  const guests = participatingBrandsOf(uf);
-                  const ct = uf.crossoverType && uf.crossoverType !== "None" ? uf.crossoverType : "Standalone";
-                  return [
-                    filmLink(uf),
-                    pb != null ? esc(s.brands[pb]?.title || "—") : "Universe Event",
-                    esc(ct) + (guests.length ? " (" + guests.map((g) => esc(s.brands[g]?.title || "")).join(", ") + ")" : ""),
-                    esc(uf.stage),
-                    money((uf.dom || 0) + (uf.int || 0)),
-                  ];
-                }),
-              )
-            : '<p class="panel-hint">No films linked to this universe yet.</p>') +
-          "<p><strong>Linked TV Series (" +
-          universeTvSeries(s, u.id).length +
-          "):</strong></p>" +
-          tvStatsRow(st) +
-          crossMediaCanonTable([], universeTvSeries(s, u.id)) +
-          tvLinkActions("universe", u.id, "Spin-Off") +
-          "</div>" +
-          (sagaBlocks || directPhases
-            ? '<div class="uni-structure">' + sagaBlocks + directPhases + "</div>"
-            : '<p class="panel-hint">No sagas or phases defined yet (optional).</p>') +
-          '<details class="uni-manage"><summary>Manage Universe · Structure, Franchises &amp; Settings</summary>' +
-          '<div class="action-grid uni-manage-grid">' +
-          '<div class="action-card"><h4>Structure (Sagas &amp; Phases)</h4>' +
-          '<form class="compact-form" data-action="createSaga" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-          field("New saga title", "title") +
-          optField("Description", "description") +
-          '<button type="submit">Add saga</button></form>' +
-          '<form class="compact-form" data-action="createPhase" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-          select("Parent saga (optional)", "saga", sagaOptions) +
-          field("New phase title", "title") +
-          optField("Description", "description") +
-          '<button type="submit">Add phase</button></form>' +
-          "</div>" +
-          '<div class="action-card"><h4>Franchises &amp; Films</h4>' +
-          '<form class="compact-form" data-action="brand" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-          field("New franchise in universe", "title") +
-          optField("Description", "description") +
-          '<button type="submit" class="gold">Create franchise</button></form>' +
-          (brandOptions(s).length
-            ? '<form class="compact-form" data-action="assignBrandUniverse" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-              select("Add existing franchise", "brand", brandOptions(s)) +
-              '<button type="submit">Add franchise</button></form>'
-            : "") +
-          (s.films.some((x) => x.stage !== "Cancelled" && !isSoldStudioFilm(x))
-            ? '<form class="compact-form" data-action="setFilmCrossover" data-id=""><input type="hidden" name="universe" value="' + u.id + '">' +
-              select("Film", "film", s.films.filter((x) => x.stage !== "Cancelled" && !isSoldStudioFilm(x)).map((x) => [x.id, x.title + " · " + x.stage])) +
-              select("Crossover type", "crossoverType", CROSSOVER_TYPES.map((t) => [t, t === "None" ? "Standalone" : t + " Crossover"])) +
-              (brandOptions(s).length
-                ? select("Primary / Host franchise (optional)", "primaryBrand", [["", "— Universe-level / None —"], ...brandOptions(s)]) +
-                  select("Guest / Co-owned franchise (optional)", "guestBrand", [["", "— None —"], ...brandOptions(s)])
-                : "") +
-              '<button type="submit">Link film &amp; crossover</button></form>'
-            : "") +
-          "</div>" +
-          '<div class="action-card"><h4>Universe Settings &amp; Status</h4>' +
-          '<form class="compact-form" data-action="editUniverse" data-id="' + u.id + '">' +
-          field("Rename universe", "title", u.title) +
-          optField("Description", "description", u.description) +
-          '<button type="submit">Save details</button></form>' +
-          '<form class="compact-form" data-action="setUniverseStatus" data-id="' + u.id + '">' +
-          select("Status", "status", UNIVERSE_STATUSES, u.status) +
-          '<button type="submit">Update status</button></form>' +
-          '<form class="compact-form" data-action="rebootUniverse" data-id="' + u.id + '">' +
-          '<button type="submit" class="danger">Reboot universe</button></form>' +
-          "</div>" +
-          "</div></details>",
-      );
-    })
-    .join("");
-  return (
-    go(16) +
-    panel(
-      "Create Shared Universe",
-      form(
-        "createUniverse",
-        field("Universe name", "title") +
-          optField("Description", "description"),
-        "Create universe",
-      ),
-    ) +
-    universeCards +
-    panel(
-      "Register studio IP (Franchise)",
-      form(
-        "brand",
-        field("Franchise", "title") +
-          select("Shared universe (optional)", "universe", uniOptions) +
-          optField("Description", "description") +
-          optField("Recurring characters", "characters") +
-          optField("Continuity notes", "canon"),
-        "Register",
-      ),
-    ) +
-    listedBrands(s)
-      .filter((b) => !b.archived)
-      .map((b) => franchiseCard(b))
-      .join("") +
-    archivedFranchisesSection() +
-    panel(
-      "Standalone titles",
-
-      s.films
-        .filter((x) => !x.brands.length && x.stage !== "Cancelled")
-        .map((x) => filmLink(x) + attach(x))
-        .join(""),
-    )
-  );
+  return franchisesPage(s, { panel, table, stats, select, btn, esc, money, form, field, optField, list, filmLink, go, dealLabel });
 }
 function box() {
   const helpers = { panel, table, stats, select, btn, esc, money };
@@ -5270,6 +4708,17 @@ async function handle(a, d) {
             const view = getWindowsView();
             d = { exclusive: d.exclusive, query: view.query, status: view.status };
           }
+          if (a === "franchiseSubTab") {
+            setFranchiseTab(d.id || "franchises");
+            render();
+            return;
+          }
+          if (a === "franchisePage") {
+            const [list, pageRaw] = String(d.id || "").split(":");
+            setFranchisePage(list, pageRaw);
+            render();
+            return;
+          }
           if (a === "streamingTab") {
             setStreamingTab(d.id || "overview");
             render();
@@ -5731,6 +5180,8 @@ async function handle(a, d) {
       for (const x of app.querySelectorAll("details"))
         if (expanded.includes(x.querySelector("summary").textContent))
           x.open = true;
+    for (const x of app.querySelectorAll("details[open]"))
+      if (x.querySelector("select[data-lazy-select]")) fillLazyFranchiseSelects(x, s);
     if (a === "original" && d.id !== "") {
       app.querySelector("[name=brand]").value = d.id;
       app.querySelector("[name=kind]").value = s.empire.ips.some(
@@ -5794,12 +5245,24 @@ function renumberCastSlots(form) {
   const addBtn = form.querySelector('button[data-action="addCastSlot"]');
   if (addBtn) addBtn.disabled = rows.length >= MAX_CAST;
 }
+const fillLazySelectFromEvent = (e) => {
+  const sel = e.target instanceof Element ? e.target.closest("select[data-lazy-select]") : null;
+  if (sel && sel.dataset.lazyFilled !== "1") fillLazyFranchiseSelects(sel, s);
+};
+app.addEventListener("pointerdown", fillLazySelectFromEvent, true);
+app.addEventListener("focusin", fillLazySelectFromEvent, true);
+app.addEventListener("keydown", fillLazySelectFromEvent, true);
 app.addEventListener(
   "toggle",
   (e) => {
     const d = e.target;
-    if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("nav-group"))
+    if (!(d instanceof HTMLDetailsElement))
       return;
+    if (!d.classList.contains("nav-group")) {
+      // Franchise management <details>: build the heavy dropdown options only once it is opened.
+      if (d.open && d.isConnected) fillLazyFranchiseSelects(d, s);
+      return;
+    }
     if (!d.isConnected) return;
     const title = d.querySelector("summary")?.textContent;
     if (d.open) {
@@ -6272,6 +5735,16 @@ app.addEventListener("input", (e) => {
     }
     return;
   }
+  if (e.target.name === "franchiseQuery" && e.target.closest(".franchise-tools")) {
+    setFranchiseQuery(e.target.value);
+    render();
+    const again = app.querySelector('.franchise-tools [name="franchiseQuery"]');
+    if (again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+    return;
+  }
   if (e.target.name === "windowsQuery" && e.target.closest(".streaming-windows-tools")) {
     setWindowsQuery(e.target.value);
     render();
@@ -6314,6 +5787,11 @@ app.addEventListener("change", async (e) => {
   }
   if (e.target instanceof HTMLElement && e.target.closest("[data-tv-renewal-live]")) {
     captureTvDrafts();
+    render();
+    return;
+  }
+  if (e.target instanceof HTMLSelectElement && e.target.name === "franchiseSort" && e.target.closest(".franchise-tools")) {
+    setFranchiseSort(e.target.value);
     render();
     return;
   }
@@ -6554,6 +6032,8 @@ app.addEventListener("change", async (e) => {
 });
 app.onsubmit = (e) => {
   e.preventDefault();
+  // Lazy franchise dropdowns: make sure the full option list (and its selection) exists before reading the form.
+  if (e.target instanceof HTMLFormElement && e.target.querySelector("select[data-lazy-select]")) fillLazyFranchiseSelects(e.target, s);
   const payload = convertPersonalCreditDollarPayload(e.target.dataset.action, data(e.target));
   if (e.target.dataset.action === "counterTvRenewal") {
     const termsForm = app.querySelector("#tv-renewal-form");
