@@ -4,6 +4,7 @@ import { hasRole, personRoles } from "./talent.js";
 import { filmUniverse, getUniverse } from "./universes.js";
 import { MAX_CAST } from "./casting.js";
 import { check, num, news, clamp, date, sum } from "./world.js";
+import { isProducerPresidentPerson } from "./producer-presidents.js";
 import { departmentOperationalEffects } from "./staffing.js";
 export const roles = [
   "Lead",
@@ -171,7 +172,8 @@ export function syncExclusivity(s, personId) {
   if (until > s.week) p.exclusive = until;
   else if (p.exclusive) delete p.exclusive;
 }
-export function rivalBlocked(s, p) {
+export function rivalBlocked(s, p, producerPresidents = undefined) {
+  if (producerPresidents === undefined ? isProducerPresidentPerson(s, p) : producerPresidents?.person(p)) return true;
   if (p.exclusive > s.week) return true;
   return deals(s).some(
     (a) =>

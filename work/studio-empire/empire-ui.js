@@ -37,6 +37,8 @@ import {
   computeExecEffectiveness,
   execEfficiencyModifiers,
   subsidiaryLeadershipRows,
+  subsidiarySeatAcceptsProducers,
+  producerPresidentCandidates,
   usesPortfolioPresident,
   PORTFOLIO_PRESIDENT_ROLE,
   SUBSIDIARY_PRESIDENT_ROLE,
@@ -919,7 +921,16 @@ export function office(
         editStaff();
     } else {
       const poolRole = selectedSeat.poolRole || selectedSeat.roleId;
-      const roleCands = (ex.candidates || []).filter((c) => c.role === poolRole);
+      const executiveCands = (ex.candidates || []).filter((c) => c.role === poolRole);
+      const acceptsProducers = subsidiarySeatAcceptsProducers(s, selectedSeat.roleId);
+      const producerCands = acceptsProducers ? producerPresidentCandidates(s, selectedSeat.roleId) : [];
+      const candidateType = acceptsProducers && ["Executives", "Producers"].includes(filters.execCandidateType)
+        ? filters.execCandidateType
+        : "All";
+      const roleCands =
+        candidateType === "Executives" ? executiveCands :
+        candidateType === "Producers" ? producerCands :
+        [...executiveCands, ...producerCands];
       const sortedCands = [...roleCands].sort((a, b) =>
         order === "Experience" ? b.experience - a.experience :
         order === "Lowest salary" ? a.askSalary - b.askSalary :
@@ -931,20 +942,21 @@ export function office(
       const currentHtml = current
         ? `<div class="exec-profile incumbent" data-executive="${esc(selectedSeat.roleId)}">
             <div class="exec-grade">${Math.round(current.skill || 80)}<small>Skill</small></div>
-            <div><strong>${esc(current.name)}${directed(current)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${current.tier ? ' <span class="badge-muted">' + esc(current.tier) + "</span>" : ""}</strong>
-            <span>Age ${current.age ?? "—"} · ${current.experience ?? "—"} yrs experience · Satisfaction ${current.satisfaction ?? current.rep ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
+            <div><strong>${esc(current.name)}${directed(current)}${current.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : ""}${current.producerPresident ? ' <span class="badge-gold">Producer</span>' : ""}${current.tier ? ' <span class="badge-muted">' + esc(current.tier) + "</span>" : ""}</strong>
+            <span>${current.producerPresident && current.age == null ? "" : "Age " + (current.age ?? "—") + " · "}${current.experience ?? "—"} yrs experience · Satisfaction ${current.satisfaction ?? current.rep ?? 80}/100 · ${(current.equityPct || 0).toFixed(2)}% equity</span>
             ${current.specialty ? `<span>Specialty: ${esc(current.specialty)}${current.formerStudio ? " · " + esc(current.formerStudio) : ""}</span>` : current.formerStudio ? `<span>${esc(current.formerStudio)}</span>` : ""}
             <span>In office since ${date(s, current.started ?? current.contractStart ?? 0)}</span></div>
             <div class="exec-pay"><span class="exec-pay-amt">${current.deferredComp ? "Deferred ($0)" : money(current.salary ?? current.baseSalary ?? 0) + " / yr"}</span>
             <button type="button" data-action="terminateExecutive" data-role="${esc(selectedSeat.roleId)}">Vacate / Terminate</button></div>
             ${execDetailsBlock(current, editStaff(current))}
           </div>`
-        : `<div class="exec-vacant-bar"><span>This seat is currently vacant. Hire from the executive slate below or step in yourself.</span><button type="button" data-action="appointPlayerExecutive" data-role="${esc(selectedSeat.roleId)}">Appoint Self</button></div>`;
+        : `<div class="exec-vacant-bar"><span>This seat is currently vacant. ${acceptsProducers ? "Hire from the candidates below" : "Hire from the executive slate below"} or step in yourself.</span><button type="button" data-action="appointPlayerExecutive" data-role="${esc(selectedSeat.roleId)}">Appoint Self</button></div>`;
 
       const candCards = sortedCands.slice(pageIdx * size, (pageIdx + 1) * size).map((c) => `<div class="exec-profile" data-executive="${c.id}">
         <div class="exec-grade">${c.skill}<small>Skill</small></div>
-        <div><strong>${esc(c.name)}${c.tier ? ' <span class="badge-muted">' + esc(c.tier) + "</span>" : ""}${c.custom ? ' <span class="badge-gold">Custom</span>' : ""}</strong>
-        <span>${c.experience} yrs exp · Age ${c.age} · Ask ${(c.askEquityPct || 0).toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
+        <div><strong>${esc(c.name)}${c.producerPresident ? ' <span class="badge-gold">Producer</span>' : ""}${c.tier ? ' <span class="badge-muted">' + esc(c.tier) + "</span>" : ""}${c.custom ? ' <span class="badge-gold">Custom</span>' : ""}</strong>
+        <span>${c.experience} yrs exp${c.producerPresident && c.age == null ? "" : " · Age " + c.age} · Ask ${(c.askEquityPct || 0).toFixed(2)}% equity${c.formerStudio ? " · " + esc(c.careerHistory || ("Ex-" + c.formerStudio)) : ""}</span>
+        ${c.producerPresident ? "<span>Producer skill " + c.producerSkill + " · " + (c.producerPresident.kind === "talent" ? "Reputation &amp; fame " : "Reputation ") + c.rep + "</span>" : ""}
         ${c.specialty ? "<span>Specialty: " + esc(c.specialty) + "</span>" : ""}</div>
         <div class="exec-pay"><span class="exec-pay-amt">${money(c.askSalary)} / yr</span>
         ${!current ? `<button type="button" class="gold" data-action="hireExecutive" data-candidate-id="${c.id}" data-role="${esc(selectedSeat.roleId)}">Hire at Ask</button>` : '<span class="badge-muted">Seat Filled</span>'}</div>
@@ -954,6 +966,12 @@ export function office(
       inspectorBody =
         `<p class="panel-lead">${esc(selectedSeat.desc)}.</p>` +
         currentHtml +
+        (acceptsProducers
+          ? '<div class="sub-tabs exec-candidate-tabs" role="tablist" aria-label="Candidate type">' +
+            [["All", "All", executiveCands.length + producerCands.length], ["Executives", "Executives", executiveCands.length], ["Producers", "Producers", producerCands.length]]
+              .map(([id, label, count]) => '<button type="button" role="tab" aria-selected="' + (candidateType === id) + '" class="' + (candidateType === id ? "selected" : "") + '" data-action="execCandidateType" data-id="' + id + '">' + label + " (" + count + ")</button>")
+              .join("") + "</div>"
+          : "") +
         `<div class="exec-tools"><strong>${sortedCands.length} candidates</strong><div class="exec-tools-right">${btn("Refresh " + selectedSeat.title, "refreshExecutiveCandidates", selectedSeat.poolRole || selectedSeat.roleId)}${select("Sort by", "execSort", Object.keys(sorts), order)}</div></div>` +
         (candCards || "<p>No candidates available — refresh to recruit a new slate.</p>") +
         (pagesCount > 1 ? `<div class="exec-tools">${pageIdx ? btn("Previous", "execPage", pageIdx - 1) : ""}<span>Page ${pageIdx + 1} of ${pagesCount}</span>${pageIdx + 1 < pagesCount ? btn("Next", "execPage", pageIdx + 1) : ""}</div>` : "");

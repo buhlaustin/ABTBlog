@@ -8334,3 +8334,77 @@ button.danger:hover:not(:disabled) {
     word-break: break-word;
   }
 }
+
+/* Label president candidate picker */
+.exec-panel .exec-profile strong > .badge-gold,
+.exec-panel .exec-profile strong > .badge-muted {
+  display: inline-block;
+  max-width: 100%;
+  margin: 2px 0 2px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.exec-panel .exec-profile strong > .badge-gold {
+  color: var(--gold);
+}
+.exec-candidate-tabs {
+  margin-top: 12px;
+}
+.subsidiary-seat-table .producer-president-badge {
+  display: inline-block;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+@media (max-width: 800px) {
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(1),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(1) {
+    width: 32%;
+  }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(3),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(3) {
+    width: 32%;
+  }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:last-child,
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:last-child {
+    width: 36%;
+  }
+  .subsidiary-seat-table .producer-president-badge {
+    padding: 2px 4px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 480px) {
+  .exec-panel .exec-candidate-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .exec-panel .exec-candidate-tabs button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 3px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 801px) {
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(1),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(1) { width: 19%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(2),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(2) { width: 11%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(3),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(3) { width: 20%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(4),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(4) { width: 11%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(5),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(5) { width: 7%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(6),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(6) { width: 12%; }
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) th:nth-child(7),
+  .exec-panel .subsidiary-seat-table:has(.producer-president-badge) td:nth-child(7) { width: 20%; min-width: 0; }
+}

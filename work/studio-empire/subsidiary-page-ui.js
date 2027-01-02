@@ -81,6 +81,7 @@ export function subsidiaryLeader(s, sub) {
   let name = seat.name;
   if (seat.holderType === "player") name += " (Founder)";
   else if (seat.retained) name += " (Retained)";
+  else if (seat.producerPresident) name += " (Producer)";
   return { name, seat, vacant: false };
 }
 

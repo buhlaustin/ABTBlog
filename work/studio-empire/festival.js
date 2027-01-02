@@ -1,3 +1,4 @@
+import { producerPresidentBlocker } from "./producer-presidents.js";
 // Festival acquisition marketplace built on the existing s.markets slate
 // and Phase 1 s.distribution rights records. Dollar amounts are $K.
 import { check, clamp, roll, title, generatedGenres, DOCUMENTARY } from "./world.js";
@@ -281,6 +282,18 @@ function talentPools(s) {
 
 function pickCast(s, budget, rng = s) {
   const base = talentPools(s);
+  const blocked = producerPresidentBlocker(s);
+  if (blocked) {
+    return pickFestivalCast(s, budget, rng, {
+      directors: base.directors.filter((p) => !blocked.person(p)),
+      writers: base.writers.filter((p) => !blocked.person(p)),
+      actors: base.actors.filter((p) => !blocked.person(p)),
+    });
+  }
+  return pickFestivalCast(s, budget, rng, base);
+}
+
+function pickFestivalCast(s, budget, rng, base) {
   const directors = base.directors.filter((p) => feeFitsBudget(p, budget, "Director"));
   const writers = base.writers.filter((p) => feeFitsBudget(p, budget, "Writer"));
   const actors = base.actors.filter((p) => feeFitsBudget(p, budget, "Actor"));

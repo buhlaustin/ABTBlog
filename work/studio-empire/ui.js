@@ -4275,6 +4275,7 @@ async function handle(a, d) {
       case "department":
         if (page !== 23) navigate(23);
         filters.department = d.id;
+        filters.execCandidateType = "All";
         filters.renegRole = Object.entries(EXEC_ROLE_TO_DEPARTMENT).find(([, dept]) => dept === d.id)?.[0] || d.id;
         filters.index = 0;
         // Org-chart subsidiary seats keep the Org Chart inspector; table Select Candidate / Inspect opens Subsidiary Leadership with the inspector inline.
@@ -4291,6 +4292,10 @@ async function handle(a, d) {
       }
       case "execPage":
         filters.index = id;
+        break;
+      case "execCandidateType":
+        filters.execCandidateType = ["Executives", "Producers"].includes(d.id) ? d.id : "All";
+        filters.index = 0;
         break;
       case "licensePage":
         licenses.offset = id;

@@ -5,6 +5,13 @@ import { payPresidentExecBonus, setPresidentSalary, setPresidentCreativePay } fr
 import { setPresidentTalents } from "./career.js";
 import { money } from "./currency.js";
 import { initStudioLeadership, studioExecutive } from "./history.js";
+import { subsidiaryCanBeFilmLabel, subsidiaryCanBeTvLabel } from "./corporate.js";
+import {
+  buildProducerPresidentCandidates,
+  isProducerCandidateId,
+  isProducerPresidentSeat,
+  producerPresidentEndedCareer,
+} from "./producer-presidents.js";
 
 const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
 const floatNum = (x, lo, hi) => {
@@ -587,14 +594,38 @@ function isHireableRole(s, roleId) {
 
 function candidateFitsRole(cand, roleId) {
   if (!cand) return false;
+  if (cand.producerPresident) return isSubsidiarySeatRole(roleId);
   if (cand.role === roleId) return true;
   if (isSubsidiarySeatRole(roleId) && cand.role === SUBSIDIARY_PRESIDENT_ROLE) return true;
   return false;
 }
 
+export function subsidiarySeatAcceptsProducers(s, roleId) {
+  if (!isSubsidiarySeatRole(roleId)) return false;
+  const sub = activeOwnedSubsidiaries(s).find(
+    (x) => String(x.id) === String(subsidiaryIdFromRole(roleId)),
+  );
+  return Boolean(sub && (subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub)));
+}
+
+export function producerPresidentCandidates(s, roleId) {
+  if (!subsidiarySeatAcceptsProducers(s, roleId)) return [];
+  return buildProducerPresidentCandidates(s);
+}
+
 export function hireExecutive(s, d, pay, availableCash) {
   const ex = initExecSuite(s);
-  const cand = ex.candidates.find((c) => c.id === Number(d.candidateId));
+  let cand;
+  if (isProducerCandidateId(d.candidateId)) {
+    check(
+      subsidiarySeatAcceptsProducers(s, d.role),
+      "Producers can only be hired as presidents of film or TV labels",
+    );
+    cand = buildProducerPresidentCandidates(s).find((c) => c.id === d.candidateId);
+    check(cand, "This producer is no longer available for a president seat");
+  } else {
+    cand = ex.candidates.find((c) => c.id === Number(d.candidateId));
+  }
   check(cand, "Select a valid executive candidate");
   const roleId = d.role || cand.role;
   check(isHireableRole(s, roleId), "Choose a valid non-President executive role");
@@ -664,6 +695,11 @@ export function hireExecutive(s, d, pay, availableCash) {
   };
   seat.source = "csuite";
   seat.payroll = "opex";
+  if (cand.producerPresident) {
+    seat.id = ++ex.seq;
+    seat.producerPresident = { ...cand.producerPresident };
+    seat.producerSkill = cand.producerSkill;
+  }
   computeExecEffectiveness(s, seat);
   if (prevSeat && prevSeat.source === "department") {
     const dept = EXEC_ROLE_TO_DEPARTMENT[roleId];
@@ -675,9 +711,11 @@ export function hireExecutive(s, d, pay, availableCash) {
     ex.history.push({ week: s.week || 0, type: "Replaced", name: prevSeat.name, role: managedRoleLabel(s, roleId) });
   }
   setManagedSeat(ex, roleId, seat);
-  ex.candidates = ex.candidates.filter((c) => c.id !== cand.id);
-  const refillRole = isSubsidiarySeatRole(roleId) ? SUBSIDIARY_PRESIDENT_ROLE : roleId;
-  ex.candidates.push(makeCandidate(s.seed || 1337, ++ex.seq, refillRole));
+  if (!cand.producerPresident) {
+    ex.candidates = ex.candidates.filter((c) => c.id !== cand.id);
+    const refillRole = isSubsidiarySeatRole(roleId) ? SUBSIDIARY_PRESIDENT_ROLE : roleId;
+    ex.candidates.push(makeCandidate(s.seed || 1337, ++ex.seq, refillRole));
+  }
   ex.history.push({ week: s.week || 0, type: "Hired", name: cand.name, role: managedRoleLabel(s, roleId), baseSalary, equityPct: grantedPct });
   news(s, s.studio + " hired " + cand.name + " as " + managedRoleLabel(s, roleId) + " (" + money(baseSalary) + "/yr)");
   return seat;
@@ -863,7 +901,7 @@ export function execSuiteWeek(s, pay) {
     for (const roleId of managedSeatRoleIds(s, ex)) {
       const seat = getManagedSeat(ex, roleId);
       if (!seat) continue;
-      seat.age = (seat.age || 40) + 1;
+      if (!isProducerPresidentSeat(seat) || seat.age != null) seat.age = (seat.age || 40) + 1;
       seat.experience = (seat.experience || 1) + 1;
 
       if (seat.holderType !== "hired") continue;
@@ -877,7 +915,10 @@ export function execSuiteWeek(s, pay) {
       }
 
       // Retirement
-      if (!s.rules?.stableTeam && !s.rules?.noRetire && seat.age >= 68) {
+      const retiring = isProducerPresidentSeat(seat)
+        ? producerPresidentEndedCareer(s, seat)
+        : seat.age >= 68;
+      if (!s.rules?.stableTeam && !s.rules?.noRetire && retiring) {
         setManagedSeat(ex, roleId, null);
         ex.history.push({ week: s.week, type: "Retired", name: seat.name, role: managedRoleLabel(s, roleId) });
         news(s, seat.name + " retired as " + managedRoleLabel(s, roleId) + " of " + s.studio);

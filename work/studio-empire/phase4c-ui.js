@@ -1302,7 +1302,7 @@ function subsidiarySeatRows(s, esc, money, selectedRoleId) {
     return [
       (selected ? '<span class="subsidiary-seat-selected">' : "") + seatBtn + (selected ? "</span>" : ""),
       esc(row.kind),
-      seat ? esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : seat.retained ? ' <span class="badge-muted">Retained</span>' : "") : '<span class="badge-muted">Vacant · hire required</span>',
+      seat ? esc(seat.name) + (seat.holderType === "player" ? ' <span class="badge-gold">Founder</span>' : seat.retained ? ' <span class="badge-muted">Retained</span>' : seat.producerPresident ? ' <span class="badge-gold producer-president-badge">Producer</span>' : "") : '<span class="badge-muted">Vacant · hire required</span>',
       seat ? (seat.deferredComp ? "Deferred ($0)" : money(seat.baseSalary || 0) + "/yr") : "—",
       seat ? String(seat.skill ?? "—") : "—",
       seat ? (seat.satisfaction ?? "—") + "/100" : "—",
