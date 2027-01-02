@@ -19,13 +19,18 @@ export const ACQUIRED_ID_BASE = -1000000;
 const subsidiaries = (s) => s?.corporate?.subsidiaries || [];
 
 function rivalStudioSubsidiaries(s) {
-  return subsidiaries(s).filter((sub) => sub && sub.companyIndex != null && sub.active !== false);
+  // Merged subsidiaries keep syncing their acquired catalog; new records belong to the survivor.
+  return subsidiaries(s).filter(
+    (sub) => sub && sub.companyIndex != null && (sub.active !== false || sub.mergedInto != null),
+  );
 }
 
 function ownedCatalogRecord(s, f) {
   if (!f || f.stage !== "Library") return false;
   if (f.subsidiaryId == null || f.subsidiaryId === "") return true;
-  return activeSubsidiaryIds(s).has(String(f.subsidiaryId));
+  if (activeSubsidiaryIds(s).has(String(f.subsidiaryId))) return true;
+  const owner = subsidiaries(s).find((sub) => sub && String(sub.id) === String(f.subsidiaryId));
+  return Boolean(owner && owner.mergedInto != null);
 }
 
 function activeSubsidiaryIds(s) {
@@ -44,11 +49,23 @@ function nextId(c) {
   return ACQUIRED_ID_BASE - c.acquiredLibrarySeq;
 }
 
+function catalogOwnerId(s, sub) {
+  let cur = sub;
+  const seen = new Set();
+  while (cur && cur.mergedInto != null && !seen.has(String(cur.id))) {
+    seen.add(String(cur.id));
+    const next = subsidiaries(s).find((x) => x && String(x.id) === String(cur.mergedInto));
+    if (!next) break;
+    cur = next;
+  }
+  return cur ? cur.id : sub.id;
+}
+
 function baseRecord(s, c, sub, extra) {
   return {
     id: nextId(c),
     acquiredCatalog: true,
-    subsidiaryId: sub.id,
+    subsidiaryId: catalogOwnerId(s, sub),
     acquiredFrom: sub.name,
     stage: "Library",
     brands: [],

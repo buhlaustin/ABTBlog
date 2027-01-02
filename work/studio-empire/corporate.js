@@ -118,11 +118,16 @@ export function subsidiaryKnownNames(sub) {
     add(row?.from);
     add(row?.to);
   }
+  for (const absorbed of Array.isArray(sub?.absorbedNames) ? sub.absorbedNames : []) add(absorbed);
   return names;
 }
 
 export function subsidiaryNameMatches(sub, name) {
-  const key = normalizeName(String(name || "").replace(/\s+\((?:divested|folded)\)\s*$/i, ""));
+  const key = normalizeName(
+    String(name || "")
+      .replace(/\s+\((?:divested|folded)\)\s*$/i, "")
+      .replace(/\s+\(merged into .+\)\s*$/i, ""),
+  );
   if (!key || !sub) return false;
   return subsidiaryKnownNames(sub).some((known) => normalizeName(known) === key);
 }
@@ -130,7 +135,32 @@ export function subsidiaryNameMatches(sub, name) {
 export function subsidiaryForName(s, name) {
   const text = String(name || "").trim();
   if (!text) return null;
-  return (s?.corporate?.subsidiaries || []).find((sub) => sub && subsidiaryNameMatches(sub, text)) || null;
+  const matches = (s?.corporate?.subsidiaries || []).filter((sub) => sub && subsidiaryNameMatches(sub, text));
+  if (!matches.length) return null;
+  // A merged subsidiary's name lives on in the subsidiary it was merged into.
+  const live = matches.find((sub) => sub.mergedInto == null) || matches[0];
+  return resolveMergedSubsidiary(s, live);
+}
+
+// Follow mergedInto links to the subsidiary that ultimately survives (cycle-safe).
+export function resolveMergedSubsidiary(s, sub) {
+  let cur = sub;
+  const seen = new Set();
+  while (cur && cur.mergedInto != null && !seen.has(String(cur.id))) {
+    seen.add(String(cur.id));
+    const next = (s?.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(cur.mergedInto));
+    if (!next) break;
+    cur = next;
+  }
+  return cur || null;
+}
+
+// Subsidiaries merged into "sub" (directly or through an earlier merge).
+export function mergedIntoSubsidiaries(s, sub) {
+  if (!sub) return [];
+  return (s?.corporate?.subsidiaries || []).filter(
+    (x) => x && x.mergedInto != null && String(x.id) !== String(sub.id) && String(resolveMergedSubsidiary(s, x)?.id) === String(sub.id),
+  );
 }
 
 function subsidiaryNameTaken(s, next, exceptSub) {
@@ -170,12 +200,14 @@ function rewriteSubsidiaryLedgerNames(s, oldNames, next) {
 }
 
 function retargetSubsidiaryDisplayName(s, sub, from, to) {
-  const oldNames = new Set(subsidiaryKnownNames(sub));
+  const absorbed = new Set((Array.isArray(sub.absorbedNames) ? sub.absorbedNames : []).map((n) => String(n || "")));
+  const oldNames = new Set(subsidiaryKnownNames(sub).filter((n) => !absorbed.has(n)));
   oldNames.add(from);
+  const ledgerOldNames = new Set([...oldNames, ...absorbed]);
   const sameId = (value) => value != null && String(value) === String(sub.id);
   const rewriteLabel = (value) => (oldNames.has(String(value || "")) ? to : value);
 
-  rewriteSubsidiaryLedgerNames(s, [...oldNames], to);
+  rewriteSubsidiaryLedgerNames(s, [...ledgerOldNames], to);
 
   for (const film of s.films || []) {
     if (!film || !sameId(film.subsidiaryId)) continue;
@@ -1480,6 +1512,244 @@ export function renameSubsidiary(s, subsidiaryId, nameInput) {
   return { id: sub.id, from, to: next };
 }
 
+// Merge one subsidiary into another. Everything the merged subsidiary owns moves to the
+// survivor; the merged subsidiary stays in the list, inactive, as "merged into <survivor>".
+// Free: no cost and no severance.
+const isLabelSubsidiary = (sub) => subsidiaryCanBeFilmLabel(sub) || subsidiaryCanBeTvLabel(sub);
+
+export function subsidiariesCanMerge(a, b) {
+  if (!a || !b || String(a.id) === String(b.id)) return false;
+  if (a.active === false || b.active === false) return false;
+  const aLabel = isLabelSubsidiary(a);
+  const bLabel = isLabelSubsidiary(b);
+  if (aLabel || bLabel) return aLabel && bLabel;
+  return String(a.kind || "") === String(b.kind || "");
+}
+
+export function mergeTargetsFor(s, subsidiaryId) {
+  const sub = subsidiaryFor(s, subsidiaryId);
+  if (!sub || sub.active === false) return [];
+  return (s.corporate?.subsidiaries || []).filter((x) => subsidiariesCanMerge(sub, x));
+}
+
+function subsidiarySeatOf(s, id) {
+  const seats = s.execSuite?.subsidiarySeats;
+  if (!seats) return null;
+  return seats[String(id)] ?? seats[id] ?? null;
+}
+
+export function mergeSubsidiary(s, d = {}, pay = null) {
+  const c = initCorporate(s);
+  const sourceId = d.subsidiaryId ?? d.id;
+  const source = (c.subsidiaries || []).find((x) => x && String(x.id) === String(sourceId) && x.active !== false);
+  check(source, "Active subsidiary not found");
+  const targetId = d.targetId ?? d.into ?? d.survivorId;
+  check(targetId != null && targetId !== "", "Choose the subsidiary to merge into");
+  const target = (c.subsidiaries || []).find((x) => x && String(x.id) === String(targetId) && x.active !== false);
+  check(target, "Choose an active subsidiary to merge into");
+  check(String(target.id) !== String(source.id), "A subsidiary cannot merge into itself");
+  if (isLabelSubsidiary(source) !== isLabelSubsidiary(target)) {
+    check(false, "Film and TV labels can only merge with film and TV labels, and operating divisions only with the same kind of division");
+  }
+  check(
+    subsidiariesCanMerge(source, target),
+    "Operating divisions can only merge with the same kind of division",
+  );
+
+  // Optional new name for the combined company, validated like renameSubsidiary.
+  const requested = String(d.name ?? d.newName ?? "").trim();
+  const wantsRename = Boolean(requested) && requested !== target.name;
+  if (wantsRename) {
+    check(requested.length <= SUBSIDIARY_NAME_MAX, "Subsidiary name must be " + SUBSIDIARY_NAME_MAX + " characters or fewer");
+    const key = normalizeName(requested);
+    const ownNames = new Set([...subsidiaryKnownNames(source), ...subsidiaryKnownNames(target)].map((n) => normalizeName(n)));
+    if (!ownNames.has(key)) {
+      check(!subsidiaryNameTaken(s, requested, target), "That name is already used by your studio, another subsidiary, or a rival studio");
+    }
+  }
+
+  // Leadership choice: which president stays.
+  const sourceSeat = subsidiarySeatOf(s, source.id);
+  const targetSeat = subsidiarySeatOf(s, target.id);
+  let keep = String(d.keepPresident ?? "").trim();
+  if (keep === String(source.id) || keep === "source" || keep === "merged") keep = "source";
+  else if (keep === String(target.id) || keep === "survivor" || keep === "target") keep = "target";
+  else if (!keep) keep = targetSeat || !sourceSeat ? "target" : "source";
+  check(keep === "source" || keep === "target", "Choose which president stays");
+
+  syncAcquiredLibrary(s);
+  const from = String(source.id);
+  const to = target.id;
+  const same = (v) => v != null && v !== "" && String(v) === from;
+  const moved = { films: 0, coLabels: 0, series: 0, ips: 0, brands: 0, library: 0, agreements: 0 };
+
+  for (const film of s.films || []) {
+    if (!film) continue;
+    if (filmHasReleased(s, film) && (same(film.subsidiaryId) || (Array.isArray(film.coLabels) && film.coLabels.some(same)))) {
+      stampFilmReleaseLabel(s, film);
+    }
+    if (same(film.subsidiaryId)) {
+      film.subsidiaryId = to;
+      moved.films++;
+    }
+    const coHasSource = Array.isArray(film.coLabels) && film.coLabels.some(same);
+    const coHasTarget = Array.isArray(film.coLabels) && film.coLabels.some((id) => id != null && String(id) === String(to));
+    if (coHasSource || coHasTarget) {
+      const leadIsTarget = film.subsidiaryId != null && String(film.subsidiaryId) === String(to);
+      const next = [];
+      for (const id of film.coLabels) {
+        const mapped = same(id) ? to : id;
+        if (mapped == null || mapped === "") continue;
+        if (film.subsidiaryId != null && film.subsidiaryId !== "" && String(mapped) === String(film.subsidiaryId)) continue;
+        if (leadIsTarget && String(mapped) === String(to)) continue;
+        if (next.some((x) => String(x) === String(mapped))) continue;
+        next.push(mapped);
+      }
+      film.coLabels = next;
+      moved.coLabels++;
+    }
+  }
+  for (const show of s.television?.series || []) {
+    if (show && same(show.subsidiaryId)) {
+      show.subsidiaryId = to;
+      moved.series++;
+    }
+  }
+  for (const ip of s.empire?.ips || []) {
+    if (ip && same(ip.subsidiaryId)) {
+      ip.subsidiaryId = to;
+      moved.ips++;
+    }
+  }
+  for (const brand of s.brands || []) {
+    if (brand && same(brand.subsidiaryId)) {
+      brand.subsidiaryId = to;
+      moved.brands++;
+    }
+  }
+  for (const rec of c.acquiredLibrary || []) {
+    if (rec && same(rec.subsidiaryId)) {
+      rec.subsidiaryId = to;
+      moved.library++;
+    }
+  }
+  for (const x of s.competition || []) {
+    if (x && same(x.subsidiaryId)) x.subsidiaryId = to;
+  }
+  for (const company of s.companies || []) {
+    if (company && same(company.subsidiaryId)) company.subsidiaryId = to;
+  }
+  for (const cat of c.ipCatalogs || []) {
+    if (cat && same(cat.subsidiaryId)) cat.subsidiaryId = to;
+  }
+  const dist = s.distribution;
+  if (dist && typeof dist === "object") {
+    for (const list of [dist.agreements, dist.bookings, dist.settlements, dist.facilities, dist.rights]) {
+      for (const rec of Array.isArray(list) ? list : []) {
+        if (rec && same(rec.entityId)) {
+          rec.entityId = to;
+          if (list === dist.agreements) moved.agreements++;
+        }
+      }
+    }
+  }
+
+  const union = (a, b) => {
+    const out = Array.isArray(a) ? [...a] : [];
+    for (const id of Array.isArray(b) ? b : []) if (!out.some((x) => String(x) === String(id))) out.push(id);
+    return out;
+  };
+  target.ipIds = union(target.ipIds, source.ipIds);
+  target.brandIds = union(target.brandIds, source.brandIds);
+
+  // Names: the merged subsidiary's names resolve to the survivor from now on.
+  ensureSubsidiaryIdentity(source);
+  ensureSubsidiaryIdentity(target);
+  const absorbed = new Set(Array.isArray(target.absorbedNames) ? target.absorbedNames : []);
+  for (const n of [...subsidiaryKnownNames(source), ...(Array.isArray(source.absorbedNames) ? source.absorbedNames : [])]) {
+    if (n && n !== target.name) absorbed.add(n);
+  }
+  target.absorbedNames = [...absorbed];
+
+  const sourceName = source.name;
+  const targetNameBefore = target.name;
+  if (wantsRename) {
+    retargetSubsidiaryDisplayName(s, target, target.name, requested);
+    target.nameHistory.push({ from: target.name, to: requested, week: s.week || 0 });
+    target.name = requested;
+    target.absorbedNames = target.absorbedNames.filter((n) => n !== requested);
+  }
+
+  source.active = false;
+  source.mergedWeek = s.week || 0;
+  source.mergedInto = to;
+
+  // Leadership
+  let departed = null;
+  let kept = null;
+  if (s.execSuite) {
+    const ex = s.execSuite;
+    ex.subsidiarySeats ??= {};
+    ex.history = Array.isArray(ex.history) ? ex.history : [];
+    const sourceRole = "sub:" + source.id;
+    const targetRole = "sub:" + target.id;
+    const depart = (seat, subName) => {
+      if (!seat) return;
+      departed = seat;
+      ex.history.push({
+        week: s.week || 0,
+        type: "Departed",
+        name: seat.name,
+        role: seat.title || "President, " + subName,
+        severance: 0,
+        reason: "Merged into " + target.name,
+      });
+    };
+    if (keep === "source") {
+      depart(targetSeat, targetNameBefore);
+      if (sourceSeat) {
+        sourceSeat.role = targetRole;
+        sourceSeat.subsidiaryId = to;
+        sourceSeat.title = "President, " + target.name;
+        ex.subsidiarySeats[String(to)] = sourceSeat;
+        kept = sourceSeat;
+      } else {
+        ex.subsidiarySeats[String(to)] = null;
+      }
+    } else {
+      depart(sourceSeat, sourceName);
+      kept = targetSeat;
+      if (targetSeat && wantsRename) targetSeat.title = "President, " + target.name;
+    }
+    delete ex.subsidiarySeats[String(source.id)];
+    if (ex.seats && sourceRole in ex.seats) delete ex.seats[sourceRole];
+    const extras = Array.isArray(ex.playerExtraRoles) ? ex.playerExtraRoles : [];
+    const playerKept = kept && kept.holderType === "player";
+    let nextExtras = extras.filter((r) => r !== sourceRole);
+    if (keep === "source") {
+      nextExtras = nextExtras.filter((r) => r !== targetRole);
+      if (playerKept) nextExtras.push(targetRole);
+    }
+    ex.playerExtraRoles = nextExtras;
+  }
+
+  if (!s.opex || typeof s.opex !== "object") s.opex = {};
+  if (!Array.isArray(s.opex.restructuringLog)) s.opex.restructuringLog = [];
+  s.opex.restructuringLog.push({
+    week: s.week || 0,
+    type: "Merger",
+    detail: "Merged " + sourceName + " into " + target.name + (wantsRename && targetNameBefore !== target.name ? " (combined as " + target.name + ")" : ""),
+    cost: 0,
+  });
+  news(
+    s,
+    s.studio + " merged subsidiary " + sourceName + " into " + targetNameBefore +
+      (wantsRename ? ", now operating as " + target.name : "") +
+      ". Its films, series, IP, library titles, and agreements moved to " + target.name + ".",
+  );
+  return { source, target, moved, kept, departed, renamed: wantsRename };
+}
+
 // Subsidiary / label tagging shared by films (film.subsidiaryId) and TV series (show.subsidiaryId).
 // null/undefined = Main Studio (parent). Cash always stays in the main studio balance (s.cash).
 export function subsidiaryChoices(s, { includeInactive = false } = {}) {
@@ -1494,6 +1764,10 @@ export function subsidiaryFor(s, subsidiaryId) {
 export function subsidiaryNameFor(s, subsidiaryId) {
   const sub = subsidiaryFor(s, subsidiaryId);
   if (!sub) return null;
+  if (sub.active === false && sub.mergedInto != null) {
+    const survivor = resolveMergedSubsidiary(s, sub);
+    return sub.name + " (merged into " + (survivor && survivor !== sub ? survivor.name : "another subsidiary") + ")";
+  }
   return sub.name + (sub.active === false ? (sub.foldedWeek != null ? " (folded)" : " (divested)") : "");
 }
 
@@ -2098,7 +2372,7 @@ function gamingDivisionPool(s) {
     (ip?.licenses || []).filter((lic) => lic && lic.active !== false && lic.category === "video_game").length,
   );
   const gamingCatalogs = (s.corporate?.subsidiaries || []).filter((sub) => {
-    if (!sub || sub.active === false || sub.kind !== "IP Publisher") return false;
+    if (!sub || (sub.active === false && sub.mergedInto == null) || sub.kind !== "IP Publisher") return false;
     const catalog = (s.corporate?.ipCatalogs || []).find(
       (cat) => cat.subsidiaryId === sub.id || subsidiaryNameMatches(sub, cat.name),
     );
@@ -2308,8 +2582,10 @@ export function subsidiarySummary(s, sub) {
     brandCount: (sub.brandIds || []).length,
     historicalCatalogGross,
     newFilmsGross: playerSubGross,
-    catalogRevenueEarned: sub.totalRevenue || 0,
-    annualCatalogRevenue: sub.annualCatalogRevenue || 0,
+    catalogRevenueEarned:
+      (sub.totalRevenue || 0) + sum(mergedIntoSubsidiaries(s, sub), (m) => m.totalRevenue || 0),
+    annualCatalogRevenue:
+      (sub.annualCatalogRevenue || 0) + sum(mergedIntoSubsidiaries(s, sub), (m) => m.annualCatalogRevenue || 0),
     valuation: currentValuation,
     displayValuation,
     valuationDriver,
@@ -2521,7 +2797,7 @@ export function corporateWeek(s, pay) {
   }
   // Quarterly catalog licensing revenue for acquired subsidiaries (every 13 weeks since acquisition)
   for (const sub of c.subsidiaries) {
-    if (!sub.active || !sub.annualCatalogRevenue) continue;
+    if ((!sub.active && sub.mergedInto == null) || !sub.annualCatalogRevenue) continue;
     const elapsed = s.week - (sub.acquiredWeek || 0);
     if (elapsed > 0 && elapsed % 13 === 0) {
       const quarterly = Math.max(50, Math.round(sub.annualCatalogRevenue / 4));
@@ -4317,6 +4593,9 @@ export function corporateAction(s, f, a, d, pay) {
       return true;
     case "renameSubsidiary":
       renameSubsidiary(s, d.subsidiaryId ?? d.id, d.name ?? d.newName);
+      return true;
+    case "mergeSubsidiary":
+      mergeSubsidiary(s, d, pay);
       return true;
     case "assignFilmSubsidiary":
       assignFilmSubsidiary(s, f, d.subsidiaryId, coLabelsFromForm(d));
