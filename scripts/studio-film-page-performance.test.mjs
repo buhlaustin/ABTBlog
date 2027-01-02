@@ -4,47 +4,91 @@ import fs from "node:fs";
 import vm from "node:vm";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import tsModule from "typescript";
 import { create } from "../work/studio-empire/world.js";
 import { command, freeForFilm } from "../work/studio-empire/engine.js";
 import { migrate } from "../work/studio-empire/calendar.js";
 import { staffProducerPickerHtml } from "../work/studio-empire/staff-producers.js";
 import { beginRenderCache, endRenderCache } from "../work/studio-empire/render-cache.js";
 
-const ts = tsModule.default || tsModule;
 const root = fileURLToPath(new URL("../work/studio-empire/", import.meta.url));
 const TABS = ["overview", "creative", "production", "marketing", "distribution", "financial"];
 const reference = JSON.parse(
   fs.readFileSync(new URL("./fixtures/studio-film-page-reference.json", import.meta.url), "utf8"),
 );
 
+// Static imports and re-exports start at the beginning of a line in these modules.
+const moduleStatement = /^(import|export)\s+(\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?|[\w$]+(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[\w$]+))?)\s+from\s*(["'])([^"'\n]+)\3[ \t]*;?/gm;
+
+// Extract complete top-level declarations using Node's parser, leaving out
+// the browser-only expressions that mount the page.
+function extractDeclarations(src) {
+  const functions = [];
+  const variables = [];
+  const starts = /^(?:export\s+(?:default\s+)?)?(?:(?:async\s+)?function\b|(const|let|var)\s)/gm;
+  let m;
+  while ((m = starts.exec(src))) {
+    const start = m.index;
+    const isVariable = Boolean(m[1]);
+    let end = start;
+    let found = false;
+    while (end < src.length) {
+      const newline = src.indexOf("\n", end);
+      const chunk = src.slice(start, newline < 0 ? src.length : newline);
+      end = newline < 0 ? src.length : newline + 1;
+      const trimmed = chunk.trimEnd();
+      if (isVariable ? !trimmed.endsWith(";") : !trimmed.endsWith("}")) continue;
+      const code = isVariable
+        ? trimmed.replace(/^(?:export\s+)?(?:const|let|var)\s+/, "var ")
+        : trimmed.replace(/^export\s+(?:default\s+)?/, "");
+      try {
+        new vm.Script(code);
+      } catch (e) {
+        if (e instanceof SyntaxError) continue;
+        throw e;
+      }
+      if (!isVariable) functions.push(code);
+      else if (/^var (app|toast)\b/.test(code)) {
+        // Keep the browser mounts separate so each can ignore a missing DOM.
+        for (const d of code.slice(4, -1).split(/,\s*\n/)) variables.push("var " + d.trim() + ";");
+      } else variables.push(code);
+      starts.lastIndex = end;
+      found = true;
+      break;
+    }
+    assert.ok(found, "Could not extract declaration: " + src.slice(start, start + 100));
+  }
+  return { functions, variables };
+}
+
 async function renderer() {
   const src = fs.readFileSync(path.join(root, "ui.js"), "utf8");
-  const sf = ts.createSourceFile("ui.js", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const ctx = vm.createContext({ console, structuredClone, URL, URLSearchParams, performance, TextEncoder, TextDecoder, setTimeout, clearTimeout });
   const imports = new Map();
   const load = (spec) => {
     if (!imports.has(spec)) imports.set(spec, import(pathToFileURL(path.resolve(root, spec)).href));
     return imports.get(spec);
   };
-  const functions = [];
-  const variables = [];
-  for (const n of sf.statements) {
-    if (ts.isImportDeclaration(n)) {
-      const mod = await load(n.moduleSpecifier.text);
-      const clause = n.importClause;
-      if (clause?.name) ctx[clause.name.text] = mod.default;
-      const bindings = clause?.namedBindings;
-      if (bindings && ts.isNamespaceImport(bindings)) ctx[bindings.name.text] = mod;
-      else if (bindings)
-        for (const el of bindings.elements)
-          ctx[el.name.text] = mod[(el.propertyName || el.name).text];
-    } else if (ts.isFunctionDeclaration(n)) {
-      functions.push(n.getText(sf).replace(/^export\s+(default\s+)?/, ""));
-    } else if (ts.isVariableStatement(n)) {
-      for (const d of n.declarationList.declarations) variables.push("var " + d.getText(sf) + ";");
+  for (const [, kind, clause, , spec] of src.matchAll(moduleStatement)) {
+    if (kind !== "import") continue;
+    const mod = await load(spec);
+    let rest = clause.trim();
+    const def = rest.match(/^([\w$]+)\s*(?:,|$)/);
+    if (def) {
+      ctx[def[1]] = mod.default;
+      rest = rest.slice(def[0].length).trim();
     }
+    if (!rest) continue;
+    const ns = rest.match(/^\*\s*as\s+([\w$]+)$/);
+    if (ns) ctx[ns[1]] = mod;
+    else
+      for (const entry of rest.slice(1, -1).split(",")) {
+        const item = entry.trim();
+        if (!item) continue;
+        const [name, local = name] = item.split(/\s+as\s+/);
+        ctx[local] = mod[name];
+      }
   }
+  const { functions, variables } = extractDeclarations(src);
   vm.runInContext(functions.join("\n"), ctx);
   for (const v of variables) {
     try {
@@ -198,16 +242,12 @@ test("film pages match the previous output across every stage and sub-tab", asyn
 async function distributionModule() {
   const url = pathToFileURL(path.join(root, "distribution.js"));
   let src = fs.readFileSync(url, "utf8");
-  const sf = ts.createSourceFile("distribution.js", src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const edits = [];
-  for (const n of sf.statements) {
-    if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) {
-      const spec = n.moduleSpecifier;
-      if (spec.text.startsWith("."))
-        edits.push({ start: spec.getStart(sf), end: spec.end, text: JSON.stringify(new URL(spec.text, url).href) });
-    }
-  }
-  for (const e of edits.reverse()) src = src.slice(0, e.start) + e.text + src.slice(e.end);
+  src = src.replace(moduleStatement, (whole, kind, clause, quote, spec) => {
+    if (!spec.startsWith(".")) return whole;
+    const quoted = quote + spec + quote;
+    const index = whole.lastIndexOf(quoted);
+    return whole.slice(0, index) + JSON.stringify(new URL(spec, url).href) + whole.slice(index + quoted.length);
+  });
   src += "\n" + reference.distribution + "\nexport { referenceInitDistribution };\n";
   return import("data:text/javascript;base64," + Buffer.from(src).toString("base64"));
 }
