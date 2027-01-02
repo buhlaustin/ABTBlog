@@ -92,7 +92,7 @@ function withFounderEntry(f, entries) {
   return [...entries, { slot: 99, id: "PLAYER", role, character: (hasRecord && fc.character) || "", characterId: null, founder: true }];
 }
 
-export const MAX_CAST = 20;
+export const MAX_CAST = 30;
 export const CAST_ROLES = ["Lead", "Supporting", "Cameo"];
 
 const POP_WEIGHTS = [
@@ -100,6 +100,9 @@ const POP_WEIGHTS = [
   // Slots 11-20: gentle diminishing tail so deep ensemble casts add depth
   // without breaking box-office balance (max tail contribution: 0.106 * pop).
   0.02, 0.015, 0.015, 0.01, 0.01, 0.01, 0.008, 0.008, 0.005, 0.005,
+  // Slots 21-30: continue the same geometric taper from slot 11 (0.02) to
+  // slot 20 (0.005), about 0.857 per slot (max extra contribution: 0.0236 * pop).
+  0.0043, 0.0037, 0.0031, 0.0027, 0.0023, 0.002, 0.0017, 0.0015, 0.0012, 0.0011,
 ];
 export { POP_WEIGHTS };
 
@@ -260,9 +263,18 @@ export function castPopularity(s, f) {
     })
     .sort((a, b) => b - a);
   if (weighted.length === 1) return weighted[0] * 1.45;
+  // Preserve previous scores for rival crews and for films with up to 20 cast slots
+  // plus a separately credited President.
+  const playerCastSize =
+    Array.isArray(f.cast) && f.cast.length > 1 ? f.cast.length - 1 : 0;
+  const preservePrevious = playerCastSize <= 20;
   let raw = 0;
   for (let i = 0; i < weighted.length; i++) {
-    raw += weighted[i] * (POP_WEIGHTS[i] ?? 0.02);
+    const weight =
+      preservePrevious && i >= 20
+        ? 0.02
+        : (POP_WEIGHTS[i] ?? POP_WEIGHTS[POP_WEIGHTS.length - 1] * 0.857);
+    raw += weighted[i] * weight;
   }
   if (weighted.length === 2) return raw;
   // Soft-cap ensemble pop above 200 and hard-cap at 245 (+22.5% max over 200 baseline).
