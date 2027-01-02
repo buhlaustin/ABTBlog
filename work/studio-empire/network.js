@@ -3,7 +3,7 @@ import { acquiredLibraryFilms } from "./acquired-library.js";
 import { departmentOperationalEffects } from "./staffing.js";
 import { announce, skill } from "./empire.js";
 import { money } from "./currency.js";
-import { check, name, num, sum, roll, clamp, title, date } from "./world.js";
+import { check, name, num, sum, roll, clamp, title, date, news } from "./world.js";
 import {
   applySubscriptionSettings,
   blendedArpu,
@@ -101,6 +101,131 @@ function place(s, f, start, exclusive) {
   f.onAir = start;
   f.exclusiveHome = exclusive;
 }
+function setWindow(s, f, d, preservePast = false) {
+  const p = s.empire.service;
+  check(p);
+  if (preservePast && f?.onAir != null && f.onAir < s.week) {
+    // The single-title form cannot enter a past date. Check the same rights
+    // for the current week, then retain the title's original streaming date.
+    const original = f.onAir;
+    place(s, f, Math.max(p.launch, s.week + num(0)), d.exclusive === "Yes");
+    f.onAir = original;
+    return;
+  }
+  place(
+    s,
+    f,
+    Math.max(p.launch, s.week + num(d.wait)),
+    d.exclusive === "Yes",
+  );
+}
+
+export function streamingWindowStatus(f) {
+  return f.onAir == null ? "none" : f.exclusiveHome ? "exclusive" : "shared";
+}
+
+export function filterStreamingWindows(titles, query = "", status = "all") {
+  const q = String(query || "").trim().toLowerCase();
+  return titles.filter(
+    (f) =>
+      (!q || String(f.title || "").toLowerCase().includes(q)) &&
+      (status === "all" || !status || streamingWindowStatus(f) === status),
+  );
+}
+
+function applyBulkWindow(s, f, exclusive) {
+  check(f && !f.original, "Unavailable at this stage");
+  const existing = f.onAir != null;
+  const wait = !existing ? availableOn(s, f) - s.week : Math.max(0, f.onAir - s.week);
+  const copy = existing ? { ...f } : f;
+  setWindow(s, copy, { wait, exclusive }, true);
+  if (existing) {
+    check(f.onAir < s.week || copy.onAir === f.onAir, "Unavailable at this stage");
+    f.onAir = copy.onAir;
+    f.exclusiveHome = copy.exclusiveHome;
+  }
+}
+
+function bulkAlreadySet(f, exclusive) {
+  return Boolean(f && f.onAir != null && Boolean(f.exclusiveHome) === (exclusive === "Yes"));
+}
+
+function skipReason(s, f, error) {
+  if (
+    error?.message === "Wait for outstanding rights to expire" &&
+    f &&
+    f.stage === "Library" &&
+    !f.distributionOnly &&
+    s.empire.service
+  )
+    return "licensed elsewhere";
+  return "unavailable";
+}
+
+export function previewBulkWindows(s, titles, exclusive) {
+  let changed = 0, skipped = 0, unchanged = 0;
+  for (const f of titles) {
+    if (bulkAlreadySet(f, exclusive)) {
+      unchanged++;
+      continue;
+    }
+    try {
+      applyBulkWindow(s, { ...f }, exclusive);
+      changed++;
+    } catch {
+      skipped++;
+    }
+  }
+  return { changed, skipped, unchanged };
+}
+
+function bulkWindows(s, d) {
+  check(s.empire.service, "Launch the streaming service first");
+  check(d.exclusive === "Yes" || d.exclusive === "No");
+  const eligible = library(s).filter((x) => !x.original);
+  let titles;
+  if (d.ids !== undefined) {
+    check(Array.isArray(d.ids));
+    const allowed = new Map();
+    for (const x of eligible) if (!allowed.has(x.id)) allowed.set(x.id, x);
+    const seen = new Set();
+    titles = [];
+    for (const id of d.ids) {
+      const x = allowed.get(typeof id === "string" && id.trim() !== "" ? Number(id) : id);
+      const key = x ?? "missing:" + String(id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      titles.push(x);
+    }
+  } else {
+    check(d.status == null || ["all", "exclusive", "shared", "none"].includes(d.status));
+    titles = filterStreamingWindows(eligible, d.query ?? "", d.status ?? "all");
+  }
+  let changed = 0, skipped = 0;
+  const reasons = new Map();
+  for (const f of titles) {
+    if (bulkAlreadySet(f, d.exclusive)) continue;
+    try {
+      applyBulkWindow(s, f, d.exclusive);
+      changed++;
+    } catch (error) {
+      skipped++;
+      const reason = skipReason(s, f, error);
+      reasons.set(reason, (reasons.get(reason) || 0) + 1);
+    }
+  }
+  let message =
+    "Made " + changed + (changed === 1 ? " title " : " titles ") +
+    (d.exclusive === "Yes" ? "exclusive" : "shared");
+  if (skipped) {
+    const detail = reasons.size === 1
+      ? [...reasons.keys()][0]
+      : [...reasons].map(([reason, count]) => count + " " + reason).join(", ");
+    message += "; " + skipped + " skipped (" + detail + ")";
+  }
+  news(s, message);
+}
+
 export function networkAction(s, f, a, d, pay) {
   const e = s.empire,
     p = e.service;
@@ -173,13 +298,10 @@ export function networkAction(s, f, a, d, pay) {
       p.manual = true;
       break;
     case "window":
-      check(p);
-      place(
-        s,
-        f,
-        Math.max(p.launch, s.week + num(d.wait)),
-        d.exclusive === "Yes",
-      );
+      setWindow(s, f, d);
+      break;
+    case "windowBulk":
+      bulkWindows(s, d);
       break;
     case "removeWindow":
       check(p && f?.onAir != null && !f.original);
