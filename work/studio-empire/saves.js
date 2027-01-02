@@ -4,59 +4,142 @@ import { migrate } from "./calendar.js";
 const key = (i) => "studio-empire:v1:" + i;
 // LZW over UTF-8 bytes. Stop before the surrogate range to keep storage
 // and browser string round trips lossless, even for non-Latin titles.
+const PACK_HASH_SIZE = 1 << 17; // 131072 slots for up to 55040 entries (<42% load)
+const PACK_HASH_MASK = PACK_HASH_SIZE - 1;
+const packKeys = new Int32Array(PACK_HASH_SIZE);
+const packVals = new Int32Array(PACK_HASH_SIZE);
+const packGen = new Int32Array(PACK_HASH_SIZE);
+let packEpoch = 0;
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+
 function pack(json) {
   if (json.length < 100000) return json;
-  const dict = new Map(),
-    out = ["~2"];
-  let code = -1,
-    next = 256;
-  for (const byte of new TextEncoder().encode(json)) {
-    if (code < 0) {
-      code = byte;
+  const bytes = utf8Encoder.encode(json);
+  const len = bytes.length;
+  if (len === 0) return "~2";
+  if (++packEpoch >= 0x7fffffff) {
+    packGen.fill(0);
+    packEpoch = 1;
+  }
+  let epoch = packEpoch;
+  const chunks = ["~2"];
+  const buf = new Uint16Array(Math.min(len + 1, 65536));
+  let bufLen = 0;
+  let code = bytes[0];
+  let next = 256;
+  for (let i = 1; i < len; i++) {
+    const byte = bytes[i];
+    const pair = (code << 8) | byte;
+    let slot = ((pair * 2654435761) >>> 15) & PACK_HASH_MASK;
+    let found = -1;
+    while (packGen[slot] === epoch) {
+      if (packKeys[slot] === pair) {
+        found = packVals[slot];
+        break;
+      }
+      slot = (slot + 1) & PACK_HASH_MASK;
+    }
+    if (found >= 0) {
+      code = found;
       continue;
     }
-    const pair = code * 256 + byte;
-    if (dict.has(pair)) {
-      code = dict.get(pair);
-      continue;
+    buf[bufLen++] = code;
+    if (bufLen === buf.length) {
+      chunks.push(String.fromCharCode.apply(null, buf));
+      bufLen = 0;
     }
-    out.push(String.fromCharCode(code));
     if (next < 0xd800) {
-      dict.set(pair, next++);
+      packGen[slot] = epoch;
+      packKeys[slot] = pair;
+      packVals[slot] = next++;
     } else {
-      dict.clear();
+      if (++packEpoch >= 0x7fffffff) {
+        packGen.fill(0);
+        packEpoch = 1;
+      }
+      epoch = packEpoch;
       next = 256;
     }
     code = byte;
   }
-  out.push(String.fromCharCode(code));
-  return out.join("");
+  buf[bufLen++] = code;
+  chunks.push(String.fromCharCode.apply(null, buf.subarray(0, bufLen)));
+  return chunks.join("");
 }
+
+const unpackPrev = new Int32Array(0xd800);
+const unpackChar = new Uint8Array(0xd800);
+const unpackLen = new Int32Array(0xd800);
+const unpackFirst = new Uint8Array(0xd800);
+for (let i = 0; i < 256; i++) {
+  unpackPrev[i] = -1;
+  unpackChar[i] = i;
+  unpackLen[i] = 1;
+  unpackFirst[i] = i;
+}
+
 function unpack(raw) {
   if (!raw?.startsWith("~")) return raw;
   const resettable = raw.startsWith("~2");
   const start = resettable ? 2 : 1;
-  let dict = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i));
-  let last = "",
-    bytes = "";
-  for (let i = start; i < raw.length; i++) {
+  const rawLen = raw.length;
+  let dictLen = 256;
+  let last = -1;
+  let out = new Uint8Array(Math.max(1024, rawLen * 4));
+  let outLen = 0;
+  for (let i = start; i < rawLen; i++) {
     const code = raw.charCodeAt(i);
-    if (code > dict.length || code >= 0xd800 || (!last && code >= 256))
+    if (code > dictLen || code >= 0xd800 || (last < 0 && code >= 256))
       throw Error("Invalid compressed save");
-    const word = dict[code] ?? last + last[0];
-    if (last) {
-      if (dict.length < 0xd800) {
-        dict.push(last + word[0]);
-      } else if (resettable) {
-        dict = Array.from({ length: 256 }, (_, j) => String.fromCharCode(j));
+    let wordLen;
+    let firstByte;
+    let isSpecial = false;
+    if (code < dictLen) {
+      wordLen = unpackLen[code];
+      firstByte = unpackFirst[code];
+    } else {
+      wordLen = unpackLen[last] + 1;
+      firstByte = unpackFirst[last];
+      isSpecial = true;
+    }
+    if (outLen + wordLen > out.length) {
+      let nextCap = out.length * 2;
+      while (nextCap < outLen + wordLen) nextCap *= 2;
+      const grown = new Uint8Array(nextCap);
+      grown.set(out.subarray(0, outLen));
+      out = grown;
+    }
+    let pos = outLen + wordLen;
+    if (isSpecial) {
+      out[--pos] = firstByte;
+      let cur = last;
+      while (cur >= 0) {
+        out[--pos] = unpackChar[cur];
+        cur = unpackPrev[cur];
+      }
+    } else {
+      let cur = code;
+      while (cur >= 0) {
+        out[--pos] = unpackChar[cur];
+        cur = unpackPrev[cur];
       }
     }
-    bytes += word;
-    last = word;
+    outLen += wordLen;
+    if (last >= 0) {
+      if (dictLen < 0xd800) {
+        unpackPrev[dictLen] = last;
+        unpackChar[dictLen] = firstByte;
+        unpackLen[dictLen] = unpackLen[last] + 1;
+        unpackFirst[dictLen] = unpackFirst[last];
+        dictLen++;
+      } else if (resettable) {
+        dictLen = 256;
+      }
+    }
+    last = code;
   }
-  const data = new Uint8Array(bytes.length);
-  for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i);
-  return new TextDecoder("utf-8", { fatal: true }).decode(data);
+  return utf8Decoder.decode(out.subarray(0, outLen));
 }
 
 // Reject incomplete snapshots before the UI can make them the active world.
@@ -151,7 +234,7 @@ export function encode(s, compress = true) {
     return index.get(k);
   }
   function credits(x) {
-    return x.awards
+    return x.awards && x.awards.length
       ? {
           ...x,
           awards: x.awards.map((a) =>
@@ -269,10 +352,18 @@ async function transaction(i, operation, raw, expected) {
     request.onsuccess = () => {
       try {
         const current = request.result ?? null;
-        if (operation === "read") {
+        if (operation === "read" || operation === "summary") {
           if (current === null) legacy = localStorage.getItem(key(i));
           const version = current ?? legacy ?? null;
-          result = { state: decode(i, version), version };
+          if (operation === "summary") {
+            result = decodeSummary(i, version);
+          } else {
+            const state = decode(i, version);
+            if (version != null && state) {
+              summaryCache.set(i, { raw: version, summary: { studio: state.studio, week: state.week, year: state.year } });
+            }
+            result = { state, version };
+          }
           if (legacy != null) store.put(legacy, i);
         } else {
           if (expected !== undefined && current !== expected) throw conflict();
@@ -295,6 +386,23 @@ function conflict() {
     "Autosave changed in another tab. Use a manual slot to keep this version.",
   );
 }
+const summaryCache = new Map();
+function decodeSummary(i, version) {
+  if (version == null) {
+    summaryCache.delete(i);
+    return null;
+  }
+  const cached = summaryCache.get(i);
+  if (cached && cached.raw === version) return cached.summary;
+  const state = decode(i, version);
+  const summary = state && { studio: state.studio, week: state.week, year: state.year };
+  summaryCache.set(i, { raw: version, summary });
+  return summary;
+}
+export function slotSummary(i) {
+  if (globalThis.indexedDB) return transaction(i, "summary");
+  return decodeSummary(i, localStorage.getItem(key(i)));
+}
 export function snapshot(i) {
   if (globalThis.indexedDB) return transaction(i, "read");
   const version = localStorage.getItem(key(i));
@@ -308,13 +416,21 @@ export function save(i, s, expected, compress = true) {
   if ((s.mode === "Sandbox") !== i >= 4)
     throw Error("Choose a matching save mode");
   const raw = encode(s, compress);
-  if (globalThis.indexedDB) return transaction(i, "write", raw, expected);
+  const summary = { studio: s.studio, week: s.week, year: s.year };
+  if (globalThis.indexedDB) {
+    return transaction(i, "write", raw, expected).then((written) => {
+      summaryCache.set(i, { raw: written, summary });
+      return written;
+    });
+  }
   if (expected !== undefined && localStorage.getItem(key(i)) !== expected)
     throw conflict();
   localStorage.setItem(key(i), raw);
+  summaryCache.set(i, { raw, summary });
   return raw;
 }
 export function remove(i) {
+  summaryCache.delete(i);
   if (globalThis.indexedDB) return transaction(i, "delete");
   localStorage.removeItem(key(i));
 }

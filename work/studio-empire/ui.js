@@ -164,7 +164,7 @@ import {
 import {
   save,
   snapshot,
-  load,
+  load, slotSummary,
   remove,
   SaveConflict,
   encode,
@@ -361,7 +361,7 @@ async function refreshSlots() {
   await Promise.all(
     Array.from({ length: 8 }, async (_, i) => {
       try {
-        remember(i, await load(i));
+        remember(i, await slotSummary(i));
       } catch {
         summaries[i] = { invalid: true };
       }

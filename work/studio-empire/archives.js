@@ -1,5 +1,6 @@
 // Phase 4D: Studio Archives, Historical Records & Expanded Backlot Categorization
 import { check } from "./world.js";
+import { beginRenderCache, endRenderCache, renderMemo } from "./render-cache.js";
 import { resolveBuyer } from "./acquisition-buyers.js";
 import { publish, sections } from "./editor.js";
 import {
@@ -29,6 +30,7 @@ import {
   studioNameAt,
   isPlayerStudioName,
   closedYearLedgerStamp,
+  withClosedYearStampBatch,
   closedYearFinancialsCacheValid,
   CLOSED_YEAR_CACHE_VERSION,
 } from "./corporate.js";
@@ -195,7 +197,13 @@ function playerStudioForYear(s, year) {
 function buildSnapshotForYear(s, year) {
   initArchives(s);
   const playerStudio = playerStudioForYear(s, year);
-  const metrics = computeStudioMetrics(s).rows || [];
+  const metrics = renderMemo("archives:studioMetrics", () => computeStudioMetrics(s).rows || []);
+  const filmById = renderMemo("archives:filmById", () => {
+    const map = new Map();
+    for (const f of s.competition || []) if (f && f.id != null) map.set(f.id, f);
+    for (const f of s.films || []) if (f && f.id != null) map.set(f.id, f);
+    return map;
+  });
   const customHistory = (s.sandboxWorld?.customHistory || []).filter((h) => Number(h.year) === Number(year));
   const customSubs = s.sandboxWorld?.subsidiaryLinks || [];
 
@@ -206,9 +214,7 @@ function buildSnapshotForYear(s, year) {
     const winners = [];
     for (const [cat, win] of Object.entries(c.winners || {})) {
       const filmId = win?.film ?? win?.id;
-      const film = filmId != null
-        ? s.films.find((f) => f.id === filmId) || s.competition.find((f) => f.id === filmId)
-        : null;
+      const film = filmId != null ? filmById.get(filmId) || null : null;
       const studioLabel = film
         ? film.company != null ? (s.companies?.[film.company]?.label || playerStudio) : playerStudio
         : playerStudio;
@@ -266,7 +272,7 @@ function buildSnapshotForYear(s, year) {
       reRelease: false,
     });
   }
-  for (const h of eligibleHistoricalFilms(s)) {
+  for (const h of renderMemo("archives:eligibleHistoricalFilms", () => eligibleHistoricalFilms(s))) {
     if (h.year !== year) continue;
     studioYearGross.set(h.studio, (studioYearGross.get(h.studio) || 0) + (h.gross || 0));
     studioYearCount.set(h.studio, (studioYearCount.get(h.studio) || 0) + 1);
@@ -333,7 +339,7 @@ function buildSnapshotForYear(s, year) {
         ? (s.corporate?.subsidiaries?.length || 0) + (s.companies || []).filter((c) => c.acquired).length + customSubs.filter((l) => l.parentName === s.studio || l.parentName === playerStudio).length
         : customSubs.filter((l) => l.parentName === m.label).length;
       const valuation = m.isPlayer
-        ? currentEquityValuation(s)
+        ? renderMemo("archives:equityValuation", () => currentEquityValuation(s))
         : Math.round((m.lifetimeBoxOffice || 0) * 0.35 + (m.prestige || 30) * 400);
       return {
         studio: m.isPlayer ? playerStudio : m.label,
@@ -420,7 +426,7 @@ function buildSnapshotForYear(s, year) {
       })),
   ];
 
-  const ct = capTable(s);
+  const ct = renderMemo("archives:capTable", () => capTable(s));
   const ownershipAndFinancing = {
     founderPct: ct.founderPct,
     investorPct: ct.investorPct,
@@ -428,8 +434,8 @@ function buildSnapshotForYear(s, year) {
     isPublic: Boolean(s.ownership?.isPublic),
     ticker: s.ownership?.ticker || null,
     sharePrice: s.ownership?.sharePrice || 0,
-    valuation: currentEquityValuation(s),
-    bondPrincipal: activeBondPrincipal(s),
+    valuation: renderMemo("archives:equityValuation", () => currentEquityValuation(s)),
+    bondPrincipal: renderMemo("archives:bondPrincipal", () => activeBondPrincipal(s)),
     roundsInYear: (s.ownership?.rounds || []).filter((r) => filmYear(s, r.week ?? 0) === year),
     lifecycleStage: s.startup?.lifecycle?.stageLabel || "Bootstrapped / Pre-Seed",
     lifecycleStageId: s.startup?.lifecycle?.stage || "pre_seed",
@@ -495,8 +501,8 @@ function buildSnapshotForYear(s, year) {
   const auth = isCurrentYear
     ? computeAuthoritativeFinancials(s, { period: "ytd", scope: "consolidated" })
     : computeAuthoritativeFinancials(s, { afterWeek, endWeek, scope: "consolidated" });
-  const opex = computeOpexBreakdown(s);
-  const wf = workforceSummary(s);
+  const opex = renderMemo("archives:opexBreakdown", () => computeOpexBreakdown(s));
+  const wf = renderMemo("archives:workforceSummary", () => workforceSummary(s));
   const storedReport = (s.empire?.reports || []).find((r) => Number(r.year) === Number(year));
   const bs = isCurrentYear
     ? snapshotYearEndBalanceSheet(s, s.week || 0)
@@ -509,14 +515,14 @@ function buildSnapshotForYear(s, year) {
     financingCashFlow: auth.cashFlow.financingCashFlow,
     investingCashFlow: auth.cashFlow.investingCashFlow,
     cash: auth.cashFlow.closingCash ?? auth.cashFlow.endingCash ?? (s.cash || 0),
-    valuation: currentEquityValuation(s),
+    valuation: renderMemo("archives:equityValuation", () => currentEquityValuation(s)),
     assets: bs.assets.total,
     liabilities: bs.liabilities.total,
     equity: bs.equity.netWorth,
     balanceSheet: bs,
   };
 
-  const careerStats = computeCareerStats(s);
+  const careerStats = renderMemo("archives:careerStats", () => computeCareerStats(s));
   const career = {
     founder: s.producer,
     totalGross: careerStats.totalGross || 0,
@@ -591,7 +597,7 @@ function closedYearReportNeedsRepair(s, report, auth, endWeek) {
   if (bs.assets.cash !== (auth.cashFlow.closingCash ?? auth.cashFlow.endingCash) && bs.assets.cash !== ledgerCashAt(s, endWeek)) {
     return true;
   }
-  const live = computeBalanceSheet(s);
+  const live = renderMemo("archives:liveBalanceSheet", () => computeBalanceSheet(s));
   const yearEndCash = ledgerCashAt(s, endWeek);
   const looksLive =
     bs.assets.total != null &&
@@ -670,8 +676,16 @@ export function repairClosedAnnualReports(s) {
   if (!s?.empire) return s;
   initArchives(s);
   s.empire.reports ??= [];
-  for (const report of s.empire.reports) {
-    ensureClosedYearFinancials(s, report);
+  beginRenderCache();
+  try {
+    const endWeeks = s.empire.reports.map((r) => fiscalYearBoundsForYear(s, r.year).endWeek);
+    withClosedYearStampBatch(s, endWeeks, () => {
+      for (const report of s.empire.reports) {
+        ensureClosedYearFinancials(s, report);
+      }
+    });
+  } finally {
+    endRenderCache();
   }
   return s;
 }

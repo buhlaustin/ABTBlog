@@ -1,4 +1,4 @@
-import { renderMemo, renderCacheGeneration } from "./render-cache.js";
+import { renderMemo, renderCacheGeneration , renderCacheActive } from "./render-cache.js";
 import { check, clamp, num, news, sum, date, genres } from "./world.js";
 import { normalizeName } from "./roster.js";
 import { isSoldStudioFilm } from "./sold-film.js";
@@ -3497,7 +3497,37 @@ function aggregateLedgerWindow(s, afterWeek, endWeek, scope = "consolidated") {
   let parentOnlyRevenue = 0;
   let parentOnlyExpenses = 0;
 
-  const rows = (s.ledger || []).filter(([w]) => w > afterWeek && w <= endWeek);
+  let rows;
+  if (renderCacheActive()) {
+    const byWeek = renderMemo("corporate:ledgerByWeek", () => {
+      const buckets = new Map();
+      const ledger = s.ledger || [];
+      for (let i = 0; i < ledger.length; i++) {
+        const row = ledger[i];
+        const w = row[0];
+        let bucket = buckets.get(w);
+        if (!bucket) {
+          bucket = [];
+          buckets.set(w, bucket);
+        }
+        bucket.push(row);
+      }
+      return buckets;
+    });
+    rows = [];
+    if (endWeek > afterWeek) {
+      const lo = Math.floor(afterWeek) + 1;
+      const hi = Math.floor(endWeek);
+      for (let w = lo; w <= hi; w++) {
+        const bucket = byWeek.get(w);
+        if (bucket) {
+          for (let j = 0; j < bucket.length; j++) rows.push(bucket[j]);
+        }
+      }
+    }
+  } else {
+    rows = (s.ledger || []).filter(([w]) => w > afterWeek && w <= endWeek);
+  }
 
   for (const [, typeRaw, amtRaw, filmId] of rows) {
     const t = String(typeRaw || "");

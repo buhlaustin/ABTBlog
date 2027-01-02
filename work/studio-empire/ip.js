@@ -1051,6 +1051,13 @@ function entryById(p, ipId) {
 
 // Automatically links existing/new original films, franchises, universes, and TV series into the IP registry
 export function syncIpPortfolio(s, options = {}) {
+  if (options?.persist === false && renderCacheActive()) {
+    return renderMemo("ip:syncReadOnly", () => syncIpPortfolioUncached(s, options));
+  }
+  return syncIpPortfolioUncached(s, options);
+}
+
+function syncIpPortfolioUncached(s, options = {}) {
   const size =
     (s.ipPortfolio?.entries?.length || 0) +
     (s.films?.length || 0) +
