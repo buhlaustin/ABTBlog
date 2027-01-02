@@ -152,7 +152,7 @@ test("hiring a producer sets the seat, salary and leadership rating", () => {
   assert.ok(Number.isInteger(seat.id));
   assert.equal(execSuiteWeeklyBaseSalary(s), payroll + Math.round(919 / 52));
   assert.deepEqual(s.execSuite.candidates, executiveCandidates);
-  assert.match(subsidiaryLeadershipPanel(s, helpers), /badge-gold">Producer/);
+  assert.match(subsidiaryLeadershipPanel(s, helpers), /badge-gold producer-president-badge">Producer/);
 
   const role1 = subsidiarySeatRole(s.corporate.subsidiaries[1].id);
   assert.ok(!producerPresidentCandidates(s, role1).some((x) => x.name === p1.name));
