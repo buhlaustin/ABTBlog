@@ -142,6 +142,9 @@ function unpack(raw) {
   return utf8Decoder.decode(out.subarray(0, outLen));
 }
 
+// Test-only exports for comparing compression against the original implementation.
+export { pack as packForTest, unpack as unpackForTest };
+
 // Reject incomplete snapshots before the UI can make them the active world.
 const collections = [
   "people",
