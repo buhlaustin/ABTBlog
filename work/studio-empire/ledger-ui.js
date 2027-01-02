@@ -348,7 +348,7 @@ function resolveSubsidiaryProject(s, raw) {
   const text = String(raw || "").trim();
   const matched = subsidiaryForName(s, text);
   if (matched?.name) return matched.name;
-  return text.replace(/\s+\((?:divested|folded)\)\s*$/i, "").trim() || text;
+  return text.replace(/\s+\((?:divested|folded)\)\s*$/i, "").replace(/\s+\(merged into .+\)\s*$/i, "").trim() || text;
 }
 
 function realEstateAssets(s) {

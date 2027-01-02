@@ -13,6 +13,8 @@ import {
   filmLabelShare,
   operatingDivisionMechanics,
   SUBSIDIARY_NAME_MAX,
+  mergeTargetsFor,
+  mergedIntoSubsidiaries,
 } from "./corporate.js";
 import {
   operatingDivisionBenefitSummary,
@@ -675,7 +677,7 @@ function overviewTabHtml(s, data, h) {
   return slateHtml + recentHtml + seriesHtml + ipHtml;
 }
 
-function headerHtml(data, state, h) {
+function headerHtml(data, state, h, s) {
   const sum = data.sum;
   const kpis = [["Valuation", h.money(sum.displayValuation ?? sum.valuation)]];
   if (data.isLabel) kpis.push(["Revenue earned", h.money(subsidiaryRevenueTotal(data))]);
@@ -719,11 +721,94 @@ function headerHtml(data, state, h) {
     h.esc(subsidiaryLeadershipLine(data.leader)) +
     "</p>" +
     h.stats(kpis) +
+    mergedHistoryHtml(s, data, h) +
     "</div>"
   );
 }
 
-function foldBlock(data, state, h) {
+function seatName(s, sub) {
+  const seats = s?.execSuite?.subsidiarySeats;
+  const seat = seats?.[String(sub?.id)] ?? seats?.[sub?.id] ?? null;
+  if (!seat || !seat.name) return "";
+  return seat.name + (seat.holderType === "player" ? " (Founder)" : "");
+}
+
+function mergeBlock(s, data, state, h) {
+  const targets = mergeTargetsFor(s, data.sub.id);
+  if (!targets.length) return "";
+  const draft = state.subsidiaryMergeDraft || {};
+  const chosen = targets.find((t) => String(t.id) === String(draft.targetId ?? "")) || targets[0];
+  const options = targets
+    .map(
+      (t) =>
+        '<option value="' + h.esc(String(t.id)) + '"' + (t === chosen ? " selected" : "") + ">" + h.esc(t.name) + "</option>",
+    )
+    .join("");
+  const sourceLeader = seatName(s, data.sub);
+  const targetLeader = seatName(s, chosen);
+  // Always offer the choice of which president leads the merged company. Seat holders are
+  // shown generically (executive, producer, or the founder), and a vacant seat is listed too.
+  const bothVacant = !sourceLeader && !targetLeader;
+  const draftKeep = String(draft.keepPresident ?? "");
+  const keep = draftKeep === "none" && bothVacant
+    ? "none"
+    : draftKeep === String(data.sub.id)
+      ? "source"
+      : draftKeep === String(chosen.id)
+        ? "target"
+        : targetLeader || !sourceLeader
+          ? "target"
+          : "source";
+  const radio = (value, label, checked) =>
+    '<label class="subsidiary-merge-choice"><input type="radio" name="keepPresident" value="' +
+    h.esc(String(value)) +
+    '"' +
+    (checked ? " checked" : "") +
+    "> " +
+    h.esc(label) +
+    "</label>";
+  const leaders =
+    '<fieldset class="subsidiary-merge-leaders"><legend>President who leads the merged company</legend>' +
+    radio(String(chosen.id), (targetLeader || "Vacant seat") + " · from " + chosen.name, keep === "target") +
+    radio(String(data.sub.id), (sourceLeader || "Vacant seat") + " · from " + data.sub.name, keep === "source") +
+    (bothVacant ? radio("none", "Leave vacant", keep === "none") : "") +
+    "</fieldset>";
+  const error = state.subsidiaryMergeError
+    ? '<p class="subsidiary-rename-error" role="alert">' + h.esc(state.subsidiaryMergeError) + "</p>"
+    : "";
+  return (
+    '<form class="subsidiary-fold-confirm subsidiary-merge-form" data-action="mergeSubsidiary" data-id="' +
+    h.esc(String(data.sub.id)) +
+    '">' +
+    "<h4>Merge " + h.esc(data.sum.name) + " into another subsidiary</h4>" +
+    '<p class="subsidiary-merge-note">Its films, series, IP, library titles, and agreements move to the subsidiary you keep.</p>' +
+    error +
+    '<div class="subsidiary-merge-fields">' +
+    '<label>Merge into<select name="targetId" aria-label="Surviving subsidiary">' + options + "</select></label>" +
+    '<label>New name (optional)<input name="name" maxlength="' + SUBSIDIARY_NAME_MAX + '" value="' + h.esc(draft.name ?? "") + '" placeholder="' + h.esc(chosen.name) + '"></label>' +
+    "</div>" +
+    leaders +
+    '<div class="subsidiary-fold-actions">' +
+    '<button class="gold" type="submit">Merge</button>' +
+    h.btn("Cancel", "cancelMergeSubsidiary", data.sub.id) +
+    "</div></form>"
+  );
+}
+
+function mergedHistoryHtml(s, data, h) {
+  const merged = mergedIntoSubsidiaries(s, data.sub);
+  if (!merged.length) return "";
+  return (
+    '<p class="subsidiary-merged-history">Merged in: ' +
+    merged
+      .map((m) => h.esc(m.name) + (m.mergedWeek != null ? " (" + h.esc(subsidiaryMonthYear(s, m.mergedWeek)) + ")" : ""))
+      .join(", ") +
+    "</p>"
+  );
+}
+
+function foldBlock(data, state, h, s) {
+  if (state.subsidiaryMergeOpen) return "";
   if (state.subsidiaryFoldConfirm) {
     const detail = data.isLabel
       ? "Folding closes this subsidiary. Its films, series, and catalog titles return to the main studio."
@@ -745,6 +830,7 @@ function foldBlock(data, state, h) {
   return (
     '<div class="subsidiary-fold-bar">' +
     h.btn("Fold subsidiary", "requestFoldSubsidiary", data.sub.id) +
+    (mergeTargetsFor(s, data.sub.id).length ? h.btn("Merge into…", "requestMergeSubsidiary", data.sub.id) : "") +
     "</div>"
   );
 }
@@ -816,10 +902,10 @@ export function subsidiaryPageHtml(s, state, h) {
     '<div class="talent-profile-back">' +
     h.btn("← Back to Owned IP & Subsidiaries", "closeSubsidiary", 0, "talent-back") +
     "</div>" +
-    headerHtml(data, state, h) +
+    headerHtml(data, state, h, s) +
     tabBar(tabs, tab) +
     h.panel(tabs.find(([tabId]) => tabId === tab)?.[1] || "Overview", body) +
-    foldBlock(data, state, h) +
+    (state.subsidiaryMergeOpen ? mergeBlock(s, data, state, h) : foldBlock(data, state, h, s)) +
     "</div>"
   );
 }

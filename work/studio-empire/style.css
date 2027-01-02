@@ -488,6 +488,82 @@ select[name="producer"] {
 .subsidiary-fold-actions button {
   margin: 0;
 }
+.subsidiary-fold-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.subsidiary-fold-bar button {
+  margin: 0;
+}
+.subsidiary-merge-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.subsidiary-merge-form h4 {
+  margin: 0 0 6px;
+}
+.subsidiary-merge-note {
+  margin: 0 0 10px;
+}
+.subsidiary-merge-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.subsidiary-merge-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.subsidiary-merge-fields select,
+.subsidiary-merge-fields input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.subsidiary-merge-leaders {
+  border: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  min-width: 0;
+}
+.subsidiary-merge-leaders legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.subsidiary-merge-choice input[type="radio"] {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.subsidiary-merge-leaders legend {
+  color: var(--muted);
+}
+.subsidiary-merge-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.subsidiary-merged-history {
+  margin: 8px 0 0;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .subsidiary-merge-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 /* IP & Licensing — sub-tabs, KPI strip, portfolio/contracts tables */
 .stats.ip-kpis {

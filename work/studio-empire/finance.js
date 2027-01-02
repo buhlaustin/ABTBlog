@@ -180,7 +180,8 @@ function trailingOperatingNet(s, lookbackWeeks = 52) {
 
 function subsidiaryCollateralValue(s) {
   return sum(s.corporate?.subsidiaries || [], (sub) => {
-    if (!sub || sub.active === false) return 0;
+    // A merged subsidiary's catalog value lives on inside the surviving subsidiary.
+    if (!sub || (sub.active === false && sub.mergedInto == null)) return 0;
     if (sub.kind === "Rival Studio") {
       return Math.round((sub.annualCatalogRevenue || 0) * 3.5 + (sub.libraryFilmIds?.length || 0) * 180);
     }

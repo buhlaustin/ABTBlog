@@ -1683,6 +1683,9 @@ function clearSubsidiaryDetail() {
   p4dState.subsidiaryRenameId = null;
   p4dState.subsidiaryRenameError = "";
   p4dState.subsidiaryRenameDraft = "";
+  p4dState.subsidiaryMergeOpen = false;
+  p4dState.subsidiaryMergeError = "";
+  p4dState.subsidiaryMergeDraft = null;
 }
 function rememberSubsidiaryReturn() {
   if (p4dState.subsidiaryDetailId == null || p4dState.subsidiaryDetailId === "") return;
@@ -5151,6 +5154,9 @@ async function handle(a, d) {
             p4dState.subsidiaryRenameId = null;
             p4dState.subsidiaryRenameError = "";
             p4dState.subsidiaryRenameDraft = "";
+            p4dState.subsidiaryMergeOpen = false;
+            p4dState.subsidiaryMergeError = "";
+            p4dState.subsidiaryMergeDraft = null;
             window.scrollTo(0, 0);
             render();
             return;
@@ -5167,6 +5173,7 @@ async function handle(a, d) {
             p4dState.subsidiaryFilmOffset = 0;
             p4dState.subsidiaryShowId = null;
             p4dState.subsidiaryFoldConfirm = false;
+            p4dState.subsidiaryMergeOpen = false;
             render();
             return;
           }
@@ -5224,6 +5231,22 @@ async function handle(a, d) {
           }
           if (a === "cancelFoldSubsidiary") {
             p4dState.subsidiaryFoldConfirm = false;
+            render();
+            return;
+          }
+          if (a === "requestMergeSubsidiary") {
+            p4dState.subsidiaryMergeOpen = true;
+            p4dState.subsidiaryMergeError = "";
+            p4dState.subsidiaryMergeDraft = null;
+            p4dState.subsidiaryFoldConfirm = false;
+            p4dState.subsidiaryRenameId = null;
+            render();
+            return;
+          }
+          if (a === "cancelMergeSubsidiary") {
+            p4dState.subsidiaryMergeOpen = false;
+            p4dState.subsidiaryMergeError = "";
+            p4dState.subsidiaryMergeDraft = null;
             render();
             return;
           }
@@ -5337,6 +5360,10 @@ async function handle(a, d) {
           if (a === "renameSubsidiary") {
             d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id, name: d.name ?? d.newName };
             p4dState.subsidiaryRenameDraft = d.name ?? "";
+          }
+          if (a === "mergeSubsidiary") {
+            d = { ...d, subsidiaryId: d.subsidiaryId ?? d.id };
+            p4dState.subsidiaryMergeDraft = { targetId: d.targetId ?? "", name: d.name ?? "", keepPresident: d.keepPresident ?? "" };
           }
           if (a === "renameBrand") {
             d = { ...d, brand: d.brand ?? d.id, name: d.name ?? d.title };
@@ -5618,6 +5645,17 @@ async function handle(a, d) {
             notify("Franchise renamed to " + (renamed?.title || d.name || ""));
           }
           if (a === "claimFilmRelease" || a === "assignFilmSubsidiary") claimReleaseFilmId = null;
+          if (a === "mergeSubsidiary") {
+            const survivorId = d.targetId;
+            p4dState.subsidiaryMergeOpen = false;
+            p4dState.subsidiaryMergeError = "";
+            p4dState.subsidiaryMergeDraft = null;
+            p4dState.subsidiaryDetailId = survivorId;
+            p4dState.subsidiaryDetailTab = "overview";
+            p4dState.subsidiaryFilmOffset = 0;
+            const survivor = (s.corporate?.subsidiaries || []).find((sub) => String(sub.id) === String(survivorId));
+            notify("Merged into " + (survivor?.name || "subsidiary"));
+          }
           if (a === "foldSubsidiary") {
             clearSubsidiaryDetail();
             p4dState.acquisitionsSubTab = "owned";
@@ -5709,6 +5747,12 @@ async function handle(a, d) {
       render();
       const input = app.querySelector(".sub-rename-form input[name=name]");
       if (input) input.focus();
+      return;
+    }
+    if (a === "mergeSubsidiary") {
+      p4dState.subsidiaryMergeOpen = true;
+      p4dState.subsidiaryMergeError = e.message;
+      render();
       return;
     }
     if (a === "renameBrand") {
@@ -6259,6 +6303,13 @@ app.addEventListener("change", async (e) => {
     setWindowsStatus(e.target.value);
     render();
     app.querySelector('[name="windowsStatus"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (e.target instanceof HTMLSelectElement && e.target.name === "targetId" && e.target.closest(".subsidiary-merge-form")) {
+    const form = e.target.closest("form");
+    const fd = Object.fromEntries(new FormData(form));
+    p4dState.subsidiaryMergeDraft = { targetId: e.target.value, name: fd.name ?? "", keepPresident: fd.keepPresident ?? "" };
+    render();
     return;
   }
   if (e.target instanceof HTMLElement && e.target.closest("[data-tv-renewal-live]")) {
