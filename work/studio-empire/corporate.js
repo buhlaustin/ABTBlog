@@ -28,6 +28,7 @@ import { ownedMarketplaceIpForPublisher } from "./ma-owned-ip.js";
 import { normalizeFranchiseName, franchiseKey, fillBrandProfileDefaults } from "./franchise-names.js";
 import { publish } from "./editor.js";
 import { syncAcquiredLibrary } from "./acquired-library.js";
+import { rememberDepartingProducerPresident, syncProducerPresidentTenures } from "./producer-presidents.js";
 import { assetBookValue } from "./realestate.js";
 import { NOVUX_TECHS, PREMIUM_FORMATS } from "./novux.js";
 import { studioIpAssetValue } from "./ip.js";
@@ -1697,6 +1698,7 @@ export function mergeSubsidiary(s, d = {}, pay = null) {
     const depart = (seat, subName) => {
       if (!seat) return;
       departed = seat;
+      rememberDepartingProducerPresident(s, seat, seat === sourceSeat ? source.id : target.id);
       ex.history.push({
         week: s.week || 0,
         type: "Departed",
@@ -1732,6 +1734,7 @@ export function mergeSubsidiary(s, d = {}, pay = null) {
     }
     delete ex.subsidiarySeats[String(source.id)];
     if (source.id in ex.subsidiarySeats) delete ex.subsidiarySeats[source.id];
+    syncProducerPresidentTenures(s);
     if (ex.seats && sourceRole in ex.seats) delete ex.seats[sourceRole];
     const extras = Array.isArray(ex.playerExtraRoles) ? ex.playerExtraRoles : [];
     const playerKept = kept && kept.holderType === "player";

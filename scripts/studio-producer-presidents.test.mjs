@@ -435,3 +435,171 @@ test("rival producer credits stay excluded for past tenures after vacating and r
     [[start, end], [secondStart, s.week]],
   );
 });
+
+for (const keepProducer of [true, false]) {
+  test(
+    "merging a label run by a producer preserves rival-credit exclusions when the producer " +
+      (keepProducer ? "stays" : "departs"),
+    () => {
+      let s = fresh(["Imprint", "Television Studio"]);
+      const sourceId = s.corporate.subsidiaries[0].id;
+      const targetId = s.corporate.subsidiaries[1].id;
+      const targetRole = subsidiarySeatRole(targetId);
+      const p = producerPresidentCandidates(s, subsidiarySeatRole(sourceId)).find(
+        (x) => x.producerPresident.kind === "producer" && s.people.some((person) => person.name === x.name),
+      );
+      assert.ok(p);
+      const pid = p.producerPresident.id;
+      const rivalIndex = s.companies.findIndex((co) => !co.acquired && !co.acquisitionOnly);
+      assert.ok(rivalIndex >= 0);
+      const producer = s.producers.find((x) => x.id === pid);
+      producer.studioAffiliation = s.companies[rivalIndex].label;
+      s.producers = [producer, ...s.producers.filter((x) => x !== producer)];
+
+      const executive = s.execSuite.candidates.find((x) => x.role === SUBSIDIARY_PRESIDENT_ROLE);
+      assert.ok(executive);
+      s = command(s, "hireExecutive", { candidateId: executive.id, role: targetRole, signingBonus: 0 });
+      const executiveSeat = structuredClone(seatOf(s, 1));
+
+      const advance = (weeks) => {
+        const target = s.week + weeks;
+        while (s.week < target) {
+          const f = s.films.find((x) => x.event);
+          if (f) s = command(s, "resolve", { id: f.id, choice: "pay" });
+          else s = command(s, "advance", { weeks: 1 });
+        }
+      };
+      const credited = (state, f) => eligibleFilmProducers(state, f).some((x) => x.id === pid);
+      const rivalFilm = (release, productionStart = release) => ({
+        company: rivalIndex,
+        release,
+        productionStart,
+        crew: [],
+      });
+      const person = (state) => state.people.find((x) => x.name === p.name);
+      const tenures = (state) => state.execSuite.producerPresidentTenures.filter((t) => t.name === p.name);
+
+      advance(3);
+      const beforeProducer = structuredClone(s.producers.find((x) => x.id === pid));
+      s = hire(s, p, 0);
+      const start = s.week;
+      const originalSeat = structuredClone(seatOf(s, 0));
+      const originalTenure = structuredClone(tenures(s)[0]);
+      assert.ok(originalTenure);
+      advance(6);
+      const during = s.competition
+        .slice(originalTenure.startFilmIndex)
+        .map((f) => ({ ...f, company: rivalIndex }));
+
+      const mergeWeek = s.week;
+      const mergeIndex = s.competition.length;
+      s = command(s, "mergeSubsidiary", {
+        subsidiaryId: sourceId,
+        targetId,
+        keepPresident: String(keepProducer ? sourceId : targetId),
+      });
+      const source = s.corporate.subsidiaries.find((x) => String(x.id) === String(sourceId));
+      assert.equal(source.active, false);
+      assert.equal(String(source.mergedInto), String(targetId));
+      assert.equal(seats(s)[String(sourceId)] ?? null, null);
+      assert.equal(tenures(s).length, 1);
+
+      if (keepProducer) {
+        const moved = seatOf(s, 1);
+        assert.equal(moved.id, originalSeat.id);
+        assert.equal(moved.name, p.name);
+        assert.deepEqual(moved.producerPresident, originalSeat.producerPresident);
+        assert.equal(moved.role, targetRole);
+        assert.equal(String(moved.subsidiaryId), String(targetId));
+        assert.equal(moved.contractStart, originalSeat.contractStart);
+        assert.deepEqual(tenures(s), [{ ...originalTenure, subsidiaryId: String(targetId) }]);
+        assert.ok(s.execSuite.history.some((h) => h.type === "Departed" && h.name === executiveSeat.name));
+        assert.equal(rivalBlocked(s, person(s)), true);
+        assert.ok(!producerPresidentCandidates(s, targetRole).some((x) => x.id === p.id));
+      } else {
+        assert.equal(seatOf(s, 1).id, executiveSeat.id);
+        assert.equal(seatOf(s, 1).name, executiveSeat.name);
+        assert.deepEqual(tenures(s), [{ ...originalTenure, endWeek: mergeWeek, endFilmIndex: mergeIndex }]);
+        assert.ok(
+          s.execSuite.history.some(
+            (h) => h.type === "Departed" && h.name === p.name && h.week === mergeWeek,
+          ),
+        );
+        assert.deepEqual(
+          s.producers.find((x) => x.id === pid),
+          beforeProducer,
+        );
+        assert.ok(!Object.values(seats(s)).some((x) => x?.producerPresident?.name === p.name));
+        assert.ok(producerPresidentCandidates(s, targetRole).some((x) => x.id === p.id));
+        assert.equal(rivalBlocked(s, person(s)), false);
+      }
+
+      const assertCredits = (state) => {
+        assert.equal(credited(state, rivalFilm(start - 1)), true, "film before the tenure keeps its credit");
+        assert.equal(credited(state, rivalFilm(start + 1, start)), false, "film during the original tenure");
+        assert.equal(
+          credited(state, rivalFilm(mergeWeek - 1, mergeWeek - 1)),
+          false,
+          "film just before the merger",
+        );
+        for (const f of during) assert.equal(credited(state, f), false);
+        const later = rivalFilm(state.week + 60, state.week + 1);
+        if (keepProducer) assert.equal(credited(state, later), false, "continuing tenure still excludes the producer");
+        else assert.equal(credited(state, later), true, "film produced after departure can credit the producer");
+      };
+      assertCredits(s);
+
+      const expectedTenures = structuredClone(tenures(s));
+      advance(2);
+      assert.deepEqual(tenures(s), expectedTenures);
+      s = roundTrip(migrate(s));
+      assert.deepEqual(tenures(s), expectedTenures);
+      assertCredits(s);
+      assert.equal(rivalBlocked(s, person(s)), keepProducer);
+
+      if (keepProducer) {
+        assert.equal(seatOf(s, 1).id, originalSeat.id);
+        // Leaving the surviving subsidiary later closes the same continuous tenure.
+        const laterEnd = s.week;
+        s = command(s, "terminateExecutive", { role: targetRole });
+        assert.deepEqual(
+          tenures(s).map((t) => [t.subsidiaryId, t.startWeek, t.endWeek]),
+          [[String(targetId), start, laterEnd]],
+        );
+        assert.equal(credited(s, rivalFilm(start + 1, start)), false);
+        assert.equal(credited(s, rivalFilm(mergeWeek + 1, mergeWeek)), false);
+        assert.equal(credited(s, rivalFilm(laterEnd + 60, laterEnd)), true);
+        assert.equal(rivalBlocked(s, person(s)), false);
+      } else {
+        assert.ok(producerPresidentCandidates(s, targetRole).some((x) => x.id === p.id));
+      }
+    },
+  );
+}
+
+test("merging records the departure of a producer from a save without tenure history", () => {
+  for (const legacySide of [0, 1]) {
+    let s = fresh(["Imprint", "Television Studio"]);
+    const p = firstDedicated(s, legacySide);
+    const pid = p.producerPresident.id;
+    const rivalIndex = s.companies.findIndex((co) => !co.acquired && !co.acquisitionOnly);
+    const producer = s.producers.find((x) => x.id === pid);
+    producer.studioAffiliation = s.companies[rivalIndex].label;
+    s.producers = [producer, ...s.producers.filter((x) => x !== producer)];
+    s = hire(s, p, legacySide);
+    const start = s.week;
+    s = command(s, "advance", { weeks: 4 });
+    delete s.execSuite.producerPresidentTenures;
+    s = command(s, "mergeSubsidiary", {
+      subsidiaryId: s.corporate.subsidiaries[0].id,
+      targetId: s.corporate.subsidiaries[1].id,
+      keepPresident: "none",
+    });
+    assert.deepEqual(
+      s.execSuite.producerPresidentTenures.map((t) => [t.name, t.subsidiaryId, t.startWeek, t.endWeek]),
+      [[p.name, String(s.corporate.subsidiaries[legacySide].id), start, s.week]],
+    );
+    const film = { company: rivalIndex, productionStart: start, release: start + 1, crew: [] };
+    assert.ok(!eligibleFilmProducers(s, film).some((x) => x.id === pid));
+  }
+});
