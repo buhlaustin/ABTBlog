@@ -143,10 +143,10 @@ test("single-actor solo film shoots, wraps, publishes press and releases cleanly
   assert.ok(done.quality >= 1 && done.quality <= 100);
 });
 
-test("cast size enforces 1..20 cap and rejects duplicates or 21 actors", () => {
+test("cast size enforces 1..30 cap and rejects duplicates or 31 actors", () => {
   let s = freshStudio();
   const dir = getByRole(s, "Director", 1)[0];
-  const actors = getByRole(s, "Actor", 21);
+  const actors = getByRole(s, "Actor", 31);
   let res = developToCasting(s, { title: "Cap Check" });
   s = res.s;
 
@@ -158,7 +158,7 @@ test("cast size enforces 1..20 cap and rejects duplicates or 21 actors", () => {
         cast: [],
         budget: 2000,
       }),
-    /between 1 and 20/,
+    /between 1 and 30/,
   );
 
   assert.throws(
@@ -169,7 +169,7 @@ test("cast size enforces 1..20 cap and rejects duplicates or 21 actors", () => {
         cast: actors.map((a) => ({ actor: a.id, role: "Supporting" })),
         budget: 2000,
       }),
-    /between 1 and 20/,
+    /between 1 and 30/,
   );
 
   assert.throws(
@@ -186,7 +186,7 @@ test("cast size enforces 1..20 cap and rejects duplicates or 21 actors", () => {
     /different actors/,
   );
 
-  // Exactly 20 actors succeeds
+  // Exactly 30 actors succeeds
   const q10 = quote(s, {
     id: res.filmId,
     director: dir.id,
@@ -197,8 +197,8 @@ test("cast size enforces 1..20 cap and rejects duplicates or 21 actors", () => {
     })),
     budget: 5000,
   });
-  assert.equal(q10.cast.length, 21); // 1 director + 20 actors
-  assert.equal(q10.castMeta.length, 20);
+  assert.equal(q10.cast.length, 31); // 1 director + 30 actors
+  assert.equal(q10.castMeta.length, 30);
   // 11 actors (previously rejected) is now allowed
   const q11 = quote(s, {
     id: res.filmId,
@@ -617,8 +617,8 @@ test("existing two-actor save migrates idempotently, preserves completed films, 
   assert.equal(unrel.castMeta.length, 4);
 });
 
-test("MAX_CAST is 20 and indexed actor_1..actor_20 form fields parse, shoot, bill and save end-to-end", async () => {
-  assert.equal(MAX_CAST, 20);
+test("MAX_CAST is 30; a 20-actor indexed cast still parses, shoots, bills and saves end-to-end", async () => {
+  assert.equal(MAX_CAST, 30);
   let s = freshStudio(2000000);
   let res = developToCasting(s, { title: "Twenty Strong" });
   s = res.s;
@@ -677,10 +677,10 @@ test("MAX_CAST is 20 and indexed actor_1..actor_20 form fields parse, shoot, bil
   assert.ok(gross(done) > 0);
 });
 
-test("21 actors are rejected through indexed fields, structured cast, and agreement slot 21", () => {
+test("31 actors are rejected through indexed fields, structured cast, and agreement slot 31", () => {
   let s = freshStudio(2000000);
   const dir = getByRole(s, "Director", 1)[0];
-  const actors = getByRole(s, "Actor", 21);
+  const actors = getByRole(s, "Actor", 31);
   let res = developToCasting(s, { title: "Too Many" });
   s = res.s;
   assert.throws(
@@ -688,26 +688,26 @@ test("21 actors are rejected through indexed fields, structured cast, and agreem
       quote(s, {
         id: res.filmId,
         director: dir.id,
-        cast: actors.slice(0, 21).map((a) => ({ actor: a.id, role: "Supporting" })),
+        cast: actors.slice(0, 31).map((a) => ({ actor: a.id, role: "Supporting" })),
         budget: 20000,
       }),
-    /between 1 and 20/,
+    /between 1 and 30/,
   );
-  // Indexed fields beyond 20 are ignored by the parser, so actor_21 can never sneak in
+  // Indexed fields beyond 30 are ignored by the parser, so actor_31 can never sneak in
   const form = { id: res.filmId, director: dir.id, budget: 20000 };
-  for (let i = 1; i <= 21; i++) form["actor_" + i] = actors[i - 1].id;
-  assert.equal(parseCastInput(form).length, 20);
+  for (let i = 1; i <= 31; i++) form["actor_" + i] = actors[i - 1].id;
+  assert.equal(parseCastInput(form).length, 30);
 });
 
 test("popularity weights for slots 11-20 form a gentle, non-increasing diminishing tail", () => {
-  assert.equal(POP_WEIGHTS.length, 20);
+  assert.equal(POP_WEIGHTS.length, 30);
   assert.deepEqual(
     POP_WEIGHTS.slice(0, 10),
     [1.0, 1.0, 0.4, 0.25, 0.16, 0.1, 0.07, 0.05, 0.03, 0.02],
     "slots 1-10 unchanged so existing films keep identical popularity",
   );
   assert.deepEqual(
-    POP_WEIGHTS.slice(10),
+    POP_WEIGHTS.slice(10, 20),
     [0.02, 0.015, 0.015, 0.01, 0.01, 0.01, 0.008, 0.008, 0.005, 0.005],
   );
   for (let i = 10; i < 20; i++) assert.ok(POP_WEIGHTS[i] <= POP_WEIGHTS[i - 1]);
@@ -729,7 +729,7 @@ test("popularity weights for slots 11-20 form a gentle, non-increasing diminishi
   assert.ok(p20 - p10 <= 90 * 0.106 + 1e-9, "slots 11-20 add at most the tail weight sum");
 });
 
-test("multi-picture agreement can reserve actor slot 20 (and slot 21 is rejected)", () => {
+test("multi-picture agreement can reserve actor slot 30 (and slot 31 is rejected)", () => {
   let s = freshStudio(2000000);
   const actors = getByRole(s, "Actor", 2);
   let res = developToCasting(s, { title: "Slot Twenty Deal" });
@@ -745,11 +745,11 @@ test("multi-picture agreement can reserve actor slot 20 (and slot 21 is rejected
   assert.equal(s.agreements.find((a) => a.id === dealId).status, "Active");
 
   assert.throws(() =>
-    command(s, "reserveRole", { id: res.filmId, deal: dealId, slot: 21, role: "Supporting" }),
+    command(s, "reserveRole", { id: res.filmId, deal: dealId, slot: 31, role: "Supporting" }),
   );
-  s = command(s, "reserveRole", { id: res.filmId, deal: dealId, slot: 20, role: "Cameo" });
+  s = command(s, "reserveRole", { id: res.filmId, deal: dealId, slot: 30, role: "Cameo" });
   const a = s.agreements.find((x) => x.id === dealId);
   assert.equal(a.slots.length, 1);
-  assert.equal(a.slots[0].slot, 20);
+  assert.equal(a.slots[0].slot, 30);
   assert.equal(a.slots[0].film, res.filmId);
 });

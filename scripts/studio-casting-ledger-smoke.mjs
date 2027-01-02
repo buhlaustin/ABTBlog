@@ -117,7 +117,7 @@ try {
   await pager.getByRole("button", { name: "Previous" }).click();
   assert.match(await pager.innerText(), /Page 2 of 3/);
 
-  // 3. Verify Expanded Casting UI (compact default 2 slots, Add cast up to 20 max, remove, roles, character names, contract locking)
+  // 3. Verify Expanded Casting UI (compact default 2 slots, Add cast up to 30 max, remove, roles, character names, contract locking)
   await click("Productions");
   await p.getByRole("button", { name: /Ensemble Browser Test/ }).click();
 
@@ -125,21 +125,21 @@ try {
   const slotLocator = shootForm.locator(".cast-slot");
   // Compact default: 2 slots, NOT 10 upfront
   assert.equal(await slotLocator.count(), 2);
-  assert.match(await shootForm.locator(".cast-count").innerText(), /2 \/ 20/);
+  assert.match(await shootForm.locator(".cast-count").innerText(), /2 \/ 30/);
 
-  // Click + Add cast 18 times to reach 20 max
+  // Click + Add cast 28 times to reach 30 max
   const addBtn = shootForm.getByRole("button", { name: "+ Add cast" });
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 28; i++) {
     await addBtn.click();
   }
-  assert.equal(await slotLocator.count(), 20);
-  assert.match(await shootForm.locator(".cast-count").innerText(), /20 \/ 20/);
-  assert.equal(await addBtn.isDisabled(), true, "+ Add cast disabled at 20 max");
+  assert.equal(await slotLocator.count(), 30);
+  assert.match(await shootForm.locator(".cast-count").innerText(), /30 \/ 30/);
+  assert.equal(await addBtn.isDisabled(), true, "+ Add cast disabled at 30 max");
 
-  // Slot 20 is wired correctly and 20 rows cause no horizontal overflow (desktop + mobile)
-  assert.equal(await slotLocator.last().getAttribute("data-slot"), "20");
-  assert.equal(await shootForm.locator('select[name="actor_20"]').count(), 1);
-  assert.match(await slotLocator.last().innerText(), /Actor 20/);
+  // Slot 30 is wired correctly and 30 rows cause no horizontal overflow (desktop + mobile)
+  assert.equal(await slotLocator.last().getAttribute("data-slot"), "30");
+  assert.equal(await shootForm.locator('select[name="actor_30"]').count(), 1);
+  assert.match(await slotLocator.last().innerText(), /Actor 30/);
   const overflowCheck = () =>
     p.evaluate(() => {
       const doc = document.documentElement;
@@ -152,16 +152,16 @@ try {
       return { pageOverflow: doc.scrollWidth - doc.clientWidth, clipped, rows: rows.length };
     });
   const desk = await overflowCheck();
-  assert.ok(desk.pageOverflow <= 1, "no horizontal page overflow at 20 cast slots (desktop): " + JSON.stringify(desk));
-  assert.equal(desk.clipped, 0, "no cast-slot control clipped at 20 slots (desktop)");
+  assert.ok(desk.pageOverflow <= 1, "no horizontal page overflow at 30 cast slots (desktop): " + JSON.stringify(desk));
+  assert.equal(desk.clipped, 0, "no cast-slot control clipped at 30 slots (desktop)");
   await p.setViewportSize({ width: 375, height: 812 });
   const mob = await overflowCheck();
-  assert.ok(mob.pageOverflow <= 1, "no horizontal page overflow at 20 cast slots (375px): " + JSON.stringify(mob));
-  assert.equal(mob.clipped, 0, "no cast-slot control clipped at 20 slots (375px)");
+  assert.ok(mob.pageOverflow <= 1, "no horizontal page overflow at 30 cast slots (375px): " + JSON.stringify(mob));
+  assert.equal(mob.clipped, 0, "no cast-slot control clipped at 30 slots (375px)");
   await p.setViewportSize({ width: 1280, height: 900 });
 
-  // Remove 15 slots down to 5 slots (we'll fill 4 and leave slot 5 empty to verify optional empty slot stripping)
-  for (let i = 0; i < 15; i++) {
+  // Remove 25 slots down to 5 slots (we'll fill 4 and leave slot 5 empty to verify optional empty slot stripping)
+  for (let i = 0; i < 25; i++) {
     await slotLocator.last().locator(".cast-remove").click();
   }
   assert.equal(await slotLocator.count(), 5);
@@ -218,7 +218,7 @@ try {
   assert.match(mainText, /The Watcher/);
 
   assert.deepEqual(errors, []);
-  console.log("Expanded casting (1-20 + Add cast + contracts) and finance ledger pagination browser smoke passed");
+  console.log("Expanded casting (1-30 + Add cast + contracts) and finance ledger pagination browser smoke passed");
 } finally {
   await browser.close();
 }
