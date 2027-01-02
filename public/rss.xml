@@ -6,6 +6,14 @@
     <description>Writing on software engineering, edtech, personal browser projects, and life as a founder.</description>
     
     <item>
+      <title>Fraud Checks Don't Get a Pass on Disclosure</title>
+      <link>https://austinbuhltech.com/blog/fraud-checks-dont-get-a-pass-on-disclosure/</link>
+      <guid>https://austinbuhltech.com/blog/fraud-checks-dont-get-a-pass-on-disclosure/</guid>
+      <pubDate>Sat, 02 Jan 2027 00:00:00 GMT</pubDate>
+      <description>Anthropic spent the last week explaining a hidden device check in Claude Desktop and chat titles sent to a fraud vendor for two and a half years. Fighting abuse is legitimate. Doing it with code users can't see isn't.</description>
+      <author>Austin Buhl</author>
+    </item>
+    <item>
       <title>UTC Can't Tell You What a Date Means</title>
       <link>https://austinbuhltech.com/blog/utc-cant-tell-you-what-a-date-means/</link>
       <guid>https://austinbuhltech.com/blog/utc-cant-tell-you-what-a-date-means/</guid>
