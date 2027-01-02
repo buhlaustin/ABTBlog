@@ -1,3 +1,4 @@
+import { renderCacheActive, renderMemo } from "./render-cache.js";
 // Shared distribution data model & contractual records.
 //
 // Phase 1 of Distribution & Release Management. Theatrical distribution,
@@ -368,6 +369,13 @@ function emptyStore() {
 
 export function initDistribution(s) {
   if (!s) return s;
+  if (renderCacheActive() && s.distribution) {
+    return renderMemo("distribution:init", () => initDistributionPass(s));
+  }
+  return initDistributionPass(s);
+}
+
+function initDistributionPass(s) {
   if (!s.distribution || typeof s.distribution !== "object") s.distribution = emptyStore();
   const d = s.distribution;
   d.version = DISTRIBUTION_MODEL_VERSION;

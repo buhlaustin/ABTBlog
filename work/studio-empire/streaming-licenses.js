@@ -1,3 +1,4 @@
+import { renderCacheActive, renderMemo } from "./render-cache.js";
 // Streaming content licenses live on s.distribution.agreements as kind
 // "streaming-license". They grant the right to stream existing titles for the
 // contract term only: never IP ownership, never sequels, never s.films / s.brands.
@@ -170,15 +171,23 @@ function historicalQuality(row) {
 function pushTitle(titles, seenTitles, taken, ownedNames, ownedStudios, row) {
   if (!row?.title) return;
   if (ownedStudios.has(row.studio)) return;
-  if (ownedNames.has(normTitle(row.title))) return;
   if (taken.has(row.key)) return;
-  const nameKey = normTitle(row.title) + "::" + (row.media || "film");
+  const norm = normTitle(row.title);
+  if (ownedNames.has(norm)) return;
+  const nameKey = norm + "::" + (row.media || "film");
   if (seenTitles.has(nameKey)) return;
   seenTitles.add(nameKey);
   titles.push(row);
 }
 
 export function marketplaceTitles(s) {
+  if (renderCacheActive()) {
+    return renderMemo("streaming:marketplaceTitles", () => marketplaceTitlesUncached(s));
+  }
+  return marketplaceTitlesUncached(s);
+}
+
+function marketplaceTitlesUncached(s) {
   initDistribution(s);
   const ownedIds = playerOwnedCompetitionIds(s);
   const ownedStudios = playerOwnedStudios(s);
@@ -383,7 +392,14 @@ function makeOffer(id, packageType, title, studio, list, extra = {}) {
 }
 
 function pickPackTitles(titles, match, max) {
-  return titles.filter(match).slice(0, max);
+  const out = [];
+  for (let i = 0; i < titles.length; i++) {
+    if (match(titles[i])) {
+      out.push(titles[i]);
+      if (out.length >= max) break;
+    }
+  }
+  return out;
 }
 
 function titleMatchesFilters(t, filters, q) {
