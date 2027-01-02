@@ -53,6 +53,7 @@ try {
   await click("Start Sandbox");
   assert.equal((await read(4)).preset, "Weekend experiments");
   await click("Sandbox Controls");
+  await p.locator('button[data-action="sandboxControlsTab"][data-id="talent"]').click();
   await p.getByText("New professional", { exact: true }).click();
   await p.locator("[data-action=sbTalent] [name=title]").fill("Ty Jay");
   await click("Create talent");
@@ -75,6 +76,7 @@ try {
   await click("Finish cut");
   assert.equal((await read(4)).films[0].stage, "Marketing");
   await click("Sandbox Controls");
+  await p.locator('button[data-action="sandboxControlsTab"][data-id="outcomes"]').click();
   await p
     .locator("summary")
     .filter({ hasText: "Advanced outcome editor" })
