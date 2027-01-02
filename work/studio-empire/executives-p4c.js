@@ -1435,7 +1435,7 @@ export function reconcileSubsidiaryLeadership(s, pay = null) {
     const seat = ex.subsidiarySeats[key];
     const roleId = subsidiarySeatRole(key);
     const folded = (s.corporate?.subsidiaries || []).some(
-      (sub) => sub && String(sub.id) === String(key) && sub.foldedWeek != null,
+      (sub) => sub && String(sub.id) === String(key) && (sub.foldedWeek != null || sub.mergedInto != null),
     );
     if (seat) {
       ex.history = Array.isArray(ex.history) ? ex.history : [];

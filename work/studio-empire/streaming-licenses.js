@@ -95,8 +95,9 @@ function playerOwnedCompetitionIds(s) {
 function playerOwnedStudios(s) {
   const names = new Set();
   for (const sub of s.corporate?.subsidiaries || []) {
-    if (!sub || sub.active === false) continue;
+    if (!sub || (sub.active === false && sub.mergedInto == null)) continue;
     names.add(sub.name);
+    for (const absorbed of sub.absorbedNames || []) if (absorbed) names.add(absorbed);
     for (const row of sub.nameHistory || []) {
       if (row?.from) names.add(row.from);
       if (row?.to) names.add(row.to);

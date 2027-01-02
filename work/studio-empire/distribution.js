@@ -1835,8 +1835,19 @@ function subsidiaryRecord(s, subsidiaryId) {
   return (s?.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(subsidiaryId)) || null;
 }
 
-function subsidiaryDisplayName(sub) {
+function subsidiaryDisplayName(sub, s = null) {
   if (!sub?.name) return "";
+  if (sub.active === false && sub.mergedInto != null) {
+    let survivor = sub;
+    const seen = new Set();
+    while (survivor && survivor.mergedInto != null && !seen.has(String(survivor.id))) {
+      seen.add(String(survivor.id));
+      const next = (s?.corporate?.subsidiaries || []).find((x) => x && String(x.id) === String(survivor.mergedInto));
+      if (!next) break;
+      survivor = next;
+    }
+    return sub.name + " (merged into " + (survivor && survivor !== sub ? survivor.name : "another subsidiary") + ")";
+  }
   if (sub.active === false) return sub.name + (sub.foldedWeek != null ? " (folded)" : " (divested)");
   return sub.name;
 }
@@ -1897,16 +1908,16 @@ function selfReleaseDistributor(s, f, agreement, booking) {
     armFromEntityId(s, agreement?.entityId) ||
     armFromEntityId(s, booking?.entityId);
   if (attached) {
-    return { name: subsidiaryDisplayName(attached), kind: "arm", subsidiaryId: attached.id, agreementId: agreement?.id ?? null };
+    return { name: subsidiaryDisplayName(attached, s), kind: "arm", subsidiaryId: attached.id, agreementId: agreement?.id ?? null };
   }
   const oldest = activeDistributionArms(s)[0];
   if (oldest) {
-    return { name: subsidiaryDisplayName(oldest), kind: "arm", subsidiaryId: oldest.id, agreementId: agreement?.id ?? null };
+    return { name: subsidiaryDisplayName(oldest, s), kind: "arm", subsidiaryId: oldest.id, agreementId: agreement?.id ?? null };
   }
   if (f?.subsidiaryId != null && f.subsidiaryId !== "") {
     const owner = subsidiaryRecord(s, f.subsidiaryId);
     if (owner?.name && !isDistributionArm(owner)) {
-      return { name: subsidiaryDisplayName(owner), kind: "subsidiary", subsidiaryId: owner.id, agreementId: agreement?.id ?? null };
+      return { name: subsidiaryDisplayName(owner, s), kind: "subsidiary", subsidiaryId: owner.id, agreementId: agreement?.id ?? null };
     }
   }
   const historical = typeof f?.releaseLabel === "string" ? f.releaseLabel.trim() : "";
