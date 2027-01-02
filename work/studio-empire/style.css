@@ -8453,3 +8453,59 @@ button.danger:hover:not(:disabled) {
 .sandbox-controls-tabs {
   flex-wrap: wrap;
 }
+/* Franchises page: sub-tabs, search/sort tools and pagination */
+.franchise-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin: 0 0 14px;
+}
+.franchise-tools label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 180px;
+  max-width: 320px;
+}
+.franchise-tools input,
+.franchise-tools select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.franchise-pager {
+  margin: 14px 0;
+}
+.franchise-pageinfo {
+  margin: 10px 0;
+}
+.franchise-standalone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.franchise-standalone-row form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+.franchise-standalone-row select {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .franchise-sub-tabs {
+    flex-wrap: wrap;
+  }
+  .franchise-tools label {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+}

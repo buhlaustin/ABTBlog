@@ -361,7 +361,7 @@ test("universe recognition KPI rolls up a $3B Star Wars universe instead of stal
 });
 
 test("universe and franchise cards list films once and keep TV under Linked TV Series", () => {
-  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../work/studio-empire/franchises-page-ui.js", import.meta.url), "utf8");
   assert.match(ui, /crossMediaCanonTable\(\[\], universeTvSeries\(s, u\.id\)\)/);
   assert.match(ui, /crossMediaCanonTable\(\[\], franchiseTvSeries\(s, b\.id\)\)/);
   assert.doesNotMatch(ui, /crossMediaCanonTable\(st\.films, universeTvSeries/);

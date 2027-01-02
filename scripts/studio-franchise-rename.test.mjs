@@ -275,7 +275,7 @@ test("acquiring a rival does not overwrite a franchise the player already rename
 });
 
 test("franchise cards expose Rename and the inline save/cancel form markup", () => {
-  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("../work/studio-empire/ui.js", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../work/studio-empire/franchises-page-ui.js", import.meta.url), "utf8");
   assert.match(ui, /promptRenameBrand/);
   assert.match(ui, /cancelRenameBrand/);
   assert.match(ui, /data-action="renameBrand"/);
